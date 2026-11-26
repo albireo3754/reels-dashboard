@@ -34,6 +34,7 @@ export type Readiness =
   | { ready: true; slots: number }
   | { ready: false; reason: NotReadyReason };
 export type ErrorCode =
+  | "PERMISSION_PENDING"
   | "LAUNCH_FAILED"
   | "RESULT_MISSING"
   | "RESULT_INVALID"
@@ -1127,7 +1128,9 @@ export class InstructionRunner {
       errorCode: "LAUNCH_FAILED",
       question: null,
       summary:
-        "이어서 보낸 메시지의 전달을 확인하지 못했어요. 세션에서 확인해 주세요.",
+        e.phase === "claimed" && !e.agentId
+          ? "이어서 쓴 메시지를 보내지 않았어요."
+          : "이어서 보낸 메시지의 전달을 확인하지 못했어요. 세션에서 확인해 주세요.",
     });
   }
 
@@ -1572,7 +1575,7 @@ export class InstructionRunner {
     if (info.pendingPermissions > 0) {
       return this.finish(e, {
         status: "needs_user",
-        errorCode: null,
+        errorCode: "PERMISSION_PENDING",
         summary:
           "에이전트가 권한 요청에서 멈췄어요. 자동으로 허용하지 않았어요.",
         question:

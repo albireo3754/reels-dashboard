@@ -117,6 +117,14 @@ try{
   assert.ok(await dialog.getByLabel('에이전트').isDisabled());
   const answer='두 번째로 해 주세요 '+width;
   await dialog.getByLabel('무엇을 할까요?').fill(answer);
+  for(const openRoot of [panel.locator('.instruct-button'),page.getByRole('button',{name:'이 항목으로 지시'})]){
+   await dialog.getByRole('button',{name:'닫기(내용 유지)'}).click();
+   await openRoot.click();
+   await expect(dialog.getByLabel('무엇을 할까요?')).toHaveValue('작성 중인 지시');
+   await dialog.getByRole('button',{name:'닫기(내용 유지)'}).click();
+   await thread.getByRole('button',{name:'이어서 보내기'}).click();
+   await expect(dialog.getByLabel('무엇을 할까요?')).toHaveValue(answer);
+  }
   await dialog.getByRole('button',{name:'미리보기'}).click();
   await expect(dialog.locator('.instruction-preview-text')).toHaveText(answer);
   assert.ok(await noOverflow(page));
@@ -127,8 +135,14 @@ try{
   assert.ok(await thread.getByRole('button',{name:'이어서 보내기'}).isDisabled());
   await shot(thread,width+'-thread.png');
   assert.ok(await noOverflow(page));
-  await thread.getByRole('button',{name:'대기 취소'}).click();
-  await expect(thread.locator('.instruction-badge').last()).toHaveText('취소됨');
+  assert.equal((await claim())[0].id,reply.id);
+  await setStatus(reply.id,{status:'failed',errorCode:width===390?'THREAD_LOST':'THREAD_BUSY'});
+  await refreshAll(page);
+  await expect(thread.locator('.instruction-item').last().getByText('위 메시지에서 다시 보내기')).toBeVisible();
+  await expect(thread.getByRole('button',{name:'이어서 보내기'})).toBeEnabled();
+  await panel.locator('.instruct-button').click();
+  await expect(dialog.getByLabel('무엇을 할까요?')).toHaveValue('작성 중인 지시');
+  await dialog.getByRole('button',{name:'닫기(내용 유지)'}).click();
   checks.push(width+' agent selection, inherited reply → preview → confirmation → grouped thread, no overflow');
   checks.push(width+' first-screen 지시하기, collapsed copy, compose→preview→confirm→listed, refresh keeps preview/draft, double tap → 1 POST/1 row, cancel, today target prefill, no overflow');
   await context.close();
@@ -165,7 +179,7 @@ try{
  // Every badge, including delayed running and expired, from a fixed list; switch off; auth loss.
  const now=Date.now(),iso=ms=>new Date(ms).toISOString();
  const base={target:null,end_level:null,updated_at:iso(now),claimed_at:null,started_at:null,finished_at:null,expires_at:iso(now+86400000),session_name:null,summary:null,question:null,error_code:null};
- const fixture=[['queued',{}],['claimed',{claimed_at:iso(now-60000)}],['running',{started_at:iso(now-5*60000),session_name:'sites-aaaa1111'}],['running',{started_at:iso(now-75*60000),session_name:'sites-bbbb2222'}],['needs_user',{session_name:'sites-cccc3333',question:'어느 커버로 할까요?'}],['done',{summary:'완료 요약 1줄\n완료 요약 2줄',session_name:'sites-eeee5555'}],['failed',{error_code:'TIMEOUT',session_name:'sites-dddd4444'}],['cancelled',{}],['expired',{}]]
+ const fixture=[['queued',{}],['claimed',{claimed_at:iso(now-60000)}],['running',{started_at:iso(now-5*60000),session_name:'sites-aaaa1111'}],['running',{started_at:iso(now-75*60000),session_name:'sites-bbbb2222'}],['needs_user',{session_name:'sites-cccc3333',question:'권한 요청을 확인해 주세요.',error_code:'PERMISSION_PENDING'}],['done',{summary:'완료 요약 1줄\n완료 요약 2줄',session_name:'sites-eeee5555'}],['failed',{error_code:'TIMEOUT',session_name:'sites-dddd4444'}],['cancelled',{}],['expired',{}]]
   .map(([status,extra],i)=>({...base,id:'00000000-0000-4000-8000-00000000000'+i,text:'고정 목록 '+status+(i===3?' (지연)':''),status,created_at:iso(now-(i+1)*600000),...extra}));
  const mock=(enabled)=>({enabled,macOnline:true,macReady:{ready:false,reason:'launcher_down'},maxActive:1,delayAfterMinutes:60,maxChars:4000,items:fixture});
  for(const width of [390,1280]){
@@ -175,7 +189,9 @@ try{
   const badges=await panel.locator('.instruction-badge').allTextContents();
   assert.deepEqual(badges,['Mac 대기 중(Paseo 꺼짐)','실행 중 · 세션 준비 중','실행 중 · 세션 sites-aaaa1111','지연 · 세션 sites-bbbb2222','답 필요','완료','실패','취소됨','만료됨']);
   assert.equal(await panel.locator('.instruction-cancel').count(),1,'cancel only on queued');
-  assert.ok(await panel.getByText('세션 sites-cccc3333').isVisible());
+  const permissionCard=panel.locator('.instruction-item.needs_user');
+  await expect(permissionCard.getByText('Paseo에서 세션 sites-cccc3333을 열어 답하세요.')).toBeVisible();
+  await expect(permissionCard.getByRole('button',{name:'이어서 보내기'})).toHaveCount(0);
   assert.ok(await panel.getByText('60분이 넘었어요',{exact:false}).isVisible());
   assert.ok(await panel.getByText('Mac이 24시간 안에 가져가지 않았어요',{exact:false}).isVisible());
   // Session names on running/done/failed cards (plain text), not only on needs_user.

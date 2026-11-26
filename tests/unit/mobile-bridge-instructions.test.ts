@@ -299,6 +299,7 @@ test("needs_user and failed results; permission requests are never auto-approved
     "어느 쪽을 먼저 할까요?",
   );
   assert.equal(s.api.statuses.at(-1)!.body.status, "needs_user");
+  assert.equal(s.api.statuses.at(-1)!.body.errorCode, undefined);
 
   s.api.add(2, "[fake:failed]");
   await s.advance();
@@ -314,6 +315,7 @@ test("needs_user and failed results; permission requests are never auto-approved
   const last = s.api.statuses.at(-1)!;
   assert.equal(last.id, ID(3));
   assert.equal(last.body.status, "needs_user");
+  assert.equal(last.body.errorCode, "PERMISSION_PENDING");
   assert.match(last.body.question!, /sites-00000000에서 권한 요청/);
   assert.ok(!s.launcher.calls.some((c) => c.method === "stop"));
 });
@@ -1645,6 +1647,10 @@ test("restart with an interrupted reply never sends again or adopts a different 
   const runner = t.make();
   await runner.tick();
   assert.equal((await t.ledger(child.id)).final.errorCode, "LAUNCH_FAILED");
+  assert.match(
+    (await t.ledger(child.id)).final.summary,
+    /전달을 확인하지 못했어요/,
+  );
   assert.equal(parent.sends, 1);
   assert.equal(launches(t.launcher), 1);
   assert.equal(
@@ -1652,5 +1658,40 @@ test("restart with an interrupted reply never sends again or adopts a different 
     0,
   );
   assert.deepEqual(runner.state, { ready: false, reason: "busy" });
+  await runner.release();
+});
+
+test("restart before reply dispatch reports that the message was not sent", async () => {
+  const t = await setup();
+  t.api.add(1);
+  await t.advance();
+  const parent = agentFor(t.launcher, ID(1));
+  await t.launcher.complete(parent.id);
+  await t.advance();
+  const child = {
+    ...(await t.ledger(ID(1))),
+    id: ID(2),
+    parentId: ID(1),
+    phase: "claimed",
+    agentId: null,
+    launchedAt: null,
+    runningReported: false,
+    agentEnded: false,
+    final: null,
+    finalReported: false,
+    finishedAt: null,
+  };
+  const dir = path.join(t.root, "instructions", child.id);
+  await mkdir(dir);
+  await writeFile(path.join(dir, "state.json"), JSON.stringify(child));
+  await t.runner.release();
+  const runner = t.make();
+  await runner.tick();
+  const result = t.api.statuses.at(-1)!;
+  assert.equal(result.id, child.id);
+  assert.equal(result.body.errorCode, "LAUNCH_FAILED");
+  assert.match(result.body.summary!, /보내지 않았어요/);
+  assert.equal(parent.sends, 0);
+  assert.equal(launches(t.launcher), 1);
   await runner.release();
 });

@@ -11,7 +11,7 @@ export type InstructionEnv={
 export const STATUSES=['queued','claimed','running','needs_user','done','failed','cancelled','expired'] as const;
 export type InstructionStatus=typeof STATUSES[number];
 export const END_LEVELS=['draft','review_applied','pre_publish','pre_merge'] as const;
-export const ERROR_CODES=['LAUNCH_FAILED','RESULT_MISSING','RESULT_INVALID','TIMEOUT','BRIDGE_DISABLED','AGENT_FAILED','THREAD_LOST','THREAD_BUSY','CLAIM_LOST'] as const;
+export const ERROR_CODES=['LAUNCH_FAILED','RESULT_MISSING','RESULT_INVALID','TIMEOUT','BRIDGE_DISABLED','AGENT_FAILED','THREAD_LOST','THREAD_BUSY','PERMISSION_PENDING','CLAIM_LOST'] as const;
 // CLAIM_LOST is written only by the server (a claim never followed by running); the bridge cannot report it.
 export const BRIDGE_ERROR_CODES=ERROR_CODES.filter(c=>c!=='CLAIM_LOST');
 export const READY_REASONS=['disabled','launcher_down','locked','busy'] as const;
@@ -220,8 +220,8 @@ export async function handleInstructions(req:Request,env:InstructionEnv,db:D1Dat
  if(v.parentId!=null&&(typeof v.parentId!=='string'||!UUID.test(v.parentId)))return json({error:'PARENT_INVALID'},400);
  if(v.agent!=null&&v.agent!=='makima'&&v.agent!=='reze')return json({error:'AGENT_INVALID'},400);
  const parentId=typeof v.parentId==='string'?v.parentId.toLowerCase():null;
- const parent=parentId?await db.prepare('SELECT agent,status,session_name,end_level FROM instructions WHERE id=?').bind(parentId)
-  .first<{agent:string|null;status:string;session_name:string|null;end_level:string|null}>():null;
+ const parent=parentId?await db.prepare('SELECT agent,status,session_name,end_level,error_code FROM instructions WHERE id=?').bind(parentId)
+  .first<{agent:string|null;status:string;session_name:string|null;end_level:string|null;error_code:string|null}>():null;
  const agent=v.agent===undefined?parent?.agent??null:v.agent as string|null;
  const endLevel=(v.endLevel as string|null|undefined)??parent?.end_level??null;
  // Idempotency before limits: a resend never consumes quota and never creates a second row,
@@ -236,7 +236,7 @@ export async function handleInstructions(req:Request,env:InstructionEnv,db:D1Dat
   if(!parent)return json({error:'PARENT_UNKNOWN'},404);
   if(parent.agent!==agent)return json({error:'AGENT_MISMATCH'},400);
   if(endLevel==='pre_merge'&&parent.end_level!=='pre_merge')return json({error:'END_LEVEL_INVALID'},400);
-  if(!parent.session_name||!['needs_user','done','failed'].includes(parent.status))return json({error:'PARENT_UNAVAILABLE'},409);
+  if(!parent.session_name||parent.error_code==='PERMISSION_PENDING'||!['needs_user','done','failed'].includes(parent.status))return json({error:'PARENT_UNAVAILABLE'},409);
  }
  if(target&&!await knownTarget(db,target))return json({error:'TARGET_UNKNOWN'},400);
  const nowMs=Date.parse(at),id=crypto.randomUUID(),expires=iso(nowMs+cfg.ttlHours*3600_000),minute=iso(nowMs-60_000),day=iso(nowMs-86_400_000);
@@ -297,7 +297,13 @@ export async function handleBridgeInstructions(req:Request,env:InstructionEnv,db
  if(next==='needs_user'&&!question.value)return json({error:'QUESTION_REQUIRED'},400);
  if(next==='running'&&!session.value)return json({error:'SESSION_NAME_REQUIRED'},400);
  let errorCode:string|null=null;
- if(v.errorCode!==undefined&&v.errorCode!==null){if(next!=='failed'||!(BRIDGE_ERROR_CODES as readonly unknown[]).includes(v.errorCode))return json({error:'ERROR_CODE_INVALID'},400);errorCode=v.errorCode as string;}
+ if(v.errorCode!=null){
+  const allowed=v.errorCode==='PERMISSION_PENDING'
+   ?next==='needs_user'
+   :next==='failed'&&(BRIDGE_ERROR_CODES as readonly unknown[]).includes(v.errorCode);
+  if(!allowed)return json({error:'ERROR_CODE_INVALID'},400);
+  errorCode=v.errorCode as string;
+ }
  if(next==='failed')errorCode??='AGENT_FAILED';
  const current=()=>db.prepare('SELECT '+ITEM_COLUMNS+' FROM instructions WHERE id=?').bind(id).first<Record<string,unknown>&{status:string;error_code:string|null}>();
  // Same status again (a retried upload) is an idempotent success: the current item is returned and nothing is

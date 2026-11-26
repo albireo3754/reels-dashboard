@@ -7,6 +7,8 @@ import {Send,X,Loader2} from 'lucide-react';
 export type InstructionTarget={value:string;label:string};
 const AGENTS={makima:'마키마',reze:'레제'};
 type Agent=keyof typeof AGENTS;
+type Draft={text:string;target:string;agent:Agent|'';endLevel:string;key:string|null};
+const emptyDraft:Draft={text:'',target:'',agent:'',endLevel:'',key:null};
 type Status='queued'|'claimed'|'running'|'needs_user'|'done'|'failed'|'cancelled'|'expired';
 export type InstructionItem={id:string;parentId:string|null;agent:Agent|null;text:string;target:string|null;end_level:string|null;status:Status;created_at:string;updated_at:string;claimed_at:string|null;started_at:string|null;finished_at:string|null;expires_at:string;session_name:string|null;summary:string|null;question:string|null;error_code:string|null};
 type Info={enabled:boolean;macOnline:boolean;macReady:{ready:boolean;reason:string|null}|null;maxActive:number;delayAfterMinutes:number;maxChars:number;items:InstructionItem[]};
@@ -74,18 +76,30 @@ function groupThreads(items:InstructionItem[]){
 export function InstructionsPanel({targets,showList,request}:{targets:InstructionTarget[];showList:boolean;request:{target:string;nonce:number}|null}){
  const [info,setInfo]=useState<Info|null>(null),[access,setAccess]=useState<Access>('loading'),[now,setNow]=useState(0);
  const [open,setOpen]=useState(false),[step,setStep]=useState<'edit'|'preview'>('edit');
- const [text,setText]=useState(''),[target,setTarget]=useState(''),[endLevel,setEndLevel]=useState('');
- const [agent,setAgent]=useState<Agent|''>(''),[parent,setParent]=useState<InstructionItem|null>(null);
- const [key,setKey]=useState<string|null>(null),[sending,setSending]=useState(false),[formError,setFormError]=useState(''),[notice,setNotice]=useState('');
+ const [drafts,setDrafts]=useState<Record<string,Draft>>({});
+ const [parent,setParent]=useState<InstructionItem|null>(null);
+ const draftId=parent?.id??'root';
+ const draft=drafts[draftId]??emptyDraft;
+ const {text,target,key}=draft;
+ const agent=parent?(parent.agent??''):draft.agent;
+ const endLevel=parent?(parent.end_level??''):draft.endLevel;
+ const [sending,setSending]=useState(false),[formError,setFormError]=useState(''),[notice,setNotice]=useState('');
  const [cancelling,setCancelling]=useState<string|null>(null),[expanded,setExpanded]=useState(false);
  const [seenNonce,setSeenNonce]=useState<number|null>(null);
  const busy=useRef(false),pending=useRef<AbortController|null>(null);
  // "이 항목으로 지시": open the composer with the verified target (state adjusted during render, not in an effect).
  if(request&&request.nonce!==seenNonce){
   setSeenNonce(request.nonce);
-  if(targets.some(t=>t.value===request.target)){if(parent){setParent(null);setAgent('');setEndLevel('');setText('');}setTarget(request.target);setKey(null);setStep('edit');setFormError('');setOpen(true);}
+  if(targets.some(t=>t.value===request.target)){
+   setDrafts(prev=>{
+    const root=prev.root??emptyDraft;
+    return root.target===request.target?prev:{...prev,root:{...root,target:request.target,key:null}};
+   });
+   setParent(null);setStep('edit');setFormError('');setOpen(true);
+  }
  }
- const clearDraft=useCallback(()=>{setAgent('');setParent(null);setText('');setTarget('');setEndLevel('');setKey(null);setStep('edit');setOpen(false);setFormError('');},[]);
+ const closeComposer=useCallback(()=>{setParent(null);setStep('edit');setOpen(false);setFormError('');},[]);
+ const clearDrafts=useCallback(()=>{setDrafts({});closeComposer();},[closeComposer]);
  // force: after a cancel/send, replace any in-flight read so the list reflects the change.
  const load=useCallback(async(force=false)=>{
   if(pending.current&&!force)return;
@@ -96,12 +110,12 @@ export function InstructionsPanel({targets,showList,request}:{targets:Instructio
    const body=await r.json().catch(()=>({})) as Info&{error?:string};
    if(pending.current!==controller)return;
    setNow(Date.now());
-   if(r.status===401||r.status===403||r.redirected){clearDraft();setInfo(null);setAccess('denied');return;}
+   if(r.status===401||r.status===403||r.redirected){clearDrafts();setInfo(null);setAccess('denied');return;}
    if(!r.ok){setAccess(a=>a==='ok'?'ok':'error');return;}
    setInfo(body);setAccess('ok');
   }catch{if(pending.current===controller)setAccess(a=>a==='ok'?'ok':'error');}
   finally{clearTimeout(timeout);if(pending.current===controller)pending.current=null;}
- },[clearDraft]);
+ },[clearDrafts]);
  useEffect(()=>{
   const first=setTimeout(()=>void load(),0);
   const tick=()=>{if(document.visibilityState==='visible')void load();};
@@ -112,27 +126,30 @@ export function InstructionsPanel({targets,showList,request}:{targets:Instructio
  const enabled=!!info?.enabled;
  const chars=codePoints(text.trim());
  const targetLabel=(value:string|null)=>value?targets.find(t=>t.value===value)?.label??value:'지정 없음';
- function edit(change:()=>void){change();setKey(null);setFormError('');}
+ function updateDraft(change:Partial<Draft>){
+  setDrafts(prev=>({...prev,[draftId]:{...(prev[draftId]??emptyDraft),key:null,...change}}));
+  setFormError('');
+ }
  function compose(reply:InstructionItem|null){
-  if(reply?.id!==parent?.id){
-   clearDraft();setParent(reply);setAgent(reply?.agent??'');setEndLevel(reply?.end_level??'');
-  }
-  setOpen(true);setNotice('');
+  if(reply?.id!==parent?.id){setStep('edit');setFormError('');}
+  setParent(reply);setOpen(true);setNotice('');
  }
  function preview(){
   if(!text.trim()){setFormError('지시할 내용을 적어 주세요.');return;}
   if(chars>MAX_CHARS){setFormError(errorMessage('TEXT_TOO_LONG'));return;}
   if(target&&!targets.some(t=>t.value===target)){setFormError(errorMessage('TARGET_UNKNOWN'));return;}
-  setKey(k=>k??newKey());setFormError('');setStep('preview');
+  if(!key)updateDraft({key:newKey()});setFormError('');setStep('preview');
  }
  async function send(){
   if(busy.current||!key)return;busy.current=true;setSending(true);setFormError('');
   try{
    const r=await fetch('/api/instructions',{method:'POST',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify({text,idempotencyKey:key,...(parent?{parentId:parent.id}:agent?{agent}:{}),...(target?{target}:{}),...(endLevel?{endLevel}:{})})});
    const body=await r.json().catch(()=>({})) as {item?:InstructionItem;error?:string;window?:string};
-   if(r.status===401||(r.status===403&&authErrors.has(body.error??''))){clearDraft();setInfo(null);setAccess('denied');return;}
-   if(r.ok&&body.item){clearDraft();await load(true);setNotice('보냈어요. Mac이 가져가면 아래 목록에서 진행을 볼 수 있어요.');return;}
-   if(body.error==='IDEMPOTENCY_CONFLICT'){setKey(null);setStep('edit');}
+   if(r.status===401||(r.status===403&&authErrors.has(body.error??''))){clearDrafts();setInfo(null);setAccess('denied');return;}
+   if(r.ok&&body.item){
+    setDrafts(prev=>{const remaining={...prev};delete remaining[draftId];return remaining;});
+    closeComposer();await load(true);setNotice('보냈어요. Mac이 가져가면 아래 목록에서 진행을 볼 수 있어요.');return;}
+   if(body.error==='IDEMPOTENCY_CONFLICT'){updateDraft({key:null});setStep('edit');}
    setFormError(errorMessage(body.error,body));
   }catch{setFormError(errorMessage(undefined));}
   finally{busy.current=false;setSending(false);}
@@ -141,7 +158,7 @@ export function InstructionsPanel({targets,showList,request}:{targets:Instructio
   if(cancelling)return;setCancelling(id);
   try{
    const r=await fetch('/api/instructions/'+id+'/cancel',{method:'POST',cache:'no-store',headers:{'content-type':'application/json'},body:'{}'});
-   if(r.status===401||r.status===403){const b=await r.json().catch(()=>({})) as {error?:string};if(authErrors.has(b.error??'')){clearDraft();setInfo(null);setAccess('denied');return;}}
+   if(r.status===401||r.status===403){const b=await r.json().catch(()=>({})) as {error?:string};if(authErrors.has(b.error??'')){clearDrafts();setInfo(null);setAccess('denied');return;}}
    await load(true);
    setNotice(r.ok?'취소했어요.':r.status===409?'이미 Mac이 가져가서 취소할 수 없어요. 실행 세션에서 멈춰 주세요.':'취소하지 못했어요. 다시 시도해 주세요.');
   }catch{setNotice('취소하지 못했어요. 연결을 확인해 주세요.');}
@@ -161,13 +178,14 @@ export function InstructionsPanel({targets,showList,request}:{targets:Instructio
     {item.agent&&<p className="instruction-meta">에이전트 {AGENTS[item.agent]}</p>}
     {(item.target||item.end_level)&&<p className="instruction-meta">{item.target&&<>대상 {targetLabel(item.target)}</>}{item.target&&item.end_level&&' · '}{item.end_level&&<>끝 {END_LEVEL_LABELS[item.end_level]??item.end_level}</>}</p>}
     {item.status==='running'&&item.started_at&&now-Date.parse(item.started_at)>info!.delayAfterMinutes*60000&&<p className="instruction-note">{info!.delayAfterMinutes}분이 넘었어요. Paseo에서 세션 {item.session_name??'(이름 없음)'}을 확인해 주세요. 실행 중이라 자리를 계속 차지해요.</p>}
-    {item.status==='needs_user'&&<><p className="instruction-question">답 필요: {item.question??'(질문 없음)'}</p><p className="instruction-note">세션 {item.session_name??'(이름 없음)'}</p></>}
+    {item.status==='needs_user'&&<><p className="instruction-question">답 필요: {item.question??'(질문 없음)'}</p><p className="instruction-note">Paseo에서 세션 {item.session_name??'(이름 없음)'}을 열어 답하세요.</p></>}
     {item.status==='failed'&&<p className="instruction-note">{ERROR_LABELS[item.error_code??'']??'실패했어요'}</p>}
+    {item.parentId&&item.status==='failed'&&['THREAD_LOST','THREAD_BUSY'].includes(item.error_code??'')&&<p className="instruction-note">위 메시지에서 다시 보내기</p>}
     {['claimed','running','done','failed'].includes(item.status)&&item.session_name&&<p className="instruction-session">세션 {item.session_name}</p>}
     {item.status==='expired'&&<p className="instruction-note">Mac이 24시간 안에 가져가지 않았어요. 필요하면 다시 지시해 주세요.</p>}
     {item.summary&&<p className="instruction-summary">{item.summary}</p>}
     {item.status==='queued'&&<button type="button" className="instruction-cancel" disabled={cancelling===item.id} onClick={()=>void cancel(item.id)}>{cancelling===item.id?'취소하는 중…':'대기 취소'}</button>}
-    {item.session_name&&['needs_user','done','failed'].includes(item.status)&&<button type="button" className="instruct-secondary instruction-reply" disabled={!enabled||thread.some(i=>['queued','claimed','running'].includes(i.status))} onClick={()=>compose(item)}>이어서 보내기</button>}
+    {item.session_name&&item.error_code!=='PERMISSION_PENDING'&&['needs_user','done','failed'].includes(item.status)&&<button type="button" className="instruct-secondary instruction-reply" disabled={!enabled||thread.some(i=>['queued','claimed','running'].includes(i.status))} onClick={()=>compose(item)}>이어서 보내기</button>}
    </li>)}</ol></li>)}{!items.length&&<li className="muted instruction-empty">아직 보낸 지시가 없어요.</li>}</ul>}
    {threads.length>3&&<button type="button" className="text-button instruction-more" onClick={()=>setExpanded(v=>!v)}>{expanded?'최근 3개만 보기':'대화 '+threads.length+'개 모두 보기'}</button>}
   </section>}
@@ -178,14 +196,14 @@ export function InstructionsPanel({targets,showList,request}:{targets:Instructio
    {!enabled&&<p className="notice" role="note">지시 기능이 꺼져 있어요(서버 스위치). 켜지기 전에는 오늘 카드의 “Paseo로 직접 이어가기”로 요청을 복사해 쓸 수 있어요.</p>}
    {step==='edit'?<div className="instruction-form">
     <label htmlFor="instruction-text">무엇을 할까요? <small>(필수)</small></label>
-    <textarea id="instruction-text" value={text} disabled={!enabled} rows={6} placeholder="예: 레몬젤리 릴스 캡션 초안을 두 가지로 써 줘" onChange={e=>{const v=e.target.value;edit(()=>setText(v));}}/>
+    <textarea id="instruction-text" value={text} disabled={!enabled} rows={6} placeholder="예: 레몬젤리 릴스 캡션 초안을 두 가지로 써 줘" onChange={e=>updateDraft({text:e.target.value})}/>
     <p className={'instruction-count'+(chars>MAX_CHARS?' over':'')}>{chars.toLocaleString('ko-KR')} / {MAX_CHARS.toLocaleString('ko-KR')}자</p>
     <label htmlFor="instruction-agent">에이전트</label>
-    <select id="instruction-agent" value={agent} disabled={!enabled||!!parent} onChange={e=>edit(()=>setAgent(e.target.value as Agent|''))}><option value="">기본</option>{Object.entries(AGENTS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
+    <select id="instruction-agent" value={agent} disabled={!enabled||!!parent} onChange={e=>updateDraft({agent:e.target.value as Agent|''})}><option value="">기본</option>{Object.entries(AGENTS).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select>
     <label htmlFor="instruction-target">대상 <small>(선택)</small></label>
-    <select id="instruction-target" value={target} disabled={!enabled} onChange={e=>{const v=e.target.value;edit(()=>setTarget(v));}}><option value="">지정 없음</option>{targets.map(t=><option key={t.value} value={t.value}>{t.label}</option>)}</select>
+    <select id="instruction-target" value={target} disabled={!enabled} onChange={e=>updateDraft({target:e.target.value})}><option value="">지정 없음</option>{targets.map(t=><option key={t.value} value={t.value}>{t.label}</option>)}</select>
     <label htmlFor="instruction-end">끝 수준 <small>(선택)</small></label>
-    <select id="instruction-end" value={endLevel} disabled={!enabled||!!parent} onChange={e=>{const v=e.target.value;edit(()=>setEndLevel(v));}}><option value="">지정 없음</option>{Object.entries(END_LEVEL_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
+    <select id="instruction-end" value={endLevel} disabled={!enabled||!!parent} onChange={e=>updateDraft({endLevel:e.target.value})}><option value="">지정 없음</option>{Object.entries(END_LEVEL_LABELS).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>
     {formError&&<p className="instruction-error" role="alert">{formError}</p>}
     <div className="instruction-actions"><button type="button" className="instruct-secondary" onClick={()=>setOpen(false)}>닫기(내용 유지)</button><button type="button" className="instruct-button" disabled={!enabled||!text.trim()||chars>MAX_CHARS} onClick={preview}>미리보기</button></div>
    </div>:<div className="instruction-preview">

@@ -180,6 +180,21 @@ try{
   assert.equal(rows.length,31);
   ok('recent reply retains its root outside the latest 30 messages');}
 
+ // Only a permission wait may carry this code. A regular question still accepts site replies.
+ {const t=await boot();const parent=(await t.create({text:TEXT})).data.item;
+  await t.claim();await t.status(parent.id,{status:'running',sessionName:'permission-test'});
+  for(const payload of [{status:'failed',errorCode:'PERMISSION_PENDING'},{status:'needs_user',question:'?',errorCode:'TIMEOUT'}]){
+   const r=await t.status(parent.id,payload);assert.deepEqual([r.status,r.data.error],[400,'ERROR_CODE_INVALID']);
+  }
+  const report={status:'needs_user',question:'권한 요청 확인',errorCode:'PERMISSION_PENDING'};
+  assert.equal((await t.status(parent.id,report)).data.item.error_code,report.errorCode);
+  assert.equal((await t.status(parent.id,report)).data.unchanged,true);
+  assert.equal((await t.list()).data.items[0].error_code,report.errorCode);
+  const r=await t.create({text:'답장',parentId:parent.id});
+  assert.deepEqual([r.status,r.data.error],[409,'PARENT_UNAVAILABLE']);
+  assert.equal((await t.list()).data.items.length,1);
+  ok('permission wait roundtrip, status-specific code validation, no reply enqueued');}
+
  // ---- claim atomicity, transitions, audit
  {const c=await boot({INSTRUCTIONS_RATE_PER_MINUTE:'30'});await seed(c);
   const a=(await c.create({text:TEXT+' A'})).data.item,b=(await c.create({text:TEXT+' B'})).data.item;
