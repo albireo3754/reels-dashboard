@@ -168,6 +168,18 @@ try{
   assert.ok((await t.list()).data.items.some(i=>i.parentId===child.id&&i.agent==='reze'));
   ok('parent states and session, inheritance, idempotent fields, sibling race and active states, 20 total turns');}
 
+ // The recent feed still includes an older root when new messages arrive in its conversation.
+ {const t=await boot({INSTRUCTIONS_RATE_PER_MINUTE:'30',INSTRUCTIONS_RATE_PER_DAY:'100'});
+  const root=(await t.create({text:'older root'})).data.item;
+  await t.db.prepare("UPDATE instructions SET status='done',session_name='thread',created_at=? WHERE id=?").bind(at,root.id).run();
+  for(let i=0;i<30;i++){const r=await t.create({text:'unrelated'},{user:OTHER});await t.cancel(r.data.item.id);}
+  const child=(await t.create({text:'recent reply',parentId:root.id})).data.item;
+  const rows=(await t.list()).data.items;
+  assert.ok(rows.some(row=>row.id===root.id&&row.parentId===null));
+  assert.ok(rows.some(row=>row.id===child.id&&row.parentId===root.id));
+  assert.equal(rows.length,31);
+  ok('recent reply retains its root outside the latest 30 messages');}
+
  // ---- claim atomicity, transitions, audit
  {const c=await boot({INSTRUCTIONS_RATE_PER_MINUTE:'30'});await seed(c);
   const a=(await c.create({text:TEXT+' A'})).data.item,b=(await c.create({text:TEXT+' B'})).data.item;

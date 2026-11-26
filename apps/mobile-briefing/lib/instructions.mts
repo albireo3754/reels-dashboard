@@ -242,7 +242,7 @@ export async function handleInstructions(req:Request,env:InstructionEnv,db:D1Dat
  const nowMs=Date.parse(at),id=crypto.randomUUID(),expires=iso(nowMs+cfg.ttlHours*3600_000),minute=iso(nowMs-60_000),day=iso(nowMs-86_400_000);
  // Limit checks and the insert are one statement; the event row is written in the same transaction.
  const threadArgs=parentId?[parentId]:[];
- const results=await db.batch([
+ const results=await db.batch<{error?:string}>([
   ...expireStatements(db,at,cfg.claimTimeoutMinutes),
   ...(parentId?[db.prepare(threadCheck).bind(parentId)]:[]),
   db.prepare("INSERT INTO instructions(id,owner_id,idempotency_key,text,target,end_level,parent_id,agent,status,created_at,updated_at,expires_at) SELECT ?,?,?,?,?,?,?,?,'queued',?,?,? WHERE "+(parentId?'('+threadCheck+') IS NULL AND ':'')+"(SELECT count(*) FROM instructions WHERE owner_id=? AND created_at>?)<? AND (SELECT count(*) FROM instructions WHERE owner_id=? AND created_at>?)<? AND (SELECT count(*) FROM instructions WHERE status='queued' AND expires_at>?)<? ON CONFLICT(owner_id,idempotency_key) DO NOTHING")
