@@ -43,6 +43,13 @@
       "when": 1795332846546,
       "tag": "0005_clean_shooting_star",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795653850445,
+      "tag": "0006_instruction_threads",
+      "breakpoints": true
     }
   ]
 }

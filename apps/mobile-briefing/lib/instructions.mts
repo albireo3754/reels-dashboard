@@ -11,7 +11,7 @@ export type InstructionEnv={
 export const STATUSES=['queued','claimed','running','needs_user','done','failed','cancelled','expired'] as const;
 export type InstructionStatus=typeof STATUSES[number];
 export const END_LEVELS=['draft','review_applied','pre_publish','pre_merge'] as const;
-export const ERROR_CODES=['LAUNCH_FAILED','RESULT_MISSING','RESULT_INVALID','TIMEOUT','BRIDGE_DISABLED','AGENT_FAILED','CLAIM_LOST'] as const;
+export const ERROR_CODES=['LAUNCH_FAILED','RESULT_MISSING','RESULT_INVALID','TIMEOUT','BRIDGE_DISABLED','AGENT_FAILED','THREAD_LOST','THREAD_BUSY','CLAIM_LOST'] as const;
 // CLAIM_LOST is written only by the server (a claim never followed by running); the bridge cannot report it.
 export const BRIDGE_ERROR_CODES=ERROR_CODES.filter(c=>c!=='CLAIM_LOST');
 export const READY_REASONS=['disabled','launcher_down','locked','busy'] as const;
@@ -26,7 +26,7 @@ export const LIMITS={
 export const BRIDGE_TRANSITIONS:Record<string,readonly InstructionStatus[]>={claimed:['running','failed'],running:['needs_user','done','failed']};
 export const MASKED_LINE='(경로·민감 문자열이 있어 가렸어요. 실행 세션에서 확인하세요)';
 export const MASKED_QUESTION='(질문에 경로·민감 문자열이 있어 가렸어요. 실행 세션에서 확인하세요)';
-const ITEM_COLUMNS='id,text,target,end_level,status,created_at,updated_at,claimed_at,started_at,finished_at,expires_at,session_name,summary,question,error_code';
+const ITEM_COLUMNS='id,parent_id AS parentId,agent,text,target,end_level,status,created_at,updated_at,claimed_at,started_at,finished_at,expires_at,session_name,summary,question,error_code';
 const EVENT_ID='lower(hex(randomblob(16)))';
 
 const int=(v:string|undefined,fallback:number,min:number,max:number)=>{const n=Number(v);return v!==undefined&&v!==''&&Number.isInteger(n)&&n>=min&&n<=max?n:fallback;};
@@ -160,6 +160,18 @@ async function macState(db:D1Database){
  return {online,ready};
 }
 
+// Parent links are immutable. Walk to the root and count all branches, including cancelled turns.
+const THREAD_LIMIT=20;
+const threadCheck=`WITH RECURSIVE ancestors(id,parent_id) AS (
+ SELECT id,parent_id FROM instructions WHERE id=?
+ UNION ALL SELECT i.id,i.parent_id FROM instructions i JOIN ancestors a ON i.id=a.parent_id
+), members(id,status) AS (
+ SELECT i.id,i.status FROM instructions i JOIN ancestors a ON i.id=a.id WHERE a.parent_id IS NULL
+ UNION ALL SELECT i.id,i.status FROM instructions i JOIN members m ON i.parent_id=m.id
+)
+SELECT CASE WHEN max(status IN ('queued','claimed','running')) THEN 'THREAD_BUSY'
+ WHEN count(*)>=${THREAD_LIMIT} THEN 'THREAD_LIMIT' END AS error FROM members`;
+
 // ---- site user API (shared queue) --------------------------------------------
 export async function handleInstructions(req:Request,env:InstructionEnv,db:D1Database,path:string):Promise<Response|null>{
  const cancel=/^\/api\/instructions\/([0-9a-f-]{36})\/cancel$/.exec(path);
@@ -168,7 +180,11 @@ export async function handleInstructions(req:Request,env:InstructionEnv,db:D1Dat
  const cfg=config(env),at=iso(Date.now());
  if(path==='/api/instructions'&&req.method==='GET'){
   await expire(db,at,cfg.claimTimeoutMinutes);
-  const [items,mac]=await Promise.all([db.prepare('SELECT '+ITEM_COLUMNS+' FROM instructions ORDER BY created_at DESC,id LIMIT ?').bind(LIMITS.listSize).all(),macState(db)]);
+  const [items,mac]=await Promise.all([db.prepare(`WITH RECURSIVE recent AS (
+   SELECT id,parent_id FROM instructions ORDER BY created_at DESC,id LIMIT ?
+  ), visible(id,parent_id) AS (
+   SELECT * FROM recent UNION SELECT i.id,i.parent_id FROM instructions i JOIN visible v ON i.id=v.parent_id
+  ) SELECT ${ITEM_COLUMNS} FROM instructions WHERE id IN (SELECT id FROM visible) ORDER BY created_at DESC,id`).bind(LIMITS.listSize).all(),macState(db)]);
   return json({enabled:cfg.enabled,macOnline:mac.online,macReady:mac.ready,maxActive:cfg.maxActive,delayAfterMinutes:LIMITS.delayAfterMinutes,maxChars:LIMITS.textChars,items:items.results});
  }
  if(req.method!=='POST')return json({error:'METHOD_NOT_ALLOWED'},405);
@@ -191,7 +207,7 @@ export async function handleInstructions(req:Request,env:InstructionEnv,db:D1Dat
  // create
  if(!cfg.enabled)return json({error:'DISABLED'},403);
  const v=body.value;
- if(!isObject(v)||!onlyKeys(v,['text','target','endLevel','idempotencyKey']))return json({error:'INVALID_REQUEST'},400);
+ if(!isObject(v)||!onlyKeys(v,['text','target','endLevel','idempotencyKey','parentId','agent']))return json({error:'INVALID_REQUEST'},400);
  if(typeof v.idempotencyKey!=='string'||!UUID.test(v.idempotencyKey))return json({error:'IDEMPOTENCY_KEY_REQUIRED'},400);
  const key=v.idempotencyKey.toLowerCase();
  const text=cleanText(v.text);if(!text.ok)return json({error:text.error},text.status);
@@ -200,29 +216,46 @@ export async function handleInstructions(req:Request,env:InstructionEnv,db:D1Dat
   const t=validPaseoTarget(v.target);if(!t)return json({error:'TARGET_INVALID'},400);target=t;
  }
  if(v.endLevel!==undefined&&v.endLevel!==null&&!(END_LEVELS as readonly unknown[]).includes(v.endLevel))return json({error:'END_LEVEL_INVALID'},400);
- const endLevel=(v.endLevel as string|null|undefined)??null;
+
+ if(v.parentId!=null&&(typeof v.parentId!=='string'||!UUID.test(v.parentId)))return json({error:'PARENT_INVALID'},400);
+ if(v.agent!=null&&v.agent!=='makima'&&v.agent!=='reze')return json({error:'AGENT_INVALID'},400);
+ const parentId=typeof v.parentId==='string'?v.parentId.toLowerCase():null;
+ const parent=parentId?await db.prepare('SELECT agent,status,session_name,end_level FROM instructions WHERE id=?').bind(parentId)
+  .first<{agent:string|null;status:string;session_name:string|null;end_level:string|null}>():null;
+ const agent=v.agent===undefined?parent?.agent??null:v.agent as string|null;
+ const endLevel=(v.endLevel as string|null|undefined)??parent?.end_level??null;
  // Idempotency before limits: a resend never consumes quota and never creates a second row,
  // even after the first one expired or was cancelled.
  const existing=async()=>{
   const row=await db.prepare('SELECT '+ITEM_COLUMNS+' FROM instructions WHERE owner_id=? AND idempotency_key=?').bind(who.id,key).first<Record<string,unknown>>();
   if(!row)return null;
-  return row.text===text.value&&row.target===target&&row.end_level===endLevel?json({item:row,duplicate:true}):json({error:'IDEMPOTENCY_CONFLICT'},409);
+  return row.text===text.value&&row.target===target&&row.end_level===endLevel&&row.parentId===parentId&&row.agent===agent?json({item:row,duplicate:true}):json({error:'IDEMPOTENCY_CONFLICT'},409);
  };
  const prior=await existing();if(prior)return prior;
+ if(parentId){
+  if(!parent)return json({error:'PARENT_UNKNOWN'},404);
+  if(parent.agent!==agent)return json({error:'AGENT_MISMATCH'},400);
+  if(endLevel==='pre_merge'&&parent.end_level!=='pre_merge')return json({error:'END_LEVEL_INVALID'},400);
+  if(!parent.session_name||!['needs_user','done','failed'].includes(parent.status))return json({error:'PARENT_UNAVAILABLE'},409);
+ }
  if(target&&!await knownTarget(db,target))return json({error:'TARGET_UNKNOWN'},400);
  const nowMs=Date.parse(at),id=crypto.randomUUID(),expires=iso(nowMs+cfg.ttlHours*3600_000),minute=iso(nowMs-60_000),day=iso(nowMs-86_400_000);
  // Limit checks and the insert are one statement; the event row is written in the same transaction.
+ const threadArgs=parentId?[parentId]:[];
  const results=await db.batch([
   ...expireStatements(db,at,cfg.claimTimeoutMinutes),
-  db.prepare("INSERT INTO instructions(id,owner_id,idempotency_key,text,target,end_level,status,created_at,updated_at,expires_at) SELECT ?,?,?,?,?,?,'queued',?,?,? WHERE (SELECT count(*) FROM instructions WHERE owner_id=? AND created_at>?)<? AND (SELECT count(*) FROM instructions WHERE owner_id=? AND created_at>?)<? AND (SELECT count(*) FROM instructions WHERE status='queued' AND expires_at>?)<? ON CONFLICT(owner_id,idempotency_key) DO NOTHING")
-   .bind(id,who.id,key,text.value,target,endLevel,at,at,expires,who.id,minute,cfg.perMinute,who.id,day,cfg.perDay,at,cfg.queueMax),
+  ...(parentId?[db.prepare(threadCheck).bind(parentId)]:[]),
+  db.prepare("INSERT INTO instructions(id,owner_id,idempotency_key,text,target,end_level,parent_id,agent,status,created_at,updated_at,expires_at) SELECT ?,?,?,?,?,?,?,?,'queued',?,?,? WHERE "+(parentId?'('+threadCheck+') IS NULL AND ':'')+"(SELECT count(*) FROM instructions WHERE owner_id=? AND created_at>?)<? AND (SELECT count(*) FROM instructions WHERE owner_id=? AND created_at>?)<? AND (SELECT count(*) FROM instructions WHERE status='queued' AND expires_at>?)<? ON CONFLICT(owner_id,idempotency_key) DO NOTHING")
+   .bind(id,who.id,key,text.value,target,endLevel,parentId,agent,at,at,expires,...threadArgs,who.id,minute,cfg.perMinute,who.id,day,cfg.perDay,at,cfg.queueMax),
   db.prepare("INSERT INTO instruction_events(id,instruction_id,at,actor,from_status,to_status,note) SELECT "+EVENT_ID+",id,?,'owner',NULL,'queued','CREATED' FROM instructions WHERE id=?").bind(at,id),
  ]);
- if(results[HOUSEKEEPING].meta.changes===1){
+ if(results[HOUSEKEEPING+threadArgs.length].meta.changes===1){
   const item=await db.prepare('SELECT '+ITEM_COLUMNS+' FROM instructions WHERE id=?').bind(id).first();
   return json({item},201);
  }
  const raced=await existing();if(raced)return raced;
+ const threadError=parentId&&results[HOUSEKEEPING].results[0]?.error;
+ if(threadError)return json({error:threadError},409);
  const count=async(sql:string,...args:unknown[])=>(await db.prepare(sql).bind(...args).first<{n:number}>())?.n??0;
  if(await count('SELECT count(*) AS n FROM instructions WHERE owner_id=? AND created_at>?',who.id,minute)>=cfg.perMinute)return json({error:'RATE_LIMITED',window:'minute'},429);
  if(await count('SELECT count(*) AS n FROM instructions WHERE owner_id=? AND created_at>?',who.id,day)>=cfg.perDay)return json({error:'RATE_LIMITED',window:'day'},429);
@@ -247,7 +280,7 @@ export async function handleBridgeInstructions(req:Request,env:InstructionEnv,db
   const statements=[...expireStatements(db,at,cfg.claimTimeoutMinutes)];
   for(let i=0;i<slots;i++){
    statements.push(db.prepare("INSERT INTO instruction_events(id,instruction_id,at,actor,from_status,to_status,note) SELECT "+EVENT_ID+",id,?,'bridge','queued','claimed','CLAIMED' FROM instructions WHERE id="+pick+" AND status='queued' AND "+room).bind(at,at,cfg.maxActive));
-   statements.push(db.prepare("UPDATE instructions SET status='claimed',claimed_at=?,updated_at=? WHERE id="+pick+" AND status='queued' AND "+room+" RETURNING id,text,target,end_level,created_at").bind(at,at,at,cfg.maxActive));
+   statements.push(db.prepare("UPDATE instructions SET status='claimed',claimed_at=?,updated_at=? WHERE id="+pick+" AND status='queued' AND "+room+" RETURNING id,text,target,end_level,created_at,parent_id AS parentId,agent").bind(at,at,at,cfg.maxActive));
   }
   const results=await db.batch(statements);
   const items=results.slice(HOUSEKEEPING).filter((_,i)=>i%2===1).flatMap(r=>r.results);

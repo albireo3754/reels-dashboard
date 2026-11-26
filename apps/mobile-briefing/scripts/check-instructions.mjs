@@ -8,7 +8,7 @@ import {build} from 'esbuild';
 import {Miniflare} from 'miniflare';
 
 const root=path.resolve(import.meta.dirname,'..');
-const bundled=(await build({stdin:{contents:"import {handleApi} from './lib/api.ts';export default {fetch:req=>handleApi(req)};",resolveDir:root,loader:'ts'},bundle:true,write:false,format:'esm',platform:'neutral',mainFields:['module','main'],conditions:['workerd','worker','import'],external:['cloudflare:workers'],target:'es2022',logLevel:'silent'})).outputFiles[0].text;
+const bundled=(await build({stdin:{contents:"import {handleApi} from './lib/api.ts';export default {fetch:req=>handleApi(req)};",resolveDir:root,loader:'ts'},bundle:true,alias:{zod:path.join(root,'node_modules/zod')},write:false,format:'esm',platform:'neutral',mainFields:['module','main'],conditions:['workerd','worker','import'],external:['cloudflare:workers'],target:'es2022',logLevel:'silent'})).outputFiles[0].text;
 const pure=(await build({stdin:{contents:"export * from './lib/instructions.mts';",resolveDir:root,loader:'ts'},bundle:true,write:false,format:'esm',platform:'neutral',target:'es2022',logLevel:'silent'})).outputFiles[0].text;
 const {cleanSummary,cleanQuestion,cleanSessionName,cleanText,MASKED_LINE,MASKED_QUESTION}=await import('data:text/javascript;base64,'+Buffer.from(pure).toString('base64'));
 const migrations=[];for(const f of (await readdir(path.join(root,'drizzle'))).filter(f=>f.endsWith('.sql')).sort())migrations.push(...(await readFile(path.join(root,'drizzle',f),'utf8')).split('--> statement-breakpoint').map(s=>s.trim()).filter(Boolean));
@@ -129,12 +129,51 @@ try{
   r=await d.create({text:TEXT+'5'});assert.deepEqual([r.status,r.data.error,r.data.window],[429,'RATE_LIMITED','day']);
   ok('rate 3/min → 429; resend before limit 200 same item; different payload 409; key case-insensitive; cancelled key not recreated; concurrent double tap → 1 row; queued cap 5 → 429 QUEUE_FULL; 24h cap → 429');}
 
+ // Replies in different branches contend for the same session and the same 20-turn quota.
+ {const t=await boot({INSTRUCTIONS_RATE_PER_MINUTE:'30',INSTRUCTIONS_RATE_PER_DAY:'100'});
+  const rootKey=crypto.randomUUID(), root=(await t.create({text:TEXT,agent:'reze',idempotencyKey:rootKey})).data.item;
+  assert.equal(root.parentId,null);
+  assert.equal((await t.create({text:TEXT,agent:'makima',idempotencyKey:rootKey})).status,409);
+  const reply=(parentId,extra={})=>t.create({text:'follow up',parentId,...extra});
+  const error=async(req,status,code)=>{const r=await req;assert.deepEqual([r.status,r.data.error],[status,code]);};
+  await error(reply(crypto.randomUUID()),404,'PARENT_UNKNOWN');
+  await error(reply('invalid'),400,'PARENT_INVALID');
+  await error(t.create({text:TEXT,agent:'other'}),400,'AGENT_INVALID');
+  for(const status of ['queued','claimed','running','cancelled','expired']){
+   await t.db.prepare('UPDATE instructions SET status=?,session_name=? WHERE id=?').bind(status,'session',root.id).run();
+   await error(reply(root.id),409,'PARENT_UNAVAILABLE');
+  }
+  await t.db.prepare("UPDATE instructions SET status='failed',session_name=NULL WHERE id=?").bind(root.id).run();
+  await error(reply(root.id),409,'PARENT_UNAVAILABLE');
+  await t.db.prepare("UPDATE instructions SET status='needs_user',session_name='thread' WHERE id=?").bind(root.id).run();
+  await error(reply(root.id,{agent:'makima'}),400,'AGENT_MISMATCH');
+  await error(reply(root.id,{endLevel:'pre_merge'}),400,'END_LEVEL_INVALID');
+  const key=crypto.randomUUID(),child=(await reply(root.id,{idempotencyKey:key})).data.item;
+  assert.deepEqual([child.parentId,child.agent],[root.id,'reze']);
+  assert.equal((await reply(root.id,{idempotencyKey:key,agent:'reze'})).status,200);
+  await error(reply(child.id,{idempotencyKey:key}),409,'IDEMPOTENCY_CONFLICT');
+  await error(reply(root.id),409,'THREAD_BUSY');
+  const got=(await t.claim()).data.items[0];assert.deepEqual([got.parentId,got.agent],[root.id,'reze']);
+  await error(reply(root.id),409,'THREAD_BUSY');
+  await t.status(child.id,{status:'running',sessionName:'thread'});
+  await error(reply(root.id),409,'THREAD_BUSY');
+  await t.status(child.id,{status:'failed',errorCode:'THREAD_BUSY'});
+  const race=await Promise.all([reply(child.id),reply(root.id)]);
+  assert.deepEqual(race.map(r=>r.status).sort(),[201,409]);
+  assert.equal(race.find(r=>r.status===409).data.error,'THREAD_BUSY');
+  await t.cancel(race.find(r=>r.status===201).data.item.id);
+  await t.db.prepare("UPDATE instructions SET status='done' WHERE id=?").bind(root.id).run();
+  for(let i=3;i<20;i++){const r=await reply(child.id);assert.equal(r.status,201,r.text);await t.cancel(r.data.item.id);}
+  await error(reply(root.id),409,'THREAD_LIMIT');
+  assert.ok((await t.list()).data.items.some(i=>i.parentId===child.id&&i.agent==='reze'));
+  ok('parent states and session, inheritance, idempotent fields, sibling race and active states, 20 total turns');}
+
  // ---- claim atomicity, transitions, audit
  {const c=await boot({INSTRUCTIONS_RATE_PER_MINUTE:'30'});await seed(c);
   const a=(await c.create({text:TEXT+' A'})).data.item,b=(await c.create({text:TEXT+' B'})).data.item;
   const both=await Promise.all([c.claim(1),c.claim(1)]);
   const got=both.flatMap(x=>x.data.items);assert.equal(got.length,1,'two concurrent claims take one item');assert.equal(got[0].id,a.id,'oldest first');
-  assert.deepEqual(Object.keys(got[0]).sort(),['created_at','end_level','id','target','text']);assert.equal(got[0].text,TEXT+' A');
+  assert.deepEqual(Object.keys(got[0]).sort(),['agent','created_at','end_level','id','parentId','target','text']);assert.equal(got[0].text,TEXT+' A');
   assert.equal((await c.claim(2)).data.items.length,0,'max active 1 counts claimed');
   let r=await c.status(b.id,{status:'running',sessionName:'sites-x'});assert.deepEqual([r.status,r.data.error],[409,'TRANSITION_NOT_ALLOWED'],'queued→running');
   r=await c.status(a.id,{status:'done'});assert.equal(r.status,409,'claimed→done');
