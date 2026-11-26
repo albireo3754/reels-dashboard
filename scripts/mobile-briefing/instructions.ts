@@ -39,6 +39,8 @@ export type ErrorCode =
   | "RESULT_INVALID"
   | "TIMEOUT"
   | "BRIDGE_DISABLED"
+  | "THREAD_LOST"
+  | "THREAD_BUSY"
   | "AGENT_FAILED";
 export type FinalStatus = "done" | "needs_user" | "failed";
 
@@ -62,10 +64,14 @@ const FORBIDDEN_MODE = /bypass|full|danger|yolo|skip/i;
 
 // ---------------------------------------------------------------- config
 
+type AgentName = "makima" | "reze";
+type AgentProfile = { provider: string; model: string; mode: string };
+
 export interface InstructionConfig {
   enabled: boolean;
   maxActive: number;
   launcher: string;
+  agents: Record<AgentName, AgentProfile>;
   provider: string;
   model: string;
   mode: string;
@@ -83,6 +89,10 @@ export function defaultConfig(home = os.homedir()): InstructionConfig {
     enabled: false,
     maxActive: 1,
     launcher: "paseo",
+    agents: {
+      makima: { provider: "claude", model: "claude-sonnet-5-5", mode: "auto" },
+      reze: { provider: "codex", model: "gpt-6.2-sol", mode: "auto" },
+    },
     provider: "claude",
     model: "claude-sonnet-5-5",
     mode: "auto",
@@ -116,6 +126,22 @@ export function parseConfig(raw: unknown, home = os.homedir()): LoadedConfig {
       case "launcher":
         if (typeof value !== "string") return off;
         next.launcher = value;
+        break;
+      case "agents":
+        if (!value || typeof value !== "object" || Array.isArray(value))
+          return off;
+        for (const [name, profile] of Object.entries(value)) {
+          if (name !== "makima" && name !== "reze") return off;
+          if (!profile || typeof profile !== "object" || Array.isArray(profile))
+            return off;
+          for (const [field, option] of Object.entries(profile)) {
+            if (field !== "mode" && field !== "model") return off;
+            if (typeof option !== "string" || !OPTION_VALUE.test(option))
+              return off;
+            if (field === "mode" && FORBIDDEN_MODE.test(option)) return off;
+            next.agents[name][field] = option;
+          }
+        }
         break;
       case "provider":
       case "model":
@@ -635,6 +661,7 @@ export interface Ledger {
   schemaVersion: 1;
   id: string;
   attemptId: string;
+  parentId?: string;
   sessionName: string;
   phase: Phase;
   target: string | null;
@@ -788,6 +815,8 @@ export interface StatusBody {
   errorCode?: ErrorCode;
 }
 export interface ClaimedItem {
+  parentId: string | null;
+  agent: AgentName | null;
   id: string;
   text: string;
   target: string | null;
@@ -1092,7 +1121,18 @@ export class InstructionRunner {
     }
   }
 
+  private failDelivery(e: Ledger) {
+    return this.finish(e, {
+      status: "failed",
+      errorCode: "LAUNCH_FAILED",
+      question: null,
+      summary:
+        "이어서 보낸 메시지의 전달을 확인하지 못했어요. 세션에서 확인해 주세요.",
+    });
+  }
+
   private async reconcile(e: Ledger) {
+    if (e.parentId) return this.failDelivery(e);
     let ids: string[] | null = null;
     try {
       ids = await this.o.launcher.findByLabel("instruction", e.id);
@@ -1159,7 +1199,14 @@ export class InstructionRunner {
     if (!raw || typeof raw !== "object") return null;
     const r = raw as Record<string, unknown>;
     if (typeof r.id !== "string" || !UUID.test(r.id)) return null;
+    if (
+      r.parentId != null &&
+      (typeof r.parentId !== "string" || !UUID.test(r.parentId))
+    )
+      return null;
     return {
+      parentId: typeof r.parentId === "string" ? r.parentId : null,
+      agent: r.agent === "makima" || r.agent === "reze" ? r.agent : null,
       id: r.id,
       text: typeof r.text === "string" ? r.text : "",
       target: validTarget(r.target),
@@ -1171,6 +1218,7 @@ export class InstructionRunner {
 
   private async launchOne(item: ClaimedItem, overCapacity: boolean) {
     const e: Ledger = {
+      ...(item.parentId ? { parentId: item.parentId } : {}),
       schemaVersion: 1,
       id: item.id,
       attemptId: randomUUID(),
@@ -1190,8 +1238,11 @@ export class InstructionRunner {
     };
     // The ledger comes first; without it nothing is launched.
     try {
+      // A repeated delivery must never replace an existing attempt.
+      await mkdir(this.entryDir(e.id), { mode: 0o700 });
       await this.save(e);
-    } catch {
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "EEXIST") return;
       this.note(e.id, "LEDGER_WRITE_FAILED");
       await this.o.api
         .status(e.id, {
@@ -1237,22 +1288,25 @@ export class InstructionRunner {
       });
     }
     const preMerge = e.endLevel === "pre_merge";
+    const prompt = buildPreamble({
+      id: e.id,
+      attemptId: e.attemptId,
+      instructionFile,
+      resultFile,
+      target: e.target,
+      endLevel: e.endLevel,
+    });
+    if (item.parentId) return this.sendReply(e, item.parentId, prompt);
+    const profile = item.agent ? config.agents[item.agent] : config;
     const spec: LaunchSpec = {
       title: e.sessionName,
-      provider: config.provider,
-      model: config.model,
-      mode: config.mode,
+      provider: profile.provider,
+      model: profile.model,
+      mode: profile.mode,
       cwd: preMerge ? config.preMergeCwd : config.cwd,
       ...(preMerge ? { newWorkspace: "worktree" as const } : {}),
       labels: { source: "sites", instruction: e.id },
-      prompt: buildPreamble({
-        id: e.id,
-        attemptId: e.attemptId,
-        instructionFile,
-        resultFile,
-        target: e.target,
-        endLevel: e.endLevel,
-      }),
+      prompt,
     };
     e.phase = "launching";
     await this.save(e);
@@ -1286,11 +1340,65 @@ export class InstructionRunner {
         });
       }
     }
+    await this.started(e, agentId);
+  }
+
+  private async sendReply(e: Ledger, parentId: string, prompt: string) {
+    const entries = await this.entries();
+    const parent = entries.find((row) => row?.id === parentId);
+    const agentId = parent?.agentId;
+    const info =
+      agentId && AGENT_ID.test(agentId)
+        ? await this.o.launcher.inspect(agentId).catch(() => null)
+        : null;
+    if (
+      !parent ||
+      !agentId ||
+      !info ||
+      info.archived ||
+      ["closed", "error"].includes(info.status)
+    ) {
+      return this.finish(e, {
+        status: "failed",
+        errorCode: "THREAD_LOST",
+        question: null,
+        summary:
+          "이 대화의 Paseo 세션을 찾을 수 없어요. 새 지시를 보내 주세요.",
+      });
+    }
+    if (
+      info.status !== "idle" ||
+      info.pendingPermissions > 0 ||
+      entries.some((row) => row?.agentId === agentId && occupiesSlot(row))
+    ) {
+      return this.finish(e, {
+        status: "failed",
+        errorCode: "THREAD_BUSY",
+        question: null,
+        summary: "이 대화의 세션이 작업 중이거나 권한을 기다리고 있어요.",
+      });
+    }
+    const promptFile = path.join(this.entryDir(e.id), "follow-up.md");
+    e.sessionName = parent.sessionName;
+    try {
+      await writePrivateFile(promptFile, prompt);
+      // Record the recipient before send. Recovery never sends this turn again.
+      e.phase = "launching";
+      e.agentId = agentId;
+      await this.save(e);
+      await this.o.launcher.send(agentId, promptFile);
+    } catch {
+      return this.failDelivery(e);
+    }
+    await this.started(e, agentId);
+  }
+
+  private async started(e: Ledger, agentId: string) {
     e.agentId = agentId;
     e.phase = "running";
     e.launchedAt = this.iso();
     await this.save(e);
-    this.note(e.id, "LAUNCHED");
+    this.note(e.id, e.parentId ? "SENT" : "LAUNCHED");
     await this.reportRunning(e);
   }
 
@@ -1340,7 +1448,7 @@ export class InstructionRunner {
   /** Idempotent upload of the decided result; never relaunches. */
   private async reportFinal(e: Ledger): Promise<void> {
     if (!e.final || e.finalReported) return;
-    if (e.agentId && !(await this.reportRunning(e))) return;
+    if (e.launchedAt && !(await this.reportRunning(e))) return;
     if (e.rejected) {
       e.finalReported = true;
       await this.save(e);
@@ -1348,7 +1456,8 @@ export class InstructionRunner {
       return;
     }
     const f = e.final;
-    const body: StatusBody = { status: f.status, sessionName: e.sessionName };
+    const body: StatusBody = { status: f.status };
+    if (e.agentId || e.launchUncertain) body.sessionName = e.sessionName;
     if (f.summary) body.summary = f.summary;
     if (f.question) body.question = f.question;
     if (f.errorCode) body.errorCode = f.errorCode;
@@ -1451,6 +1560,7 @@ export class InstructionRunner {
       }
       return;
     }
+    if (e.parentId && e.phase !== "running") return this.failDelivery(e);
     if (!e.agentId) {
       if (this.recovered && launcherUp) await this.reconcile(e);
       return;

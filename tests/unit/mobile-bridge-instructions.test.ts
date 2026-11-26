@@ -1503,3 +1503,154 @@ test("PaseoLauncher.ready reuses a healthy status and rechecks failures", async 
   assert.equal(await launcher.ready(), false);
   assert.equal(statusCalls, 3, "failures are not cached");
 });
+
+test("named profiles choose a provider and configurable model/mode; unknown names keep defaults", async () => {
+  for (const [agent, provider, model, mode] of [
+    ["makima", "claude", "claude-test", "plan"],
+    ["reze", "codex", "codex-test", "read-only"],
+    ["unknown", "fallback", "default-model", "default-mode"],
+  ]) {
+    const t = await setup({
+      provider: "fallback",
+      model: "default-model",
+      mode: "default-mode",
+      agents: {
+        makima: { model: "claude-test", mode: "plan" },
+        reze: { model: "codex-test", mode: "read-only" },
+      },
+    });
+    t.api.add(1, BODY, { agent });
+    await t.advance();
+    const spec = agentFor(t.launcher, ID(1)).spec;
+    assert.deepEqual(
+      [spec.provider, spec.model, spec.mode],
+      [provider, model, mode],
+    );
+  }
+  assert.equal(
+    parseConfig({ enabled: true, agents: { reze: { mode: "full-access" } } })
+      .valid,
+    false,
+  );
+});
+
+test("reply uses the same agent and its own result file across turns and bridge restarts", async () => {
+  const t = await setup();
+  t.api.add(1, BODY + " [fake:needs_user]", { agent: "reze" });
+  await t.advance();
+  const parent = agentFor(t.launcher, ID(1));
+  await t.launcher.complete(parent.id);
+  await t.advance();
+  await t.runner.release();
+  const runner = t.make();
+  for (const n of [2, 3]) {
+    t.api.add(n, BODY, { parentId: ID(n - 1) });
+    await runner.tick();
+    const e = await t.ledger(ID(n));
+    assert.equal(e.agentId, parent.id);
+    assert.equal(e.sessionName, parent.spec.title);
+    assert.equal(parent.instructionId, ID(n));
+    assert.equal(
+      parent.resultFile,
+      path.join(t.root, "instructions", ID(n), "result.json"),
+    );
+    assert.equal(parent.attemptId, e.attemptId);
+    await t.launcher.complete(parent.id);
+    await runner.tick();
+    assert.equal((await t.ledger(ID(n))).final.status, "done");
+  }
+  t.api.add(3, BODY, { parentId: ID(2) });
+  await runner.tick();
+  assert.equal(parent.sends, 2);
+  assert.equal(launches(t.launcher), 1);
+  assert.ok(!JSON.stringify([t.launcher.calls, t.logs]).includes(BODY));
+  await runner.release();
+});
+
+test("unavailable or busy parent fails without a replacement launch or send", async () => {
+  const t = await setup();
+  t.api.add(1);
+  await t.advance();
+  const parent = agentFor(t.launcher, ID(1));
+  await t.launcher.complete(parent.id);
+  await t.advance();
+  for (const [index, status, code] of [
+    [2, "running", "THREAD_BUSY"],
+    [3, "permission", "THREAD_BUSY"],
+    [4, "closed", "THREAD_LOST"],
+    [5, "deleted", "THREAD_LOST"],
+    [6, "missing-ledger", "THREAD_LOST"],
+  ] as const) {
+    parent.status = status === "permission" ? "idle" : status;
+    parent.pending = status === "permission" ? 1 : 0;
+    if (status === "deleted") t.launcher.agents.delete(parent.id);
+    t.api.add(index, BODY, {
+      parentId: ID(status === "missing-ledger" ? 99 : 1),
+    });
+    await t.advance();
+    assert.equal((await t.ledger(ID(index))).final.errorCode, code);
+  }
+  assert.equal(launches(t.launcher), 1);
+  assert.equal(parent.sends, 0);
+});
+
+test("lost send acknowledgement is never retried, including after restart", async () => {
+  const t = await setup();
+  t.api.add(1);
+  await t.advance();
+  const parent = agentFor(t.launcher, ID(1));
+  await t.launcher.complete(parent.id);
+  await t.advance();
+  const send = t.launcher.send.bind(t.launcher);
+  t.launcher.send = async (...args) => {
+    await send(...args);
+    throw new Error("lost acknowledgement");
+  };
+  t.api.add(2, BODY, { parentId: ID(1) });
+  await t.advance();
+  assert.equal((await t.ledger(ID(2))).final.errorCode, "LAUNCH_FAILED");
+  assert.deepEqual(
+    t.api.statuses
+      .filter((row) => row.id === ID(2))
+      .map((row) => row.body.status),
+    ["failed"],
+  );
+  await t.runner.release();
+  const runner = t.make();
+  await runner.tick();
+  assert.equal(parent.sends, 1);
+  assert.equal(launches(t.launcher), 1);
+  assert.deepEqual(runner.state, { ready: false, reason: "busy" });
+  await runner.release();
+});
+
+test("restart with an interrupted reply never sends again or adopts a different session", async () => {
+  const t = await setup();
+  t.api.add(1);
+  await t.advance();
+  const parent = agentFor(t.launcher, ID(1));
+  await t.launcher.complete(parent.id);
+  t.api.add(2, BODY, { parentId: ID(1) });
+  await t.advance();
+  const child = await t.ledger(ID(2));
+  // Disk state after send reached Paseo, before its acknowledgement was persisted.
+  child.phase = "launching";
+  child.runningReported = false;
+  child.launchedAt = null;
+  await writeFile(
+    path.join(t.root, "instructions", child.id, "state.json"),
+    JSON.stringify(child),
+  );
+  await t.runner.release();
+  const runner = t.make();
+  await runner.tick();
+  assert.equal((await t.ledger(child.id)).final.errorCode, "LAUNCH_FAILED");
+  assert.equal(parent.sends, 1);
+  assert.equal(launches(t.launcher), 1);
+  assert.equal(
+    t.launcher.calls.filter((c) => c.method === "findByLabel").length,
+    0,
+  );
+  assert.deepEqual(runner.state, { ready: false, reason: "busy" });
+  await runner.release();
+});

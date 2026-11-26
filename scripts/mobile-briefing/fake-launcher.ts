@@ -116,7 +116,16 @@ export class FakeLauncher implements Launcher {
     this.calls.push({ method: "send", args: [agentId, promptFile] });
     const a = this.agents.get(agentId)!;
     a.sends++;
-    if (a.scenario === "late") {
+    if (path.basename(promptFile) === "follow-up.md") {
+      const p = parsePrompt(await readFile(promptFile, "utf8"));
+      a.scenario = this.scenarioFor(await readFile(p.instructionFile, "utf8"));
+      a.resultFile = p.resultFile;
+      a.instructionId = p.instructionId;
+      a.attemptId = p.attemptId;
+      a.status = "running";
+      if (this.opts.autoCompleteMs !== undefined)
+        setTimeout(() => void this.complete(agentId), this.opts.autoCompleteMs);
+    } else if (a.scenario === "late") {
       a.scenario = "done";
       await this.complete(agentId);
     }
