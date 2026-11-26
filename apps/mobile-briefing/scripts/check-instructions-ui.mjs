@@ -38,14 +38,15 @@ async function reset(){
 const browser=await chromium.launch({headless:true});const errors=[];const checks=[];const files=[];
 const shot=async(target,name,opts={})=>{const file=path.join(shots,name);await target.screenshot({path:file,...opts});files.push(name);};
 async function open(width){
- const context=await browser.newContext({viewport:{width,height:width<600?844:900}});
+ const context=await browser.newContext({serviceWorkers:'block',viewport:{width,height:width<600?844:900}});
  const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));
  await page.goto(origin+'/');await page.getByRole('heading',{name:'작업 지시',exact:true}).waitFor();
  await page.locator('.instructions-panel .instruct-button').waitFor();await page.waitForFunction(()=>!document.querySelector('.instructions-panel .instruct-button')?.hasAttribute('disabled'));
+ await page.locator('.sync-card .last-checked').waitFor({state:'attached'});
  return {context,page,panel:page.locator('.instructions-panel')};
 }
 const noOverflow=page=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1);
-const refreshAll=async page=>{const b=page.waitForResponse(r=>r.url().endsWith('/api/briefing'));const i=page.waitForResponse(r=>r.url().endsWith('/api/instructions')&&r.request().method()==='GET');await page.evaluate(()=>{window.dispatchEvent(new Event('pageshow'));document.dispatchEvent(new Event('visibilitychange'));});await Promise.all([b,i]);};
+const refreshAll=async page=>{await page.locator('.sync-card button:not([disabled])').waitFor({state:'attached'});const b=page.waitForResponse(r=>r.url().endsWith('/api/briefing'));const i=page.waitForResponse(r=>r.url().endsWith('/api/instructions')&&r.request().method()==='GET');await page.evaluate(()=>{window.dispatchEvent(new Event('pageshow'));document.dispatchEvent(new Event('visibilitychange'));});await Promise.all([b,i]);};
 try{
  await ingest();await heartbeat(true);await reset();
  for(const width of [390,1280]){
@@ -62,12 +63,15 @@ try{
   await panel.locator('.instruct-button').click();
   const dialog=page.getByRole('dialog',{name:'지시하기'});await dialog.waitFor();
   await dialog.getByLabel('무엇을 할까요?').fill(text);
+  const agent=width===390?'makima':'reze';
+  await dialog.getByLabel('에이전트').selectOption(agent);
   await dialog.getByLabel('대상').selectOption('project:pending');await dialog.getByLabel('끝 수준').selectOption('draft');
   await shot(dialog,width+'-compose.png');
   await dialog.getByRole('button',{name:'미리보기'}).click();
   await dialog.getByRole('heading',{name:'이대로 보낼까요?'}).waitFor();
   assert.equal(await dialog.locator('.instruction-preview-text').textContent(),text);
   assert.ok(await dialog.getByText('오늘 볼 항목 · 합성 레몬젤리 릴스').isVisible());assert.ok(await dialog.getByText('초안',{exact:true}).isVisible());
+  assert.ok(await dialog.getByText(width===390?'마키마':'레제',{exact:true}).isVisible());
   await shot(dialog,width+'-preview.png');
   // Auto refresh while previewing (briefing + instructions, with new briefing data) keeps the preview.
   await ingest('지시 검증 갱신');await refreshAll(page);
@@ -80,6 +84,7 @@ try{
   assert.equal(posts,1,'one POST for a double tap');
   const fresh=(await list()).items.filter(i=>!beforeIds.has(i.id));assert.equal(fresh.length,1,'exactly one new row');const created=fresh[0];
   assert.deepEqual([created.text,created.target,created.end_level,created.status],[text.trim(),'project:pending','draft','queued']);
+  assert.deepEqual([created.agent,created.parentId],[agent,null]);
   assert.equal(await dialog.count(),0);
   const item=panel.locator('.instruction-item').first();
   assert.equal(await item.locator('.instruction-text').textContent(),text.trim());
@@ -99,7 +104,32 @@ try{
   // "이 항목으로 지시" preselects the verified today target.
   await page.getByRole('button',{name:'이 항목으로 지시'}).click();await dialog.waitFor();
   assert.equal(await dialog.getByLabel('대상').inputValue(),'project:pending');await dialog.getByRole('button',{name:'지시 창 닫기'}).click();
+  // A new root receives a question; reply through the UI and keep both turns together.
+  const r=await owner('/api/instructions',{text:'스레드 '+width+' '+crypto.randomUUID().slice(0,8),agent,idempotencyKey:crypto.randomUUID()});
+  assert.equal(r.status,201);const root=(await r.json()).item;
+  assert.equal((await claim())[0].id,root.id);
+  await setStatus(root.id,{status:'running',sessionName:'thread-'+width});
+  await setStatus(root.id,{status:'needs_user',question:'어느 쪽으로 할까요?'});
+  await refreshAll(page);
+  const thread=panel.locator('.instruction-thread').filter({hasText:root.text});
+  await thread.getByRole('button',{name:'이어서 보내기'}).click();
+  assert.equal(await dialog.getByLabel('에이전트').inputValue(),agent);
+  assert.ok(await dialog.getByLabel('에이전트').isDisabled());
+  const answer='두 번째로 해 주세요 '+width;
+  await dialog.getByLabel('무엇을 할까요?').fill(answer);
+  await dialog.getByRole('button',{name:'미리보기'}).click();
+  await expect(dialog.locator('.instruction-preview-text')).toHaveText(answer);
   assert.ok(await noOverflow(page));
+  await dialog.getByRole('button',{name:'보내기',exact:true}).click();
+  await expect(thread.locator('.instruction-text')).toHaveText([root.text,answer]);
+  const reply=(await list()).items.find(i=>i.parentId===root.id);
+  assert.deepEqual([reply.text,reply.agent],[answer,agent]);
+  assert.ok(await thread.getByRole('button',{name:'이어서 보내기'}).isDisabled());
+  await shot(thread,width+'-thread.png');
+  assert.ok(await noOverflow(page));
+  await thread.getByRole('button',{name:'대기 취소'}).click();
+  await expect(thread.locator('.instruction-badge').last()).toHaveText('취소됨');
+  checks.push(width+' agent selection, inherited reply → preview → confirmation → grouped thread, no overflow');
   checks.push(width+' first-screen 지시하기, collapsed copy, compose→preview→confirm→listed, refresh keeps preview/draft, double tap → 1 POST/1 row, cancel, today target prefill, no overflow');
   await context.close();
  }
@@ -117,7 +147,7 @@ try{
   const first=panel.locator('.instruction-item').first();
   await expect(first.locator('.instruction-badge')).toHaveText('답 필요');
   assert.equal(await first.locator('.instruction-question').textContent(),'답 필요: 초안 A와 B 중 어느 쪽으로 갈까요?');
-  assert.ok(await first.getByText('Paseo에서 세션 sites-'+a.id.slice(0,8)+'을 열어 답하세요').isVisible());
+  assert.ok(await first.getByText('세션 sites-'+a.id.slice(0,8)).isVisible());
   assert.ok(!(await first.locator('.instruction-summary').textContent()).includes('/Users/'),'summary path masked');
   assert.equal(await first.locator('a').count(),0,'plain text only');
   const b=await mk('라운드트립 B: 완료 요약');got=await claim();assert.deepEqual(got.map(x=>x.id),[b.id]);
@@ -141,11 +171,11 @@ try{
  for(const width of [390,1280]){
   const {context,page,panel}=await open(width);
   await page.route(origin+'/api/instructions',route=>route.request().method()==='GET'?route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(mock(true))}):route.continue());
-  await refreshAll(page);await panel.getByText('지시 9개 모두 보기').click();
+  await page.reload();await panel.getByText('대화 9개 모두 보기').click();
   const badges=await panel.locator('.instruction-badge').allTextContents();
   assert.deepEqual(badges,['Mac 대기 중(Paseo 꺼짐)','실행 중 · 세션 준비 중','실행 중 · 세션 sites-aaaa1111','지연 · 세션 sites-bbbb2222','답 필요','완료','실패','취소됨','만료됨']);
   assert.equal(await panel.locator('.instruction-cancel').count(),1,'cancel only on queued');
-  assert.ok(await panel.getByText('Paseo에서 세션 sites-cccc3333을 열어 답하세요').isVisible());
+  assert.ok(await panel.getByText('세션 sites-cccc3333').isVisible());
   assert.ok(await panel.getByText('60분이 넘었어요',{exact:false}).isVisible());
   assert.ok(await panel.getByText('Mac이 24시간 안에 가져가지 않았어요',{exact:false}).isVisible());
   // Session names on running/done/failed cards (plain text), not only on needs_user.
