@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join, resolve} from 'node:path';
+import {join} from 'node:path';
 import test, {type TestContext} from 'node:test';
 
 // @ts-expect-error The plain Node bridge is also the production entry point.
 import {createOriginalReader, MAX_RANGE_BYTES, originalReadError, READ_TIMEOUT_MS} from '../../scripts/mobile-briefing/media-original.mjs';
 // @ts-expect-error The SDK deliberately has no build dependency.
 import {LocalObjectStore} from '../../packages/icloud-object-sdk/index.mjs';
-
-const readerScript = resolve('scripts/mobile-briefing/read-object.mjs');
 
 // The bridge distinguishes a stalled read from a missing file; a path in stderr must never be
 // forwarded, so only the known codes survive.
@@ -76,7 +74,7 @@ test('a replaced file and a range past the end are reported, not read', async t 
   const {bytes, dir, record, read} = await fixture(t);
   await writeFile(join(dir, 'synthetic.mp4'), Buffer.concat([bytes, Buffer.from('extra')]));
   await assert.rejects(
-    read({object_key: record.key, etag: record.etag, range_start: 0, range_end: 9}).catch(error => {
+    read({object_key: record.key, etag: record.etag, range_start: 0, range_end: 9}).catch((error: unknown) => {
       throw new Error(originalReadError(error));
     }),
     {message: 'SOURCE_CHANGED'},
@@ -85,7 +83,7 @@ test('a replaced file and a range past the end are reported, not read', async t 
   const reregistered = await new LocalObjectStore(registry.objects).register(join(dir, 'synthetic.mp4'));
   const fresh = createOriginalReader({registry: join(dir, 'registry.json')});
   await assert.rejects(
-    fresh({object_key: reregistered.key, etag: reregistered.etag, range_start: 4100, range_end: 4105}).catch(error => {
+    fresh({object_key: reregistered.key, etag: reregistered.etag, range_start: 4100, range_end: 4105}).catch((error: unknown) => {
       throw new Error(originalReadError(error));
     }),
     {message: 'SOURCE_CHANGED'},
