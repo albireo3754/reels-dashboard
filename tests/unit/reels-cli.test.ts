@@ -2655,6 +2655,9 @@ test("usage and flags describe values without zod's internal names", async () =>
   assert.match(toolUsage("reels_photos_index"), /--date <YYYY-MM-DD>/);
   assert.match(toolUsage("reels_photos_search"), /--start-date <YYYY-MM-DD>/);
   assert.match(toolUsage("reels_unlink_blog_reference"), /--id <hex64>/);
+  assert.match(toolUsage("reels_preview_frame"), /--out <path>/);
+  assert.match(toolUsage("reels_form_media"), /--out <path>/);
+  assert.doesNotMatch(toolUsage("reels_get_project"), /--out/);
   const date = toolFlags("reels_photos_index")[0];
   assert.equal(date.format, "YYYY-MM-DD");
   assert.equal(date.pattern, "^\\d{4}-\\d{2}-\\d{2}$");
