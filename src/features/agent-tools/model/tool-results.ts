@@ -1,0 +1,37 @@
+import type { ToolName } from "./tools";
+
+/**
+ * What a tool's result carries besides its JSON body. Kept next to the tool definitions so the MCP
+ * server and the `reels` CLI read one list of image-returning tools and one set of MCP annotations
+ * instead of each writing the tool names down again.
+ */
+export type ImageResult = {
+  /** Result field holding the `data:image/...;base64,` value. */
+  field: string;
+  /** Fields that also reach the caller as text; without them only an MCP image block is sent. */
+  text?: readonly string[];
+  /** Returned as an MCP image content block; false keeps it inside the JSON body (CLI `--out` only). */
+  mcp?: false;
+  /** Rejection text when the field is not a PNG data URL. */
+  invalid?: string;
+};
+
+export const imageResults: Partial<Record<ToolName, ImageResult>> = {
+  reels_edits_screenshot: { field: "image", invalid: "Invalid Edits screenshot" },
+  reels_preview_frame: { field: "image", text: ["manifest", "displaySize"], invalid: "Invalid preview image" },
+  // A form's question image stays in the JSON body: callers read `dataUrl` there.
+  reels_form_media: { field: "dataUrl", mcp: false },
+};
+
+/** Tool behaviour a client should see before calling; only real effects belong here. */
+export const toolAnnotations: Partial<Record<ToolName, { destructive?: boolean; openWorld?: boolean }>> = {
+  reels_start_icloud_download: { openWorld: true },
+  reels_cleanup_icloud_download_copy: { destructive: true },
+  reels_start_icloud_delivery: { destructive: true, openWorld: true },
+};
+
+export const imageResultOf = (name: string): ImageResult | undefined =>
+  imageResults[name as ToolName];
+
+export const annotationsOf = (name: string): { destructive?: boolean; openWorld?: boolean } =>
+  toolAnnotations[name as ToolName] ?? {};

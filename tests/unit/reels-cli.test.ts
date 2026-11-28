@@ -995,6 +995,7 @@ test("app errors map to the documented exit codes", async () => {
       "CONTEXT_REVISION_REQUIRED",
     ],
     ["BUSY", undefined, 6, "BUSY"],
+    ["DOWNLOAD_BUSY: activeJobId: fixture", undefined, 6, "DOWNLOAD_BUSY"],
     ["EDITOR_BUSY: 저장 필요", undefined, 6, "EDITOR_BUSY"],
     ["ANALYSIS_BUSY: 진행 중", undefined, 6, "ANALYSIS_BUSY"],
     ["다른 블로그 추출이 진행 중", "BLOG_EXTRACT_BUSY", 6, "BLOG_EXTRACT_BUSY"],
@@ -2655,6 +2656,9 @@ test("usage and flags describe values without zod's internal names", async () =>
   assert.match(toolUsage("reels_photos_index"), /--date <YYYY-MM-DD>/);
   assert.match(toolUsage("reels_photos_search"), /--start-date <YYYY-MM-DD>/);
   assert.match(toolUsage("reels_unlink_blog_reference"), /--id <hex64>/);
+  assert.match(toolUsage("reels_preview_frame"), /--out <path>/);
+  assert.match(toolUsage("reels_form_media"), /--out <path>/);
+  assert.doesNotMatch(toolUsage("reels_get_project"), /--out/);
   const date = toolFlags("reels_photos_index")[0];
   assert.equal(date.format, "YYYY-MM-DD");
   assert.equal(date.pattern, "^\\d{4}-\\d{2}-\\d{2}$");
@@ -2686,6 +2690,7 @@ const jsonValues: Record<string, unknown> = {
   },
   answers: [],
   evidence: ["result.md"],
+  assetIds: ["asset"],
   fields: {},
   sourceIds: ["source"],
   paths: ["/absolute/path/final.mp4"],
@@ -3234,5 +3239,76 @@ test("doctor usage errors exit 2 and its help ends in an example", async () => {
     const help = (await cli(root, ["help", "doctor"])).document.data.help;
     assert.match(help, /^Example: reels doctor$/m);
     assert.match(help, /never applies/);
+  });
+});
+
+test("Drive command flags and JSON reach the shared socket with their typed inputs", async () => {
+  const selection = {
+    paths: ["/fixture/clip.mov"],
+    recursive: true,
+    localCopy: { directory: "/local/analysis/" },
+  };
+  await withApp(echo, async (root, calls) => {
+    await cli(root, [
+      "start-icloud-download",
+      "--paths",
+      JSON.stringify(selection.paths),
+      "--recursive",
+      "--local-copy",
+      JSON.stringify(selection.localCopy),
+    ]);
+    await cli(root, [
+      "start-icloud-download",
+      "--input",
+      JSON.stringify(selection),
+    ]);
+    await cli(root, [
+      "get-icloud-download-job",
+      "--job-id",
+      jobId,
+      "--offset",
+      "3",
+      "--limit",
+      "2",
+    ]);
+    await cli(root, ["cancel-icloud-download", "--job-id", jobId]);
+    await cli(root, ["cleanup-icloud-download-copy", "--copy-id", projectId]);
+    assert.deepEqual(calls, [
+      { name: "reels_start_icloud_download", args: selection },
+      { name: "reels_start_icloud_download", args: selection },
+      {
+        name: "reels_get_icloud_download_job",
+        args: { jobId, offset: 3, limit: 2 },
+      },
+      { name: "reels_cancel_icloud_download", args: { jobId } },
+      {
+        name: "reels_cleanup_icloud_download_copy",
+        args: { copyId: projectId },
+      },
+    ]);
+  });
+  for (const [command, flag, code] of [
+    ["get-icloud-download-job", "--job-id", "JOB_NOT_FOUND"],
+    ["cleanup-icloud-download-copy", "--copy-id", "COPY_NOT_FOUND"],
+  ]) {
+    await withApp(failWith(code, code), async (root) => {
+      assert.deepEqual(
+        (await cli(root, [command, flag, jobId])).document.error.next,
+        ["reels get-app-state"],
+      );
+    });
+  }
+  await withApp(hang, async (root, calls) => {
+    const running = await spawnCli(root, [
+      "cancel-icloud-download",
+      "--job-id",
+      jobId,
+    ]);
+    await untilCalled(calls);
+    running.child.kill("SIGTERM");
+    const { stdout } = await running.done;
+    assert.deepEqual(JSON.parse(stdout).error.next, [
+      "reels get-icloud-download-job --job-id " + jobId,
+    ]);
   });
 });

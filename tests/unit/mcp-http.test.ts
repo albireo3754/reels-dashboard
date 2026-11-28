@@ -84,6 +84,59 @@ test("initialize and tools/list work over HTTP for both endpoints", async () => 
   });
 });
 
+test("tool annotations and image results come from the tool metadata, not the tool name", async () => {
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  const projectId = "11111111-1111-4111-8111-111111111111";
+  await withServer(
+    async (name) =>
+      name === "reels_preview_frame"
+        ? { image: png, manifest: { cover: true }, displaySize: { width: 10, height: 20 }, internal: "dropped" }
+        : { image: "data:text/plain;base64,eA==" },
+    async (server) => {
+      const client = await connect(server.url);
+      try {
+        const { tools } = await client.listTools();
+        for (const [name, read, destructive, openWorld] of [
+          ["reels_start_icloud_download", false, false, true],
+          ["reels_get_icloud_download_job", true, false, false],
+          ["reels_cancel_icloud_download", false, false, false],
+          ["reels_cleanup_icloud_download_copy", false, true, false],
+        ] as const) {
+          const a = tools.find(t => t.name === name)?.annotations;
+          assert.deepEqual([a?.readOnlyHint, a?.destructiveHint, a?.openWorldHint], [read, destructive, openWorld]);
+        }
+        const delivery = tools.find((tool) => tool.name === "reels_start_icloud_delivery")!;
+        assert.deepEqual(
+          [delivery.annotations?.destructiveHint, delivery.annotations?.openWorldHint],
+          [true, true],
+        );
+        const read = tools.find((tool) => tool.name === "reels_get_project")!;
+        assert.deepEqual(
+          [read.annotations?.readOnlyHint, read.annotations?.destructiveHint, read.annotations?.openWorldHint],
+          [true, false, false],
+        );
+
+        const preview = await client.callTool({
+          name: "reels_preview_frame",
+          arguments: { projectId, expectedUpdatedAt: "2026-01-01T00:00:00.000Z", kind: "cover" },
+        });
+        assert.deepEqual(preview.structuredContent, { manifest: { cover: true }, displaySize: { width: 10, height: 20 } });
+        assert.deepEqual(preview.content, [
+          { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" },
+          { type: "text", text: JSON.stringify({ manifest: { cover: true }, displaySize: { width: 10, height: 20 } }) },
+        ]);
+        assert.doesNotMatch(JSON.stringify(preview), /dropped/);
+
+        const notPng = await client.callTool({ name: "reels_edits_screenshot", arguments: {} });
+        assert.equal(notPng.isError, true);
+        assert.match(JSON.stringify(notPng.content), /Invalid Edits screenshot/);
+      } finally {
+        await client.close();
+      }
+    },
+  );
+});
+
 test("tool errors keep the app's message and invalid input is rejected before dispatch", async () => {
   let calls = 0;
   await withServer(

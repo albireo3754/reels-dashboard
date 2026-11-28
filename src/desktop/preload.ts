@@ -125,6 +125,12 @@ const bridge: DashboardBridge = {
     get: id => invoke("icloud:get", id),
     readiness: input => invoke("icloud:readiness", input),
   },
+  photosCatalog: {
+    overview: () => invoke("photosCatalog:overview"),
+    day: input => invoke("photosCatalog:day", input),
+    select: input => invoke("photosCatalog:select", input),
+    verify: input => invoke("photosCatalog:verify", input),
+  },
   request: (method, args = {}) => invoke("request", method, args),
   editor: {
     runtime: () => invoke("editor:runtime"),

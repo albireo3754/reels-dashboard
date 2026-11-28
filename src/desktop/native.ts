@@ -53,6 +53,12 @@ export interface NativeOptions {
   support: string;
   exportRoot?: string;
 }
+type InternalMethod = CommandMethod | "editor.materialize" | "media.materialize"
+  | "icloud.download.inspect" | "icloud.download.request" | "icloud.volume.inspect";
+class NativeCommandError extends Error {
+  constructor(readonly code: string, message: string) { super(message); }
+}
+
 export class NativeClient {
   private boot?: Promise<void>;
   constructor(readonly options: NativeOptions) {}
@@ -166,21 +172,22 @@ export class NativeClient {
     }
   }
   async request(
-    method: CommandMethod | "editor.materialize" | "media.materialize",
+    method: InternalMethod,
     args: Arguments,
+    timeoutMs?: number,
   ): Promise<unknown> {
     await this.ensureReady();
     try {
-      return await sendNative(this.options.socket, method, args);
+      return await sendNative(this.options.socket, method, args, timeoutMs);
     } catch (e) {
-      this.boot = undefined;
+      if (!(e instanceof NativeCommandError)) this.boot = undefined;
       throw e;
     }
   }
 }
 export function sendNative(
   socketPath: string,
-  method: CommandMethod | "editor.materialize" | "media.materialize",
+  method: InternalMethod,
   args: Arguments,
   timeout = 3_700_000,
 ): Promise<unknown> {
@@ -197,9 +204,7 @@ export function sendNative(
     };
     socket.setTimeout(timeout, () =>
       finish(
-        new Error(
-          "Native operation timed out; inspect saved plan before retrying",
-        ),
+        Object.assign(new Error("Native operation timed out; inspect saved plan before retrying"), { code: "NATIVE_TIMEOUT" }),
       ),
     );
     socket.on("error", (e) => finish(e));
@@ -219,7 +224,8 @@ export function sendNative(
         if (response.id !== id || response.protocolVersion !== 1)
           throw new Error("Native response identity mismatch");
         if (!response.ok)
-          throw new Error(
+          throw new NativeCommandError(
+            response.error?.code ?? "native-error",
             `${response.error?.code ?? "native-error"}: ${response.error?.message ?? "Command failed"}${response.error?.recovery ? " — " + response.error.recovery : ""}`,
           );
         if (typeof response.payload !== "string")

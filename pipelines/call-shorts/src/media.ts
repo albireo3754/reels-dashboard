@@ -9,9 +9,14 @@ export class FfmpegError extends Error {
   readonly hint = "macOS: brew install ffmpeg";
 }
 
-export function which(binary: string): string | null {
+/** Where Homebrew installs ffmpeg; an app started from Finder does not have them in PATH. */
+export const MEDIA_FALLBACK_DIRS = ["/opt/homebrew/bin", "/usr/local/bin"] as const;
+
+/** Searches `dirs` when given, otherwise PATH and then the Homebrew folders. */
+export function which(binary: string, dirs?: readonly string[]): string | null {
   if (binary.includes(path.sep)) return existsSync(binary) ? binary : null;
-  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
+  const search = dirs ?? [...(process.env.PATH ?? "").split(path.delimiter), ...MEDIA_FALLBACK_DIRS];
+  for (const dir of search) {
     if (!dir) continue;
     const candidate = path.join(dir, binary);
     if (existsSync(candidate)) return candidate;
@@ -19,14 +24,14 @@ export function which(binary: string): string | null {
   return null;
 }
 
-export function resolveFfmpeg(config?: Config): string | null {
+export function resolveFfmpeg(config?: Pick<Config, "ffmpegBin">, dirs?: readonly string[]): string | null {
   if (config?.ffmpegBin) return config.ffmpegBin;
-  return which("ffmpeg");
+  return which("ffmpeg", dirs);
 }
 
-export function resolveFfprobe(config?: Config): string | null {
+export function resolveFfprobe(config?: Pick<Config, "ffprobeBin">, dirs?: readonly string[]): string | null {
   if (config?.ffprobeBin) return config.ffprobeBin;
-  return which("ffprobe");
+  return which("ffprobe", dirs);
 }
 
 export function requireFfmpeg(config?: Config): string {

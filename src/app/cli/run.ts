@@ -169,6 +169,8 @@ const listReads: Partial<Record<ToolName, string>> = {
 function stateRead(tool: ToolName, input: Input) {
   // A render's project does not say whether its job started; the job list does.
   if (tool === "reels_start_render") return "reels status";
+  if (tool === "reels_cancel_icloud_download" && input.jobId)
+    return `reels get-icloud-download-job --job-id ${shellArg(input.jobId)}`;
   if (input.jobId)
     return `reels get-render-job --job-id ${shellArg(input.jobId)}`;
   if (input.formId) return `reels form-get --form-id ${shellArg(input.formId)}`;
@@ -211,6 +213,7 @@ function guidance(code: string, input: Input, tool: ToolName): Guidance {
         : {}),
     };
   }
+  if (code === "JOB_NOT_FOUND" || code === "COPY_NOT_FOUND") return { next: ["reels get-app-state"] };
   if (code === "RENDER_JOB_NOT_FOUND") return { next: ["reels status"] };
   if (code === "APP_OFFLINE") return { next: ["reels status"], hint: openApp };
   if (code === "UNKNOWN_TOOL")
@@ -534,6 +537,7 @@ const idSources: Record<string, Guidance> = {
     hint: "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id.",
   },
   jobId: { next: ["reels status"] },
+  copyId: { next: ["reels get-app-state"], hint: "Use a copyId from icloudDownloads.copies." },
   formId: { next: ["reels forms-list"] },
 };
 function idGuidance(name: ToolName, issues: readonly z.core.$ZodIssue[]) {

@@ -1,4 +1,5 @@
 import { photosFindInput } from "../../../shared/photos-find";
+import { photoReviewStates } from "../../../shared/photos-catalog";
 import { selectionQuery, selectionExecute, selectionUpdate } from "../../../shared/analysis-selection";
 import { editsTools } from "../../../shared/edits";
 import { clipUploadInput, coverPreferencesSchema } from "../../../shared/clip-upload";
@@ -12,6 +13,7 @@ import { analysisStart, analysisQuery, analysisCorrection } from "../../../share
 import { dashboardRevision, mergeProjectsSchema, linkEditSchema } from "../../../shared/production-project";
 import { z } from "zod";
 import { absolutePathSchema } from "../../../shared/path-schema";
+import { downloadStartInput, downloadIdInput, downloadGetInput, downloadCleanupInput } from "../../../shared/icloud-download";
 import { configureOutboundInput, icloudDeliveryInput, icloudStatusInput } from "../../../shared/icloud-delivery";
 import { publishReadinessInput } from "../../../shared/publish-readiness";
 import { blogExtractInput } from "../../../shared/blog-restore";
@@ -29,7 +31,7 @@ import { getScheduleRunsInput, getSchedulesInput, runScheduleNowInput, setSchedu
 
 /** Operating rules shared by the MCP server and the `reels` CLI. */
 export const agentGuidance =
-  "Use get_app_state first, then get_project before editing. Respect unsaved UI changes and updatedAt revisions. Keep place guide, captions and cover independent. Preview the requested frame and inspect the actual image. Render jobs must reach terminal state before claiming completion. Do not retry uncertain writes automatically. Each project has one saved iCloud outbound folder. Delivery updates its managed files and keeps prior versions locally; do not create folders per version. Local copy is not upload completion. Photos originals stay untouched by default: Photos tools only read, and imports copy the original into app storage. Blog publication requests use the desktop editor or the private publish-blog CLI command to open Herdr. Photos deletion, moving originals and arbitrary shell execution are unavailable through these tools. Content prose stays in the content workspace.";
+  "Use get_app_state first, then get_project before editing. Respect unsaved UI changes and updatedAt revisions. Keep place guide, captions and cover independent. Preview the requested frame and inspect the actual image. Render jobs must reach terminal state before claiming completion. Do not retry uncertain writes automatically. Each project has one saved iCloud outbound folder. Delivery updates its managed files and keeps prior versions locally; do not create folders per version. Local copy is not upload completion. Photos originals stay untouched by default: Photos tools only read, and imports copy the original into app storage. Saved Photos capture lists (photos_catalog) keep reviewed dates and included/excluded choices across restarts; re-index a saved date before relying on its list for an export or move, because the current run is the only proof the assets still exist. Blog publication requests use the desktop editor or the private publish-blog CLI command to open Herdr. Photos deletion, moving originals and arbitrary shell execution are unavailable through these tools. Content prose stays in the content workspace.";
 
 const id = z.string().uuid();
 const revision = z
@@ -100,6 +102,22 @@ export const toolDefinitions = {
   reels_set_project_outbound: {
     description: "Bind one persistent iCloud outbound directory to a project using get_content's revision. Repeated deliveries reuse this directory. Existing linked files can be adopted; unrelated files are not managed. A different directory is rejected once bound.",
     input: configureOutboundInput, readOnly: false,
+  },
+  reels_start_icloud_download: {
+    description: "Download explicitly selected iCloud Drive files or folders on this Mac. Preflights disk space. recursive includes subfolders; localCopy optionally creates a managed analysis copy. Poll get_icloud_download_job.",
+    input: downloadStartInput, readOnly: false,
+  },
+  reels_get_icloud_download_job: {
+    description: "Read a paged Drive download job, per-file hydration, copy progress and failures.",
+    input: downloadGetInput, readOnly: true,
+  },
+  reels_cancel_icloud_download: {
+    description: "Stop the app's download requests, observation and local copying. macOS may finish requests already submitted.",
+    input: downloadIdInput, readOnly: false,
+  },
+  reels_cleanup_icloud_download_copy: {
+    description: "Remove a registered local analysis copy by copyId after checking ownership. Discover IDs with get_app_state.",
+    input: downloadCleanupInput, readOnly: false,
   },
   reels_icloud_status: {
     description: "Read native iCloud upload states for explicit files inside the configured delivery root. Reuses PhotosIndex verification; no copies, Photos permission request, deletion, or waiting. completed means every file is uploaded, not uploading and error-free. Local download currency is reported separately.",
@@ -433,6 +451,33 @@ export const toolDefinitions = {
       pageSize: z.number().int().min(1).max(10),
     }),
     readOnly: true,
+  },
+  reels_photos_catalog: {
+    description:
+      "Read the saved Photos capture list: every date indexed through this app, its groups, asset counts, included/excluded choices and linked edit projects. Survives app and helper restarts, so a different date can be inspected without re-indexing. With localDate, returns that day's saved view; includeAssets adds per-asset metadata and review state (bounded by the saved list). Reads the app profile only: no Photos access, no originals copied. Use photos_catalog_verify before trusting a saved list for new work.",
+    input: z.strictObject({
+      localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      includeAssets: z.boolean().default(false),
+    }),
+    readOnly: true,
+  },
+  reels_photos_catalog_select: {
+    description:
+      "Record the review decision (included, excluded or undecided) for assets of one saved capture date, so it is restored after restart and visible to the desktop UI. Only the saved list changes: Photos originals, albums and metadata stay untouched. Asset IDs the saved list does not know are reported as unknownAssetIds and ignored. Nothing is exported, moved or deleted.",
+    input: z.strictObject({
+      localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      assetIds: z.array(nativeID).min(1).max(500),
+      state: z.enum(photoReviewStates),
+    }),
+    readOnly: false,
+  },
+  reels_photos_catalog_verify: {
+    description:
+      "Compare a saved Photos capture date with what Photos holds now. Re-indexes that date only when it is not the current in-memory index (this replaces the current date index, like photos_find), then records the new run and reports added and missing assets, index-run and permission changes, and which reviewed assets disappeared. A limited permission is reported as permission-limited, not as deletion. Reads Photos metadata only; no original is copied, moved or deleted, and an export or move must not be planned from the saved list before this passes.",
+    input: z.strictObject({
+      localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    }),
+    readOnly: false,
   },
   reels_import_photos_bundle: {
     description:

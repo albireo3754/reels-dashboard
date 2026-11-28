@@ -3,7 +3,7 @@ import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { apiIntake } from "../src/api-intake.js";
+import { apiIntake, prepareAudio } from "../src/api-intake.js";
 
 const now = Date.parse("2026-11-22T10:00:00Z");
 const iso = (diff: number) => new Date(now + diff).toISOString();
@@ -100,3 +100,22 @@ test("ambiguous transcription failure is never sent automatically again", async 
   await assert.rejects(apiIntake(recording, true, configured), /이미 시도/);
   assert.equal(count, 1);
 }));
+test("audio extraction uses FFMPEG_BIN/FFPROBE_BIN and a launchd-safe PATH", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "call-prepare-test-"));
+  try {
+    const source = path.join(root, "source.wav");
+    await writeFile(source, "synthetic recording", { mode: 0o600 });
+    const calls = path.join(root, "calls.txt");
+    const ffprobe = path.join(root, "fake-ffprobe");
+    const ffmpeg = path.join(root, "fake-ffmpeg");
+    await writeFile(ffprobe, `#!/bin/sh\necho "ffprobe $PATH" >> '${calls}'\necho 61\n`, { mode: 0o700 });
+    await writeFile(ffmpeg, `#!/bin/sh\necho "ffmpeg $PATH" >> '${calls}'\nfor last; do :; done\nprintf fake > "$last"\n`, { mode: 0o700 });
+    const audio = await prepareAudio(source, { PATH: "/usr/bin:/bin", FFMPEG_BIN: ffmpeg, FFPROBE_BIN: ffprobe });
+    assert.equal(audio.seconds, 61);
+    assert.equal(audio.bytes.byteLength, 4);
+    const log = await readFile(calls, "utf8");
+    assert.match(log, /^ffprobe \/usr\/bin:\/bin:\/opt\/homebrew\/bin:\/usr\/local\/bin$/m, "the child PATH still reaches Homebrew");
+    assert.match(log, /^ffmpeg /m);
+    await assert.rejects(prepareAudio(source, { PATH: "/usr/bin:/bin", FFMPEG_BIN: path.join(root, "absent"), FFPROBE_BIN: ffprobe }), /로컬 음성 추출 실패/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

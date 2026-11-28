@@ -4,6 +4,7 @@ import Foundation
 /// Configuration shared by the CLI and its bundled macOS helper.
 public struct NativeRuntimeConfiguration: Equatable, Sendable {
     public let socketPath: String
+    public let cloudDocsRoot: URL
     public let exportRoot: URL
     public let supportRoot: URL
 
@@ -36,6 +37,7 @@ public struct NativeRuntimeConfiguration: Equatable, Sendable {
             "PHOTOSINDEX_SOCKET_PATH", flag: "--photosindex-socket",
             fallback: "/tmp/reels-photosindex-\(userID).sock"
         )
+        cloudDocsRoot = homeDirectory.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
         exportRoot = URL(fileURLWithPath: try value(
             "PHOTOSINDEX_EXPORT_ROOT", flag: "--photosindex-export-root",
             fallback: homeDirectory.appendingPathComponent(

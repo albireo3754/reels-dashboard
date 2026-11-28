@@ -7,6 +7,7 @@ import { ConfigError, NeedsHumanError, TranscribeError, UsageError } from "./err
 import { requireFfmpeg, run, which } from "./media.js";
 import { stripFence } from "./providers.js";
 import type { StateStore } from "./state.js";
+import { bestTranscriptOverlap } from "./transcript-overlap.js";
 import type { SpeakerRole, Transcript, TranscriptSegment } from "./types.js";
 
 export const ROLE_NAMES: Record<string, string> = { GF: "여자", BF: "남자" };
@@ -172,18 +173,7 @@ export function segmentAt(
   end: number,
   role?: SpeakerRole,
 ): TranscriptSegment | null {
-  let best: TranscriptSegment | null = null;
-  let bestOverlap = 0;
-  for (const segment of transcript.segments) {
-    const segmentRole = transcript.speakerMap[segment.speaker] ?? segment.speaker;
-    if (role && segmentRole !== role) continue;
-    const overlap = Math.min(end, segment.end) - Math.max(start, segment.start);
-    if (overlap > bestOverlap) {
-      best = segment;
-      bestOverlap = overlap;
-    }
-  }
-  return best;
+  return bestTranscriptOverlap(transcript, start, end, role)?.segment ?? null;
 }
 
 export function normalizeCommand(ffmpeg: string, src: string, dest: string): string[] {

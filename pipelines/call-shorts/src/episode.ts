@@ -2,6 +2,7 @@ import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 import type { Episode, EpisodeCut, Transcript } from "./types.js";
+import { bestTranscriptOverlap } from "./transcript-overlap.js";
 
 export const MIN_CUTS = 5;
 export const MAX_CUTS = 8;
@@ -296,33 +297,23 @@ function checkAgainstTranscript(
   transcript: Transcript,
   issues: string[],
 ): void {
-  let best: { start: number; end: number; text: string } | null = null;
-  let bestOverlap = 0;
-  for (const segment of transcript.segments) {
-    const role = transcript.speakerMap[segment.speaker] ?? segment.speaker;
-    if (role !== speaker) continue;
-    const overlap = Math.min(srcEnd, segment.end) - Math.max(srcStart, segment.start);
-    if (overlap > bestOverlap) {
-      best = segment;
-      bestOverlap = overlap;
-    }
-  }
+  const best = bestTranscriptOverlap(transcript, srcStart, srcEnd, speaker);
   if (!best) {
     issues.push(`${label}.sourceRange(${srcStart.toFixed(1)}~${srcEnd.toFixed(1)}s)에 ${speaker} 발화가 없습니다 — 실제 통화 구간을 쓰세요`);
     return;
   }
-  if (bestOverlap < 0.3) {
-    issues.push(`${label}.sourceRange가 ${speaker} 발화와 ${bestOverlap.toFixed(2)}s만 겹칩니다`);
+  if (best.overlap < 0.3) {
+    issues.push(`${label}.sourceRange가 ${speaker} 발화와 ${best.overlap.toFixed(2)}s만 겹칩니다`);
     return;
   }
   if (position === 0 && caption) {
-    const said = normalizeForMatch(best.text);
+    const said = normalizeForMatch(best.segment.text);
     const quoted = normalizeForMatch(caption);
     if (quoted && said) {
       let hit = 0;
       for (const char of quoted) if (said.includes(char)) hit += 1;
       if (hit / quoted.length < 0.6) {
-        issues.push(`${label}.caption이 실제 발화 인용이 아닙니다: '${caption}' vs 원문 '${best.text}'`);
+        issues.push(`${label}.caption이 실제 발화 인용이 아닙니다: '${caption}' vs 원문 '${best.segment.text}'`);
       }
     }
   }

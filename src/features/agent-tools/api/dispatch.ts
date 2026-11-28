@@ -55,6 +55,7 @@ export interface AgentPorts {
   clipUpload?: import("../../../shared/clip-upload").ClipUploadBridge;
   gif?: import("../../../shared/gif-convert").GifConvertBridge;
   slowmo?: import("../../../shared/slowmo").SlowmoBridge;
+  downloads?: import("../../../shared/icloud-download").DownloadPort;
   icloud?: import("../../../shared/icloud-delivery").ICloudBridge;
   forms?: import("../../../shared/workflow").WorkflowBridge;
   inputForms?: {open(input:unknown):Promise<unknown>};
@@ -112,10 +113,12 @@ export interface AgentPorts {
   }>;
   open(project: EditorProject): void;
   photos(method: CommandMethod, args: Arguments): Promise<unknown>;
+  /** Saved multi-date Photos catalog shared by the desktop UI and MCP. */
+  photosCatalog?: import("../../../shared/photos-catalog").PhotosCatalogBridge;
 }
 export function createAgentDispatch(ports: AgentPorts) {
   const { editor, session } = ports;
-  const port = <K extends "instagramInsights" | "planning" | "coverPreferences" | "icloud" | "blog" | "blogComments" | "scheduler" | "analysis" | "analysisSelection">(
+  const port = <K extends "instagramInsights" | "planning" | "coverPreferences" | "icloud" | "downloads" | "blog" | "blogComments" | "scheduler" | "analysis" | "analysisSelection" | "photosCatalog">(
     name: K,
   ): NonNullable<AgentPorts[K]> => {
     const value = ports[name];
@@ -180,6 +183,10 @@ export function createAgentDispatch(ports: AgentPorts) {
       case "reels_set_project_outbound":
         session.assertWritable();
         return port("icloud").configure(input);
+      case "reels_start_icloud_download": return port("downloads").start(input);
+      case "reels_get_icloud_download_job": return port("downloads").get(input);
+      case "reels_cancel_icloud_download": return port("downloads").cancel(input.jobId);
+      case "reels_cleanup_icloud_download_copy": return port("downloads").cleanup(input.copyId);
       case "reels_icloud_status":
         return port("icloud").status(input.paths);
       case "reels_start_icloud_delivery":
@@ -296,6 +303,7 @@ export function createAgentDispatch(ports: AgentPorts) {
           busy: editor.busy,
           runtime: await editor.runtime(),
           jobs: editor.activeJobs(),
+          icloudDownloads: await ports.downloads?.list() ?? { jobs: [], copies: [] },
           deliveries: await ports.icloud?.list() ?? [],
         };
       case "reels_list_projects": {
@@ -419,6 +427,17 @@ export function createAgentDispatch(ports: AgentPorts) {
           "page-size": String(input.pageSize),
           samples: String(input.pageSize),
         });
+      case "reels_photos_catalog":
+        return input.localDate
+          ? port("photosCatalog").day({
+              localDate: input.localDate,
+              includeAssets: input.includeAssets,
+            })
+          : port("photosCatalog").overview();
+      case "reels_photos_catalog_select":
+        return port("photosCatalog").select(input);
+      case "reels_photos_catalog_verify":
+        return port("photosCatalog").verify({ localDate: input.localDate });
       case "reels_import_photos_bundle":
         session.assertWritable();
         if (editor.busy) throw new Error("BUSY");

@@ -17,7 +17,7 @@ import {
   safeDocumentName,
   resolveGrantedFile,
 } from "../../src/shared/lib/storage";
-import { validateRequest, sendNative } from "../../src/desktop/native";
+import { validateRequest, sendNative, NativeClient } from "../../src/desktop/native";
 test("request validation rejects arbitrary methods, flags, NUL and untyped args", () => {
   assert.throws(() => validateRequest("shell", {}));
   assert.throws(() => validateRequest("status", { output: "/tmp/a" }));
@@ -123,4 +123,24 @@ test("native protocol unwraps Swift Data and preserves code/recovery errors", as
     await new Promise<void>((r) => server.close(() => r()));
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("Drive command timeout is bounded and application errors keep the helper boot", async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "drive-native-"));
+  const sock = path.join(root, "s");
+  const cli = path.join(root, "helper");
+  await writeFile(cli, '#!/bin/sh\necho ready >> "$PHOTOSINDEX_SUPPORT_ROOT/boots"\necho \'{"protocolVersion":1}\'\n', { mode: 0o700 });
+  const server = createServer(socket => {
+    socket.on("data", bytes => {
+      const request = JSON.parse(String(bytes));
+      if (request.arguments.path === "/slow") return;
+      socket.end(JSON.stringify({ protocolVersion: 1, id: request.id, ok: false, error: { code: "denied", message: "fixture" } }) + "\n");
+    });
+  });
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(sock, resolve));
+  t.after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); await rm(root, { recursive: true }); });
+  const client = new NativeClient({ cli, app: root, socket: sock, support: root });
+  for (let i = 0; i < 2; i++) await assert.rejects(client.request("icloud.download.inspect", { path: "/denied" }, 1000), {code: "denied"});
+  assert.equal(await readFile(path.join(root, "boots"), "utf8"), "ready\n");
+  await assert.rejects(client.request("icloud.download.inspect", { path: "/slow" }, 20), { code: "NATIVE_TIMEOUT" });
 });

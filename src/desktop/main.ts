@@ -73,23 +73,37 @@ import { installCli } from "./cli-install";
 import { APP_NAME, DEV_BUILD_ARGUMENT, appDisplayName } from "./build-identity";
 import { connectAgent } from "../app/automation";
 import { AgentSession } from "../entities/agent-session";
-import { ContentLibrary, BoardMedia, ICloudDelivery, ClipUpload } from "../features/content-library";
+import { ContentLibrary, BoardMedia, ICloudDownload, ICloudDelivery, ClipUpload } from "../features/content-library";
 import { GifConverter } from "../features/gif-convert";
 import { SLOWMO_DEFAULT_SPEED } from "../shared/slowmo";
 import { SlowmoService } from "../features/slowmo";
+import type { DriveStatus, DriveVolume } from "../shared/icloud-download";
 import { icloudStatusInput, type ICloudUploadStatus } from "../shared/icloud-delivery";
 import { EditorService, type BundleAsset, type MaterializedMedia } from "../features/reel-editing";
 import { RouteLibrary } from "./route-library";
 import { CardNewsService } from "./card-news";
 import type { EditorBridge } from "../shared/editor";
 import { NativeClient, validateRequest } from "./native";
+import { PhotosCatalogStore } from "./photos-catalog";
+import {
+  photosCatalogDayInput,
+  photosCatalogSelectInput,
+  photosCatalogVerifyInput,
+} from "../shared/photos-catalog";
 import {
   LocalStore,
   resolveGrantedFile,
   safeDocumentName,
 } from "../shared/lib/storage";
 import { toSnapshot } from "../shared/data";
-import type { Arguments, Inspection } from "../shared/contracts";
+import type {
+  Arguments,
+  CommandMethod,
+  Groups,
+  GroupDetail,
+  Inspection,
+  Status,
+} from "../shared/contracts";
 import { createDemoBridge } from "../shared/demo";
 if (process.env.REELS_USER_DATA)
   app.setPath("userData", path.resolve(process.env.REELS_USER_DATA));
@@ -368,6 +382,14 @@ async function awaitReady() {
     try { return await clipUpload.create(input); }
     finally { activeOperations--; }
   };
+  const downloads = new ICloudDownload({
+    home: os.homedir(), userData: root, root: path.join(os.homedir(), "Library/Mobile Documents/com~apple~CloudDocs"),
+    provider: {
+      inspect: file => native.request("icloud.download.inspect", { path: file }, 15_000) as Promise<DriveStatus>,
+      request: (file, identity) => native.request("icloud.download.request", { path: file, ...identity }, 15_000) as Promise<DriveStatus>,
+      volume: file => native.request("icloud.volume.inspect", { path: file }, 15_000) as Promise<DriveVolume>,
+    },
+  });
   const icloudDelivery = new ICloudDelivery(
     contentLibrary,
     path.resolve(process.env.PHOTOSINDEX_EXPORT_ROOT ?? path.join(os.homedir(), "Library/Mobile Documents/com~apple~CloudDocs/Naver Clip")),
@@ -389,6 +411,128 @@ async function awaitReady() {
     if (detail.indexRunID !== selection.indexRunID)
       throw new Error("stale-index-run: 날짜를 다시 색인하고 그룹을 다시 조회해주세요.");
     return detail.assets;
+  };
+  /**
+   * 여러 날짜의 촬영 목록·선별 상태. UI와 MCP가 같은 `photos-catalog.json`을
+   * 보고, 색인·그룹 조회 응답에서 자동으로 채운다. 기록 실패는 원래 Photos
+   * 호출 결과를 막지 않는다.
+   */
+  const photosCatalog = new PhotosCatalogStore(root);
+  const photosCall = (method: CommandMethod, args: Arguments) =>
+    photosDemo ? demo.request(method, args) : native.request(method, args);
+  const photosPermission = async () =>
+    ((await photosCall("status", {})) as Status).permission;
+  /** 방금 색인한 날짜: groups.list 응답만으로는 날짜를 알 수 없을 때 쓴다. */
+  let photosIndexDate: string | undefined;
+  /** groups.show/inspect의 자산을 저장 목록 상세로 줄인다. */
+  const catalogAssets = (
+    assets: Array<{
+      id: string;
+      mediaKind: "photo" | "video";
+      publicFilename?: string;
+      capturedAt?: string;
+      durationSeconds: number;
+    }>,
+  ) =>
+    assets.map((asset) => ({
+      id: asset.id,
+      mediaKind: asset.mediaKind,
+      ...(asset.publicFilename ? { publicFilename: asset.publicFilename } : {}),
+      ...(asset.capturedAt ? { capturedAt: asset.capturedAt } : {}),
+      ...(asset.mediaKind === "video"
+        ? { durationSeconds: asset.durationSeconds }
+        : {}),
+    }));
+  const recordPhotosCatalog = async (
+    method: CommandMethod,
+    args: Arguments,
+    result: unknown,
+  ) => {
+    try {
+      if (method === "sync") {
+        const sync = result as { indexRunID: string; localDate: string };
+        photosIndexDate = sync.localDate;
+        await photosCatalog.beginIndex({
+          localDate: sync.localDate,
+          indexRunId: sync.indexRunID,
+          permission: await photosPermission(),
+        });
+        return;
+      }
+      if (method === "groups.list") {
+        const groups = result as Groups;
+        const localDate =
+          args.date ?? groups.groups[0]?.localDate ?? photosIndexDate;
+        if (!localDate) return;
+        photosIndexDate = localDate;
+        await photosCatalog.recordGroups({
+          localDate,
+          indexRunId: groups.indexRunID,
+          level: groups.level,
+          groups: groups.groups,
+        });
+        return;
+      }
+      if (method === "groups.show") {
+        const detail = result as GroupDetail;
+        await photosCatalog.enrich({
+          localDate: detail.group.localDate,
+          indexRunId: detail.indexRunID,
+          assets: catalogAssets(detail.assets),
+        });
+        return;
+      }
+      if (method === "groups.inspect") {
+        const inspection = result as Inspection;
+        if (!photosIndexDate) return;
+        await photosCatalog.enrich({
+          localDate: photosIndexDate,
+          indexRunId: inspection.indexRunID,
+          assets: catalogAssets(inspection.packet.assets),
+        });
+      }
+    } catch (error) {
+      console.warn(
+        "[photos-catalog]",
+        error instanceof Error ? error.message : error,
+      );
+    }
+  };
+  /**
+   * 저장된 날짜를 현재 Photos와 대조한다. 그 날짜가 지금 메모리 색인이 아니면
+   * 다시 색인한다(현재 날짜 색인을 바꾼다). 원본은 읽기만 한다.
+   */
+  const verifyPhotosCatalogDay = async (localDate: string) => {
+    const permission = await photosPermission();
+    let groups: Groups;
+    try {
+      groups = (await photosCall("groups.list", {
+        date: localDate,
+        level: "fine",
+      })) as Groups;
+    } catch (error) {
+      if (!/index-date-mismatch/.test(String(error))) throw error;
+      const sync = (await photosCall("sync", { date: localDate })) as {
+        indexRunID: string;
+      };
+      photosIndexDate = localDate;
+      await photosCatalog.beginIndex({
+        localDate,
+        indexRunId: sync.indexRunID,
+        permission,
+      });
+      groups = (await photosCall("groups.list", {
+        date: localDate,
+        level: "fine",
+      })) as Groups;
+    }
+    return photosCatalog.recordGroups({
+      localDate,
+      indexRunId: groups.indexRunID,
+      permission,
+      level: groups.level,
+      groups: groups.groups,
+    });
   };
   const demoMedia = demoMaterializer({
     supportRoot: path.join(root, "native"),
@@ -442,6 +586,14 @@ async function awaitReady() {
     groupAssets: photosGroupAssets,
     reveal: (file) => shell.showItemInFolder(file),
     changed: (project) => emit("agent:project-changed", project),
+    catalogEdits: (links) => {
+      void photosCatalog.linkEdits(links).catch((error) =>
+        console.warn(
+          "[photos-catalog] 편집 연결 기록",
+          error instanceof Error ? error.message : error,
+        ),
+      );
+    },
     renderStarted: (job) => emit("agent:render-started", job),
   });
   const runPreview = promisify(execFile);
@@ -545,7 +697,7 @@ async function awaitReady() {
       : dialog.showMessageBoxSync(options);
   };
   const workBusy = () =>
-    activeOperations > 0 || shutdown.busy || editorService.busy || slowmo.busy || cardNews.busy || icloudDelivery.busy || instagramInsights.busy;
+    activeOperations > 0 || shutdown.busy || editorService.busy || slowmo.busy || cardNews.busy || icloudDelivery.busy || downloads.busy || instagramInsights.busy;
   const confirmAbortJobs = () =>
     messageBox({
       type: "warning",
@@ -631,9 +783,10 @@ async function awaitReady() {
     boardMedia.dispose();
     void shutdown.run(
       () =>
-        // A running schedule stops first (process group, then its Aside session) and is recorded as interrupted.
-        Promise.resolve(scheduler?.dispose())
-          .catch((error) => console.error("Scheduler close failed:", error))
+        Promise.all([
+          downloads.dispose(),
+          Promise.resolve(scheduler?.dispose()).catch(error => console.error("Scheduler close failed:", error)),
+        ])
           .then(() => editorService.dispose())
           .then(() => canonicalEditor.dispose())
           .then(() =>
@@ -925,6 +1078,30 @@ async function awaitReady() {
         if (input[key]) await resolveGrantedFile(input[key], grants);
       if (input.to && !destinations.has(input.to))
         throw new Error("Choose a destination directory first");
+      if (method === "export.plan" || method === "move.plan") {
+        // 저장된 목록으로 만든 계획은 현재 자산과 대조를 통과해야 한다.
+        const decision = await (input.decision
+          ? readFile(input.decision, "utf8")
+          : Promise.reject(new Error("no decision file")))
+          .then((text) => JSON.parse(text) as Record<string, unknown>)
+          .catch(() => undefined);
+        if (
+          decision &&
+          typeof decision.indexRunID === "string" &&
+          Array.isArray(decision.includedAssetIDs)
+        ) {
+          const check = await photosCatalog.check({
+            indexRunId: decision.indexRunID,
+            ...(typeof decision.groupID === "string"
+              ? { groupId: decision.groupID }
+              : {}),
+            assetIds: decision.includedAssetIDs.filter(
+              (id): id is string => typeof id === "string",
+            ),
+          });
+          if (!check.allowed) throw new Error(check.message);
+        }
+      }
       if (method === "move.apply") {
         const result = await dialog.showMessageBox(window, {
           type: "warning",
@@ -949,6 +1126,7 @@ async function awaitReady() {
       const result = photosDemo
         ? await demo.request(method, demoInput)
         : await native.request(method, input);
+      await recordPhotosCatalog(method, input, result);
       if (method === "groups.inspect" && !photosDemo) {
         const inspection = result as Inspection;
         for (const sample of inspection.sampleFiles) {
@@ -984,6 +1162,19 @@ async function awaitReady() {
     app.relaunch();
     app.quit();
   });
+  handle("photosCatalog:overview", () => photosCatalog.overview());
+  handle("photosCatalog:day", (value: unknown) => {
+    const input = photosCatalogDayInput.parse(value);
+    return photosCatalog.day(input.localDate, {
+      includeAssets: input.includeAssets ?? false,
+    });
+  });
+  handle("photosCatalog:select", (value: unknown) =>
+    photosCatalog.select(photosCatalogSelectInput.parse(value)),
+  );
+  handle("photosCatalog:verify", (value: unknown) =>
+    verifyPhotosCatalogDay(photosCatalogVerifyInput.parse(value).localDate),
+  );
   handle("cover-preferences:get", () => coverPreferences.get());
   handle("planning:get", () => planning.get());
   handle("planning:update", (input: unknown) => planning.update(input));
@@ -1379,6 +1570,7 @@ async function awaitReady() {
       gif: { convert: convertGif },
       slowmo,
       icloud: icloudDelivery,
+      downloads,
       editor: editorService,
       session: agentSession,
       dashboard: () => store.load(),
@@ -1422,6 +1614,12 @@ async function awaitReady() {
       },
       open: (project) => emit("agent:project-opened", project),
       photos: requestPhotos,
+      photosCatalog: {
+        overview: () => photosCatalog.overview(),
+        day: (input) => photosCatalog.day(input.localDate, { includeAssets: input.includeAssets ?? false }),
+        select: (input) => photosCatalog.select(input),
+        verify: (input) => verifyPhotosCatalogDay(input.localDate),
+      },
     }, requestWorkflow);
     closeAgent = agent.close;
     if ("error" in agent.mcp)
