@@ -86,3 +86,77 @@ test("크레딧이 꺼져 있으면 Whisper 결과만 두고 이유를 돌려준
     await assert.rejects(stat(path.join(root, "transcript.api.json")));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
+
+const series = (prefix: string, count: number, from: number, step: number) =>
+  Array.from({ length: count }, (_, i) => ({ word: ` ${prefix}${i}`, start: from + i * step, end: from + i * step + step * 0.9 }));
+const monotonic = (rows: { start: number }[]) => rows.every((row, i) => i === 0 || row.start >= rows[i - 1].start);
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+
+test("한쪽 앞부분에 잡음이 길게 붙어도 첫 문장부터 시각이 맞는다", () => {
+  const noise = Array.from({ length: 24 }, (_, i) => ({ word: " 어", start: i * 0.5, end: i * 0.5 + 0.4 }));
+  const speech = series("말", 600, 12, 0.4);
+  const aligned = alignApiText([...noise, ...speech], speech.map(w => w.word.trim()).join(" "));
+  const at = (word: string) => aligned.find(w => w.word === word)!;
+  assert.equal(at("말0").start, 12);
+  assert.equal(at("말300").start, r3(12 + 300 * 0.4));
+  assert.equal(at("말599").start, r3(12 + 599 * 0.4));
+  assert.equal(aligned.filter(w => w.match === 1).length, 600);
+  assert.ok(monotonic(aligned));
+});
+
+test("API에만 있는 문장이 앞에 붙어도 뒤따르는 Whisper 문장의 시각이 유지된다", () => {
+  const speech = series("말", 400, 0, 0.6);
+  const extra = Array.from({ length: 120 }, (_, i) => `환각${i}`);
+  const aligned = alignApiText(speech, [...extra, ...speech.map(w => w.word.trim())].join(" "));
+  const at = (word: string) => aligned.find(w => w.word === word)!;
+  assert.ok(at("말0").start <= 0.6 + 1e-9);
+  assert.equal(at("말399").start, r3(399 * 0.6));
+  assert.equal(aligned.filter(w => w.match === 1).length, 400);
+  // The API-only opening stays inside the timeline instead of piling onto the last word.
+  assert.ok(at("환각119").end <= at("말1").start + 1e-9);
+  assert.ok(monotonic(aligned));
+});
+
+test("한쪽이 수십 초를 빠뜨리면 남은 문장의 시각은 그대로 두고 빠진 구간만 사이에 펼친다", () => {
+  const before = series("앞", 300, 0, 0.2);
+  const after = series("뒤", 300, 100, 0.2);
+  const gap = Array.from({ length: 120 }, (_, i) => `중간${i}`);
+  const aligned = alignApiText([...before, ...after], [...before.map(w => w.word.trim()), ...gap, ...after.map(w => w.word.trim())].join(" "));
+  const at = (word: string) => aligned.find(w => w.word === word)!;
+  assert.ok(at("앞299").end >= r3(299 * 0.2) && at("앞299").end <= r3(299 * 0.2 + 0.18));
+  assert.equal(at("뒤0").start, 100);
+  assert.equal(at("뒤299").start, r3(100 + 299 * 0.2));
+  // Interpolated words spread across the 40 s the Whisper words skip, not one instant.
+  assert.ok(at("중간0").start >= at("앞299").end - 1e-9);
+  assert.ok(at("중간119").end > 90 && at("중간119").end <= 100);
+  assert.ok(at("중간119").end - at("중간0").start > 30);
+  assert.ok(monotonic(aligned));
+});
+
+test("30분이 넘는 원본도 제한 시간 안에 시각을 유지한 채 정렬한다", () => {
+  const words = series("단어", 5700, 0, 1 / 3);
+  const text = words.map((w, i) => (i % 97 === 0 ? "음 " : "") + w.word.trim()).join(" ");
+  const started = performance.now();
+  const aligned = alignApiText(words, text);
+  const elapsed = performance.now() - started;
+  const at = (word: string) => aligned.find(w => w.word === word)!;
+  assert.equal(at("단어0").start, 0);
+  assert.equal(at("단어2849").start, r3(2849 / 3));
+  assert.equal(at("단어5699").start, r3(5699 / 3));
+  assert.equal(aligned.filter(w => w.match === 1).length, 5700);
+  assert.ok(monotonic(aligned));
+  assert.ok(elapsed < 25_000, `30분 정렬이 ${Math.round(elapsed)}ms 걸렸다`);
+});
+
+test("띠 밖으로 밀리는 큰 누락·추가가 있어도 시각이 뒤집히지 않는다", () => {
+  const noise = Array.from({ length: 900 }, (_, i) => ({ word: " 잡음", start: i * 0.05, end: i * 0.05 + 0.04 }));
+  const speech = series("말", 2000, 45, 0.5);
+  const aligned = alignApiText([...noise, ...speech], speech.map(w => w.word.trim()).join(" "));
+  const at = (word: string) => aligned.find(w => w.word === word)!;
+  assert.equal(at("말0").start, 45);
+  assert.equal(at("말1999").start, r3(45 + 1999 * 0.5));
+  assert.equal(aligned.filter(w => w.match === 1).length, 2000);
+  assert.ok(monotonic(aligned));
+  // Everything stays inside the Whisper timeline.
+  assert.ok(aligned.every(w => w.start >= 0 && w.end <= 45 + 2000 * 0.5));
+});

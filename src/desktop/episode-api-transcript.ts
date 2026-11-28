@@ -79,12 +79,22 @@ export function alignApiText(words: TimedWord[], text: string): ApiWord[] {
   out.forEach((o, k) => { o.match = seen[k] ? round(o.match / seen[k]) : 0; });
   // Tokens without aligned characters (API-only words, punctuation) take the gap between neighbours.
   const last = words.length ? words[words.length - 1].end : 0;
+  // Earliest Whisper word start after `t`. When the next aligned token does not advance past
+  // a run of unmatched tokens (one side skipped a stretch), spreading the run over its own
+  // Whisper gap keeps it from collapsing into a single instant.
+  const starts = words.map(w => w.start);
+  const nextStart = (t: number) => {
+    let lo = 0, hi = starts.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (starts[mid] > t) hi = mid; else lo = mid + 1; }
+    return lo < starts.length ? starts[lo] : last;
+  };
   for (let k = 0; k < out.length; k++) {
     if (Number.isFinite(out[k].start)) continue;
     let p = k - 1; while (p >= 0 && !Number.isFinite(out[p].end)) p--;
     let n = k + 1; while (n < out.length && !Number.isFinite(out[n].start)) n++;
     const a = p >= 0 ? out[p].end : (words[0]?.start ?? 0);
-    const b = n < out.length ? out[n].start : last;
+    let b = n < out.length ? out[n].start : last;
+    if (!(b > a)) b = nextStart(a);
     const span = Math.max(0, b - a) / (n - p);
     out[k].start = a + span * (k - p - 1);
     out[k].end = a + span * (k - p);
