@@ -146,6 +146,30 @@ test("re-indexing the same date reports added and deleted assets and keeps revie
   assert.equal(again.day.assets.asset_v.availability, "present");
 });
 
+test("an asset keeps its review when a later index puts it in another group", () => {
+  const first = firstIndex(emptyPhotosCatalog());
+  const selected = setPhotosReview(first.catalog, {
+    localDate: "2026-11-01",
+    assetIds: ["asset_p1"],
+    state: "included",
+    now: at("2026-11-01T10:05:00Z"),
+  }).catalog;
+  const regrouped = recordPhotosDay(selected, {
+    localDate: "2026-11-01",
+    indexRunId: "run_2",
+    permission: "authorized",
+    level: "coarse",
+    groups: [group("session_a", ["asset_v", "asset_p1", "asset_p2"])],
+    now: at("2026-11-01T12:00:00Z"),
+  });
+  // 같은 자산 ID는 다른 그룹·다른 실행에서도 같은 자산이다.
+  assert.equal(regrouped.day.assets.asset_p1.review, "included");
+  assert.equal(regrouped.day.assets.asset_p1.groupId, "session_a");
+  assert.equal(regrouped.day.assets.asset_p1.lastSeenRunId, "run_2");
+  assert.equal(regrouped.verification?.added, 0);
+  assert.equal(regrouped.verification?.missing, 0);
+});
+
 test("a limited permission explains missing assets instead of calling them deleted", () => {
   const first = firstIndex(emptyPhotosCatalog());
   const again = recordPhotosDay(first.catalog, {
