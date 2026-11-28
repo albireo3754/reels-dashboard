@@ -1,6 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { link, mkdir, open, opendir, rmdir, unlink } from "node:fs/promises";
+import {
+  link,
+  lstat,
+  mkdir,
+  open,
+  opendir,
+  rmdir,
+  unlink,
+} from "node:fs/promises";
 import path from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -65,6 +73,11 @@ async function optionalStamp(file: string) {
     return await checked(file);
   } catch (e) {
     if (!isMissing(e)) throw e;
+    // A dangling link is an existing, unmanaged entry.
+    const link = await lstat(file).catch((error) => {
+      if (!isMissing(error)) throw error;
+    });
+    if (link) fail("UNSAFE_PATH", file);
     return null;
   }
 }
@@ -97,10 +110,14 @@ export class DownloadCopies {
   }
   async plan(directory: string, key: string) {
     const parent = await this.location(directory);
-    const entry = (await this.read()).find(
-      (e) =>
-        e.state !== "removed" &&
-        normalized(e.directory) === normalized(directory),
+    const entries = (await this.read()).filter((e) => e.state !== "removed");
+    const folded = normalized(directory).toLowerCase();
+    for (const existing of entries) {
+      const other = normalized(existing.directory).toLowerCase();
+      if (within(other, folded) || within(folded, other)) conflict(directory);
+    }
+    const entry = entries.find(
+      (e) => normalized(e.directory) === normalized(directory),
     );
     if (entry) {
       if (entry.key !== key || entry.state !== "owned") conflict(directory);
@@ -149,19 +166,40 @@ export class DownloadCopies {
     if (!sameId(entry.root, await checked(entry.directory)))
       conflict(entry.directory);
   }
-  async reuse(entry: Entry, f: SelectedFile, source: Signature) {
+  async reusable(entry: Entry, f: SelectedFile) {
     const old = entry.files.find((x) => x.relative === f.relative);
-    if (!old) return false;
+    if (!old) return;
     await this.root(entry);
     if (
-      old.sourcePath !== f.source ||
-      !sameFile(old.source, source) ||
+      normalized(old.sourcePath) !== normalized(f.source) ||
       !sameFile(
         old.stamp,
         await checked(path.join(entry.directory, f.relative)),
       )
     )
       conflict(f.relative);
+    if (old.source.size !== f.original.size) fail("SOURCE_CHANGED", f.source);
+    return old;
+  }
+  async reuse(
+    entry: Entry,
+    f: SelectedFile,
+    source: Signature,
+    hydrated: boolean,
+  ) {
+    const old = await this.reusable(entry, f);
+    if (!old) return false;
+    if (!sameFile(old.source, source)) {
+      if (
+        !hydrated ||
+        old.source.dev !== source.dev ||
+        old.source.size !== source.size
+      )
+        fail("SOURCE_CHANGED", f.source);
+      old.sourcePath = normalized(f.source);
+      old.source = source;
+      await this.save(entry);
+    }
     return true;
   }
   async copy(
@@ -270,7 +308,7 @@ export class DownloadCopies {
       await link(temporary, destination); // atomic publication, EEXIST preserves a foreign file
       entry.files.push({
         relative: file.relative,
-        sourcePath: file.source,
+        sourcePath: normalized(file.source),
         source: resident,
         stamp: staged,
         sha256: hash.digest("hex"),
@@ -278,12 +316,16 @@ export class DownloadCopies {
       await this.save(entry);
     } finally {
       await source.close();
-      if (
-        owned &&
-        sameId(dirStamp, await checked(dir)) &&
-        sameId(owned, await checked(temporary))
-      )
-        await unlink(temporary);
+      if (owned) {
+        const parent = await optionalStamp(dir);
+        if (parent && sameId(dirStamp, parent)) {
+          const staged = await optionalStamp(temporary);
+          if (staged && sameId(owned, staged))
+            await unlink(temporary).catch((error) => {
+              if (!isMissing(error)) throw error;
+            });
+        }
+      }
     }
   }
   private async verify(entry: Entry) {
@@ -328,10 +370,11 @@ export class DownloadCopies {
       removedBytes,
     });
     if (entry.state === "removed") return result("alreadyRemoved");
-    if (entry.state === "deleting" && !(await optionalStamp(entry.directory))) {
+    await this.location(entry.directory);
+    if (!(await optionalStamp(entry.directory))) {
       entry.state = "removed";
       await this.save(entry);
-      return result("removed");
+      return result("alreadyRemoved");
     }
     await this.verify(entry);
     entry.state = "deleting";

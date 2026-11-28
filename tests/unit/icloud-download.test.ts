@@ -11,6 +11,7 @@ import {
   rm,
   stat,
   symlink,
+  truncate,
   unlink,
   writeFile,
 } from "node:fs/promises";
@@ -80,6 +81,7 @@ async function fixture(t: TestContext) {
     provider,
     pollMs: 2,
     timeoutMs: 3000,
+    metadataGraceMs: 40,
   };
   const service = new ICloudDownload(options);
   t.after(() => service.dispose());
@@ -218,10 +220,7 @@ test("folder depth, relative layout, Korean canonical spelling, and empty select
   );
   assert.equal(all.state, "succeeded", JSON.stringify(all));
   assert.equal(
-    await readFile(
-      path.join(all.copy!.directory, path.basename(f.folder), "sub/b"),
-      "utf8",
-    ),
+    await readFile(path.join(all.copy!.directory, "sub/b"), "utf8"),
     "synthetic",
   );
   await f.service.cleanup(all.copy!.copyId);
@@ -372,7 +371,7 @@ test("foreign directory, changed copy, foreign entries and symlink block cleanup
 
 test("Drive deadlines stop observing; a stalled native call prevents new submissions during backoff", async (t) => {
   const f = await fixture(t);
-  const p = await f.file("pending", "A", { ...remote, requested: true });
+  const p = await f.file("pending", "A", { ...remote, downloading: true });
   const service = new ICloudDownload({ ...f.options, timeoutMs: 20 });
   const stalled = await finish(
     service,
@@ -424,4 +423,233 @@ test("refuse remote destination, unknown capacity and a copy inside the source t
   await assert.rejects(f.service.start(input), /CAPACITY_UNKNOWN/);
   await assert.rejects(stat(f.dest), { code: "ENOENT" });
   assert.deepEqual(f.requests, []);
+});
+
+test("stale requested flag and stale currency still submit once, then accept an inode replaced during inspect", async (t) => {
+  const f = await fixture(t);
+  const wallClock = Date.now.bind(Date);
+  let elapsed = 0;
+  t.mock.method(Date, "now", () => wallClock() + elapsed);
+  const p = await f.file("race", "old", {
+    ...remote,
+    requested: true,
+    currency: "current",
+  });
+  let calls = 0,
+    replacement = false;
+  f.provider.request = async () => {
+    calls++;
+    return remote;
+  };
+  const inspect = f.provider.inspect;
+  let lag = 0;
+  f.provider.inspect = async (path) => {
+    if (!calls) return inspect(path);
+    if (++lag <= 7) {
+      elapsed += 9_000;
+      return { ...remote, dataless: false };
+    }
+    if (!replacement) {
+      replacement = true;
+      const tmp = p + ".new";
+      await writeFile(tmp, "new");
+      await rename(tmp, p);
+    }
+    return local;
+  };
+  const svc = new ICloudDownload({
+    ...f.options,
+    metadataGraceMs: undefined,
+    timeoutMs: 120_000,
+  });
+  const job = await finish(
+    svc,
+    (
+      await svc.start({
+        paths: [p],
+        recursive: false,
+        localCopy: { directory: f.dest + "//" },
+      })
+    ).jobId,
+  );
+  assert.equal(job.state, "succeeded", JSON.stringify(job));
+  assert.equal(calls, 1);
+  assert.ok(lag >= 9);
+  assert.equal(job.copy?.directory, f.dest);
+  assert.equal(await readFile(job.files[0].copyPath!, "utf8"), "new");
+});
+
+test("registered folders cannot overlap and cleanup forgets a manually removed folder", async (t) => {
+  const f = await fixture(t);
+  const paths = [await f.file("a")];
+  const start = (directory: string) =>
+    f.service.start({ paths, recursive: false, localCopy: { directory } });
+  const job = await finish(f.service, (await start(f.dest)).jobId);
+  const id = job.copy!.copyId;
+  for (const d of [path.join(f.dest, "sub"), path.dirname(f.dest)])
+    await assert.rejects(start(d), { code: "COPY_CONFLICT" });
+  assert.equal((await f.service.list()).jobs.length, 1);
+  await rm(f.dest, { recursive: true });
+  const result = await f.service.cleanup(id);
+  assert.deepEqual(result, {
+    copyId: id,
+    directory: f.dest,
+    state: "alreadyRemoved",
+    removedFiles: 0,
+    removedBytes: 0,
+  });
+  assert.deepEqual((await f.service.list()).copies, []);
+  const next = await finish(f.service, (await start(f.dest)).jobId);
+  assert.notEqual(next.copy?.copyId, id);
+});
+
+test("rehydration reuses the registered copy, charges zero copy bytes and refreshes its source identity", async (t) => {
+  const f = await fixture(t);
+  const p = await f.file("한글.mov", "first");
+  const input = {
+    paths: [p],
+    recursive: false,
+    localCopy: { directory: f.dest },
+  };
+  const first = await finish(f.service, (await f.service.start(input)).jobId);
+  const dest = first.files[0].copyPath!;
+  const receipt = path.join(f.userData, "icloud-download-copies.json");
+  const ledger = JSON.parse(await readFile(receipt, "utf8"));
+  ledger[0].files[0].sourcePath = p.normalize("NFD");
+  await writeFile(receipt, JSON.stringify(ledger));
+  const previous = await stat(dest, { bigint: true });
+  f.states.set(p, remote);
+  f.provider.request = async () => {
+    await writeFile(p + ".tmp", "first");
+    await rename(p + ".tmp", p);
+    f.states.set(p, local);
+    return local;
+  };
+  const restart = new ICloudDownload(f.options);
+  const start = await restart.start(input);
+  assert.equal(start.disk[0].copyBytes, 0);
+  const next = await finish(restart, start.jobId);
+  assert.equal(next.state, "succeeded", JSON.stringify(next));
+  assert.equal(next.files[0].copyState, "reused");
+  assert.equal(next.files[0].copiedBytes, 5);
+  assert.equal((await stat(dest, { bigint: true })).ino, previous.ino);
+  assert.equal(
+    JSON.parse(await readFile(receipt, "utf8"))[0].files[0].source.ino,
+    String((await stat(p, { bigint: true })).ino),
+  );
+  await writeFile(p, "longer");
+  await assert.rejects(restart.start(input), { code: "SOURCE_CHANGED" });
+});
+
+test("a native timeout received during cancellation still applies backoff", async (t) => {
+  const f = await fixture(t);
+  const p = await f.file("stalled", "data", remote);
+  let enter!: () => void;
+  let rejectRequest!: (error: Error) => void;
+  const entered = new Promise<void>((resolve) => {
+    enter = resolve;
+  });
+  f.provider.request = () =>
+    new Promise<DriveStatus>((_, reject) => {
+      rejectRequest = reject;
+      enter();
+    });
+  const { jobId } = await f.service.start({ paths: [p], recursive: false });
+  await entered;
+  const cancellation = f.service.cancel(jobId);
+  rejectRequest(
+    Object.assign(new Error("timeout"), { code: "NATIVE_TIMEOUT" }),
+  );
+  assert.equal((await cancellation).state, "cancelled");
+  await assert.rejects(f.service.start({ paths: [p], recursive: false }), {
+    code: "DOWNLOAD_BUSY",
+  });
+});
+
+test("cancelling a live copy removes its partial file and dispose waits for cleanup", async (t) => {
+  const f = await fixture(t);
+  const p = await f.file("large");
+  await truncate(p, 64 * 1024 ** 2);
+  const { jobId } = await f.service.start({
+    paths: [p],
+    recursive: false,
+    localCopy: { directory: f.dest },
+  });
+  let began = false;
+  for (let attempt = 0; attempt < 3000 && !began; attempt++) {
+    for (const name of await readdir(f.dest)) {
+      if (name.startsWith(".partial-"))
+        began = (await stat(path.join(f.dest, name))).size > 0;
+    }
+    if (!began) await delay(1);
+  }
+  assert.ok(began, "observed bytes written to the staging file");
+  assert.equal(f.service.busy, true);
+  const cancelled = await f.service.cancel(jobId);
+  assert.equal(cancelled.state, "cancelled");
+  assert.deepEqual(await readdir(f.dest), []);
+  let cleaned = false;
+  const cleanup = f.service.cleanup(cancelled.copy!.copyId).then(() => {
+    cleaned = true;
+  });
+  await f.service.dispose();
+  assert.equal(cleaned, true);
+  await cleanup;
+  await assert.rejects(stat(f.dest), { code: "ENOENT" });
+  assert.equal((await stat(p)).size, 64 * 1024 ** 2);
+});
+
+test("default destinations distinguish same-name files and unused volumes report zero write bytes", async (t) => {
+  const f = await fixture(t);
+  const paths = [await f.file("one/a.mov"), await f.file("two/a.mov")];
+  f.provider.volume = async (p) => ({
+    volume: p === f.root ? "drive" : "copies",
+    availableBytes: margin * 2,
+    local: true,
+    ubiquitous: false,
+  });
+  const copies: string[] = [];
+  for (const p of paths) {
+    const start = await f.service.start({
+      paths: [p],
+      recursive: false,
+      localCopy: {},
+    });
+    const drive = start.disk.find((v) => v.volume === "drive")!;
+    assert.deepEqual(
+      [
+        drive.copyBytes,
+        drive.downloadBytes,
+        drive.requiredBytes,
+        drive.marginBytes,
+      ],
+      [0, 0, 0, 0],
+    );
+    const job = await finish(f.service, start.jobId);
+    copies.push(job.copy!.directory);
+    assert.equal(job.state, "succeeded");
+  }
+  assert.notEqual(copies[0], copies[1]);
+});
+
+test("preflight pins the resident version if the provider replaces the file during the first inspection", async (t) => {
+  const f = await fixture(t);
+  const p = await f.file("preflight.mov", "old");
+  const inspect = f.provider.inspect;
+  let first = true;
+  f.provider.inspect = async (file) => {
+    if (first) {
+      first = false;
+      await writeFile(p + ".new", "new");
+      await rename(p + ".new", p);
+    }
+    return inspect(file);
+  };
+  const result = await finish(
+    f.service,
+    (await f.service.start({ paths: [p], recursive: false, localCopy: {} }))
+      .jobId,
+  );
+  assert.equal(result.state, "succeeded");
+  assert.equal(await readFile(result.files[0].copyPath!, "utf8"), "new");
 });

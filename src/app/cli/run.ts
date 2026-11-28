@@ -213,6 +213,7 @@ function guidance(code: string, input: Input, tool: ToolName): Guidance {
         : {}),
     };
   }
+  if (code === "JOB_NOT_FOUND" || code === "COPY_NOT_FOUND") return { next: ["reels get-app-state"] };
   if (code === "RENDER_JOB_NOT_FOUND") return { next: ["reels status"] };
   if (code === "APP_OFFLINE") return { next: ["reels status"], hint: openApp };
   if (code === "UNKNOWN_TOOL")

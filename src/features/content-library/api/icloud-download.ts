@@ -77,6 +77,7 @@ function issue(e: unknown): Issue {
     message,
     retryable: [
       "DOWNLOAD_TIMEOUT",
+      "COPY_TIMEOUT",
       "NATIVE_TIMEOUT",
       "DOWNLOAD_FAILED",
       "INSUFFICIENT_SPACE",
@@ -109,6 +110,7 @@ export class ICloudDownload {
   };
   private readonly copies: DownloadCopies;
   private writing = false;
+  private cleaning?: ReturnType<DownloadCopies["cleanup"]>;
   private closing = false;
   private nativeRetryAt = 0;
   constructor(
@@ -119,6 +121,7 @@ export class ICloudDownload {
       provider: DriveProvider;
       pollMs?: number;
       timeoutMs?: number;
+      metadataGraceMs?: number;
     },
   ) {
     this.copies = new DownloadCopies(
@@ -146,11 +149,17 @@ export class ICloudDownload {
       .update(JSON.stringify([paths, input.recursive]))
       .digest("hex");
     const name =
-      paths.length === 1 ? path.basename(paths[0]) : digest.slice(0, 16);
+      paths.length === 1
+        ? Array.from(path.basename(paths[0])).slice(0, 48).join("") +
+          "-" +
+          digest.slice(0, 16)
+        : digest.slice(0, 16);
     const directory = input.localCopy
       ? normalized(
-          input.localCopy.directory ??
-            path.join(this.options.home, "Movies/reels-analysis", name),
+          path.resolve(
+            input.localCopy.directory ??
+              path.join(this.options.home, "Movies/reels-analysis", name),
+          ),
         )
       : null;
     const key = JSON.stringify([digest, directory]);
@@ -183,7 +192,7 @@ export class ICloudDownload {
     };
     this.active = active;
     active.ready = (async () => {
-      const files = await selectFiles(
+      const { files, root } = await selectFiles(
         this.options.root,
         input,
         this.options.provider,
@@ -194,18 +203,20 @@ export class ICloudDownload {
       let copy = plan?.entry;
       const reusable = new Set<string>();
       if (copy) {
-        const selected = new Map(files.map((f) => [f.relative, f.source]));
-        if (copy.files.some((f) => selected.get(f.relative) !== f.sourcePath))
+        const selected = new Map(
+          files.map((f) => [f.relative, normalized(f.source)]),
+        );
+        if (
+          copy.files.some(
+            (f) => selected.get(f.relative) !== normalized(f.sourcePath),
+          )
+        )
           fail(
             "COPY_CONFLICT",
             "registered files are outside the current selection",
           );
         for (const file of files)
-          if (
-            resident(file.status) &&
-            (await this.copies.reuse(copy, file, file.original))
-          )
-            reusable.add(file.source);
+          if (await this.copies.reusable(copy, file)) reusable.add(file.source);
       }
       job.files = files.map((f) => ({
         sourcePath: f.source,
@@ -236,7 +247,7 @@ export class ICloudDownload {
         }
         job.disk = await diskBudget(
           this.options.provider,
-          this.options.root,
+          root,
           plan?.parent ?? null,
           download,
           local,
@@ -268,6 +279,7 @@ export class ICloudDownload {
       job.error = issue(e);
       this.backoff(e);
       job.state = controller.signal.aborted ? "cancelled" : "failed";
+      this.jobs.delete(job.jobId);
       this.finish(job);
       throw e;
     }
@@ -315,9 +327,22 @@ export class ICloudDownload {
             },
           );
           if (copy) {
-            if (await this.copies.reuse(copy, file, source))
+            this.writing = true;
+            let reused: boolean;
+            try {
+              reused = await this.copies.reuse(
+                copy,
+                file,
+                source,
+                row.hydration === "downloaded",
+              );
+            } finally {
+              this.writing = false;
+            }
+            if (reused) {
               row.copyState = "reused";
-            else {
+              row.copiedBytes = row.sizeBytes;
+            } else {
               await budget(i, false);
               const current = await this.options.provider.inspect(file.source);
               if (
@@ -344,6 +369,7 @@ export class ICloudDownload {
           }
           successes++;
         } catch (e) {
+          this.backoff(e);
           signal.throwIfAborted();
           row.error = issue(e);
           this.failRow(row, false);
@@ -365,7 +391,6 @@ export class ICloudDownload {
             : "failed";
       job.error = job.files.find((f) => f.error)?.error ?? null;
     } catch (e) {
-      this.backoff(e);
       job.error = signal.aborted
         ? {
             code: "CANCELLED",
@@ -404,8 +429,8 @@ export class ICloudDownload {
   ) {
     const { provider, pollMs = 2000, timeoutMs = 3_600_000 } = this.options;
     const deadline = Date.now() + timeoutMs;
-    let requested = false,
-      inconsistent = 0;
+    let requested = false;
+    let mismatchSince: number | undefined;
     let needed = !resident(file.status);
     while (Date.now() < deadline) {
       signal.throwIfAborted();
@@ -425,9 +450,29 @@ export class ICloudDownload {
       if (resident(status)) {
         const local = await checked(file.source);
         if (
-          !sameFile(local, before) ||
-          (!needed && !sameFile(file.original, local))
+          local.directory ||
+          local.size !== file.original.size ||
+          !sameId(file.parent, await checked(path.dirname(file.source)))
         )
+          fail("SOURCE_CHANGED", file.source);
+        if (needed) {
+          // First resident sample may straddle File Provider's atomic replacement.
+          const confirmed = await provider.inspect(file.source);
+          if (confirmed.directory || !confirmed.ubiquitous)
+            fail("SOURCE_CHANGED", file.source);
+          if (confirmed.downloadError)
+            fail("PROVIDER_ERROR", confirmed.downloadError);
+          if (!resident(confirmed)) {
+            await delay(pollMs, undefined, { signal });
+            continue;
+          }
+          if (
+            !sameFile(local, await checked(file.source)) ||
+            !sameId(file.parent, await checked(path.dirname(file.source)))
+          )
+            fail("SOURCE_CHANGED", file.source);
+          row.currency = confirmed.currency;
+        } else if (!sameFile(local, before) || !sameFile(file.original, local))
           fail("SOURCE_CHANGED", file.source);
         row.hydration = needed ? "downloaded" : "alreadyLocal";
         row.residentBytes = row.sizeBytes;
@@ -435,18 +480,19 @@ export class ICloudDownload {
       }
       needed = true;
       file.status = status; // budget includes a file evicted after preflight
-      const mismatch =
-        (!status.dataless && status.currency === "remote") ||
-        (status.dataless && ["current", "stale"].includes(status.currency));
-      inconsistent = mismatch && !status.downloading ? inconsistent + 1 : 0;
-      if (inconsistent >= 5) fail("STATE_UNKNOWN", file.source);
       if (
-        status.dataless &&
-        !mismatch &&
-        !requested &&
-        !status.requested &&
-        !status.downloading
+        !status.dataless &&
+        !status.downloading &&
+        status.currency === "remote"
       ) {
+        mismatchSince ??= Date.now();
+        if (
+          Date.now() - mismatchSince >=
+          (this.options.metadataGraceMs ?? 60_000)
+        )
+          fail("STATE_UNKNOWN", file.source);
+      } else mismatchSince = undefined;
+      if (status.dataless && !requested && !status.downloading) {
         if (!sameId(before, file.original)) fail("SOURCE_CHANGED", file.source);
         await budget();
         signal.throwIfAborted();
@@ -477,6 +523,9 @@ export class ICloudDownload {
   }) {
     const job = this.jobs.get(jobId);
     if (!job) fail("JOB_NOT_FOUND", jobId);
+    return this.snapshot(job, offset, limit);
+  }
+  private snapshot(job: Job, offset = 0, limit = 50) {
     const files = job.files;
     const totals = {
       files: files.length,
@@ -507,6 +556,7 @@ export class ICloudDownload {
       active.controller.abort();
       await active.ready.catch(() => {});
       await active.done;
+      return this.snapshot(active.job);
     }
     return this.get({ jobId });
   }
@@ -514,13 +564,21 @@ export class ICloudDownload {
     this.assertIdle();
     this.writing = true;
     try {
-      return await this.copies.cleanup(copyId);
+      this.cleaning = this.copies.cleanup(copyId);
+      return await this.cleaning;
     } finally {
       this.writing = false;
+      this.cleaning = undefined;
     }
   }
   async dispose() {
     this.closing = true;
-    if (this.active) await this.cancel(this.active.job.jobId);
+    const active = this.active;
+    if (active) {
+      active.controller.abort();
+      await active.ready.catch(() => {});
+      await active.done;
+    }
+    await this.cleaning?.catch(() => {});
   }
 }

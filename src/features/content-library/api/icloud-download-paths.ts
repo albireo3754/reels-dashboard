@@ -102,6 +102,7 @@ export async function selectFiles(
     const status = await provider.inspect(file);
     if (status.directory !== info.directory) fail("SOURCE_CHANGED", file);
     if (info.directory) {
+      if (depth === 0 && targets.length === 1) base = file;
       if (status.package) {
         if (depth === 0) fail("UNSUPPORTED_ITEM", "package directory");
         return;
@@ -122,7 +123,12 @@ export async function selectFiles(
       return;
     }
     if (!status.ubiquitous) fail("NOT_UBIQUITOUS", file);
-    if (!Number.isSafeInteger(info.size) || info.size < 0)
+    // inspect can overlap the provider replacing a placeholder with its local file.
+    // Pin the preflight identity after observing its status.
+    const original = await checked(file);
+    if (original.directory || original.size !== info.size)
+      fail("SOURCE_CHANGED", file);
+    if (!Number.isSafeInteger(original.size) || original.size < 0)
       fail("SIZE_UNKNOWN", file);
     if (files.length >= 1000) fail("SELECTION_LIMIT", "1000 files");
     const relative = normalized(path.relative(base, file));
@@ -132,7 +138,7 @@ export async function selectFiles(
     files.push({
       source: file,
       relative,
-      original: info,
+      original,
       parent: await checked(path.dirname(file)),
       status,
     });
@@ -146,7 +152,10 @@ export async function selectFiles(
     }
     await visit(file, 0);
   }
-  return files.sort((a, b) => a.source.localeCompare(b.source));
+  return {
+    root,
+    files: files.sort((a, b) => a.source.localeCompare(b.source)),
+  };
 }
 export async function diskBudget(
   provider: DriveProvider,
@@ -176,8 +185,8 @@ export async function diskBudget(
     const requiredBytes = writesHere ? required + marginBytes : 0;
     return {
       ...v,
-      downloadBytes,
-      copyBytes,
+      downloadBytes: v.volume === source.volume ? downloadBytes : 0,
+      copyBytes: v.volume === destination?.volume ? copyBytes : 0,
       marginBytes: writesHere ? marginBytes : 0,
       requiredBytes,
       shortfallBytes: Math.max(0, requiredBytes - v.availableBytes),
