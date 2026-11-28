@@ -140,7 +140,7 @@ test("Drive command timeout is bounded and application errors keep the helper bo
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(sock, resolve));
   t.after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); await rm(root, { recursive: true }); });
   const client = new NativeClient({ cli, app: root, socket: sock, support: root });
-  for (let i = 0; i < 2; i++) await assert.rejects(client.request("icloud.download.inspect", { path: "/denied" }, 1000), /denied/);
+  for (let i = 0; i < 2; i++) await assert.rejects(client.request("icloud.download.inspect", { path: "/denied" }, 1000), {code: "denied"});
   assert.equal(await readFile(path.join(root, "boots"), "utf8"), "ready\n");
   await assert.rejects(client.request("icloud.download.inspect", { path: "/slow" }, 20), { code: "NATIVE_TIMEOUT" });
 });

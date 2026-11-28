@@ -352,6 +352,8 @@ final class AppCommandRouter: @unchecked Sendable {
                     recovery: "Keep PhotosIndex running and retry move apply after iCloud finishes uploading."
                 )
             )
+        } catch let error as ICloudDownloadService.Failure {
+            return .failure(id: request.id, error: CommandFailure(code: error.rawValue, message: String(describing: error)))
         } catch let error as ICloudUploadVerificationError {
             return .failure(
                 id: request.id,

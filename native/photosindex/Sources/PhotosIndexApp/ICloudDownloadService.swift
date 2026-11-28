@@ -6,7 +6,19 @@ import PhotosIndexCommand
 final class ICloudDownloadService: @unchecked Sendable {
     private let root: URL
     private let lock = NSLock()
-    init(root: URL) { self.root = root }
+    private let fileInfo: (String) throws -> stat
+    private let readStatus: (URL, stat) throws -> Status
+    private let startDownload: (URL) throws -> Void
+
+    init(root: URL, fileInfo: @escaping (String) throws -> stat = ICloudDownloadService.localInfo,
+         readStatus: @escaping (URL, stat) throws -> Status = ICloudDownloadService.localStatus,
+         startDownload: @escaping (URL) throws -> Void = FileManager.default.startDownloadingUbiquitousItem(at:)) {
+        self.root = root
+        self.fileInfo = fileInfo
+        self.readStatus = readStatus
+        self.startDownload = startDownload
+    }
+
 
     struct Status: Codable {
         let directory, package, ubiquitous, dataless, downloading, requested: Bool
@@ -18,7 +30,38 @@ final class ICloudDownloadService: @unchecked Sendable {
         let local, ubiquitous: Bool
         let availableBytes: Int64?
     }
-    enum Failure: Error { case invalidPath, unsupportedItem, sourceChanged, invalidArguments }
+    enum Failure: String, Error {
+        case invalidPath = "UNSAFE_PATH"
+        case unsupportedItem = "UNSUPPORTED_ITEM"
+        case sourceChanged = "SOURCE_CHANGED"
+        case invalidArguments = "INVALID_ARGUMENTS"
+    }
+    static func localInfo(_ path: String) throws -> stat {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { throw Failure.invalidPath }
+        return info
+    }
+
+
+    static func localStatus(_ file: URL, _ info: stat) throws -> Status {
+        var url = file
+        url.removeAllCachedResourceValues()
+        let values = try url.resourceValues(forKeys: [.isAliasFileKey, .isPackageKey, .isUbiquitousItemKey,
+            .ubiquitousItemDownloadingStatusKey, .ubiquitousItemDownloadingErrorKey,
+            .ubiquitousItemDownloadRequestedKey, .ubiquitousItemIsDownloadingKey])
+        guard values.isAliasFile != true else { throw Failure.unsupportedItem }
+        let currency: String
+        switch values.ubiquitousItemDownloadingStatus {
+        case .current: currency = "current"
+        case .downloaded: currency = "stale"
+        case .notDownloaded: currency = "remote"
+        default: currency = "unknown"
+        }
+        return Status(directory: info.st_mode & S_IFMT == S_IFDIR, package: values.isPackage == true,
+            ubiquitous: values.isUbiquitousItem == true, dataless: info.st_flags & UInt32(SF_DATALESS) != 0,
+            downloading: values.ubiquitousItemIsDownloading == true, requested: values.ubiquitousItemDownloadRequested == true,
+            currency: currency, downloadError: values.ubiquitousItemDownloadingError?.localizedDescription)
+    }
 
     func handle(_ request: CommandRequest) throws -> CommandResponse {
         // A disconnected caller does not cancel a blocked Foundation call.
@@ -30,9 +73,13 @@ final class ICloudDownloadService: @unchecked Sendable {
         let args = request.arguments
         guard let path = args["path"], path.hasPrefix("/"), !path.contains("\0"),
               !path.split(separator: "/").contains(where: { $0 == ".." || $0 == "." }) else { throw Failure.invalidPath }
-        var url = URL(fileURLWithPath: path)
+        let url = URL(fileURLWithPath: path)
         if request.method == "icloud.volume.inspect" {
             guard Set(args.keys) == ["path"] else { throw Failure.invalidArguments }
+            let info = try fileInfo(path)
+            guard info.st_mode & S_IFMT != S_IFLNK, let resolved = realpath(path, nil) else { throw Failure.invalidPath }
+            defer { free(resolved) }
+            guard String(cString: resolved) == path else { throw Failure.invalidPath }
             let values = try url.resourceValues(forKeys: [.volumeUUIDStringKey, .volumeIsLocalKey,
                 .volumeAvailableCapacityForImportantUsageKey, .isUbiquitousItemKey, .isAliasFileKey])
             guard values.isAliasFile != true else { throw Failure.unsupportedItem }
@@ -49,34 +96,17 @@ final class ICloudDownloadService: @unchecked Sendable {
         guard parts.count > base.count, parts.starts(with: base),
               url.standardizedFileURL.path == url.resolvingSymlinksInPath().standardizedFileURL.path else { throw Failure.invalidPath }
         // Swift String equality compares canonically equivalent Unicode spellings.
-        var info = stat()
-        guard lstat(path, &info) == 0 else { throw Failure.invalidPath }
+        let info = try fileInfo(path)
         let directory = info.st_mode & S_IFMT == S_IFDIR
         guard directory || info.st_mode & S_IFMT == S_IFREG else { throw Failure.unsupportedItem }
-        url.removeAllCachedResourceValues()
-        let values = try url.resourceValues(forKeys: [.isAliasFileKey, .isPackageKey, .isUbiquitousItemKey,
-            .ubiquitousItemDownloadingStatusKey, .ubiquitousItemDownloadingErrorKey,
-            .ubiquitousItemDownloadRequestedKey, .ubiquitousItemIsDownloadingKey])
-        guard values.isAliasFile != true else { throw Failure.unsupportedItem }
-        let currency: String
-        switch values.ubiquitousItemDownloadingStatus {
-        case .current: currency = "current"
-        case .downloaded: currency = "stale"
-        case .notDownloaded: currency = "remote"
-        default: currency = "unknown"
-        }
-        let status = Status(directory: directory, package: values.isPackage == true,
-            ubiquitous: values.isUbiquitousItem == true, dataless: info.st_flags & UInt32(SF_DATALESS) != 0,
-            downloading: values.ubiquitousItemIsDownloading == true, requested: values.ubiquitousItemDownloadRequested == true,
-            currency: currency, downloadError: values.ubiquitousItemDownloadingError?.localizedDescription)
+        let status = try readStatus(url, info)
         if request.method == "icloud.download.request" {
             guard Set(args.keys) == ["path", "dev", "ino", "size", "parentDev", "parentIno"], !directory, status.ubiquitous else { throw Failure.invalidArguments }
-            if status.dataless && status.currency != "current" && status.currency != "stale" && !status.downloading && !status.requested && status.downloadError == nil {
-                var current = stat()
+            if status.dataless && !status.downloading && status.downloadError == nil {
+                let current = try fileInfo(path)
                 var parent = stat()
                 guard url.standardizedFileURL.path == url.resolvingSymlinksInPath().standardizedFileURL.path,
-                      lstat(path, &current) == 0, current.st_mode & S_IFMT == S_IFREG,
-                      args["dev"] == String(current.st_dev), args["ino"] == String(current.st_ino),
+                      current.st_mode & S_IFMT == S_IFREG,
                       args["size"] == String(current.st_size),
                       lstat(url.deletingLastPathComponent().path, &parent) == 0,
                       args["parentDev"] == String(parent.st_dev), args["parentIno"] == String(parent.st_ino)
@@ -84,7 +114,9 @@ final class ICloudDownloadService: @unchecked Sendable {
                 guard current.st_flags & UInt32(SF_DATALESS) != 0 else {
                     return try .success(id: request.id, payload: status)
                 }
-                try FileManager.default.startDownloadingUbiquitousItem(at: url)
+                guard args["dev"] == String(current.st_dev), args["ino"] == String(current.st_ino)
+                else { throw Failure.sourceChanged }
+                try startDownload(url)
             }
         } else if request.method != "icloud.download.inspect" || Set(args.keys) != ["path"] { throw Failure.invalidArguments }
         return try .success(id: request.id, payload: status)

@@ -55,7 +55,9 @@ export interface NativeOptions {
 }
 type InternalMethod = CommandMethod | "editor.materialize" | "media.materialize"
   | "icloud.download.inspect" | "icloud.download.request" | "icloud.volume.inspect";
-class NativeCommandError extends Error {}
+class NativeCommandError extends Error {
+  constructor(readonly code: string, message: string) { super(message); }
+}
 
 export class NativeClient {
   private boot?: Promise<void>;
@@ -223,6 +225,7 @@ export function sendNative(
           throw new Error("Native response identity mismatch");
         if (!response.ok)
           throw new NativeCommandError(
+            response.error?.code ?? "native-error",
             `${response.error?.code ?? "native-error"}: ${response.error?.message ?? "Command failed"}${response.error?.recovery ? " — " + response.error.recovery : ""}`,
           );
         if (typeof response.payload !== "string")
