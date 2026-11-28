@@ -5,7 +5,8 @@
 - [x] 앱 MCP와 CLI delivery 그룹에 다운로드 시작·조회·취소·로컬 사본 정리를 추가했다. 개별 경로 선택, 폴더 재귀 옵션, 5 GiB 여유를 포함한 용량 검사, 파일별 진행률과 실패 사유를 지원한다. 앱 상태에서 작업과 사본 ID를 다시 찾을 수 있다.
 - [x] 선택한 원본이 Mac에 상주하면 분석용 사본을 만들고 재호출 때 재사용한다. 사본 정리는 앱이 등록한 폴더와 파일 식별자를 확인한다. [MCP 계약](docs/mcp-usage.md#download-shared-icloud-drive-footage) · [CLI 예시](docs/cli-usage.md#download-selected-icloud-drive-footage)
 - [x] 합성 파일·provider로 경계, 용량, 재호출, inode 교체, 취소, 사본 보존·정리를 확인했다. Node 22.21.1 전체 단위 검사와 Swift 테스트, 타입·FSD·명세 보존 검사, native·desktop 빌드, 번들 CLI, 임시 설치·재빌드 검증을 통과했다.
-- [ ] 설치 앱에서 공유 원본 다운로드와 로컬 사본의 번들 ffprobe 검증은 라이브 반영 뒤 진행한다.
+- [x] 라이브 앱(main c939154)에서 공유 원본 10개(7.56GB, 모두 dataless)를 명시 경로로 받아 35분 만에 다운로드·로컬 사본 10/10을 마쳤다. 사본 10개를 번들 ffprobe로 열어 모두 exit 0(각 약 0.3초)이었고, 같은 입력 재호출은 필요 용량 0으로 0.2초 만에 같은 사본을 재사용했다(2026-11-29).
+- [ ] 후속(교차 리뷰 minor): 비-Failure Foundation 오류를 `PROVIDER_ERROR`로 매핑, evict 뒤 취소·Finder 선상주 파일의 사본 재사용이 `SOURCE_CHANGED`로 고착되는 경로, `plan()` 정확 일치 비교의 대소문자 구분.
 
 ## 여러 날짜 Photos 촬영 목록·선별 상태 저장 (#6) — 2026-11-29
 
