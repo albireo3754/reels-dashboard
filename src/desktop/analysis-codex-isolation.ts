@@ -1,5 +1,10 @@
 // Invocation-local settings: never rewrite user config, credentials or AGENTS.md.
 // Context arrives on stdin, so the child registers no MCP server at all.
+import {
+  codexChildEnvironment,
+  withUserBinDirs,
+} from "../shared/lib/codex-child-env";
+
 export function analysisCodexSettings() {
   const values: Record<string, string | number | boolean | string[]> = {
     approval_policy: "never",
@@ -26,34 +31,17 @@ export function analysisCodexSettings() {
 }
 export function analysisCodexEnvironment(
   source: NodeJS.ProcessEnv = process.env,
+  lookup: { exists?: (dir: string) => boolean; home?: string } = {},
 ): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = {};
-  for (const key of [
-    "HOME",
-    "CODEX_HOME",
-    "USER",
-    "LOGNAME",
-    "LANG",
-    "LC_ALL",
-    "TMPDIR",
-    "TMP",
-    "TEMP",
-    "SYSTEMROOT",
-    "SSL_CERT_FILE",
-    "SSL_CERT_DIR",
-    "HTTPS_PROXY",
-    "HTTP_PROXY",
-    "ALL_PROXY",
-    "NO_PROXY",
-    "https_proxy",
-    "http_proxy",
-    "all_proxy",
-    "no_proxy",
-  ]) {
-    if (source[key] !== undefined) env[key] = source[key];
-  }
-  env.PATH = `${source.PATH ?? ""}:/opt/homebrew/bin:/usr/local/bin`;
-  env.RUST_LOG = "error";
-  env.CODEX_LOCAL_CHANNEL_DISABLED = "1";
-  return env;
+  return withUserBinDirs(
+    {
+      ...codexChildEnvironment(source),
+      // Rust's own logs from codex would otherwise fill the app's stderr.
+      RUST_LOG: "error",
+      // Automated jobs must not start/rebind an interactive local-channel bridge.
+      CODEX_LOCAL_CHANNEL_DISABLED: "1",
+    },
+    lookup.exists,
+    lookup.home,
+  );
 }

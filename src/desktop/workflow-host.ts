@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { withUserBinDirs } from "../shared/lib/codex-child-env";
 import { startWorkflowServer } from "../app/workflow/server";
 import {
   NEWER_WORKFLOW_SERVER_MESSAGE,
@@ -128,7 +129,8 @@ const RACE_PROBE_DELAYS_MS = [200, 300, 500, 500, 500];
  * Apps launched from Finder/Dock get launchd's minimal PATH, so `codex` installed by
  * Homebrew/npm is not found. Prepend the usual user install dirs that exist.
  * Node's spawn resolves a bare command with `options.env.PATH`, which the Codex SDK
- * receives via `codexEnvironment(sdkEnv)`.
+ * receives via `codexEnvironment(sdkEnv)`. REELS_CODEX_BIN names the binary outright,
+ * so it needs no lookup.
  */
 export function guiCodexEnvironment(
   env: NodeJS.ProcessEnv,
@@ -136,17 +138,7 @@ export function guiCodexEnvironment(
   home = os.homedir(),
 ): NodeJS.ProcessEnv {
   if (env.REELS_CODEX_BIN) return env;
-  const current = (env.PATH ?? "").split(path.delimiter).filter(Boolean);
-  const extra = [
-    "/opt/homebrew/bin",
-    "/usr/local/bin",
-    path.join(home, ".local/bin"),
-    path.join(home, ".npm-global/bin"),
-    path.join(home, ".volta/bin"),
-    path.join(home, ".bun/bin"),
-  ].filter((dir) => !current.includes(dir) && exists(dir));
-  if (!extra.length) return env;
-  return { ...env, PATH: [...extra, ...current].join(path.delimiter) };
+  return withUserBinDirs(env, exists, home);
 }
 
 export interface WorkflowHostOptions {

@@ -1,5 +1,6 @@
 import { sha256Hex } from "../../shared/lib/hash";
 import { errorMessage } from "../../shared/lib/errors";
+import { codexChildEnvironment } from "../../shared/lib/codex-child-env";
 import {markupReviewInput,markupReviewResult,reviewDocument,validateMarkupReview} from "../../shared/markup-review";
 import {
   Codex,
@@ -47,30 +48,11 @@ import {
 export function codexEnvironment(
   source: NodeJS.ProcessEnv,
 ): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const name of [
-    "HOME",
-    "CODEX_HOME",
-    "PATH",
-    "USER",
-    "LOGNAME",
-    "LANG",
-    "LC_ALL",
-    "TMPDIR",
-    "TMP",
-    "TEMP",
-    "SYSTEMROOT",
-    "SSL_CERT_FILE",
-    "CODEX_CA_CERTIFICATE",
-    "HTTPS_PROXY",
-    "HTTP_PROXY",
-    "ALL_PROXY",
-    "NO_PROXY",
-  ])
-    if (source[name]) env[name] = source[name]!;
-  // Automated jobs must not start/rebind an interactive local-channel bridge.
-  env.CODEX_LOCAL_CHANNEL_DISABLED = "1";
-  return env;
+  return {
+    ...(codexChildEnvironment(source) as Record<string, string>),
+    // Automated jobs must not start/rebind an interactive local-channel bridge.
+    CODEX_LOCAL_CHANNEL_DISABLED: "1",
+  };
 }
 export function configuredApiKey(source: NodeJS.ProcessEnv) {
   return (

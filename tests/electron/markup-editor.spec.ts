@@ -40,6 +40,9 @@ test("desktop opens markup editor, saves text, reopens and preserves source gram
     await expect(frame.locator('[data-tid="P1"]')).toContainText("First line");
     await expect(frame.locator('img')).toHaveCount(1);
     await frame.locator('[data-tid="P2"]').fill("Edited in app");
+    // The status already reads "✓ 저장 완료" before this edit, so waiting for it can pass
+    // before the host has seen the change. Wait for the file the save writes.
+    await expect.poll(async()=>await readFile(config.canon,"utf8"),{timeout:15000}).toContain("Edited in app");
     await expect(editor.locator("#ce-save-status")).toContainText("✓ 저장 완료",{timeout:15000});
     const raw=await readFile(config.canon,"utf8");
     expect(raw).toContain("Edited in app");expect(raw).toContain("⟦First⟧¹");expect(raw).toContain("up19 · main");expect(raw).not.toContain("### 본문");

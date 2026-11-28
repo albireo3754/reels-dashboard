@@ -300,6 +300,18 @@ test("every tool sits in exactly one group, and group ids name nothing else", ()
   }
 });
 
+test("the CLI docs name every tool group, in the CLI's order", async () => {
+  const docs = await readFile(
+    new URL("../../docs/cli-usage.md", import.meta.url),
+    "utf8",
+  );
+  const sentence = docs.match(/The ids are ((?:`[a-z]+`(?:, | and )?)+);/);
+  assert.ok(sentence, "docs/cli-usage.md states the group ids");
+  assert.deepEqual([...sentence[1].matchAll(/`([a-z]+)`/g)].map((m) => m[1]), [
+    ...toolGroupIds,
+  ]);
+});
+
 test("reels tools lists groups and filters by --group", async () => {
   await offlineRoot(async (root) => {
     const all = (await cli(root, ["tools"])).document.data;
@@ -2674,6 +2686,7 @@ const jsonValues: Record<string, unknown> = {
   },
   answers: [],
   evidence: ["result.md"],
+  assetIds: ["asset"],
   fields: {},
   sourceIds: ["source"],
   paths: ["/absolute/path/final.mp4"],
