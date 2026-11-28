@@ -44,6 +44,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
+  appendFile,
   mkdir,
   mkdtemp,
   readFile,
@@ -810,6 +811,16 @@ async function awaitReady() {
   const meeting = new MeetingNotes(new MeetingCreditGuard(root));
   if (!fixture && process.platform === "darwin") {
     let transcribingEpisode = false;
+    // QA only (`tests/electron/episode-api-transcript.spec.ts`): the file holds what OpenAI
+    // would return, so the card flow runs without credits or network, and each call is
+    // recorded in `<file>.calls` for the test to read.
+    const apiFixture = process.env.REELS_EPISODE_API_FIXTURE;
+    const transcribeSource = apiFixture
+      ? async () => {
+          await appendFile(apiFixture + ".calls", "called\n");
+          return { provider: "openai" as const, text: (await readFile(apiFixture, "utf8")).trim() };
+        }
+      : (file: string, context: string) => meeting.transcribe(file, context);
     handle("episodeTranscription:run", async (id: string, linkedSource?: string) => {
       agentSession.assertWritable();
       if (transcribingEpisode) throw new Error("다른 회차 원본을 전사 중이에요.");
@@ -841,7 +852,7 @@ async function awaitReady() {
         // Same OpenAI credit guard as meeting notes. Whisper word times stay the timing source.
         const api = await attachApiTranscript({ source, cache: result.cache,
           work: result.directory === directory ? directory : undefined,
-          hint: "후라이윤 유튜브 토크. " + project.title, transcribe: (file, context) => meeting.transcribe(file, context) });
+          hint: "후라이윤 유튜브 토크. " + project.title, transcribe: transcribeSource });
         const dashboard = await store.update(current => {
           const card = current.projects.find(p => p.id === id);
           if (!card) throw new Error("전사 중 회차 카드가 삭제됐어요. 결과는 작업 폴더에 저장했어요.");
