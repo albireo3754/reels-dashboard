@@ -96,6 +96,15 @@ test("tool annotations and image results come from the tool metadata, not the to
       const client = await connect(server.url);
       try {
         const { tools } = await client.listTools();
+        for (const [name, read, destructive, openWorld] of [
+          ["reels_start_icloud_download", false, false, true],
+          ["reels_get_icloud_download_job", true, false, false],
+          ["reels_cancel_icloud_download", false, false, false],
+          ["reels_cleanup_icloud_download_copy", false, true, false],
+        ] as const) {
+          const a = tools.find(t => t.name === name)?.annotations;
+          assert.deepEqual([a?.readOnlyHint, a?.destructiveHint, a?.openWorldHint], [read, destructive, openWorld]);
+        }
         const delivery = tools.find((tool) => tool.name === "reels_start_icloud_delivery")!;
         assert.deepEqual(
           [delivery.annotations?.destructiveHint, delivery.annotations?.openWorldHint],

@@ -141,6 +141,23 @@ Project edits persist across restart. Render job records are in-memory for the c
 
 The socket directory is private, connection metadata is mode 0600, and requests require the current random token. Both MCP and app boundaries validate input. No credentials or socket tokens are stored in the repository.
 
+## Download shared iCloud Drive footage
+
+`reels_start_icloud_download` takes 1–100 explicit absolute `paths`. Pass individual files to select only those items. A folder selects its immediate regular files, with `recursive: true` extending the selection into subfolders. Directory traversal skips hidden children and packages. The CloudDocs root, other containers, overlapping selections and symlinks are refused. A selection is limited to 1,000 files.
+
+The app checks local capacity before requesting any downloads. The estimate includes missing source bytes, new analysis-copy bytes (including copies of already local files), and a 5 GiB reserve. The returned `disk` entries report both macOS capacity for important usage and statfs available bytes. Insufficient capacity returns `INSUFFICIENT_SPACE` with the required, available and missing byte counts. A repeated active request returns the same job ID. Another selection returns `DOWNLOAD_BUSY` with the active ID.
+
+| Action | Input | Result |
+| --- | --- | --- |
+| `reels_start_icloud_download` | `{paths, recursive?, localCopy?: {directory?}}` | `jobId, state, reused, disk` after successful preflight |
+| `reels_get_icloud_download_job` | `{jobId, offset?, limit?}` | Snapshot with totals, per-file hydration, resident/copy bytes, currency, source/copy paths, errors and nextOffset. Page size defaults to 50, maximum 100. |
+| `reels_cancel_icloud_download` | `{jobId}` | Stops further requests, polling and copy work. macOS can finish a request it already received. |
+| `reels_cleanup_icloud_download_copy` | `{copyId}` | Removes verified local files in the app-created folder and returns file and byte counts. Changed or unexpected entries block cleanup. |
+
+Poll until `succeeded`, `partial`, `failed` or `cancelled`. Unknown download progress is null. A local stale copy is marked `currency: "stale"`. Omit `localCopy` to hydrate in place. Pass `localCopy: {}` for a managed copy under `~/Movies/reels-analysis/<name>/`, or supply a new local destination. Files retain their paths relative to the common parent of the selected inputs. The folder belongs to one selection. Repeating the selection verifies and reuses registered copies. Copied bytes are streamed once through SHA-256. Cleanup checks recorded identities, sizes and modification timestamps.
+
+`reels_get_app_state` includes `icloudDownloads.jobs` and `icloudDownloads.copies`. Active work survives client disconnect. After an app restart, use the persistent copy IDs for cleanup or repeat start to recheck local residency. A crash can leave unregistered local files that need inspection. Source files and sharing settings are preserved.
+
 ## iCloud delivery API — 2026-11-11
 
 Use the existing local backend for delivery instead of generating ad-hoc Swift

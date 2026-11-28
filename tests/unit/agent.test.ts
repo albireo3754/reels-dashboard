@@ -381,3 +381,22 @@ test("Photos location and OCR search validate inputs and preserve pagination", a
   }
   assert.equal(calls.length, 2);
 });
+
+test("Drive tools remain available during dirty edits and app state rediscovers copy IDs", async () => {
+  const session = new AgentSession();
+  session.update({ projectId: project.id, dirty: true, active: true, time: 1, busy: false });
+  const listing = { jobs: [], copies: [{ copyId: project.id, directory: "/fixture/copies" }] };
+  const dispatch = createAgentDispatch({
+    session, editor: { busy: false, activeJobs: () => [], runtime: async () => ({}) },
+    downloads: {
+      start: async (input: unknown) => input, get: (input: unknown) => input, list: async () => listing,
+      cancel: async (id: string) => id, cleanup: async (id: string) => id,
+    },
+  } as unknown as AgentPorts);
+  assert.deepEqual(await dispatch("reels_start_icloud_download", { paths: ["/fixture/in"] }), { paths: ["/fixture/in"], recursive: false });
+  assert.deepEqual(await dispatch("reels_get_icloud_download_job", { jobId: project.id }), { jobId: project.id, offset: 0, limit: 50 });
+  assert.equal(await dispatch("reels_cancel_icloud_download", { jobId: project.id }), project.id);
+  assert.equal(await dispatch("reels_cleanup_icloud_download_copy", { copyId: project.id }), project.id);
+  assert.deepEqual((await dispatch("reels_get_app_state", {}) as { icloudDownloads: unknown }).icloudDownloads, listing);
+  assert.throws(() => validateRequest("icloud.download.request", { path: "/fixture" }));
+});

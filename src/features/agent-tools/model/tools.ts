@@ -13,6 +13,7 @@ import { analysisStart, analysisQuery, analysisCorrection } from "../../../share
 import { dashboardRevision, mergeProjectsSchema, linkEditSchema } from "../../../shared/production-project";
 import { z } from "zod";
 import { absolutePathSchema } from "../../../shared/path-schema";
+import { downloadStartInput, downloadIdInput, downloadGetInput, downloadCleanupInput } from "../../../shared/icloud-download";
 import { configureOutboundInput, icloudDeliveryInput, icloudStatusInput } from "../../../shared/icloud-delivery";
 import { publishReadinessInput } from "../../../shared/publish-readiness";
 import { blogExtractInput } from "../../../shared/blog-restore";
@@ -101,6 +102,22 @@ export const toolDefinitions = {
   reels_set_project_outbound: {
     description: "Bind one persistent iCloud outbound directory to a project using get_content's revision. Repeated deliveries reuse this directory. Existing linked files can be adopted; unrelated files are not managed. A different directory is rejected once bound.",
     input: configureOutboundInput, readOnly: false,
+  },
+  reels_start_icloud_download: {
+    description: "Download explicitly selected iCloud Drive files or folders on this Mac. Preflights disk space. recursive includes subfolders; localCopy optionally creates a managed analysis copy. Poll get_icloud_download_job.",
+    input: downloadStartInput, readOnly: false,
+  },
+  reels_get_icloud_download_job: {
+    description: "Read a paged Drive download job, per-file hydration, copy progress and failures.",
+    input: downloadGetInput, readOnly: true,
+  },
+  reels_cancel_icloud_download: {
+    description: "Stop the app's download requests, observation and local copying. macOS may finish requests already submitted.",
+    input: downloadIdInput, readOnly: false,
+  },
+  reels_cleanup_icloud_download_copy: {
+    description: "Remove a registered local analysis copy by copyId after checking ownership. Discover IDs with get_app_state.",
+    input: downloadCleanupInput, readOnly: false,
   },
   reels_icloud_status: {
     description: "Read native iCloud upload states for explicit files inside the configured delivery root. Reuses PhotosIndex verification; no copies, Photos permission request, deletion, or waiting. completed means every file is uploaded, not uploading and error-free. Local download currency is reported separately.",

@@ -995,6 +995,7 @@ test("app errors map to the documented exit codes", async () => {
       "CONTEXT_REVISION_REQUIRED",
     ],
     ["BUSY", undefined, 6, "BUSY"],
+    ["DOWNLOAD_BUSY: activeJobId: fixture", undefined, 6, "DOWNLOAD_BUSY"],
     ["EDITOR_BUSY: 저장 필요", undefined, 6, "EDITOR_BUSY"],
     ["ANALYSIS_BUSY: 진행 중", undefined, 6, "ANALYSIS_BUSY"],
     ["다른 블로그 추출이 진행 중", "BLOG_EXTRACT_BUSY", 6, "BLOG_EXTRACT_BUSY"],
