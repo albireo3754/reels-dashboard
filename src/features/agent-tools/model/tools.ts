@@ -3,6 +3,7 @@ import { selectionQuery, selectionExecute, selectionUpdate } from "../../../shar
 import { editsTools } from "../../../shared/edits";
 import { clipUploadInput, coverPreferencesSchema } from "../../../shared/clip-upload";
 import { gifConvertInput } from "../../../shared/gif-convert";
+import { slowmoJobInput, slowmoStartInput } from "../../../shared/slowmo";
 import { planningUpdateSchema } from "../../../shared/planning";
 import { instagramTopicsInput } from "../../../shared/instagram-insights";
 import {inputFormTools} from "../../../shared/input-form-tools";
@@ -14,6 +15,7 @@ import { absolutePathSchema } from "../../../shared/path-schema";
 import { configureOutboundInput, icloudDeliveryInput, icloudStatusInput } from "../../../shared/icloud-delivery";
 import { publishReadinessInput } from "../../../shared/publish-readiness";
 import { blogExtractInput } from "../../../shared/blog-restore";
+import { blogPublishCliInput } from "../../../shared/blog-publication";
 import { blogCommentCreate, blogCommentDelete, blogCommentList, blogCommentUpdate } from "../../../shared/blog-comments";
 import {
   contentInputSchema,
@@ -27,7 +29,7 @@ import { getScheduleRunsInput, getSchedulesInput, runScheduleNowInput, setSchedu
 
 /** Operating rules shared by the MCP server and the `reels` CLI. */
 export const agentGuidance =
-  "Use get_app_state first, then get_project before editing. Respect unsaved UI changes and updatedAt revisions. Keep place guide, captions and cover independent. Preview the requested frame and inspect the actual image. Render jobs must reach terminal state before claiming completion. Do not retry uncertain writes automatically. Each project has one saved iCloud outbound folder. Delivery updates its managed files and keeps prior versions locally; do not create folders per version. Local copy is not upload completion. Photos originals stay untouched by default: Photos tools only read, and imports copy the original into app storage. No social publishing, Photos deletion or move, or arbitrary shell execution is provided. Content prose stays in the content workspace.";
+  "Use get_app_state first, then get_project before editing. Respect unsaved UI changes and updatedAt revisions. Keep place guide, captions and cover independent. Preview the requested frame and inspect the actual image. Render jobs must reach terminal state before claiming completion. Do not retry uncertain writes automatically. Each project has one saved iCloud outbound folder. Delivery updates its managed files and keeps prior versions locally; do not create folders per version. Local copy is not upload completion. Photos originals stay untouched by default: Photos tools only read, and imports copy the original into app storage. Blog publication requests use the desktop editor or the private publish-blog CLI command to open Herdr. Photos deletion, moving originals and arbitrary shell execution are unavailable through these tools. Content prose stays in the content workspace.";
 
 const id = z.string().uuid();
 const revision = z
@@ -83,6 +85,18 @@ export const toolDefinitions = {
     description: "Convert a video file into a silent, endlessly looping GIF for blog motion clips. Default: whole length, width 480, 15 fps, bayer dither; start/end select a range (max 60 s). crop {x,y,width,height} keeps part of the displayed (rotated) frame as 0-1 fractions, e.g. drop the top 15% = {x:0, y:0.15, width:1, height:0.85}; width/fps/maxBytes apply to the cropped area and cropping stays on the VideoToolbox route. Removes audio and all metadata (including location), applies display rotation and tone-maps HDR/HLG to SDR. VideoToolbox (GPU) decode/rotate/tone-map/scale with CPU fallback; palette and GIF encoding on CPU. Returns outputPath, bytes, width, height, fps, frames, duration, elapsedMs, accel, crop (with source pixels) and warnings. Over 20 MB warns (Naver limit unverified); maxBytes lowers fps then width automatically. Source is never changed; existing outputs need overwrite. Not registered to any project.",
     input: gifConvertInput, readOnly: false,
   },
+  reels_start_slowmo: {
+    description: "Make a smooth slow-motion copy of a video file: GPU optical-flow frame interpolation (Apple Vision flow + Metal warp/blend) draws the in-between frames so a 30 fps clip slowed to 0.5x stays smooth instead of repeating frames. Default speed 0.5, output fps = source rate rounded (at most 60); start/end pick the source range (max 60 s of source, 600 s of result). Hardware encoding only: SDR -> H.264, HDR (HLG/PQ) stays HDR as HEVC Main10 (Dolby Vision metadata is not kept). Display rotation is kept; audio is removed. Returns a job ID at once; poll reels_get_slowmo_job until succeeded/failed/cancelled (result has outputPath, bytes, frames, interpolatedFrames, elapsedMs, warnings). Fast motion across the frame, objects crossing each other and scene cuts can show warping; check the result. Source is never changed; existing outputs need overwrite. Not registered to any project.",
+    input: slowmoStartInput, readOnly: false,
+  },
+  reels_get_slowmo_job: {
+    description: "Read a slow-motion job: state, percent, result or error. A running job is not completion. Jobs are kept in memory until the app quits.",
+    input: slowmoJobInput, readOnly: true,
+  },
+  reels_cancel_slowmo: {
+    description: "Cancel a slow-motion job and wait for the native process to stop. The partial output is removed; the source is untouched.",
+    input: slowmoJobInput, readOnly: false,
+  },
   reels_set_project_outbound: {
     description: "Bind one persistent iCloud outbound directory to a project using get_content's revision. Repeated deliveries reuse this directory. Existing linked files can be adopted; unrelated files are not managed. A different directory is rejected once bound.",
     input: configureOutboundInput, readOnly: false,
@@ -127,6 +141,12 @@ export const toolDefinitions = {
     readOnly: false,
   },
 
+  reels_publish_blog: {
+    description: "Start a Herdr task to publish one project's saved manuscript on Naver through Aside. Use only with explicit authorization for the selected project and mode. Set mode now for immediate publication or scheduled with scheduledAt in Korean time (+09:00). An overdue existing booking only triggers verification. The response identifies the Herdr task. Read the task's verified result before claiming publication or booking, and do not retry an uncertain launch.",
+    input: blogPublishCliInput,
+    readOnly: false,
+    cliOnly: true,
+  },
   reels_extract_blog_reference: {
     description:
       "Extract a Naver blog post (SmartEditor ONE) into a local reference folder: DOM block order, nested computed styles, partial text formatting, original text, photo groups/geometry and real anchors. Photos are stored as original CDN URLs only (no files). Validates block/character/image/anchor consistency, cross-checks component counts with the mobile page, writes reference-structures/templates/restore-report and a restore viewer, registers the folder in the Blog tab results, then re-renders it and compares each block height with the original. One extraction at a time; takes ~10-60s. Does not publish, comment or log in.",

@@ -1,5 +1,6 @@
 import { findPhotos } from "../../../shared/photos-find";
 import type { EditsBridge, EditsToolName } from "../../../shared/edits";
+import type { BlogPublishCliInput, BlogPublishLaunch } from "../../../shared/blog-publication";
 import type { BlogCommentCreateInput, BlogCommentDeleteInput, BlogCommentListInput, BlogCommentUpdateInput } from "../../../shared/blog-comments";
 import {inputFormTools} from "../../../shared/input-form-tools";
 import type { MergeProjectsInput, LinkEditInput } from "../../../shared/production-project";
@@ -53,10 +54,12 @@ export interface AgentPorts {
   coverPreferences?: import("../../../shared/clip-upload").CoverPreferencesBridge;
   clipUpload?: import("../../../shared/clip-upload").ClipUploadBridge;
   gif?: import("../../../shared/gif-convert").GifConvertBridge;
+  slowmo?: import("../../../shared/slowmo").SlowmoBridge;
   icloud?: import("../../../shared/icloud-delivery").ICloudBridge;
   forms?: import("../../../shared/workflow").WorkflowBridge;
   inputForms?: {open(input:unknown):Promise<unknown>};
   blog?: {
+    publish?(input: BlogPublishCliInput): Promise<BlogPublishLaunch>;
     extract(input: unknown): Promise<unknown>;
     results(): Promise<unknown>;
     link(directory: string): Promise<unknown>;
@@ -163,6 +166,17 @@ export function createAgentDispatch(ports: AgentPorts) {
         session.assertWritable();
         if (!ports.gif) throw new Error("UNSUPPORTED");
         return ports.gif.convert(input);
+      case "reels_start_slowmo":
+        session.assertWritable();
+        if (!ports.slowmo) throw new Error("UNSUPPORTED");
+        return ports.slowmo.start(input);
+      case "reels_get_slowmo_job":
+        if (!ports.slowmo) throw new Error("UNSUPPORTED");
+        return ports.slowmo.get(input.jobId);
+      case "reels_cancel_slowmo":
+        session.assertWritable();
+        if (!ports.slowmo) throw new Error("UNSUPPORTED");
+        return ports.slowmo.cancel(input.jobId);
       case "reels_set_project_outbound":
         session.assertWritable();
         return port("icloud").configure(input);
@@ -178,6 +192,11 @@ export function createAgentDispatch(ports: AgentPorts) {
       case "reels_open_input_form":
         if(!ports.inputForms)throw new Error("UNSUPPORTED");
         return ports.inputForms.open(input);
+      case "reels_publish_blog": {
+        const blog = port("blog");
+        if (!blog.publish) throw new Error("UNSUPPORTED");
+        return blog.publish(input);
+      }
       case "reels_extract_blog_reference":
         return port("blog").extract(input);
       case "reels_list_blog_references":
