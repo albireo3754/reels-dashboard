@@ -25,6 +25,8 @@ export const imageResults: Partial<Record<ToolName, ImageResult>> = {
 
 /** Tool behaviour a client should see before calling; only real effects belong here. */
 export const toolAnnotations: Partial<Record<ToolName, { destructive?: boolean; openWorld?: boolean }>> = {
+  reels_start_icloud_download: { openWorld: true },
+  reels_cleanup_icloud_download_copy: { destructive: true },
   reels_start_icloud_delivery: { destructive: true, openWorld: true },
 };
 

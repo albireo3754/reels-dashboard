@@ -6,6 +6,7 @@ export {
   LocalMediaRejected,
   prepareLocalMedia,
 } from "./api/prepare-local-media";
+export { ICloudDownload } from "./api/icloud-download";
 export { ICloudDelivery } from "./api/icloud-delivery";
 
 export { ClipUpload } from "./api/clip-upload";

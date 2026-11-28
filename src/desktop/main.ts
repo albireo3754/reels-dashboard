@@ -73,10 +73,11 @@ import { installCli } from "./cli-install";
 import { APP_NAME, DEV_BUILD_ARGUMENT, appDisplayName } from "./build-identity";
 import { connectAgent } from "../app/automation";
 import { AgentSession } from "../entities/agent-session";
-import { ContentLibrary, BoardMedia, ICloudDelivery, ClipUpload } from "../features/content-library";
+import { ContentLibrary, BoardMedia, ICloudDownload, ICloudDelivery, ClipUpload } from "../features/content-library";
 import { GifConverter } from "../features/gif-convert";
 import { SLOWMO_DEFAULT_SPEED } from "../shared/slowmo";
 import { SlowmoService } from "../features/slowmo";
+import type { DriveStatus, DriveVolume } from "../shared/icloud-download";
 import { icloudStatusInput, type ICloudUploadStatus } from "../shared/icloud-delivery";
 import { EditorService, type BundleAsset, type MaterializedMedia } from "../features/reel-editing";
 import { RouteLibrary } from "./route-library";
@@ -381,6 +382,14 @@ async function awaitReady() {
     try { return await clipUpload.create(input); }
     finally { activeOperations--; }
   };
+  const downloads = new ICloudDownload({
+    home: os.homedir(), userData: root, root: path.join(os.homedir(), "Library/Mobile Documents/com~apple~CloudDocs"),
+    provider: {
+      inspect: file => native.request("icloud.download.inspect", { path: file }, 15_000) as Promise<DriveStatus>,
+      request: (file, identity) => native.request("icloud.download.request", { path: file, ...identity }, 15_000) as Promise<DriveStatus>,
+      volume: file => native.request("icloud.volume.inspect", { path: file }, 15_000) as Promise<DriveVolume>,
+    },
+  });
   const icloudDelivery = new ICloudDelivery(
     contentLibrary,
     path.resolve(process.env.PHOTOSINDEX_EXPORT_ROOT ?? path.join(os.homedir(), "Library/Mobile Documents/com~apple~CloudDocs/Naver Clip")),
@@ -688,7 +697,7 @@ async function awaitReady() {
       : dialog.showMessageBoxSync(options);
   };
   const workBusy = () =>
-    activeOperations > 0 || shutdown.busy || editorService.busy || slowmo.busy || cardNews.busy || icloudDelivery.busy || instagramInsights.busy;
+    activeOperations > 0 || shutdown.busy || editorService.busy || slowmo.busy || cardNews.busy || icloudDelivery.busy || downloads.busy || instagramInsights.busy;
   const confirmAbortJobs = () =>
     messageBox({
       type: "warning",
@@ -774,9 +783,10 @@ async function awaitReady() {
     boardMedia.dispose();
     void shutdown.run(
       () =>
-        // A running schedule stops first (process group, then its Aside session) and is recorded as interrupted.
-        Promise.resolve(scheduler?.dispose())
-          .catch((error) => console.error("Scheduler close failed:", error))
+        Promise.all([
+          downloads.dispose(),
+          Promise.resolve(scheduler?.dispose()).catch(error => console.error("Scheduler close failed:", error)),
+        ])
           .then(() => editorService.dispose())
           .then(() => canonicalEditor.dispose())
           .then(() =>
@@ -1560,6 +1570,7 @@ async function awaitReady() {
       gif: { convert: convertGif },
       slowmo,
       icloud: icloudDelivery,
+      downloads,
       editor: editorService,
       session: agentSession,
       dashboard: () => store.load(),

@@ -255,3 +255,19 @@ The collection command refuses `REELS_DEMO=1`. Failures before snapshot persiste
 ## Find a video by date and length
 
 `reels photos-find --date 2026-01-15 --min-duration 90 --max-duration 150` finds videos around two minutes long. Optional `--filename` filters names; `--media-kind photo` finds photos without duration filters. Uses metadata only and replaces the current date index. Results include the identities for inspection and explicit import. See [Photos finder](photos-find.md).
+
+## Download selected iCloud Drive footage
+
+The `delivery` group includes four commands for shared Drive originals. This example uses synthetic paths. Pass the full file list when only particular clips are wanted.
+
+```sh
+node dist-cli/reels.mjs start-icloud-download --input '{"paths":["/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/a.mov","/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/b.mov"],"localCopy":{}}'
+node dist-cli/reels.mjs get-icloud-download-job --job-id "$JOB_ID"
+node dist-cli/reels.mjs cancel-icloud-download --job-id "$JOB_ID"
+node dist-cli/reels.mjs get-app-state
+node dist-cli/reels.mjs cleanup-icloud-download-copy --copy-id "$COPY_ID"
+```
+
+The first command returns after path and disk checks. Use the returned jobId to poll for per-file status. Cancel only to stop pending work. For analysis, use the file's copyPath after the copy completes. For one selected folder the copy contains its contents directly. A default destination includes a selection hash to distinguish same-name inputs. An explicit `localCopy.directory` accepts a trailing slash and must be separate from other managed folders. A reused file reports its full size in `copiedBytes`.
+
+Find registered copy IDs in `.data.icloudDownloads.copies`. For `JOB_NOT_FOUND` or `COPY_NOT_FOUND`, run `reels get-app-state` to discover current IDs. Cleanup retires the registration of a manually removed folder and reports `alreadyRemoved`. [Download contract](mcp-usage.md#download-shared-icloud-drive-footage)

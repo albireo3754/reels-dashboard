@@ -22,6 +22,7 @@ final class AppCommandRouter: @unchecked Sendable {
         Int,
         EvidencePage
     ) throws -> EvidenceInspectionPayload
+    private let downloadService: ICloudDownloadService
     private let exportService: ExportCommandService
     private let editorSourceService: EditorSourceService?
 
@@ -41,8 +42,10 @@ final class AppCommandRouter: @unchecked Sendable {
         },
         exportService: ExportCommandService? = nil,
         editorSourceService: EditorSourceService? = nil,
-        searchService: PhotoSearchService? = nil
+        searchService: PhotoSearchService? = nil,
+        cloudDocsRoot: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
     ) {
+        self.downloadService = ICloudDownloadService(root: cloudDocsRoot)
         self.searchService = searchService
         self.editorSourceService = editorSourceService
         self.runtime = runtime
@@ -57,6 +60,8 @@ final class AppCommandRouter: @unchecked Sendable {
     func handle(_ request: CommandRequest) -> CommandResponse {
         do {
             switch request.method {
+            case "icloud.download.inspect", "icloud.download.request", "icloud.volume.inspect":
+                return try downloadService.handle(request)
             case "icloud.status":
                 guard Set(request.arguments.keys) == Set(["paths"]),
                       let value = request.arguments["paths"],
@@ -347,6 +352,8 @@ final class AppCommandRouter: @unchecked Sendable {
                     recovery: "Keep PhotosIndex running and retry move apply after iCloud finishes uploading."
                 )
             )
+        } catch let error as ICloudDownloadService.Failure {
+            return .failure(id: request.id, error: CommandFailure(code: error.rawValue, message: String(describing: error)))
         } catch let error as ICloudUploadVerificationError {
             return .failure(
                 id: request.id,

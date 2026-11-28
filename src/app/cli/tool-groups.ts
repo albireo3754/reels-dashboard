@@ -13,7 +13,7 @@ export const toolGroups = {
     "Production dashboard entries, linked edits and publication records.",
   photos: "Read-only Photos search, index and inspect; import copies a video.",
   delivery:
-    "iCloud outbound delivery, publish readiness and clip upload bundles.",
+    "iCloud downloads, local copies, outbound delivery, readiness and clip bundles.",
   forms: "Shared input forms: create, read, save, apply and open.",
   analysis: "Image and frame analysis of a project folder.",
   blog: "Naver blog references, comment records and GIF motion clips.",
@@ -78,6 +78,10 @@ export const toolGroupOf = {
   reels_import_photos_bundle: "photos",
 
   reels_set_project_outbound: "delivery",
+  reels_start_icloud_download: "delivery",
+  reels_get_icloud_download_job: "delivery",
+  reels_cancel_icloud_download: "delivery",
+  reels_cleanup_icloud_download_copy: "delivery",
   reels_icloud_status: "delivery",
   reels_start_icloud_delivery: "delivery",
   reels_get_icloud_delivery: "delivery",
