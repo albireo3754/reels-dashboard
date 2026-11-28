@@ -32,6 +32,11 @@ final class ICloudDownloadCommandTests: XCTestCase {
         XCTAssertTrue(volume.local)
         XCTAssertFalse(volume.volume.isEmpty)
         XCTAssertEqual(try Data(contentsOf: file), Data("fixture".utf8))
+
+        let aliasRoot = root.appendingPathComponent("root-link")
+        try fm.createSymbolicLink(at: aliasRoot, withDestinationURL: root)
+        let aliasService = ICloudDownloadService(root: aliasRoot)
+        XCTAssertThrowsError(try aliasService.handle(CommandRequest(method: "icloud.download.inspect", arguments: ["path": file.path])))
     }
 }
 private struct EmptyLibrary: PhotoLibraryReading {
@@ -39,4 +44,3 @@ private struct EmptyLibrary: PhotoLibraryReading {
     func requestAuthorization() async -> PhotoAuthorizationStatus { .denied }
     func assets(from start: Date, to end: Date) throws -> [PhotoAsset] { [] }
 }
-

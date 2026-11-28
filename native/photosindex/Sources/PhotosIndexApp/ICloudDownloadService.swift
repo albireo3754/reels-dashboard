@@ -42,6 +42,8 @@ final class ICloudDownloadService: @unchecked Sendable {
                 ubiquitous: values.isUbiquitousItem == true, availableBytes: values.volumeAvailableCapacityForImportantUsage))
         }
 
+        var anchor = stat()
+        guard lstat(root.path, &anchor) == 0, anchor.st_mode & S_IFMT == S_IFDIR else { throw Failure.invalidPath }
         let base = root.resolvingSymlinksInPath().standardizedFileURL.pathComponents
         let parts = url.standardizedFileURL.pathComponents
         guard parts.count > base.count, parts.starts(with: base),
@@ -88,4 +90,3 @@ final class ICloudDownloadService: @unchecked Sendable {
         return try .success(id: request.id, payload: status)
     }
 }
-
