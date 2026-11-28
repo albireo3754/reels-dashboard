@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { parseEnv, promisify } from "node:util";
 import { acquireLock } from "./lock.js";
 import { BudgetExceededError, ConfigError, NeedsHumanError, ProviderError, UsageError } from "./errors.js";
+import { MEDIA_FALLBACK_DIRS, resolveFfmpeg, resolveFfprobe } from "./media.js";
 
 const exec = promisify(execFile);
 type Provider = "openai" | "claude";
@@ -49,20 +50,31 @@ async function regular(file: string, max: number, ownerOnly: boolean) {
 }
 const json = async (file: string, max = 1_000_000) => JSON.parse((await regular(file, max, true)).toString("utf8"));
 const protocol = ["-protocol_whitelist", "file"];
-async function prepare(file: string): Promise<Audio> {
+/** The media binaries and PATH to run them with, resolved once per call. */
+function mediaBinaries(env: NodeJS.ProcessEnv) {
+  const dirs = [...(env.PATH ?? "").split(path.delimiter), ...MEDIA_FALLBACK_DIRS].filter(Boolean);
+  return {
+    ffmpeg: resolveFfmpeg({ ffmpegBin: env.FFMPEG_BIN ?? null }, dirs),
+    ffprobe: resolveFfprobe({ ffprobeBin: env.FFPROBE_BIN ?? null }, dirs),
+    env: { PATH: dirs.join(path.delimiter) },
+  };
+}
+export async function prepareAudio(file: string, env: NodeJS.ProcessEnv = process.env): Promise<Audio> {
   const dir = await mkdtemp(path.join(tmpdir(), "call-asr-"));
   try {
     const output = path.join(dir, "recording.m4a");
     const format = FORMATS[path.extname(file).toLowerCase()];
     const demux = [...protocol, "-f", format, ...(format === "mov" ? ["-enable_drefs", "0"] : [])];
-    const opts = { env: { PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" }, timeout: 120_000, maxBuffer: 8192 };
-    const input = await exec("ffprobe", ["-v", "error", ...demux, "-show_entries", "format=duration", "-of", "csv=p=0", file], opts);
+    const bin = mediaBinaries(env);
+    if (!bin.ffmpeg || !bin.ffprobe) throw new Error();
+    const opts = { env: bin.env, timeout: 120_000, maxBuffer: 8192 };
+    const input = await exec(bin.ffprobe, ["-v", "error", ...demux, "-show_entries", "format=duration", "-of", "csv=p=0", file], opts);
     const duration = Number(input.stdout.trim());
     if (!Number.isFinite(duration) || duration <= 0 || duration > 7200) throw new Error();
-    await exec("ffmpeg", ["-v", "error", "-nostdin", ...demux, "-i", file, "-map", "0:a:0", "-map_metadata", "-1",
+    await exec(bin.ffmpeg, ["-v", "error", "-nostdin", ...demux, "-i", file, "-map", "0:a:0", "-map_metadata", "-1",
       "-map_chapters", "-1", "-ac", "1", "-ar", "16000", "-c:a", "aac", "-b:a", "24k", "-t", "7201",
       "-fs", String(MAX_AUDIO), output], opts);
-    const probe = await exec("ffprobe", ["-v", "error", ...protocol, "-show_entries", "format=duration", "-of", "csv=p=0", output], opts);
+    const probe = await exec(bin.ffprobe, ["-v", "error", ...protocol, "-show_entries", "format=duration", "-of", "csv=p=0", output], opts);
     const seconds = Number(probe.stdout.trim());
     const data = await regular(output, MAX_AUDIO, false);
     if (!Number.isFinite(seconds) || seconds <= 0 || seconds > 7200 || !data.length || data.length >= MAX_AUDIO) throw new Error();
@@ -203,7 +215,7 @@ export async function apiIntake(file: string, live: boolean, options: Options = 
       try {
         const snapshot = path.join(inputDir, "source" + path.extname(file).toLowerCase());
         await writeFile(snapshot, source, { mode: 0o600 });
-        audio = await (options.prepare ?? prepare)(snapshot);
+        audio = await (options.prepare ?? ((snapshot: string) => prepareAudio(snapshot, env)))(snapshot);
       } finally { await rm(inputDir, { recursive: true, force: true }); }
       if (!Number.isFinite(audio.seconds) || audio.seconds <= 0 || audio.seconds > 7200 ||
         !audio.bytes.byteLength || audio.bytes.byteLength >= MAX_AUDIO) throw new UsageError("정규화된 음성의 길이·용량을 확인하세요.");

@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { z } from "zod";
-import { toolDefinitions, type ToolName } from "../../features/agent-tools";
+import { imageResultOf, toolDefinitions, type ToolName } from "../../features/agent-tools";
 import { agentRequestLimit } from "../../shared/lib/agent-socket";
 import { errorMessage } from "../../shared/lib/errors";
 import { CliError } from "./outcome";
@@ -27,7 +27,7 @@ type ToolCliOption = {
   /** Example values, already quoted for a shell. An optional flag listed here joins the example. */
   sample?: Record<string, string>;
 };
-/** The only hand-written tool metadata; everything else derives from the schemas. */
+/** The only hand-written tool metadata; schemas, image fields and annotations come from the definitions. */
 export const cliOptions = {
   reels_set_source_board: { sample: { board: `'{"title":"Example","basis":"Footage quality","updatedAt":"2026-01-01T00:00:00Z","units":[]}'` } },
   reels_update_analysis_selection: { sample: { candidate: `'{"sampleId":"sample","usable":true,"reason":"human review"}'` } },
@@ -37,9 +37,7 @@ export const cliOptions = {
   reels_edits_open_project: { sample: { name: "'Example project'" } },
   reels_edits_menu: { sample: { path: "'File>Import Media'" } },
   reels_edits_clip_trim: { sample: { inSeconds: "0", outSeconds: "1" } },
-  reels_edits_screenshot: { imageField: "image" },
-  reels_preview_frame: { imageField: "image", sample: { kind: "cover" } },
-  reels_form_media: { imageField: "dataUrl" },
+  reels_preview_frame: { sample: { kind: "cover" } },
   reels_start_render: { wait: true, sample: { outputPath: "/abs/new.mov" } },
   reels_get_render_job: { wait: true },
   reels_update_project: { sample: { patch: `'{"cover":{"time":7.25}}'` } },
@@ -50,8 +48,11 @@ export const cliOptions = {
   reels_start_slowmo: { sample: { outputPath: "/abs/slow.mov", speed: "0.5" } },
   reels_convert_gif: { sample: { outputPath: "/abs/clip.gif", crop: `'{"x":0,"y":0.15,"width":1,"height":0.85}'` } },
 } satisfies Partial<Record<ToolName, ToolCliOption>>;
-export const toolCliOption = (name: ToolName): ToolCliOption =>
-  (cliOptions as Partial<Record<ToolName, ToolCliOption>>)[name] ?? {};
+export const toolCliOption = (name: ToolName): ToolCliOption => {
+  const option = (cliOptions as Partial<Record<ToolName, ToolCliOption>>)[name] ?? {};
+  const field = imageResultOf(name)?.field;
+  return field ? { ...option, imageField: field } : option;
+};
 
 export const reservedOptions = {
   input: { type: "string" },

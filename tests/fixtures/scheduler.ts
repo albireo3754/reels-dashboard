@@ -69,6 +69,9 @@ export async function writeFakeAside(dir: string) {
 const fs = require("node:fs"), path = require("node:path");
 const dir = process.env.FAKE_ASIDE_DIR, mode = process.env.FAKE_ASIDE_MODE || "ok";
 const args = process.argv.slice(2);
+// Install this before the session row below: the runner treats that row as readiness and may send
+// SIGTERM at once, and a handler added later would lose the race to the default action.
+if (mode === "hang-ignore-term") process.on("SIGTERM", () => {});
 fs.appendFileSync(path.join(dir, "calls.jsonl"), JSON.stringify(args) + "\\n");
 const sessions = path.join(dir, "sessions.txt");
 if (args[0] === "host" && args[1] === "profiles") {
@@ -145,7 +148,7 @@ switch (mode) {
   case "child-ignores-term": grandchild("ignore"); setInterval(() => {}, 1000); break;
   // aside reports and exits 0; a helper that inherited stdout keeps the pipe open.
   case "exit-leaves-child": grandchild("inherit"); out(report({})); break;
-  case "hang-ignore-term": process.on("SIGTERM", () => {}); setInterval(() => {}, 1000); break;
+  case "hang-ignore-term": setInterval(() => {}, 1000); break;
   default: console.log("unknown fake mode"); process.exit(3);
 }
 `,
