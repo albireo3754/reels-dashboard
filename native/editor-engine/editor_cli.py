@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tempfile
 
+from PIL import Image, ImageOps
+
 # The frozen executable owns its media tools. Host PATH is never consulted there.
 if getattr(sys, 'frozen', False):
     runtime = Path(sys.executable).resolve().parent
@@ -17,8 +19,9 @@ if getattr(sys, 'frozen', False):
 
 from reels_editor.features.video_overlay import run as video_main
 from reels_editor.features.thumbnail import run as thumbnail_main
-from reels_editor.shared.media import probe_video, run_ffmpeg_progress
+from reels_editor.shared.media import probe_video, run_ffmpeg_progress, STILL_IMAGE_SUFFIXES
 from reels_editor.shared.hardware import videotoolbox_args
+import cover_background
 from follow_cover import render_follow_cover
 from card_templates import render_batch
 from face_mosaic import render_mosaic
@@ -29,6 +32,12 @@ def emit(value):
 
 
 def probe(source):
+    """Video metadata, or still-image dimensions for a cover original."""
+    if source.suffix.lower() in STILL_IMAGE_SUFFIXES:
+        with Image.open(source) as image:
+            width, height = ImageOps.exif_transpose(image).size
+        return dict(duration=None, width=width, height=height, hdr=False, hasAudio=False,
+                    colorTransfer=None, pixelFormat=None, colorPrimaries=None, colorSpace=None)
     stream, (width, height), duration = probe_video(source)
     if duration is None or not math.isfinite(duration) or duration <= 0:
         raise ValueError('A finite-duration video is required')
@@ -50,10 +59,11 @@ def source_path(value):
     return source
 
 
-def output_path(value, source):
+def output_path(value, *sources):
     output = Path(value).expanduser().resolve()
-    if output == source:
-        raise ValueError('Output must not overwrite the source')
+    for source in sources:
+        if source is not None and output == source:
+            raise ValueError('Output must not overwrite the source')
     if not output.parent.is_dir():
         raise ValueError('Output directory does not exist')
     return output
@@ -113,14 +123,16 @@ def video_arguments(request, output, temporary):
     return args
 
 
-def cover_arguments(request, output):
+def cover_arguments(request, output, background=None):
     cover = request['cover']
     if cover['template'] not in ('rosy-auto', 'rosy-large'):
         raise ValueError('Unsupported cover template')
     hook = cover['hook']
     if not isinstance(hook, str):
         raise ValueError('cover.hook must be text')
-    args = [str(source_path(request['sourcePath'])), str(output), '--place', request['place']['name'],
+    # A prepared background PNG keeps crop/adjustment out of the vendored renderer.
+    frame = str(background) if background is not None else str(source_path(request['sourcePath']))
+    args = [frame, str(output), '--place', request['place']['name'],
             '--hook', hook.replace('\n', '|'), '--template', cover['template'],
             '--t', number(cover['time'], 'cover.time', 0, 86400)]
     if 'coverSignature' in request:
@@ -138,6 +150,33 @@ def cover_arguments(request, output):
             raise ValueError('cover.hookSize must be an integer')
         args += ['--hook-size', number(size, 'cover.hookSize', 1, 185)]
     return args
+
+
+def cover_source_path(request):
+    """Resolve the optional separate cover original; the editing source is untouched."""
+    value = request.get('coverSourcePath')
+    if value is None:
+        return None
+    path = source_path(value)
+    if path.suffix.lower() not in STILL_IMAGE_SUFFIXES and path.suffix.lower() not in ('.mov', '.mp4', '.m4v'):
+        raise ValueError('표지 원본은 MOV·MP4 영상이나 PNG·JPG·WebP 이미지여야 합니다.')
+    return path
+
+
+def patch_cover_manifest(request, path, size, baseline=False):
+    """Restore real source provenance and record the applied cover values."""
+    try:
+        manifest = json.loads(Path(path).read_text(encoding='utf8'))
+    except (OSError, ValueError):
+        return
+    applied = cover_background.record(request, baseline=baseline)
+    manifest.update(applied)
+    manifest['source'] = applied['cover_source']['path']
+    manifest['source_kind'] = applied['cover_source']['kind']
+    manifest['source_time'] = applied['cover_source']['time']
+    manifest['size'] = list(size)
+    manifest['output_size'] = list(size)
+    Path(path).write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf8')
 
 
 PROXY_MAX_DIMENSION = 1080
@@ -261,15 +300,21 @@ def main(argv=None):
         emit(proxy(source, output_path(args.output, source))); return
     request = json.loads(Path(args.request).read_text(encoding='utf8'))
     source = source_path(request['sourcePath'])
-    output = output_path(args.output, source)
+    cover_source = cover_source_path(request)
+    output = output_path(args.output, source, cover_source)
     manifest = output.with_suffix('.style.json')
+    baseline = bool(request.get('coverBaseline'))
     captured = io.StringIO()
     with tempfile.TemporaryDirectory(prefix='reels-editor-') as directory, contextlib.redirect_stdout(captured):
         if args.action == 'cover':
             if request['cover']['template'] == 'rosy-follow':
-                render_follow_cover(request, output)
+                render_follow_cover(request, output, baseline=baseline)
             else:
-                thumbnail_main(cover_arguments(request, output))
+                background = cover_background.background(request, baseline=baseline)
+                prepared = Path(directory) / 'cover-background.png'
+                background.convert('RGBA').save(prepared)
+                thumbnail_main(cover_arguments(request, output, prepared))
+                patch_cover_manifest(request, manifest, background.size, baseline=baseline)
         else:
             arguments = video_arguments(request, output, Path(directory))
             if args.action == 'preview':

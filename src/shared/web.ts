@@ -17,6 +17,8 @@ export function createWebBridge(): DashboardBridge {
       load: desktopOnly,
       save: desktopOnly,
       preview: desktopOnly,
+      setCoverSource: desktopOnly,
+      chooseCoverSource: desktopOnly,
       export: desktopOnly,
       job: desktopOnly,
       cancel: desktopOnly,

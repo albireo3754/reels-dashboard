@@ -168,3 +168,40 @@ The final standalone runtime passed all **11 tests** in 11.510s after being copi
 `follow_cover.py` adds cover template `rosy-follow` through the same `editor_cli.py cover` route used by previews and PNG export. It produces a fixed 1080×1920 center crop with two message lines, one CTA and a Bradley Hand account signature plus optional system rose glyph. No place overlay is rendered. Optional cover fields are `followCta`, `followSignature`, and `followDarkness` (0–0.85); older saved configurations remain unchanged. Cover-only validation omits the place-name requirement; video/both exports retain it. `.style.json` records actual text, fonts, bounding boxes and darkness. Existing vendored renderer files are unchanged.
 
 `EditorBridge.export(project, "cover")` uses the existing cover render service and PNG save dialog. It does not append an end card to a video. UI and agent patch schemas both accept the new fields.
+
+## Separate cover original, crop and background correction — 2026-11-29
+
+`reels-editor cover REQUEST_JSON OUTPUT_PNG` reads an optional `coverSourcePath` (a
+MOV/MP4 video or a PNG/JPG/WebP still). Without it the editing `sourcePath` at
+`cover.time` is used exactly as before, so older projects render unchanged. The
+editing source file is never opened for writing: `output_path` refuses an output
+that equals either original.
+
+`cover_background.py` prepares the background once per render: frame at
+`cover.time` (still images ignore time), `cover.crop` as frame ratios
+(`x`/`y`/`width`/`height`, minimum side 0.1, must stay inside the frame), then
+`cover.adjust` (`brightness`/`contrast` ±50 %, `saturation` −100…100 %, factor
+`1 + percent/100`, applied brightness → contrast → saturation with
+`ImageEnhance`). Cropping changes the output size; overlays are laid out on the
+cropped frame afterwards, so hook, pin and signature keep their colours,
+alignment and offsets. `coverBaseline: true` renders the same source and crop
+without the correction values — the before/after preview uses it, so both sides
+come from the same route.
+
+The vendored thumbnail renderer is unchanged: `editor_cli.py` passes it the
+prepared background as a PNG, then restores real provenance and writes
+`cover_source` (path, kind, time, separate), `cover_crop`, `cover_adjust`
+(percent, factor, order), `adjust_applied` and `output_size` into
+`.style.json`. `follow_cover.py` uses the same `cover_background.background()`
+before its 9:16 fit and records the same keys. Cover preview and PNG export run
+this identical route, so they agree pixel for pixel. `probe` reports still-image
+dimensions with `duration: null`, which lets the app attach a photo as a cover
+original without a separate probe command.
+
+Tests: `test_editor.py::CoverSourceTests` covers a longer two-colour cover video
+chosen without touching the 1 s editing source (the time lands past the editing
+source's end), a cropped still image with identical preview/export bytes, a
+−40 % brightness change that darkens only the background while the hook stays
+255, baseline preview with the crop kept, the follow card reading the separate
+original, refused crop spill/small crop/out-of-range values, a missing original,
+an output that would overwrite the original, and still-image probe metadata.

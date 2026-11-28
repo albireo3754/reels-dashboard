@@ -59,6 +59,24 @@ export const settingsPatchSchema = z.strictObject({
       followCta: text(EDIT_LIMITS.followCta).optional(),
       followSignature: text(EDIT_LIMITS.followSignature).optional(),
       followDarkness: z.number().min(EDIT_LIMITS.followDarkness.min).max(EDIT_LIMITS.followDarkness.max).optional(),
+      sourceMode: z.enum(["video", "separate"]).optional(),
+      crop: z
+        .strictObject({
+          x: ratio,
+          y: ratio,
+          width: z.number().min(EDIT_LIMITS.coverCropMin).max(1),
+          height: z.number().min(EDIT_LIMITS.coverCropMin).max(1),
+        })
+        .nullable()
+        .optional(),
+      adjust: z
+        .strictObject({
+          brightness: z.number().min(EDIT_LIMITS.coverAdjust.brightness.min).max(EDIT_LIMITS.coverAdjust.brightness.max),
+          contrast: z.number().min(EDIT_LIMITS.coverAdjust.contrast.min).max(EDIT_LIMITS.coverAdjust.contrast.max),
+          saturation: z.number().min(EDIT_LIMITS.coverAdjust.saturation.min).max(EDIT_LIMITS.coverAdjust.saturation.max),
+        })
+        .nullable()
+        .optional(),
     })
     .optional(),
 });
@@ -117,10 +135,14 @@ export function patchProject(
   }
   if (patch.captions) Object.assign(settings.captions, patch.captions);
   if (patch.cover) {
-    const { hookSize, ...rest } = patch.cover;
+    const { hookSize, crop, adjust, ...rest } = patch.cover;
     Object.assign(settings.cover, rest);
     if (hookSize === null) delete settings.cover.hookSize;
     else if (hookSize !== undefined) settings.cover.hookSize = hookSize;
+    if (crop === null) delete settings.cover.crop;
+    else if (crop !== undefined) settings.cover.crop = crop;
+    if (adjust === null) delete settings.cover.adjust;
+    else if (adjust !== undefined) settings.cover.adjust = adjust;
     if (
       [
         patch.cover.x,
@@ -137,6 +159,10 @@ export function patchProject(
     settings: validateEditSettings(
       settings as EditSettings,
       project.source.duration,
+      "draft",
+      (patch.cover?.sourceMode ?? settings.cover.sourceMode) === "separate"
+        ? (project.coverSource?.duration ?? null)
+        : project.source.duration,
     ),
   };
 }

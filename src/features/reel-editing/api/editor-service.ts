@@ -19,6 +19,7 @@ import {
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type {
+  CoverSource,
   EditorBridge,
   EditorProject,
   EditorSource,
@@ -48,7 +49,26 @@ interface RecordData {
   proxyPath?: string;
   size: number;
   mtimeMs: number;
+  /** A cover original chosen apart from `sourcePath`; the original is only read. */
+  coverSource?: CoverSourceRecord;
 }
+interface CoverSourceRecord {
+  path: string;
+  kind: "video" | "image";
+  duration: number | null;
+  width: number;
+  height: number;
+  size: number;
+  mtimeMs: number;
+}
+const VIDEO_SUFFIXES = new Set([".mov", ".mp4", ".m4v"]);
+const IMAGE_SUFFIXES = new Set([".png", ".jpg", ".jpeg", ".webp"]);
+const coverKind = (file: string): "video" | "image" | null => {
+  const suffix = path.extname(file).toLowerCase();
+  if (VIDEO_SUFFIXES.has(suffix)) return "video";
+  if (IMAGE_SUFFIXES.has(suffix)) return "image";
+  return null;
+};
 interface Options {
   logs: ExecutionLogs;
   dashboardChanged?: (dashboard: Dashboard) => void;
@@ -56,6 +76,8 @@ interface Options {
   runtime: string;
   store: LocalStore;
   chooseVideo: () => Promise<string | null>;
+  /** File dialog for a cover original (video or still image). */
+  chooseCoverSource?: () => Promise<string | null>;
   chooseOutput: (name: string) => Promise<string | null>;
   materialize: (v: {
     groupID: string;
@@ -85,6 +107,11 @@ const exists = async (file: string) => {
   } catch {
     return false;
   }
+};
+const dropCoverSource = (project: EditorProject): EditorProject => {
+  if (!project.coverSource) return project;
+  const { coverSource: _removed, ...rest } = project;
+  return rest;
 };
 export class EditorService implements EditorBridge {
   private records = new Map<string, RecordData>();
@@ -210,12 +237,32 @@ export class EditorService implements EditorBridge {
   private async saveRecord(record: RecordData) {
     const dir = this.dir(record.project.id);
     await mkdir(dir, { recursive: true, mode: 0o700 });
+    // The cover original lives once in the record; the project carries its
+    // public shape so the renderer never needs a file path.
+    const { coverSource } = record;
+    const project: EditorProject = coverSource
+      ? {
+          ...record.project,
+          coverSource: this.publicCoverSource(record.project.id, coverSource),
+        }
+      : dropCoverSource(record.project);
+    const stored: RecordData = { ...record, project };
     await writeFileAtomic(
       path.join(dir, "project.json"),
-      JSON.stringify(record, null, 2),
+      JSON.stringify(stored, null, 2),
       { mode: 0o600 },
     );
-    this.records.set(record.project.id, record);
+    this.records.set(project.id, stored);
+  }
+  private publicCoverSource(id: string, cover: CoverSourceRecord): CoverSource {
+    return {
+      kind: cover.kind,
+      name: path.basename(cover.path),
+      duration: cover.duration,
+      width: cover.width,
+      height: cover.height,
+      url: `reels-media://video/${id}/cover`,
+    };
   }
   private async record(id: string) {
     safeID(id);
@@ -226,13 +273,28 @@ export class EditorService implements EditorBridge {
       ) as RecordData;
       if (record.project.id !== id)
         throw new Error("작업 기록이 일치하지 않아요.");
+      record = record.coverSource
+        ? {
+            ...record,
+            project: {
+              ...record.project,
+              coverSource: this.publicCoverSource(id, record.coverSource),
+            },
+          }
+        : { ...record, project: dropCoverSource(record.project) };
       this.records.set(id, record);
     }
     return record;
   }
+  /**
+   * `replaceCover` is set while a call replaces or removes the cover original:
+   * a changed or missing old file is then not a reason to stop, otherwise a
+   * deleted original would block both saving and detaching it.
+   */
   private async trusted(
     project: EditorProject,
     mode: "draft" | "video" | "cover" | "export",
+    replaceCover = false,
   ) {
     if (!project || project.schemaVersion !== 1)
       throw new Error("편집 기록 형식이 올바르지 않아요.");
@@ -247,15 +309,44 @@ export class EditorService implements EditorBridge {
       Math.abs(info.mtimeMs - record.mtimeMs) > 1
     )
       throw new Error("촬영 원본 파일이 바뀌었어요. 영상을 다시 열어주세요.");
+    const rawMode = (
+      project.settings as { cover?: { sourceMode?: unknown } }
+    ).cover?.sourceMode;
+    const separate = rawMode === "separate";
+    // The cover original is only read when the project uses it.
+    if (record.coverSource && separate && !replaceCover) {
+      const cover = await stat(record.coverSource.path).catch(() => null);
+      if (
+        !cover?.isFile() ||
+        cover.size !== record.coverSource.size ||
+        Math.abs(cover.mtimeMs - record.coverSource.mtimeMs) > 1
+      )
+        throw new Error(
+          "표지용 원본 파일이 바뀌었어요. 표지 원본을 다시 선택해주세요.",
+        );
+    }
+    if (separate && !record.coverSource)
+      throw new Error(
+        "표지용 별도 원본이 없어요. 표지 원본을 선택하거나 영상 원본을 써주세요.",
+      );
     const settings = validateEditSettings(
       project.settings,
       record.project.source.duration,
       mode,
+      separate ? (record.coverSource?.duration ?? null) : undefined,
     );
     return {
       record,
       project: {
         ...record.project,
+        ...(record.coverSource
+          ? {
+              coverSource: this.publicCoverSource(
+                record.project.id,
+                record.coverSource,
+              ),
+            }
+          : {}),
         settings,
         updatedAt: new Date(
           Math.max(Date.now(), Date.parse(record.project.updatedAt) + 1),
@@ -266,6 +357,7 @@ export class EditorService implements EditorBridge {
   private async stage(
     project: EditorProject,
     phase: "video" | "cover" | "export",
+    coverBaseline = false,
   ) {
     const { record, project: valid } = await this.trusted(project, phase);
     const coverSignature = phase !== "video" && valid.settings.cover.template !== "rosy-follow"
@@ -274,9 +366,17 @@ export class EditorService implements EditorBridge {
     const dir = path.join(this.dir(project.id), "work", randomUUID());
     await mkdir(dir, { recursive: true, mode: 0o700 });
     const request = path.join(dir, "request.json");
+    const separateCover =
+      valid.settings.cover.sourceMode === "separate" && record.coverSource;
     await writeFile(
       request,
-      JSON.stringify({ sourcePath: record.sourcePath, ...valid.settings, coverSignature }),
+      JSON.stringify({
+        sourcePath: record.sourcePath,
+        ...(separateCover ? { coverSourcePath: record.coverSource!.path } : {}),
+        ...(coverBaseline ? { coverBaseline: true } : {}),
+        ...valid.settings,
+        coverSignature,
+      }),
       { mode: 0o600 },
     );
     return { dir, request, record, project: valid };
@@ -371,6 +471,92 @@ export class EditorService implements EditorBridge {
     return this.exclusive(async () => {
       const file = await this.options.chooseVideo();
       return file ? this.importFile(file) : null;
+    });
+  }
+  async chooseCoverSource(project: EditorProject) {
+    if (!this.options.chooseCoverSource)
+      throw new Error("UNSUPPORTED: 표지 원본 선택을 쓸 수 없는 환경이에요.");
+    // The dialog runs outside the exclusive slot; attaching re-reads the project.
+    const file = await this.options.chooseCoverSource();
+    if (!file) return null;
+    if (project.updatedAt !== (await this.record(project.id)).project.updatedAt)
+      throw new Error(
+        "STALE_PROJECT: 편집 설정이 변경됐어요. 프로젝트를 다시 조회해주세요.",
+      );
+    return this.setCoverSource(project, file);
+  }
+  /**
+   * Attach a separate cover original (`sourcePath`) or drop it (`null`). The
+   * editing source, its file and all other settings are left alone; only
+   * `cover.sourceMode` and a clamped `cover.time` change with the attachment.
+   */
+  async setCoverSource(project: EditorProject, sourcePath: string | null) {
+    return this.exclusive(async () => {
+      const { record } = await this.trusted(project, "draft", true);
+      if (sourcePath === null) {
+        const settings = {
+          ...record.project.settings,
+          cover: { ...record.project.settings.cover, sourceMode: "video" as const },
+        };
+        const next = validateEditSettings(
+          settings,
+          record.project.source.duration,
+        );
+        const saved = { ...record.project, settings: next };
+        const { coverSource: _removed, ...stored } = record;
+        await this.saveRecord({ ...stored, project: saved });
+        const result = dropCoverSource(saved);
+        this.options.changed?.(structuredClone(result));
+        return structuredClone(result);
+      }
+      if (typeof sourcePath !== "string" || !path.isAbsolute(sourcePath))
+        throw new Error("표지용 원본의 절대 경로를 지정해주세요.");
+      const kind = coverKind(sourcePath);
+      if (!kind)
+        throw new Error(
+          "표지 원본은 MOV·MP4 영상이나 PNG·JPG·WebP 이미지여야 해요.",
+        );
+      const file = await realpath(sourcePath);
+      const info = await stat(file);
+      if (!info.isFile()) throw new Error("표지용 원본 파일을 선택해주세요.");
+      const probe = await this.invoke(["probe", file]);
+      if (!(probe.width > 0 && probe.height > 0))
+        throw new Error("표지 원본 정보를 읽지 못했어요.");
+      if (kind === "video" && !(probe.duration > 0))
+        throw new Error("표지 원본은 길이가 있는 영상이어야 해요.");
+      const coverSource: CoverSourceRecord = {
+        path: file,
+        kind,
+        duration: kind === "image" ? null : probe.duration,
+        width: probe.width,
+        height: probe.height,
+        size: info.size,
+        mtimeMs: info.mtimeMs,
+      };
+      const limit = coverSource.duration === null ? 0 : coverSource.duration - 0.001;
+      const settings = {
+        ...record.project.settings,
+        cover: {
+          ...record.project.settings.cover,
+          sourceMode: "separate" as const,
+          time: Math.min(record.project.settings.cover.time, Math.max(0, limit)),
+        },
+      };
+      const next = validateEditSettings(
+        settings,
+        record.project.source.duration,
+        "draft",
+        coverSource.duration,
+      );
+      const saved = { ...record.project, settings: next };
+      await this.saveRecord({ ...record, coverSource, project: saved });
+      const result = {
+        ...saved,
+        coverSource: this.publicCoverSource(saved.id, coverSource),
+      };
+      await this.updateStage(saved, "editing");
+      this.options.changed?.(structuredClone(result));
+      return structuredClone(result);
     });
   }
   async fromPhotos(selection: {
@@ -560,12 +746,20 @@ export class EditorService implements EditorBridge {
       }
       const created = await this.importFile(input);
       if (!settings) return created;
-      const record = await this.record(created.id);
+      const record2 = await this.record(created.id);
+      // A reused cover original is not copied: keep the new project on its own source.
+      const reused =
+        settings.cover.sourceMode === "separate"
+          ? {
+              ...settings,
+              cover: { ...settings.cover, sourceMode: "video" as const },
+            }
+          : settings;
       const project = {
         ...created,
-        settings: validateEditSettings(settings, created.source.duration),
+        settings: validateEditSettings(reused, created.source.duration),
       };
-      await this.saveRecord({ ...record, project });
+      await this.saveRecord({ ...record2, project });
       return structuredClone(project);
     });
   }
@@ -576,25 +770,42 @@ export class EditorService implements EditorBridge {
         : { ...job },
     );
   }
-  async preview(project: EditorProject, time: number, kind: "video" | "cover") {
-    return (await this.previewArtifact(project, time, kind)).image;
+  async preview(
+    project: EditorProject,
+    time: number,
+    kind: "video" | "cover",
+    coverBaseline = false,
+  ) {
+    return (await this.previewArtifact(project, time, kind, coverBaseline))
+      .image;
   }
   async previewArtifact(
     project: EditorProject,
     time: number,
     kind: "video" | "cover",
+    coverBaseline = false,
   ) {
     return this.exclusive(async () => {
       if (!["video", "cover"].includes(kind))
         throw new Error("미리보기 종류를 확인해주세요.");
-      const task = await this.stage(project, kind);
+      const task = await this.stage(project, kind, coverBaseline);
       try {
+        if (!Number.isFinite(time) || time < 0)
+          throw new Error("미리보기 시간을 확인해주세요.");
         if (
-          !Number.isFinite(time) ||
-          time < 0 ||
+          kind === "video" &&
           time >= task.project.source.duration
         )
           throw new Error("미리보기 시간을 확인해주세요.");
+        // The cover time is bounded by whichever original the project uses.
+        const usesCover =
+          task.project.settings.cover.sourceMode === "separate" &&
+          task.project.coverSource;
+        const coverDuration = usesCover
+          ? (task.project.coverSource?.duration ?? null)
+          : task.project.source.duration;
+        if (kind === "cover" && coverDuration !== null && time >= coverDuration)
+          throw new Error("표지 시점을 원본 길이 안에서 정해주세요.");
         const out = path.join(task.dir, "preview.png");
         await this.invoke(
           kind === "cover"
@@ -656,11 +867,15 @@ export class EditorService implements EditorBridge {
                   path.parse(output).name + "_cover.png",
                 ),
           manifest = output.replace(/\.[^.]+$/, ".style.json");
+        // The editing source and the cover original are only ever read.
+        const kept = [task.record.sourcePath, task.record.coverSource?.path].filter(
+          (file): file is string => Boolean(file),
+        );
         if (
           !(target === "cover" ? [".png"] : [".mov", ".mp4"]).includes(
             path.extname(output).toLowerCase(),
           ) ||
-          [output, cover, manifest].includes(task.record.sourcePath)
+          [output, cover, manifest].some((file) => kept.includes(file))
         )
           throw new Error(
             target === "cover"
