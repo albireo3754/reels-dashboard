@@ -68,10 +68,20 @@ final class ICloudDownloadService: @unchecked Sendable {
             downloading: values.ubiquitousItemIsDownloading == true, requested: values.ubiquitousItemDownloadRequested == true,
             currency: currency, downloadError: values.ubiquitousItemDownloadingError?.localizedDescription)
         if request.method == "icloud.download.request" {
-            guard Set(args.keys) == ["path", "dev", "ino", "size"], !directory, status.ubiquitous else { throw Failure.invalidArguments }
+            guard Set(args.keys) == ["path", "dev", "ino", "size", "parentDev", "parentIno"], !directory, status.ubiquitous else { throw Failure.invalidArguments }
             if status.dataless && status.currency != "current" && status.currency != "stale" && !status.downloading && !status.requested && status.downloadError == nil {
-                guard args["dev"] == String(info.st_dev), args["ino"] == String(info.st_ino),
-                      args["size"] == String(info.st_size) else { throw Failure.sourceChanged }
+                var current = stat()
+                var parent = stat()
+                guard url.standardizedFileURL.path == url.resolvingSymlinksInPath().standardizedFileURL.path,
+                      lstat(path, &current) == 0, current.st_mode & S_IFMT == S_IFREG,
+                      args["dev"] == String(current.st_dev), args["ino"] == String(current.st_ino),
+                      args["size"] == String(current.st_size),
+                      lstat(url.deletingLastPathComponent().path, &parent) == 0,
+                      args["parentDev"] == String(parent.st_dev), args["parentIno"] == String(parent.st_ino)
+                else { throw Failure.sourceChanged }
+                guard current.st_flags & UInt32(SF_DATALESS) != 0 else {
+                    return try .success(id: request.id, payload: status)
+                }
                 try FileManager.default.startDownloadingUbiquitousItem(at: url)
             }
         } else if request.method != "icloud.download.inspect" || Set(args.keys) != ["path"] { throw Failure.invalidArguments }
