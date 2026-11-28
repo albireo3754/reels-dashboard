@@ -72,6 +72,8 @@ interface Options {
   groupAssets?: (v: { groupID: string; indexRunID: string }) => Promise<BundleAsset[]>;
   reveal: (file: string) => void;
   changed?: (project: EditorProject) => void;
+  /** 저장된 Photos 촬영 목록에 이 자산들의 편집 프로젝트를 연결한다. */
+  catalogEdits?: (links: Array<{ assetId: string; editId: string }>) => void;
   renderStarted?: (job: RenderJob) => void;
   /** iCloud placeholder check; defaults to the macOS st_flags probe. */
   dataless?: (file: string) => Promise<boolean>;
@@ -403,6 +405,7 @@ export class EditorService implements EditorBridge {
         };
         await save(ledger);
       }).catch(() => {});
+      this.options.catalogEdits?.([{ assetId: selection.assetID, editId: project.id }]);
       return project;
     });
   }
@@ -452,8 +455,8 @@ export class EditorService implements EditorBridge {
     if (!materializeMedia || !groupAssets)
       throw new Error("UNSUPPORTED: Photos 묶음 가져오기를 쓸 수 없는 환경이에요.");
     return this.exclusive(() =>
-      this.withPhotosLedger(async (ledger, save) =>
-        importPhotosBundle(input, {
+      this.withPhotosLedger(async (ledger, save) => {
+        const result = await importPhotosBundle(input, {
           groupAssets: () =>
             groupAssets({ groupID: input.groupId, indexRunID: input.indexRunId }),
           target: async (id) => {
@@ -502,8 +505,16 @@ export class EditorService implements EditorBridge {
             return { dashboard, owners };
           },
           now: () => new Date(),
-        }),
-      ),
+        });
+        this.options.catalogEdits?.(
+          result.items.flatMap((item) =>
+            item.editId && item.status !== "linked-elsewhere"
+              ? [{ assetId: item.assetId, editId: item.editId }]
+              : [],
+          ),
+        );
+        return result;
+      }),
     );
   }
   async list() {

@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { localDate } from "../../shared/lib/format";
 import { PhotoFinder } from "./PhotoFinder";
 import type { ReactNode } from "react";
@@ -38,7 +39,6 @@ export function LibraryScreen({
     setGroups,
     detail,
     choices,
-    setChoices,
     inspection,
     images,
     evidencePage,
@@ -55,6 +55,8 @@ export function LibraryScreen({
     setPlan,
     setReviewed,
     setMoveConfirmed,
+    catalog,
+    catalogDay,
   } = photo;
   const {
     editPhotosVideo,
@@ -68,7 +70,16 @@ export function LibraryScreen({
     validate,
     importDecision,
     createPlan,
+    reviewAsset,
+    reviewAll,
+    openSavedDay,
+    reloadCatalog,
   } = actions;
+  // 보관함을 열면 저장된 촬영 날짜부터 보여준다(앱 재시작 뒤에도 남아 있다).
+  useEffect(() => {
+    void reloadCatalog();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const counts = detail
     ? {
         included: detail.assets.filter((a) => choices[a.id] === "included")
@@ -96,6 +107,53 @@ export function LibraryScreen({
             확인해주세요.
           </p>
         )}
+      {catalog && catalog.days.length > 0 && (
+        <section aria-label="저장된 촬영 날짜" className="ui-section">
+          <h2>
+            저장된 촬영 날짜 <span>{catalog.days.length}일</span>
+          </h2>
+          <p>
+            앱을 다시 열어도 남아 있는 목록이에요. 날짜를 고르면 저장해 둔
+            포함·제외 선택을 볼 수 있어요.
+          </p>
+          {catalog.warning && (
+            <p className="inline-warning">{catalog.warning}</p>
+          )}
+          <div className="saved-day-list">
+            {catalog.days.slice(0, 12).map((day) => (
+              <button
+                key={day.localDate}
+                className={`ui-row saved-day ${day.localDate === date ? "selected" : ""}`}
+                aria-label={`저장된 촬영 날짜 ${day.localDate}`}
+                onClick={() => openSavedDay(day.localDate)}
+                disabled={!!busy}
+              >
+                <strong>{day.localDate}</strong>
+                <small>
+                  {day.counts.assets}개 · 포함 {day.counts.included} · 제외{" "}
+                  {day.counts.excluded} · 미정 {day.counts.undecided}
+                  {day.counts.missing > 0
+                    ? ` · 사라짐 ${day.counts.missing}`
+                    : ""}
+                  {day.counts.edits > 0 ? ` · 편집 ${day.counts.edits}` : ""}
+                </small>
+                {day.verification &&
+                  (day.verification.added > 0 ||
+                    day.verification.missing > 0 ||
+                    day.verification.permissionChanged) && (
+                    <small className="warning-text">
+                      마지막 대조: 추가 {day.verification.added} · 사라짐{" "}
+                      {day.verification.missing}
+                      {day.verification.missingReason === "permission-limited"
+                        ? " (권한 범위 제한)"
+                        : ""}
+                    </small>
+                  )}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       <div className="library-controls">
         <button disabled={!!busy} onClick={() => {
           const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
@@ -141,7 +199,79 @@ export function LibraryScreen({
         onIndexed={result => { clearSelection(); setGroups(result); photo.setLevel("fine"); }}
         onImport={asset => { void editPhotosVideo(asset.id, asset); }}
         onGroup={id => { void selectGroup(id); }} />
-      {!groups ? (
+      {!groups && catalogDay ? (
+        <Section aria-label="저장된 촬영 목록">
+          <SectionHeader
+            title={`${catalogDay.localDate} 저장된 목록`}
+            description={`${catalogDay.counts.assets}개 · 포함 ${catalogDay.counts.included} · 제외 ${catalogDay.counts.excluded} · 미정 ${catalogDay.counts.undecided}${catalogDay.counts.missing ? ` · 사라짐 ${catalogDay.counts.missing}` : ""}`}
+            actions={
+              <button className="primary" onClick={sync} disabled={!!busy}>
+                이 날짜 다시 색인
+              </button>
+            }
+          />
+          <p className="ui-meta form-note">
+            저장된 목록이에요. 다시 색인하면 현재 Photos와 대조해 추가·사라짐·
+            권한 변경을 확인해요. 사진 원본은 건드리지 않아요.
+          </p>
+          {catalogDay.verification && (
+            <p
+              className={
+                catalogDay.verification.missing ||
+                catalogDay.verification.permissionChanged
+                  ? "inline-warning"
+                  : "ui-meta"
+              }
+            >
+              마지막 대조 {readableTime(catalogDay.verification.checkedAt)}:
+              추가 {catalogDay.verification.added}개 · 사라짐{" "}
+              {catalogDay.verification.missing}개
+              {catalogDay.verification.missingReason === "permission-limited"
+                ? " (Photos 접근 범위가 줄어 삭제로 단정하지 않아요)"
+                : catalogDay.verification.missing
+                  ? " (Photos에서 사라진 자산)"
+                  : ""}
+              {catalogDay.verification.reviewedMissingAssetIds.length > 0
+                ? ` · 선택해 둔 자산 ${catalogDay.verification.reviewedMissingAssetIds.length}개가 사라졌어요`
+                : ""}
+            </p>
+          )}
+          {catalogDay.groups.map((group) => (
+            <div key={group.groupId} className="ui-row">
+              <div>
+                <strong>
+                  {group.level === "fine" ? "장면" : "방문"} {group.groupId}
+                </strong>
+                <small>
+                  {group.assetIds.length}개 · {readableTime(group.start)}
+                </small>
+                {group.warnings.map((warning) => (
+                  <small className="warning-text" key={warning}>
+                    {warning}
+                  </small>
+                ))}
+                {catalogDay.assets && (
+                  <small>
+                    {catalogDay.assets
+                      .filter((asset) => asset.groupId === group.groupId)
+                      .map(
+                        (asset) =>
+                          `${asset.publicFilename || asset.assetId}:${
+                            asset.review === "included"
+                              ? "포함"
+                              : asset.review === "excluded"
+                                ? "제외"
+                                : "미정"
+                          }${asset.availability === "missing" ? "·없음" : ""}`,
+                      )
+                      .join(" · ")}
+                  </small>
+                )}
+              </div>
+            </div>
+          ))}
+        </Section>
+      ) : !groups ? (
         <Empty title="촬영한 날짜부터 골라주세요.">
           날짜를 색인하면 시간과 위치로 묶인 촬영 그룹이 보여요.
         </Empty>
@@ -292,17 +422,7 @@ export function LibraryScreen({
                   <div className="section-heading">
                     <h2>사용할 촬영본 고르기</h2>
                     <button
-                      onClick={() => {
-                        setChoices(
-                          Object.fromEntries(
-                            detail.assets.map((a) => [
-                              a.id,
-                              "included",
-                            ]),
-                          ),
-                        );
-                        invalidate();
-                      }}
+                      onClick={() => reviewAll("included")}
                       disabled={!!busy}
                     >
                       모두 포함
@@ -328,13 +448,9 @@ export function LibraryScreen({
                         disabled={!!busy}
                         editingDisabled={!!busy || editorRendering}
                         onEdit={() => editPhotosVideo(asset.id)}
-                        onChange={(value) => {
-                          setChoices((p) => ({
-                            ...p,
-                            [asset.id]: value,
-                          }));
-                          invalidate();
-                        }}
+                        onChange={(value) =>
+                          reviewAsset(asset.id, value)
+                        }
                       />
                     ))}
                   </div>

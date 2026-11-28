@@ -1,5 +1,15 @@
 # Reels Dashboard 진행 상태
 
+## 여러 날짜 Photos 촬영 목록·선별 상태 저장 (#6) — 2026-11-29
+
+- [x] 프로필 `photos-catalog.json`(0600, 원자적 쓰기) v1 스키마: 날짜별 그룹·자산 ID·권한·마지막 대조, 자산별 포함/제외/미정·편집 프로젝트 연결. 자산은 PhotoKit local identifier로 식별하고 index-run ID는 목록의 출처로만 쓴다. 사진 원본 복제 없음. [MCP·계약](docs/mcp-usage.md#saved-capture-lists-across-dates-6)
+- [x] `reels_photos_index`는 pending 표시, `groups.list`는 그 날짜 목록 기록과 이전 목록 대조(추가·사라짐·권한 변경·사라진 선택 자산), `groups.show`/`inspect`는 자산 상세, 가져오기는 편집 프로젝트 연결을 자동 기록. UI 데스크톱 라이브러리도 같은 저장소를 쓴다.
+- [x] `reels_photos_catalog`(조회), `reels_photos_catalog_select`(선택 저장), `reels_photos_catalog_verify`(현재 Photos 대조, 필요 시 그 날짜만 재색인) 추가. CLI는 기존 규칙대로 `reels photos-catalog*`.
+- [x] 데스크톱 보관함 화면: 저장된 촬영 날짜 목록(포함·제외·미정·사라짐·편집 수), 저장 목록 패널, 그룹을 열 때 저장된 선택 복원, 선택 변경 즉시 저장.
+- [x] `export.plan`/`move.plan` 전에 저장 목록과 대조: 다른 색인 실행이면 `PHOTOS_CATALOG_STALE`, 현재 목록에 없는 자산이면 `PHOTOS_ASSET_MISSING`. 저장한 적 없는 그룹은 기존 네이티브 검증만 따른다.
+- [x] 단위: 모델·저장소 11개(재시작 복원, 여러 날짜, 재색인 차이, limited 권한, 같은 실행 재기록, pending, 모르는 자산, 계획 차단, 상한, 뷰, 파일 권한·손상 보관), 사진 도구 분류·CLI 예제 갱신. 타입·FSD·공개 소스 검사 통과. 실제 Photos 보관함·iPhone 검증은 하지 않음.
+- [ ] 실제 Mac Photos 보관함에서 재색인 대조·UI 복원 확인은 별도. 이슈는 `Refs #6`로 두고 실제 검증 뒤 닫는다.
+
 ## 블로그 예약 확인 `예약 시각 +10분`·게시 웹훅 — 2026-11-28
 
 - [x] 하루 1회 배치를 예약별 확인으로 교체(+10·20·40분, 이후 매시간, 24시간까지, 시작·깨우기 즉시 확인), 보류 이유 저장, 원고의 `[글자](URL)` 줄 비교 수정, 서명 웹훅 대기열 추가. [동작·설정](docs/blog-workspace.md#지난-네이버-예약의-공개-확인).

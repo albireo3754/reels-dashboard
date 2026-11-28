@@ -112,10 +112,12 @@ export interface AgentPorts {
   }>;
   open(project: EditorProject): void;
   photos(method: CommandMethod, args: Arguments): Promise<unknown>;
+  /** Saved multi-date Photos catalog shared by the desktop UI and MCP. */
+  photosCatalog?: import("../../../shared/photos-catalog").PhotosCatalogBridge;
 }
 export function createAgentDispatch(ports: AgentPorts) {
   const { editor, session } = ports;
-  const port = <K extends "instagramInsights" | "planning" | "coverPreferences" | "icloud" | "blog" | "blogComments" | "scheduler" | "analysis" | "analysisSelection">(
+  const port = <K extends "instagramInsights" | "planning" | "coverPreferences" | "icloud" | "blog" | "blogComments" | "scheduler" | "analysis" | "analysisSelection" | "photosCatalog">(
     name: K,
   ): NonNullable<AgentPorts[K]> => {
     const value = ports[name];
@@ -419,6 +421,17 @@ export function createAgentDispatch(ports: AgentPorts) {
           "page-size": String(input.pageSize),
           samples: String(input.pageSize),
         });
+      case "reels_photos_catalog":
+        return input.localDate
+          ? port("photosCatalog").day({
+              localDate: input.localDate,
+              includeAssets: input.includeAssets,
+            })
+          : port("photosCatalog").overview();
+      case "reels_photos_catalog_select":
+        return port("photosCatalog").select(input);
+      case "reels_photos_catalog_verify":
+        return port("photosCatalog").verify({ localDate: input.localDate });
       case "reels_import_photos_bundle":
         session.assertWritable();
         if (editor.busy) throw new Error("BUSY");
