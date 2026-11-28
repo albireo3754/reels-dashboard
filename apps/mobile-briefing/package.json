@@ -18,6 +18,7 @@
     "test:topics": "node scripts/check-topics.mjs",
     "test:queue": "node scripts/check-queue.mjs",
     "test:preview": "node scripts/check-video-preview.mjs",
+    "test:media": "node scripts/check-media-relay.mjs",
     "test:paseo": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-paseo-request.mjs",
     "test:paseo-copy": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-paseo-copy.mjs",
     "test:instructions": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-instructions.mjs",
