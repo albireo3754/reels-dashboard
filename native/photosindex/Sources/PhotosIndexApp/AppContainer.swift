@@ -50,7 +50,8 @@ final class AppContainer: ObservableObject {
             },
             exportService: exportService,
             editorSourceService: EditorSourceService(supportRoot: configuration.supportRoot),
-            searchService: PhotoSearchService(library: PhotoKitLibrary())
+            searchService: PhotoSearchService(library: PhotoKitLibrary()),
+            cloudDocsRoot: configuration.cloudDocsRoot
         )
         do {
             let commandRouter = router
