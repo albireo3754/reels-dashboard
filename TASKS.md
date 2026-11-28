@@ -1,5 +1,11 @@
 # Reels Dashboard 진행 상태
 
+## 블로그 예약 확인 `예약 시각 +10분`·게시 웹훅 — 2026-11-28
+
+- [x] 하루 1회 배치를 예약별 확인으로 교체(+10·20·40분, 이후 매시간, 24시간까지, 시작·깨우기 즉시 확인), 보류 이유 저장, 원고의 `[글자](URL)` 줄 비교 수정, 서명 웹훅 대기열 추가. [동작·설정](docs/blog-workspace.md#지난-네이버-예약의-공개-확인).
+- [x] 합성 응답 단위 검사·타입·FSD 통과. 실제 네이버 조회·웹훅 전송 없음.
+- [ ] 설치 앱 반영, `blog-publish-webhook.json` 작성(수신 루틴 재개 확인 뒤), 실제 예약 글로 확인. 미커밋.
+
 ## autopilot 리뷰 대기 목록 `inbox` — 2026-11-20
 
 - [x] `reels autopilot inbox`(읽기 전용): 리뷰 대기 전체를 `buildQueue().review` 순서로, 항목마다 원천별 기여(`sources[]`)·닫는 위치·메모리 `resolve` 예측(`afterLocalResolve`)·`needs_user` 근거·요약(`needToFree` 등)과 휴대폰용 `data.text`. 잠금·파일 쓰기·Linear API·모델·Keychain 호출 없음. merge·buildQueue·admission·rank·fingerprint·dispatch 동작은 그대로이고, `today`의 항목 문구를 같은 helper로 옮기며 예약이 있는 항목의 완료 기준이 "resolve만으로 닫힘"으로 읽히지 않게 고쳤다.
@@ -20,6 +26,12 @@
 - [x] 타입·FSD·공개 소스 검사, 공통 모델/민감 필드/리비전 단위 검사, 실제 앱 88개 항목의 저장 계약 검사. 사이트 D1 추가 필드 마이그레이션과 Worker 빌드 완료.
 - [x] 기존 본인 전용 사이트 배포 성공(source `55bec85`), 자동 동기화 서비스 재기동. 실제 서버의 88개 프로젝트·745개 자료, 주간 목표/오늘 항목/채널 상태/문안이 로컬 snapshot과 일치. 모바일 390px·PC 1280px 브라우저·기존 문안/지도·PWA 설치/오프라인/복구/인증 회귀 통과. 실제 iPhone 설치/로그인 유지는 미검증.
 - 계약·운영: [모바일 브리핑](docs/mobile-briefing.md#데스크톱-첫-화면-ux-동기화--2026-11-17).
+
+## 현황 HTML 보고서 `reels report` — 2026-11-17
+
+- [x] 화면만으로 진행 상황 파악이 어렵다는 요청: 앱 없이 저장 데이터를 읽어 HTML 한 파일(+내장 JSON)로 뽑는 CLI 빌트인. 계산은 `projectState`·`weeklyGoalsView`·autopilot view 재사용. [문서](docs/status-report.md).
+- [x] 공유 안전: 로컬 경로·메모·캘린더 링크 제외, 자기 파일만 덮어쓰기. 단위 테스트·typecheck·아키텍처 검사.
+- [ ] 사용자 실사용 확인 뒤 origin push. 앱 안 버튼·자동 갱신은 필요가 확인되면.
 
 ## Edits 외부 앱 자동화 — 2026-11-14
 
@@ -119,6 +131,15 @@
 - [x] 검증: typecheck, check:architecture, `npm test` 603개(598 통과·5 건너뜀·실패 0, fish 미설치 skip 포함), `npm run build`, `npm run test:cli` 4개, `npm run test:workflow` 82개 통과. 생성 스크립트 `bash -n`(3.2)·`zsh -n` 통과. 기존 명령 출력 캡처 비교에서 completion·도움말 예시·agent 안내 외 변화 없음.
 - [ ] 의도적으로 하지 않음: `npm run workflow`를 `reels workflow`로 감싸기(HTTP 경로이고 CLI는 비공개 소켓만 쓴다는 문서 계약, 번들 위험), `serve`·`blog:editor`(장시간 서버), `reels editor ...` 같은 그룹 하위 명령, doctor의 앱 버전(앱이 CLI에 버전을 알리지 않음), help의 `writeOutcome` 통일(기존 `help <unknown>` 출력이 바뀜).
 - 제한: 실행 중 앱·실제 `~/.local/bin/reels`·셸 설정 파일은 건드리지 않음. 패키징·push 안 함.
+
+## GPU 슬로우 모션(프레임 보간) — 2026-11-27
+
+- [x] 네이티브 `reels-slowmo`(Vision 광학 흐름 + Metal 와프·블렌드, 하드웨어 인코딩만). SDR→H.264, HDR(HLG/PQ)→HEVC Main10 유지, 회전 유지, 소리 제거. [문서](docs/slowmo.md).
+- [x] MCP/CLI `reels_start_slowmo`·`reels_get_slowmo_job`·`reels_cancel_slowmo`(그룹 `render`), 보드 미디어 보기 **부드러운 슬로우 만들기**(속도·구간·저장 위치).
+- [x] 검증: typecheck·check:architecture·audit:public, 새 단위 7개(실제 GPU 경로 포함), Electron `slowmo`(UI + 실제 MCP)·`gif-convert` 통과. 실제 아이폰 1080p 30fps 4초→8초 약 11초. 기존 Notes 단위 3개 실패는 develop에서도 같음.
+- [ ] `build:editor` 전체 재빌드와 패키지 앱에서의 확인(이번에는 기존 런타임에 `reels-slowmo`만 더해 개발 모드로 검증).
+- [ ] 보간 결과의 깨짐(빠른 가로 이동·교차·컷) 자동 감지. 지금은 사용자가 재생해서 확인한다.
+- [ ] macOS 15.4+에서 VideoToolbox `VTFrameRateConversion`(Apple ML 보간) 경로 비교.
 
 ## 무음 반복 GIF 변환 — 2026-11-12
 

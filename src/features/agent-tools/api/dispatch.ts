@@ -1,5 +1,6 @@
 import { findPhotos } from "../../../shared/photos-find";
 import type { EditsBridge, EditsToolName } from "../../../shared/edits";
+import type { BlogPublishCliInput, BlogPublishLaunch } from "../../../shared/blog-publication";
 import type { BlogCommentCreateInput, BlogCommentDeleteInput, BlogCommentListInput, BlogCommentUpdateInput } from "../../../shared/blog-comments";
 import {inputFormTools} from "../../../shared/input-form-tools";
 import type { MergeProjectsInput, LinkEditInput } from "../../../shared/production-project";
@@ -19,7 +20,7 @@ import { AgentSession, patchProject } from "../../../entities/agent-session";
 import { toolDefinitions, type ToolName } from "../model/tools";
 import { projectState } from "../../../shared/project-state";
 import { topicBoard, topicGaps } from "../../../shared/topic-pitch";
-import { weeklyGoalsView } from "../../../shared/weekly-goals";
+import { finishedBlogRuns, weeklyGoalsView } from "../../../shared/weekly-goals";
 
 export interface AgentEditorPort extends EditorBridge {
   busy: boolean;
@@ -42,6 +43,10 @@ export interface AgentEditorPort extends EditorBridge {
     target: "video" | "cover" | "both",
   ): Promise<RenderJob | null>;
 }
+/** Finished built-in blog runs for the posting queue; without the workflow server the queue uses its older rule. */
+async function queueSignals(ports: Pick<AgentPorts, "forms">) {
+  return { finishedBlogs: finishedBlogRuns(await ports.forms?.request("list").catch(() => null)) };
+}
 export interface AgentPorts {
   edits?: EditsBridge;
   instagramInsights?: Pick<import("../../../shared/instagram-insights").InstagramInsightsBridge, "get" | "refresh" | "setTopics">;
@@ -49,10 +54,12 @@ export interface AgentPorts {
   coverPreferences?: import("../../../shared/clip-upload").CoverPreferencesBridge;
   clipUpload?: import("../../../shared/clip-upload").ClipUploadBridge;
   gif?: import("../../../shared/gif-convert").GifConvertBridge;
+  slowmo?: import("../../../shared/slowmo").SlowmoBridge;
   icloud?: import("../../../shared/icloud-delivery").ICloudBridge;
   forms?: import("../../../shared/workflow").WorkflowBridge;
   inputForms?: {open(input:unknown):Promise<unknown>};
   blog?: {
+    publish?(input: BlogPublishCliInput): Promise<BlogPublishLaunch>;
     extract(input: unknown): Promise<unknown>;
     results(): Promise<unknown>;
     link(directory: string): Promise<unknown>;
@@ -63,6 +70,12 @@ export interface AgentPorts {
     create(input: BlogCommentCreateInput): Promise<unknown>;
     update(input: BlogCommentUpdateInput): Promise<unknown>;
     remove(input: BlogCommentDeleteInput): Promise<unknown>;
+  };
+  scheduler?: {
+    get(input: unknown): Promise<unknown>;
+    set(input: unknown): Promise<unknown>;
+    runNow(input: unknown): Promise<unknown>;
+    runs(input: unknown): Promise<unknown>;
   };
   analysisSelection?: import("../../../shared/analysis-selection").SelectionPort;
   analysis?: Pick<import("../../../shared/media-analysis").AnalysisBridge, "providers" | "start" | "search" | "correct">;
@@ -102,7 +115,7 @@ export interface AgentPorts {
 }
 export function createAgentDispatch(ports: AgentPorts) {
   const { editor, session } = ports;
-  const port = <K extends "instagramInsights" | "planning" | "coverPreferences" | "icloud" | "blog" | "blogComments" | "analysis" | "analysisSelection">(
+  const port = <K extends "instagramInsights" | "planning" | "coverPreferences" | "icloud" | "blog" | "blogComments" | "scheduler" | "analysis" | "analysisSelection">(
     name: K,
   ): NonNullable<AgentPorts[K]> => {
     const value = ports[name];
@@ -140,7 +153,7 @@ export function createAgentDispatch(ports: AgentPorts) {
       case "reels_sync_planning":
         return port("planning").update(input);
       case "reels_get_weekly_goals":
-        return weeklyGoalsView(await port("planning").get(), (await ports.dashboard()).projects, new Date());
+        return weeklyGoalsView(await port("planning").get(), (await ports.dashboard()).projects, new Date(), await queueSignals(ports));
       case "reels_get_cover_preferences":
         return port("coverPreferences").get();
       case "reels_set_cover_preferences":
@@ -153,6 +166,17 @@ export function createAgentDispatch(ports: AgentPorts) {
         session.assertWritable();
         if (!ports.gif) throw new Error("UNSUPPORTED");
         return ports.gif.convert(input);
+      case "reels_start_slowmo":
+        session.assertWritable();
+        if (!ports.slowmo) throw new Error("UNSUPPORTED");
+        return ports.slowmo.start(input);
+      case "reels_get_slowmo_job":
+        if (!ports.slowmo) throw new Error("UNSUPPORTED");
+        return ports.slowmo.get(input.jobId);
+      case "reels_cancel_slowmo":
+        session.assertWritable();
+        if (!ports.slowmo) throw new Error("UNSUPPORTED");
+        return ports.slowmo.cancel(input.jobId);
       case "reels_set_project_outbound":
         session.assertWritable();
         return port("icloud").configure(input);
@@ -168,6 +192,11 @@ export function createAgentDispatch(ports: AgentPorts) {
       case "reels_open_input_form":
         if(!ports.inputForms)throw new Error("UNSUPPORTED");
         return ports.inputForms.open(input);
+      case "reels_publish_blog": {
+        const blog = port("blog");
+        if (!blog.publish) throw new Error("UNSUPPORTED");
+        return blog.publish(input);
+      }
       case "reels_extract_blog_reference":
         return port("blog").extract(input);
       case "reels_list_blog_references":
@@ -184,6 +213,16 @@ export function createAgentDispatch(ports: AgentPorts) {
         return port("blogComments").update(input);
       case "reels_remove_blog_comment":
         return port("blogComments").remove(input);
+      case "reels_get_schedules":
+        return port("scheduler").get(input);
+      case "reels_set_schedule":
+        session.assertWritable();
+        return port("scheduler").set(input);
+      case "reels_run_schedule_now":
+        session.assertWritable();
+        return port("scheduler").runNow(input);
+      case "reels_get_schedule_runs":
+        return port("scheduler").runs(input);
       case "reels_get_analysis_selection":
         return port("analysisSelection").search(input);
       case "reels_run_analysis_selection":
@@ -224,7 +263,7 @@ export function createAgentDispatch(ports: AgentPorts) {
         return ports.content.setPublication(input);
       case "reels_get_topic_board": {
         const projects = (await ports.dashboard()).projects;
-        const gaps = ports.planning ? topicGaps(weeklyGoalsView(await ports.planning.get(), projects, new Date())) : [];
+        const gaps = ports.planning ? topicGaps(weeklyGoalsView(await ports.planning.get(), projects, new Date(), await queueSignals(ports))) : [];
         return topicBoard(projects, gaps);
       }
       case "reels_get_source_board": {

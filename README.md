@@ -14,13 +14,16 @@ The existing Obsidian editing CLI and the bundled app engine have separate sourc
 
 Transition status (2026-10-27): the entire checkout was moved to the new path, preserving Git history, uncommitted changes and source files. The previous path contains redirect documentation only. This move does not establish build or runtime validation at the new path.
 
-A local-first reel production app for finding footage in Apple Photos and local folders, editing video captions and covers, exporting finished media, and tracking work through publication. Built with **Electron + React**; the same dashboard also supports a shared web build for ChatGPT Sites.
+A local-first reel production app for finding footage in Apple Photos and local folders, editing video captions and covers, exporting finished media, and tracking work through publication. Built with **Electron + React**; the owner-private ChatGPT Site lives in `apps/mobile-briefing` and shares production views and data contracts from `packages/briefing`. See the [build and deployment workflow](docs/mobile-briefing.md#빌드와-배포).
 
 ![Synthetic demo of the shared dashboard](docs/images/dashboard-demo.png)
 
 Latest integrated implementation and validation: [2026-10-31 release record](docs/integration-release.md).
 
 ## Features
+
+- Desktop **쇼츠** 탭에서 Mac 메모에 동기화된 통화 녹음을 자동으로 가져오고 제작 현황을 확인한다. [녹음 쇼츠 파이프라인](pipelines/call-shorts/README.md).
+- Desktop 대시보드에서 음성 전사와 전사본 기반 회의록을 작성한다. OpenAI·Claude API 크레딧 잔액은 왼쪽 사이드바 하단에 표시한다. [사용법과 지출 보호 조건](docs/meeting-notes.md).
 
 - Desktop **Instagram 인사이트** connects an owner-verified read token file, collects private metric history manually or through a one-shot headless CLI (Codex scheduling is not yet registered) and compares reach-based reaction/save/share rates by weekday, time and topic. Recent reels and date exclusions stay explicit; credentials and insights never enter shared snapshots. See [Instagram integration](docs/instagram-insights.md).
 
@@ -70,7 +73,7 @@ Travel/restaurant caption videos can use the [OpenCut template package](docs/ope
 
 The running desktop app serves MCP over local streamable HTTP (`http://127.0.0.1:4319/mcp`; workflow tools at `/workflow/mcp`) for project lookup, partial editing, previews, rendering and Photos discovery. It runs the tools inside the app against the UI's editor service; there is no separate MCP process. See [MCP setup and tools](docs/mcp-usage.md) and [interface design](docs/agent-interface.md).
 
-Agents working from a shell can use the `reels` CLI instead. It calls every MCP tool over the same socket, prints one JSON document on stdout, documents its exit codes, saves preview images to files and can wait for render jobs. Copying registered media to a local folder works without the app. Build it with `npm run build:desktop` and see [CLI usage](docs/cli-usage.md).
+Agents working from a shell can use the `reels` CLI instead. It calls every MCP tool over the same socket, prints one JSON document on stdout, documents its exit codes, saves preview images to files and can wait for render jobs. Copying registered media to a local folder and `reels report` (current progress as one shareable HTML file, see [status report](docs/status-report.md)) work without the app. Build it with `npm run build:desktop` and see [CLI usage](docs/cli-usage.md).
 
 사진과 조사 자료를 먼저 준비한 뒤 직접 경험을 한 폼으로 받아 초안에 연결할 수 있다. [경험 수집 워크플로](docs/experience-intake.md).
 
@@ -115,6 +118,8 @@ npm run package:mac
 Output: `release/mac-arm64/Reels Dashboard.app` on Apple Silicon. The outer Electron package remains unsigned; its PhotosIndex helper uses Developer ID signing. This is a local build, not a notarized public distribution.
 
 ## Verification
+
+For a focused change, pass the affected unit test files directly, e.g. `npm test -- tests/unit/blog-external-review.test.ts`. With no arguments, `npm test` runs the full unit suite. Both modes run up to two test files at once. Set `REELS_TEST_WORKERS=1` for a busy machine. Unit tests share compiled module bytecode across workers and runs. TypeScript also caches repeat checks. Both caches live under `node_modules/.cache/`.
 
 ```sh
 npm run verify:spec
