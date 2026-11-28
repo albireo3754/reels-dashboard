@@ -33,6 +33,13 @@ const photosToolArgs: Record<string, unknown> = {
   reels_photos_groups: { level: "fine" },
   reels_photos_group: { groupId: "group", indexRunId: "run" },
   reels_photos_inspect: { groupId: "group", indexRunId: "run", page: 1, pageSize: 10 },
+  reels_photos_catalog: {},
+  reels_photos_catalog_select: {
+    localDate: "2026-08-13",
+    assetIds: ["asset"],
+    state: "included",
+  },
+  reels_photos_catalog_verify: { localDate: "2026-08-13" },
   reels_import_photos_video: { groupId: "group", indexRunId: "run", assetId: "asset" },
   reels_import_photos_bundle: { projectId: "content:example", groupId: "group", indexRunId: "run" },
 };
@@ -57,6 +64,12 @@ test("every agent Photos tool only reads Photos, and the video and bundle import
         imports.push(selection);
         return { items: [] };
       },
+    },
+    photosCatalog: {
+      overview: async () => ({ schemaVersion: 1, updatedAt: "", days: [] }),
+      day: async () => null,
+      select: async () => ({ day: {}, unknownAssetIds: [] }),
+      verify: async () => ({}),
     },
     photos: async (method: string, args: Record<string, string>) => {
       validateRequest(method, args);

@@ -2686,6 +2686,7 @@ const jsonValues: Record<string, unknown> = {
   },
   answers: [],
   evidence: ["result.md"],
+  assetIds: ["asset"],
   fields: {},
   sourceIds: ["source"],
   paths: ["/absolute/path/final.mp4"],

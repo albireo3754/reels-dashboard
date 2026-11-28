@@ -9,6 +9,11 @@ import type {
 } from "../../shared/contracts";
 import { decisionFileSchema } from "../../shared/decision";
 import type { EditorProject } from "../../shared/editor";
+import type {
+  PhotosCatalogDayView,
+  PhotosCatalogOverview,
+  PhotoReviewState,
+} from "../../shared/photos-catalog";
 import { localDate } from "../../shared/lib/format";
 import type { Tab } from "../pages";
 import { asRecord } from "../ui";
@@ -50,6 +55,11 @@ export function usePhotoExport() {
   } | null>(null);
   const [recoveryDigest, setRecoveryDigest] = useState("");
   const [recoveryConfirmed, setRecoveryConfirmed] = useState(false);
+  /** 저장된 촬영 목록(여러 날짜)과 그중 지금 고른 날짜의 저장 상태. */
+  const [catalog, setCatalog] = useState<PhotosCatalogOverview | null>(null);
+  const [catalogDay, setCatalogDay] = useState<PhotosCatalogDayView | null>(
+    null,
+  );
   return {
     date,
     setDate,
@@ -97,6 +107,10 @@ export function usePhotoExport() {
     setRecoveryDigest,
     recoveryConfirmed,
     setRecoveryConfirmed,
+    catalog,
+    setCatalog,
+    catalogDay,
+    setCatalogDay,
   };
 }
 export type PhotoExportState = ReturnType<typeof usePhotoExport>;
@@ -152,6 +166,9 @@ export function photoExportActions(
     setRecoveryDigest,
     recoveryConfirmed,
     setRecoveryConfirmed,
+    setCatalog,
+    catalogDay,
+    setCatalogDay,
   }: PhotoExportState,
   {
     bridge,
@@ -183,6 +200,23 @@ export function photoExportActions(
       setTab("editor");
       refreshDashboard();
     });
+  /** 저장된 날짜 목록을 다시 읽는다. 없어도 화면은 그대로 동작한다. */
+  const reloadCatalog = async () => {
+    if (!bridge.photosCatalog) return;
+    try {
+      setCatalog(await bridge.photosCatalog.overview());
+    } catch (error) {
+      setNotice(
+        `저장된 촬영 목록을 읽지 못했어요: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  };
+  const refreshCatalogDay = async (localDate: string) => {
+    if (!bridge.photosCatalog) return null;
+    const saved = await bridge.photosCatalog.day({ localDate, includeAssets: true });
+    setCatalogDay(saved);
+    return saved;
+  };
   const invalidate = () => {
     setValidated(false);
     setDecisionPath("");
@@ -193,6 +227,7 @@ export function photoExportActions(
   };
   const clearSelection = () => {
     setDetail(null);
+    setCatalogDay(null);
     setChoices({});
     setInspection(null);
     setImages({});
@@ -214,6 +249,18 @@ export function photoExportActions(
       setNotice(
         `${date} 촬영본을 확인했어요. ${result.groups.length}개 그룹이 있어요.`,
       );
+      // 색인 응답을 저장 목록에 남기고, 이전 목록과의 차이를 보여준다.
+      const saved = await refreshCatalogDay(date);
+      await reloadCatalog();
+      const diff = saved?.verification;
+      if (diff && (diff.added || diff.missing || diff.permissionChanged))
+        setNotice(
+          `${date} 다시 색인: 추가 ${diff.added}개, 사라짐 ${diff.missing}개${
+            diff.missingReason === "permission-limited"
+              ? " (Photos 접근 범위가 줄어든 상태예요)"
+              : ""
+          }${diff.permissionChanged ? " · 권한 상태가 바뀌었어요" : ""}`,
+        );
     });
   const changeLevel = (value: "coarse" | "fine") => {
     setLevel(value);
@@ -234,7 +281,21 @@ export function photoExportActions(
         "index-run": groups.indexRunID,
       });
       setDetail(d);
-      setChoices(Object.fromEntries(d.assets.map((a) => [a.id, "undecided"])));
+      // 저장된 목록에 남겨 둔 포함·제외 상태를 그대로 복원한다.
+      const saved = await refreshCatalogDay(d.group.localDate);
+      const reviewOf = new Map(
+        (saved?.assets ?? []).map((asset) => [asset.assetId, asset.review]),
+      );
+      setChoices(
+        Object.fromEntries(
+          d.assets.map((a) => [a.id, reviewOf.get(a.id) ?? "undecided"]),
+        ),
+      );
+      const restored = d.assets.filter((a) =>
+        ["included", "excluded"].includes(reviewOf.get(a.id) ?? ""),
+      ).length;
+      if (restored)
+        setNotice(`저장해 둔 선택 ${restored}개를 복원했어요.`);
     });
   const inspect = (page = 1) =>
     run("미리보기 생성", async () => {
@@ -263,6 +324,65 @@ export function photoExportActions(
         Array.from(new Set([...p, ...result.packet.samples.map((s) => s.id)])),
       );
       invalidate();
+    });
+  /** 포함·제외 선택을 화면과 저장 목록에 함께 남긴다. */
+  const reviewAsset = (assetId: string, state: PhotoReviewState) => {
+    if (!detail) return;
+    setChoices((p) => ({ ...p, [assetId]: state }));
+    invalidate();
+    void bridge.photosCatalog
+      ?.select({ localDate: detail.group.localDate, assetIds: [assetId], state })
+      .then(async (result) => {
+        setCatalogDay(result.day);
+        await reloadCatalog();
+      })
+      .catch((error) =>
+        setNotice(
+          `촬영본 선택을 저장하지 못했어요: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      );
+  };
+  const reviewAll = (state: PhotoReviewState) => {
+    if (!detail) return;
+    setChoices(Object.fromEntries(detail.assets.map((a) => [a.id, state])));
+    invalidate();
+    if (!detail.assets.length) return;
+    void bridge.photosCatalog
+      ?.select({
+        localDate: detail.group.localDate,
+        assetIds: detail.assets.map((a) => a.id),
+        state,
+      })
+      .then(async (result) => {
+        setCatalogDay(result.day);
+        await reloadCatalog();
+      })
+      .catch((error) =>
+        setNotice(
+          `촬영본 선택을 저장하지 못했어요: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      );
+  };
+  /** 저장된 날짜를 연다. 지금 색인이 아니면 저장 목록만 보여준다. */
+  const openSavedDay = (localDate: string) =>
+    run("저장된 촬영 날짜 열기", async () => {
+      setDate(localDate);
+      clearSelection();
+      setGroups(null);
+      const saved = await refreshCatalogDay(localDate);
+      await reloadCatalog();
+      try {
+        const listed = await bridge.request<Groups>("groups.list", {
+          date: localDate,
+          level,
+        });
+        if (listed.indexRunID === saved?.indexRunId) setGroups(listed);
+      } catch {
+        // 지금 메모리 색인이 다른 날짜면 저장된 목록만 보여준다.
+      }
+      setNotice(
+        `${localDate}에 저장된 목록이에요. 다시 색인하면 현재 Photos와 대조해요.`,
+      );
     });
   const buildDecision = (): Decision => {
     if (!detail) throw new Error("먼저 촬영 그룹을 선택해주세요.");
@@ -426,6 +546,10 @@ export function photoExportActions(
     sync,
     changeLevel,
     selectGroup,
+    reviewAsset,
+    reviewAll,
+    openSavedDay,
+    reloadCatalog,
     inspect,
     buildDecision,
     saveDecision,
