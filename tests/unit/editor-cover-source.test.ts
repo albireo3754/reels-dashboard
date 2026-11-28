@@ -91,6 +91,8 @@ test("a separate cover original is attached, reused and removed without touching
     const mainBytes = await readFile(main, "utf8");
 
     const attached = await editor.setCoverSource(imported, cover);
+    // Attaching is a record change, so the revision moves like a settings save.
+    assert.notEqual(attached.updatedAt, imported.updatedAt);
     assert.equal(attached.coverSource?.kind, "video");
     assert.equal(attached.coverSource?.name, "cover.mp4");
     assert.equal(attached.coverSource?.duration, 5);

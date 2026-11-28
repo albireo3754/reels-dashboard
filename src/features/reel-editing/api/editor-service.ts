@@ -113,6 +113,11 @@ const dropCoverSource = (project: EditorProject): EditorProject => {
   const { coverSource: _removed, ...rest } = project;
   return rest;
 };
+/** A record change must produce a new revision, like a settings save does. */
+const bumped = (project: EditorProject) =>
+  new Date(
+    Math.max(Date.now(), Date.parse(project.updatedAt) + 1),
+  ).toISOString();
 export class EditorService implements EditorBridge {
   private records = new Map<string, RecordData>();
   private jobs = new Map<string, RenderJob>();
@@ -502,7 +507,7 @@ export class EditorService implements EditorBridge {
           settings,
           record.project.source.duration,
         );
-        const saved = { ...record.project, settings: next };
+        const saved = { ...record.project, settings: next, updatedAt: bumped(record.project) };
         const { coverSource: _removed, ...stored } = record;
         await this.saveRecord({ ...stored, project: saved });
         const result = dropCoverSource(saved);
@@ -548,7 +553,7 @@ export class EditorService implements EditorBridge {
         "draft",
         coverSource.duration,
       );
-      const saved = { ...record.project, settings: next };
+      const saved = { ...record.project, settings: next, updatedAt: bumped(record.project) };
       await this.saveRecord({ ...record, coverSource, project: saved });
       const result = {
         ...saved,
