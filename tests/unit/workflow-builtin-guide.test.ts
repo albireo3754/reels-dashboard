@@ -881,8 +881,9 @@ test("the built-in blog-v3 run reviews and lays out the long draft before recall
   }
 });
 
-// Blog v3: the prune and visual review loops share one run-wide revision budget.
-test("a blog-v3 run stops when the shared revision budget is spent and a new run gets a fresh one", async () => {
+// Blog v3: each review carries its own revision budget, so the run-wide maxRevisions does not
+// cap the prune loop, and a new run re-runs the reviews even when earlier outputs validate.
+test("a blog-v3 prune loop spends its own revision budget and a new run starts at the first review", async () => {
   const f = await fixture();
   try {
     const submit = (run: WorkflowRun, outcome: "done" | "pass" | "revise") =>
@@ -904,9 +905,24 @@ test("a blog-v3 run stops when the shared revision budget is spent and a new run
     });
     run = await submit(run, "done");
     assert.equal(run.stepId, "long_draft");
+    await f.put("article.markup.md", "long draft [추정]");
+    await f.put("story-layout.md", "layout notes");
+    await f.put("evidence/story-media-plan.json", planFor(["s1", "s2"]));
+    run = await submit(run, "done");
+    assert.equal(run.stepId, "image_review");
+    await mkdir(path.join(f.workspace, "reviews"), { recursive: true });
+    for (const file of run.task!.step!.outputs) await f.put(file, "image review");
+    run = await submit(run, "pass");
+    assert.equal(run.stepId, "text_review");
+    for (const file of run.task!.step!.outputs) await f.put(file, "text review");
+    run = await submit(run, "pass");
+    assert.equal(run.stepId, "layout");
+    await mkdir(path.join(f.workspace, "publishing"));
+    for (const file of run.task!.step!.outputs) await f.put(file, "<html></html>");
+    run = await submit(run, "done");
+    assert.equal(run.stepId, "recall_prep");
     await mkdir(path.join(f.workspace, "drafts"));
     await f.put("drafts/long.markup.md", "long draft [추정]");
-    await f.put("evidence/story-media-plan.json", planFor(["s1", "s2"]));
     await f.put("recall-form.json", {
       ...syntheticForm,
       questions: [
@@ -927,8 +943,8 @@ test("a blog-v3 run stops when the shared revision budget is spent and a new run
     await f.put("article.markup.md", "merged");
     await f.put("story-layout.md", "layout notes");
     await f.put("reviews/merge-log.md", "merge log");
-    // Two prune reverses use the whole budget; the third stops the run.
-    for (const round of [1, 2]) {
+    // prune declares maxRevisions: 6, so six reverses are accepted although the run allows 2.
+    for (const round of [1, 2, 3, 4, 5, 6]) {
       run = await submit(run, "done");
       assert.equal(run.stepId, "prune");
       await f.put(run.task!.step!.outputs[0], `cut these branches ${round}`);
@@ -937,20 +953,22 @@ test("a blog-v3 run stops when the shared revision budget is spent and a new run
       assert.equal(run.revisions, round);
       assert.equal(run.status, "waiting");
     }
+    // The seventh reverse spends the step's own budget, not the run's.
     run = await submit(run, "done");
     assert.equal(run.stepId, "prune");
-    await f.put(run.task!.step!.outputs[0], "cut these branches 3");
+    await f.put(run.task!.step!.outputs[0], "cut these branches 7");
     run = await submit(run, "revise");
     assert.equal(run.status, "blocked");
-    assert.equal(run.revisions, 3);
-    assert.match(run.blockedReason ?? "", /수정 루프 한도/);
-    // A new run in the same workspace starts at prune (earlier outputs validate) with a fresh budget.
-    const next: WorkflowRun = await f.runtime.create({ ...f.input, builtinDefinition: "blog-v3", maxRevisions: 5 });
-    assert.equal(next.stepId, "prune");
+    assert.equal(run.revisions, 7);
+    assert.match(run.blockedReason ?? "", /prune 단계의 수정 루프 한도\(6회\)/);
+    // A new run skips the task steps whose outputs validate but never a review, so it stops at
+    // image_review rather than continuing at merge or prune.
+    const next: WorkflowRun = await f.runtime.create({ ...f.input, builtinDefinition: "blog-v3" });
+    assert.equal(next.stepId, "image_review");
     assert.equal(next.revisions, 0);
     assert.deepEqual(
       next.history.map((record) => [record.stepId, record.outcome]),
-      [["prepare", "skipped"], ["long_draft", "skipped"], ["recall", "skipped"], ["merge", "skipped"]],
+      [["prepare", "skipped"], ["long_draft", "skipped"]],
     );
   } finally {
     await f.runtime.close();
