@@ -121,8 +121,9 @@ test("크레딧이 꺼져 있으면 건너뛴 이유를 카드에 표시하고 W
 
     const saved = JSON.parse(await readFile(path.join(setup.profile, "dashboard.json"), "utf8"));
     const resources: { label: string }[] = saved.projects[0].resources;
+    // The footage keeps the card's own label; only the three Whisper files are added.
     expect(resources.map(r => r.label).sort()).toEqual(
-      ["sample.mov", "sample.mov · transcript.json", "sample.mov · transcript.md", "sample.mov · words.json"]);
+      ["sample.mov · transcript.json", "sample.mov · transcript.md", "sample.mov · words.json", "촬영 원본"]);
     for (const name of ["transcript.json", "words.json", "transcript.md"])
       expect((await stat(path.join(setup.work, name))).size).toBeGreaterThan(0);
     await expect(stat(path.join(setup.work, "transcript.api.json"))).rejects.toThrow();
