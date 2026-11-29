@@ -95,7 +95,7 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test --
 ```
 
 - `outreach.test.ts`: `test_outreach.py`의 모든 시나리오와 URL·시각·JSON·인자 규칙, 내장 SQL과 Python 파일의 동일성(파일이 있을 때).
-- `compat.test.ts`: Python이 만든 DB를 Bun이 이어 쓰고 그 반대도 하면서 `candidates`·거절·`export` 출력이 바이트 단위로 같은지 본다. Python은 `REELS_TEST_PYTHON` 또는 `~/.local/share/automation-python/runtime/bin/python3`, 없으면 건너뛴다.
+- `compat.test.ts`: Python이 만든 DB를 Bun이 이어 쓰고 그 반대도 하면서 `candidates`·거절·`export` 출력이 바이트 단위로 같은지 본다. Python 원본이 `pipelines/blog-outreach/`(이 저장소에는 없다. 운영 Mac의 `~/OpenBot/Shared/blog-outreach`를 복사해 두어야 한다)에 있고 `outreach.py`·`export.py`를 돌릴 인터프리터가 `REELS_TEST_PYTHON` 또는 `~/.local/share/automation-python/runtime/bin/python3`에 있을 때만 돌고, 둘 중 하나라도 없으면 건너뛴다. `outreach.test.ts`의 내장 SQL 동일성 검사도 같은 폴더가 있어야 돈다.
 - `workflow.test.ts`: `run.py`의 `test_run.py` 17개 시나리오 전부와 이식본 자체 경우(아래 표). 가짜 실행기·가짜 HTTP만 쓴다.
 - `workflow-compat.test.ts`: 가짜 카톡·Aside·reels 실행 파일, 고정 공개 페이지·시계로 예약 실행 전체를 돌려 출력·Dashboard 기록 입력·DB 행·공개 페이지 파서 결과를 고정 기대값과 비교한다. Python은 필요 없다.
 
@@ -120,7 +120,8 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test --
 | `test_iso_z_timestamps_parse_cleanly` | ISO Z timestamps parse cleanly |
 | (이식본 추가) | 미확인 댓글 재확인·Dashboard 기록 실패, Aside가 손대지 않은 글 제외 후 다음 후보, Aside 실행 실패, 평가표 파일·일회성·만료·정리·오류 로그, 미리보기 재시도·404·리다이렉트, 수집 실패 경로, 분산 대기·늦은 깨어남·manual·200명 이후 시간대, 설정 누락, 지시문, 숫자·HTML 규칙 |
 - `neighbor-sync.test.ts`: 목록 줄 해석(마지막 줄, ANSI, 총수 불일치, 잘못된 ID), 파일 입력 상태 갱신, 불완전한 읽기·dry run, 가짜 Aside 호출·실패·설정 누락, CLI 출력. `neighbor-sync-compat.test.ts`: 저장 출력(`--from-file`, dry run 포함)에 대한 CLI 출력·종료 코드·저장 상태를 고정 기대값과 비교한다(Aside는 부르지 않는다).
-- 타입: 저장소 tsconfig 밖에 있어 `npm run typecheck`에 들어가지 않는다. `bun-env.d.ts`에 쓰는 만큼의 `bun:sqlite`·`bun:test` 선언을 두고 저장소의 `tsc`로 검사한다.
+- 타입: `npm run typecheck`가 저장소 트리 검사에 이어 `tsc -p pipelines/blog-outreach-bun`을 돌리므로 CI(`verify`)에서도 검사된다. `bun-env.d.ts`에 쓰는 만큼의 `bun:sqlite`·`bun:test` 선언을 두어 저장소의 `tsc`로 검사한다(bun 없이도 돈다).
+- CI: `bun test`는 CI에 bun이 없어 돌지 않는다. CI가 보는 것은 Node 쪽 `tests/unit/blog-outreach-cli.test.ts`(`npm test`, 인자·stdio·종료 코드·SIGTERM 전달)와 위 타입 검사뿐이고, `test:blog-outreach`(예약 실행·이웃 동기화 시험은 Python 없이 돌고, `compat.test.ts`만 위 조건에서 skip)는 Mac에서 돌린다.
 
 ## 알려진 차이
 

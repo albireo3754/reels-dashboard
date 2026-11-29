@@ -1,5 +1,13 @@
 # Reels Dashboard 진행 상태
 
+## 블로그 이웃 소통 Bun 이식(`reels blog-outreach`) — 2026-11-29
+
+- [x] Python `outreach.py`·`export.py`·`run.py`·`neighbor_sync.py`를 Bun(`bun:sqlite`)으로 옮겨 `reels blog-outreach <init|ingest|candidates|score|select|result|neighbor|export|start|vote|neighbor-sync>`로 실행. 같은 SQLite 파일·스키마(`schema_migrations` 1·2), 같은 출력 바이트(`, `·`: ` 구분자, REAL은 `9.0`), 같은 종료 코드(거절 1, 인자 오류 2). bun은 `REELS_BUN` → `PATH` → `~/.bun/bin/bun` 순으로 찾고, 없으면 `BUN_NOT_FOUND` exit 11. [파이프라인](pipelines/blog-outreach-bun/README.md) · [CLI 계약](docs/cli-usage.md)
+- [x] 운영 값(카톡 방·네이버 블로그 ID·Aside 계정·프로필·모델 스위치)은 코드가 아니라 DB 폴더의 `workflow-config.json`(또는 `REELS_OUTREACH_CONFIG`)에서 읽는다. DB·평가표·로그는 새 폴더 0700·파일 0600.
+- [x] 검증: `bun test pipelines/blog-outreach-bun` 48 pass / 14 skip / 0 fail(Linux, bun 1.4.5. skip 14는 Python 원본·인터프리터가 있어야 도는 대조 검사), `tsc -p pipelines/blog-outreach-bun` 0. `reels blog-outreach`로 `init`→`ingest`→`candidates`→`score`→`select`→`result`→`export` 왕복과 `start dry-run`(DB를 만들지 않음)·설정 누락·무인자 usage 경로 확인. `bun build`와 bun 없는 환경의 esbuild 폴백 산출물 모두 bun으로 `init` 성공(앱 패키지 `Resources/cli/blog-outreach.js`).
+- [ ] CI에 Bun 테스트 없음: `bun test`(62건)는 CI에서 돌지 않고, CI가 보는 것은 Node 래퍼 `tests/unit/blog-outreach-cli.test.ts`와 `npm run typecheck`(이 폴더 포함)뿐이다. `call-shorts.yml` 같은 `.github/workflows/blog-outreach.yml`(`oven-sh/setup-bun` + `npm run test:blog-outreach`)은 GitHub App Workflows 권한이 있어야 올릴 수 있다.
+- [ ] OpenBot 예약 워크플로 명령 교체(`run.py start`→`reels blog-outreach start` 등)와 실제 카톡 방·Aside·네이버로의 실행 검증은 Mac 세션 몫. 지금까지 `start`·`vote`·`neighbor-sync`는 가짜 실행기와 `dry-run`·`--from-file`로만 확인했고, 실패하면 명령을 `run.py`로 되돌리면 같은 DB·평가표·로그 형식이라 이어진다.
+
 ## YouTube 영상 지표 — 2026-11-29
 
 - [x] 인사이트 화면에 채널 영상 제목·공개 상태·공개일·길이·조회·좋아요·댓글과 조회 시점 표시, 업로드 전 회차는 빈 값. 읽기 전용, 수집 기록 누적, MCP/CLI 3개. [사용법](docs/youtube-metrics.md).
