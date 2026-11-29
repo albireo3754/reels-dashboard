@@ -1,22 +1,18 @@
-// Python ↔ Bun equivalence of neighbor-sync: neighbor_sync.py and this port read the same saved Aside
-// output (--from-file) into copies of the same database; stdout, exit code and the stored statuses match.
-// Skipped when neighbor_sync.py or the Python runtime is missing (REELS_TEST_WORKFLOW_DIR, REELS_TEST_PYTHON).
+// neighbor-sync through the CLI: saved Aside outputs (--from-file) against fresh databases, with fixed
+// expected stdout, exit code and stored statuses. They were first matched against neighbor_sync.py; the
+// expectations are now this port's own.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { openDb } from "./bun-sqlite";
 import * as outreach from "./outreach";
 
-const workflowDir = process.env.REELS_TEST_WORKFLOW_DIR || path.join(homedir(), "OpenBot/Shared/blog-outreach");
-const python = process.env.REELS_TEST_PYTHON || path.join(homedir(), ".local/share/automation-python/runtime/bin/python3");
-const script = path.join(workflowDir, "neighbor_sync.py");
-const available = existsSync(python) && existsSync(script);
 const here = import.meta.dir;
 
 let root: string;
-beforeEach(() => (root = mkdtempSync(path.join(tmpdir(), "outreach-sync-equal-"))));
+beforeEach(() => (root = mkdtempSync(path.join(tmpdir(), "outreach-sync-cli-"))));
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
 function database(name: string) {
@@ -34,12 +30,12 @@ function statuses(file: string) {
     db.close();
   }
 }
-function run(runtime: "py" | "bun", file: string, args: string[]) {
-  const env = { ...process.env, REELS_OUTREACH_DB: file, REELS_USER_DATA: path.dirname(file), PYTHONDONTWRITEBYTECODE: "1" };
-  const command = runtime === "py" ? [python, "-B", script, ...args] : [process.execPath, path.join(here, "cli.ts"), "neighbor-sync", ...args];
-  const result = spawnSync(command[0], command.slice(1), { env, encoding: "utf8" });
+function run(file: string, args: string[]) {
+  const env = { ...process.env, REELS_OUTREACH_DB: file, REELS_USER_DATA: path.dirname(file) };
+  const result = spawnSync(process.execPath, [path.join(here, "cli.ts"), "neighbor-sync", ...args], { env, encoding: "utf8" });
   return { status: result.status, stdout: result.stdout.split(root).join("<root>"), stderr: result.stderr };
 }
+const stored = (file: string) => (statuses(file) as { blog_id: string; neighbor_status: string }[]).map((row) => `${row.blog_id}:${row.neighbor_status}`).join(" ");
 
 const line = (data: Record<string, unknown>) => JSON.stringify(data);
 const outputs: [string, string][] = [
@@ -51,23 +47,30 @@ const outputs: [string, string][] = [
   ["missing requested", line({ mutual: [] })],
 ];
 
+type Expected = [status: number, stdout: string, statuses: string];
+// [dry run, stored]
+const expected: Record<string, [Expected, Expected]> = {
+  "complete": [[0, "{\"ok\": true, \"dry_run\": true, \"complete\": true, \"seen\": {\"mutual\": 3, \"requested\": 2}, \"changes\": {\"mutual\": 2, \"requested\": 1, \"none\": 1}, \"to_none\": [\"f_mutual\"], \"to_requested\": [\"h_new\"], \"note\": \"끝까지 읽음 ✅\"}\n", "a_mutual:mutual b_req:requested c_req:requested d_none:none f_mutual:mutual"], [0, "{\"ok\": true, \"dry_run\": false, \"complete\": true, \"seen\": {\"mutual\": 3, \"requested\": 2}, \"changes\": {\"mutual\": 2, \"requested\": 1, \"none\": 1}, \"to_none\": [\"f_mutual\"], \"to_requested\": [\"h_new\"], \"note\": \"끝까지 읽음 ✅\"}\n", "a_mutual:mutual b_req:mutual c_req:requested d_none:none f_mutual:none g_new:mutual h_new:requested"]],
+  "incomplete": [[0, "{\"ok\": true, \"dry_run\": true, \"complete\": false, \"seen\": {\"mutual\": 1, \"requested\": 1}, \"changes\": {\"mutual\": 1, \"requested\": 1, \"none\": 0}, \"to_none\": [], \"to_requested\": [\"x_new\"], \"note\": \"None\"}\n", "a_mutual:mutual b_req:requested c_req:requested d_none:none f_mutual:mutual"], [0, "{\"ok\": true, \"dry_run\": false, \"complete\": false, \"seen\": {\"mutual\": 1, \"requested\": 1}, \"changes\": {\"mutual\": 1, \"requested\": 1, \"none\": 0}, \"to_none\": [], \"to_requested\": [\"x_new\"], \"note\": \"None\"}\n", "a_mutual:mutual b_req:mutual c_req:requested d_none:none f_mutual:mutual x_new:requested"]],
+  "count mismatch": [[0, "{\"ok\": true, \"dry_run\": true, \"complete\": false, \"seen\": {\"mutual\": 1, \"requested\": 0}, \"changes\": {\"mutual\": 0, \"requested\": 0, \"none\": 0}, \"to_none\": [], \"to_requested\": [], \"note\": \"목록 일부\"}\n", "a_mutual:mutual b_req:requested c_req:requested d_none:none f_mutual:mutual"], [0, "{\"ok\": true, \"dry_run\": false, \"complete\": false, \"seen\": {\"mutual\": 1, \"requested\": 0}, \"changes\": {\"mutual\": 0, \"requested\": 0, \"none\": 0}, \"to_none\": [], \"to_requested\": [], \"note\": \"목록 일부\"}\n", "a_mutual:mutual b_req:requested c_req:requested d_none:none f_mutual:mutual"]],
+  "no list line": [[1, "{\"ok\": false, \"error\": \"IndexError: list index out of range\"}\n", "a_mutual:mutual b_req:requested c_req:requested d_none:none f_mutual:mutual"], [1, "{\"ok\": false, \"error\": \"IndexError: list index out of range\"}\n", "a_mutual:mutual b_req:requested c_req:requested d_none:none f_mutual:mutual"]],
+  "bad id": [[1, "{\"ok\": false, \"error\": \"ValueError: bad mutual\"}\n", "a_mutual:mutual b_req:requested c_req:requested d_none:none f_mutual:mutual"], [1, "{\"ok\": false, \"error\": \"ValueError: bad mutual\"}\n", "a_mutual:mutual b_req:requested c_req:requested d_none:none f_mutual:mutual"]],
+  "missing requested": [[1, "{\"ok\": false, \"error\": \"ValueError: bad requested\"}\n", "a_mutual:mutual b_req:requested c_req:requested d_none:none f_mutual:mutual"], [1, "{\"ok\": false, \"error\": \"ValueError: bad requested\"}\n", "a_mutual:mutual b_req:requested c_req:requested d_none:none f_mutual:mutual"]],
+};
+
 for (const [name, text] of outputs)
-  test.skipIf(!available)(`neighbor-sync reads a ${name} output like neighbor_sync.py`, () => {
+  test(`neighbor-sync reads a ${name} output`, () => {
     const input = path.join(root, "aside.txt");
     writeFileSync(input, text);
-    for (const dry of [true, false]) {
-      const args = dry ? ["--dry-run", "--from-file", input] : ["--from-file", input];
-      const [pyDb, bunDb] = [database(`py-${dry}`), database(`bun-${dry}`)];
-      const fromPython = run("py", pyDb, args);
-      const fromBun = run("bun", bunDb, args);
-      expect(fromPython.stderr).toBe("");
-      expect(fromBun).toEqual(fromPython);
-      expect(statuses(bunDb)).toEqual(statuses(pyDb));
-    }
+    [true, false].forEach((dry, index) => {
+      const db = database(`db-${dry}`);
+      const result = run(db, dry ? ["--dry-run", "--from-file", input] : ["--from-file", input]);
+      expect(result.stderr).toBe("");
+      expect([result.status, result.stdout, stored(db)]).toEqual(expected[name][index]);
+    });
   });
 
-test.skipIf(!available)("a missing input file is the same error line", () => {
-  const file = database("db");
-  const args = ["--from-file", path.join(root, "nope.txt")];
-  expect(run("bun", file, args)).toEqual(run("py", file, args));
+test("a missing input file is one error line", () => {
+  const result = run(database("db"), ["--from-file", path.join(root, "nope.txt")]);
+  expect([result.status, result.stdout]).toEqual([1, "{\"ok\": false, \"error\": \"FileNotFoundError: [Errno 2] No such file or directory: '<root>/nope.txt'\"}\n"]);
 });

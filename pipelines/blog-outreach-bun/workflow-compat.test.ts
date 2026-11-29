@@ -1,23 +1,16 @@
-// Python ↔ Bun equivalence of the scheduled run: the same fake KakaoTalk, Aside and reels programs, the
-// same public pages and the same clock drive run.py (through a harness that patches its module constants,
-// as test_run.py does) and this port; their output, prompts, Dashboard records and DB rows must match.
-// Skipped when run.py or the Python runtime is missing (REELS_TEST_WORKFLOW_DIR, REELS_TEST_PYTHON).
+// The whole scheduled run through real child processes: fake KakaoTalk, Aside and reels programs, fixed
+// public pages and a fixed clock, with fixed expected output, records and DB rows. These scenarios were
+// first matched against the Python runner (run.py); the expectations are now this port's own.
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { openDb, openReadonly } from "./bun-sqlite";
 import { clock, isoSeconds as iso } from "./db";
 import { Preview } from "./html-preview";
 import * as w from "./workflow";
 
-const workflowDir = process.env.REELS_TEST_WORKFLOW_DIR || path.join(homedir(), "OpenBot/Shared/blog-outreach");
-const python = process.env.REELS_TEST_PYTHON || path.join(homedir(), ".local/share/automation-python/runtime/bin/python3");
-const runPy = path.join(workflowDir, "run.py");
-const available = existsSync(python) && existsSync(runPy);
-// The blog id run.py checks comment authors against; read from it so it never lives in this repository.
-const blog = available ? (/author_blog_id"\) != "([A-Za-z0-9_-]+)"/.exec(readFileSync(runPy, "utf8"))?.[1] ?? "") : "";
+const blog = "example_owner";
 
 const MINUTE = 60_000;
 const SLOT = Date.UTC(2026, 10, 28, 5); // 14:00 KST
@@ -53,7 +46,7 @@ afterEach(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-/** A private root with fake programs; both runtimes get one with the same path length. */
+/** A private root with fake programs. */
 function fakes(answers: { kakao?: string; kakaoExit?: number; aside?: string; verify?: string; reels?: string }): Fakes {
   const root = mkdtempSync(path.join(tmpdir(), "outreach-equal-"));
   roots.push(root);
@@ -78,65 +71,12 @@ function fakes(answers: { kakao?: string; kakaoExit?: number; aside?: string; ve
   };
 }
 
-const harness = `
-import contextlib, io, json, sys, time, random
-from datetime import datetime, timezone
-spec = json.loads(sys.argv[1])
-sys.path.insert(0, spec["dir"])
-import run as w
-FIXED = datetime.fromtimestamp(spec["now"] / 1000, timezone.utc)
-class Clock(datetime):
-    @classmethod
-    def now(cls, tz=None):
-        return FIXED.astimezone(tz) if tz else FIXED.replace(tzinfo=None)
-w.datetime = Clock
-w.db.now = lambda: w.iso(FIXED)
-if hasattr(w.outreach, "now"):
-    w.outreach.now = w.db.now
-w.KAKAO, w.ASIDE, w.REELS, w.ROOM = spec["kakao"], spec["aside"], spec["reels"], spec["room"]
-w.ACCOUNT, w.PROFILE, w.MODEL = spec["account"], spec["profile"], spec["model"]
-random.randrange = lambda n: 0
-time.sleep = lambda s: None
-class Page:
-    def __init__(self, body): self.body = body
-    def read(self, n): return self.body[:n]
-    def __enter__(self): return self
-    def __exit__(self, *a): return False
-class Opener:
-    def open(self, url, timeout):
-        status, html = spec["pages"].get(url, [404, ""])
-        if status != 200:
-            raise w.HTTPError(url, status, "x", {}, None)
-        return Page(html.encode())
-w.build_opener = lambda *a: Opener()
-if spec["argv"][0] == "preview":
-    out = []
-    for html in spec["argv"][1:]:
-        p = w.Preview(); p.feed(html)
-        out.append([p.meta, p.videos, p.vertical, p.paragraphs, p.excerpt()])
-    print(json.dumps(out, ensure_ascii=False)); sys.exit(0)
-sys.argv = ["run.py", *spec["argv"]]
-buf = io.StringIO()
-with contextlib.redirect_stdout(buf):
-    code = w.main()
-print(json.dumps({"code": code, "out": buf.getvalue()}, ensure_ascii=False))
-`;
-
 const env = (root: string) => {
-  const values: Record<string, string | undefined> = { ...process.env, REELS_OUTREACH_DB: path.join(root, "data/outreach.sqlite"), REELS_USER_DATA: root, PYTHONDONTWRITEBYTECODE: "1" };
+  const values: Record<string, string | undefined> = { ...process.env, REELS_OUTREACH_DB: path.join(root, "data/outreach.sqlite"), REELS_USER_DATA: root };
   delete values.REELS_CLI;
   return values;
 };
 const settings = { room: ROOM, account: "acct", profile: "profile", model: "test-model" };
-
-function py(f: Fakes, argv: string[]): Outcome {
-  const script = path.join(f.root, "harness.py");
-  writeFileSync(script, harness);
-  const spec = { dir: workflowDir, now: NOW, kakao: f.kakao, aside: f.aside, reels: f.reels, pages, argv, ...settings };
-  const result = spawnSync(python, ["-B", script, JSON.stringify(spec)], { env: env(f.root), encoding: "utf8" });
-  expect(result.stderr).toBe("");
-  return JSON.parse(result.stdout);
-}
 
 async function bun(f: Fakes, argv: string[]): Promise<Outcome> {
   const dbFile = path.join(f.root, "data/outreach.sqlite");
@@ -168,7 +108,7 @@ async function bun(f: Fakes, argv: string[]): Promise<Outcome> {
   }
 }
 
-/** What both runtimes left behind, with their own root and the random ballot token taken out. */
+/** What the run left behind, with its root and the random ballot token taken out. */
 function state(f: Fakes, outcomes: Outcome[]) {
   const read = (name: string) => (existsSync(path.join(f.root, name)) ? readFileSync(path.join(f.root, name), "utf8") : "");
   const db = existsSync(path.join(f.root, "data/outreach.sqlite")) ? openReadonly(path.join(f.root, "data/outreach.sqlite")) : undefined;
@@ -192,30 +132,25 @@ function state(f: Fakes, outcomes: Outcome[]) {
   };
 }
 
-async function both(answers: Parameters<typeof fakes>[0], steps: (run: (argv: string[]) => Promise<Outcome>, outcomes: Outcome[]) => Promise<void>) {
-  const results = [];
-  for (const runner of [py, bun]) {
-    const f = fakes(answers);
-    const outcomes: Outcome[] = [];
-    await steps(async (argv) => {
-      const outcome = await runner(f, argv);
-      outcomes.push(outcome);
-      return outcome;
-    }, outcomes);
-    results.push(state(f, outcomes));
-  }
-  expect(results[1]).toEqual(results[0]);
-  return results[0];
+async function scenario(answers: Parameters<typeof fakes>[0], steps: (run: (argv: string[]) => Promise<Outcome>, outcomes: Outcome[]) => Promise<void>) {
+  const f = fakes(answers);
+  const outcomes: Outcome[] = [];
+  await steps(async (argv) => {
+    const outcome = await bun(f, argv);
+    outcomes.push(outcome);
+    return outcome;
+  }, outcomes);
+  return state(f, outcomes);
 }
 
 const aside = (changes: Record<string, unknown>) =>
   JSON.stringify({
-    url: CANON_A, like: "done", reply: "done", request: "done", reply_visible_after_reload: true, [`reply_author_is_${blog}`]: true,
+    url: CANON_A, like: "done", reply: "done", request: "done", like_was_on_initially: false, like_clicked: true, like_visible_after_reload: true, reply_visible_after_reload: true, [`reply_author_is_${blog}`]: true,
     reply_exact_text: true, comment: "성수동 파스타 사진이 정말 맛있어 보여요!", neighbor: "requested", note: "확인", ...changes,
   });
 
-test.skipIf(!available)("start previews new posts into a ballot and vote hands the pick to Aside, as in run.py", async () => {
-  const seen = await both({ kakao: JSON.stringify(messages), aside: "로딩 중\n" + aside({}) + "\x1b[0m\n" }, async (run) => {
+test("start previews new posts into a ballot and vote hands the pick to Aside", async () => {
+  const seen = await scenario({ kakao: JSON.stringify(messages), aside: "로딩 중\n" + aside({}) + "\x1b[0m\n" }, async (run) => {
     const ballot = await run(["start", iso(SLOT)]);
     const token = JSON.parse(ballot.out).vote;
     await run(["vote", token, "43E"]);
@@ -229,8 +164,8 @@ test.skipIf(!available)("start previews new posts into a ballot and vote hands t
   expect(seen.rows!.scores).toEqual([{ post_url: CANON_A, food_score: 4, reels_score: 3, total_score: 7, status: "eligible", is_ad_spam: 0, reason: "공개 글 단서·영상 구성 평가" }]);
 });
 
-test.skipIf(!available)("an unconfirmed reply, its read-only recheck and a failed Dashboard record read the same", async () => {
-  const seen = await both(
+test("an unconfirmed reply, its read-only recheck and a failed Dashboard record are reported", async () => {
+  const seen = await scenario(
     {
       kakao: JSON.stringify(messages),
       aside: aside({ reply_exact_text: false, comment: "", attempt_comment: "사진이 맛있어 보여요", note: "토스트만 보임", neighbor: "unknown", request: "unknown" }),
@@ -243,7 +178,7 @@ test.skipIf(!available)("an unconfirmed reply, its read-only recheck and a faile
     },
   );
   expect(seen.outcomes[1].out).toBe("조건에 맞는 새 후보 없음\n");
-  const again = await both(
+  const again = await scenario(
     {
       kakao: JSON.stringify(messages),
       aside: aside({ reply_exact_text: false, comment: "", attempt_comment: "사진이 맛있어 보여요", note: "토스트만 보임", neighbor: "unknown", request: "unknown" }),
@@ -259,8 +194,8 @@ test.skipIf(!available)("an unconfirmed reply, its read-only recheck and a faile
   expect(again.outcomes[1].out).toEndWith(" · Dashboard 기록 확인 필요\n");
 });
 
-test.skipIf(!available)("stops and skips print the same lines", async () => {
-  const seen = await both({ kakao: "[]", kakaoExit: 3 }, async (run) => {
+test("stops and skips print their fixed lines", async () => {
+  const seen = await scenario({ kakao: "[]", kakaoExit: 3 }, async (run) => {
     await run(["start", "dry-run"]);
     await run(["start", "2026-11-28T14:00:00"]);
     await run(["start", iso(SLOT)]);
@@ -276,7 +211,15 @@ test.skipIf(!available)("stops and skips print the same lines", async () => {
   ]);
 });
 
-test.skipIf(!available)("the public page parser reads the same title, excerpt and videos", () => {
+const EXPECTED_PREVIEWS = [
+  [{"og:title": "성수동 & 파스타 맛집 😋", "og:description": "설명"}, 2, 1, ["오늘은 친구와 성수동에 다녀왔어요 🍝 정말로요", "이 글은 업체로부터 음식을 제공받아 작성했습니다."], "이 글은 업체로부터 음식을 제공받아 작성했습니다. / 오늘은 친구와 성수동에 다녀왔어요 🍝 정말로요"],
+  [{}, 0, 0, ["협찬 아님 광고 아님 그냥 기록"], "협찬 아님 광고 아님 그냥 기록"],
+  [{"og:title": "여러 줄 제목", "og:description": "설명"}, 0, 0, ["주문한 음식이 정말 맛있었다"], "주문한 음식이 정말 맛있었다"],
+  [{}, 0, 0, ["script 안 var a = \"<p>\";도 문단에 들어간다"], "script 안 var a = \"<p>\";도 문단에 들어간다"],
+  [{}, 1, 0, [], ""],
+];
+
+test("the public page parser reads title, excerpt and videos", () => {
   const samples = [
     articleA,
     '<p class="se-text-paragraph">방문 전 &lt;예약&gt; 필수&nbsp;입니다<br>메뉴는 둘<P class="se-text-paragraph">협찬 아님 광고 아님 그냥 기록</p>',
@@ -284,14 +227,10 @@ test.skipIf(!available)("the public page parser reads the same title, excerpt an
     '<p class="se-text-paragraph">script 안 <script>var a = "<p>";</script>도 문단에 들어간다</p><!-- <p class="se-text-paragraph">주석은 빠진다 정말</p> -->',
     '<script data-module=\'{"type":"v2_video","data":{"originalWidth":"x","originalHeight":5}}\'></script><script data-module=\'{"type":"v2_video","data":[]}\'></script><script data-module=\'{"type":"v2_video","data":{"originalWidth":5.9,"originalHeight":true}}\'></script>',
   ];
-  const f = fakes({});
-  writeFileSync(path.join(f.root, "harness.py"), harness);
-  const result = spawnSync(python, ["-B", path.join(f.root, "harness.py"), JSON.stringify({ dir: workflowDir, now: NOW, kakao: "", aside: "", reels: "", pages, argv: ["preview", ...samples], ...settings })], { env: env(f.root), encoding: "utf8" });
-  expect(result.stderr).toBe("");
-  const fromBun = samples.map((html) => {
+  const parsed = samples.map((html) => {
     const preview = new Preview();
     preview.feed(html);
     return [preview.meta, preview.videos, preview.vertical, preview.paragraphs, preview.excerpt()];
   });
-  expect(fromBun).toEqual(JSON.parse(result.stdout));
+  expect(parsed).toEqual(EXPECTED_PREVIEWS);
 });

@@ -87,6 +87,49 @@ test("크레딧이 꺼져 있으면 Whisper 결과만 두고 이유를 돌려준
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test("한쪽 파일만 남은 저장은 다음 실행에서 나머지를 채우고, 그 뒤로는 다시 부르지 않는다", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "episode-api-"));
+  try {
+    await writeFile(path.join(root, "words.json"), JSON.stringify(words));
+    let calls = 0;
+    const transcribe = async () => { calls++; return { text: "안녕하세요, 후라이윤입니다." }; };
+    assert.deepEqual(await attachApiTranscript({ source: "/x.mov", cache: root, hint: "", transcribe }), { status: "added", directory: root });
+    // A failed save left the JSON without its markdown. Before the fix the next run wrote the JSON again
+    // (EEXIST) after paying for another API call, and every run after that failed the same way.
+    await rm(path.join(root, "transcript.api.md"));
+    assert.deepEqual(await attachApiTranscript({ source: "/x.mov", cache: root, hint: "", transcribe }), { status: "added", directory: root });
+    assert.match(await readFile(path.join(root, "transcript.api.md"), "utf8"), /사람 확인 전/);
+    assert.deepEqual(await attachApiTranscript({ source: "/x.mov", cache: root, hint: "", transcribe }), { status: "reused", directory: root });
+    assert.equal(calls, 2);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("단어 시각을 읽지 못하면 API를 부르지 않고 이유를 돌려준다", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "episode-api-"));
+  try {
+    await writeFile(path.join(root, "words.json"), "{ 깨진 파일");
+    let calls = 0;
+    const result = await attachApiTranscript({ source: "/x.mov", cache: root, hint: "", transcribe: async () => {
+      calls++; return { text: "안녕하세요." };
+    } });
+    assert.deepEqual(result, { status: "skipped", reason: "Whisper 단어 시각(words.json)을 읽지 못해 OpenAI 전사 없이 멈췄어요. 기존 파일은 보존했어요." });
+    assert.equal(calls, 0);
+    await assert.rejects(stat(path.join(root, "transcript.api.json")));
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test("저장이 중간에 실패하면 그 실행이 시작한 파일도 남기지 않는다", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "episode-api-"));
+  try {
+    await writeFile(path.join(root, "words.json"), JSON.stringify(words));
+    // The markdown path is occupied, so its write fails after the JSON was written.
+    await mkdir(path.join(root, "transcript.api.md"));
+    const result = await attachApiTranscript({ source: "/x.mov", cache: root, hint: "", transcribe: async () => ({ text: "안녕하세요, 후라이윤입니다." }) });
+    assert.deepEqual(result, { status: "skipped", reason: "OpenAI 전사 결과를 저장하지 못했어요. 기존 파일은 보존했어요." });
+    await assert.rejects(stat(path.join(root, "transcript.api.json")));
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 const series = (prefix: string, count: number, from: number, step: number) =>
   Array.from({ length: count }, (_, i) => ({ word: ` ${prefix}${i}`, start: from + i * step, end: from + i * step + step * 0.9 }));
 const monotonic = (rows: { start: number }[]) => rows.every((row, i) => i === 0 || row.start >= rows[i - 1].start);

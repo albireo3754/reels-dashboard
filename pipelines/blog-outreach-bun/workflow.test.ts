@@ -24,6 +24,7 @@ const row = (url = URL, key = "1"): w.Message => ({ message_text: "private body 
 const response = (changes: Record<string, unknown> = {}) =>
   JSON.stringify({
     url: URL, like: "done", reply: "done", request: "done",
+    like_was_on_initially: false, like_clicked: true, like_visible_after_reload: true,
     reply_visible_after_reload: true, [`reply_author_is_${BLOG}`]: true, reply_exact_text: true, reply_timestamp_visible: true,
     comment: "실제 확인한 예시", neighbor: "requested", note: "확인", ...changes,
   });
@@ -188,6 +189,22 @@ test("boost mode every 30 minutes until 200 mutual or 20 pending (test_boost_mod
   expect(w.selectSlot(db, comments, halfSlot, [URL])[1]).toContain("신청 대기 20명");
   outreach.setNeighbor(db, "req0", "none");
   expect(w.selectSlot(db, comments, halfSlot, [URL])[0]).not.toBeNull();
+});
+
+test("stale requests are blacklisted before the 20-person pending cap is checked", () => {
+  try {
+    seed();
+    clock.now = () => Date.parse("2026-11-01T00:00:00Z");
+    for (let index = 0; index < w.BOOST_PENDING_CAP; index++) outreach.setNeighbor(db, `stale${index}`, "requested");
+    clock.now = () => Date.parse("2026-11-08T00:00:00Z");
+
+    const [selected] = w.selectSlot(db, comments, SLOT, [URL]);
+    expect(selected?.[1]).toBe(URL);
+    expect(w.neighborCounts(db)).toEqual([0, 0]);
+    expect(db.get<{ n: number }>("SELECT count(*) AS n FROM analytics_blacklist")!.n).toBe(w.BOOST_PENDING_CAP);
+  } finally {
+    clock.now = () => Date.now();
+  }
 });
 
 test("duplicate starts reserve once (test_duplicate_starts_reserve_once)", async () => {
@@ -483,4 +500,30 @@ test("number formatting and the HTML subset match Python", () => {
       "<meta property=og:title content='  제목\n  여러   줄 '/>",
   );
   expect([preview.paragraphs, preview.videos, preview.vertical, preview.meta]).toEqual([["둘째 \"문단\" 입니다 길게"], 1, 0, { "og:title": "제목 여러 줄" }]);
+});
+
+test("a like counts only with an off start, one click and an on state after reopening (test_like_*)", () => {
+  const states = (changes: Record<string, unknown>) => w.asideResult(response(changes), URL, BLOG)[1];
+  expect(states({})).toEqual(["done", "done", "done"]);
+  const off = w.asideResult(response({ like: "unknown", like_visible_after_reload: false }), URL, BLOG);
+  expect([off[0], off[1]]).toEqual(["partial", ["unknown", "done", "done"]]);
+  expect(states({ like_visible_after_reload: false })[0]).toBe("unknown"); // claimed done, off after reload
+  expect(states({ like_clicked: false })[0]).toBe("unknown"); // claimed done without a click
+  expect(states({ like: "unknown", like_clicked: false })[0]).toBe("none");
+  expect(states({ like_was_on_initially: null })[0]).toBe("unknown");
+  expect(states({ like_was_on_initially: undefined, like: "none", like_clicked: false })[0]).toBe("none");
+  expect(states({ like_was_on_initially: undefined, like: "none", like_clicked: true })[0]).toBe("unknown");
+  expect(states({ like_was_on_initially: "false", like: "done" })[0]).toBe("unknown");
+});
+
+test("a heart that was already on skips every action (test_existing_like_skips_every_action)", () => {
+  const [status, states, comment] = w.asideResult(response({ like_was_on_initially: true, like_clicked: false }), URL, BLOG);
+  expect([status, states, comment]).toEqual(["skipped", ["none", "none", "none"], ""]);
+});
+
+test("the Aside task asks for the like evidence the result is judged by", () => {
+  const task = w.asideTask(URL, BLOG);
+  for (const part of ["like_was_on_initially", "like_clicked", "like_visible_after_reload", "처음에 꺼져 있을 때만", `reply_author_is_${BLOG}`])
+    expect(task).toContain(part);
+  expect(task).not.toContain("{blog}");
 });
