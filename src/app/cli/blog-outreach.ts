@@ -2,8 +2,8 @@
  * `reels blog-outreach <command>`: the blog neighbor outreach records. The records live in a Bun program
  * (pipelines/blog-outreach-bun, bundled as blog-outreach.js next to reels.mjs) because they use
  * bun:sqlite; this builtin only finds bun and that program, then hands over the arguments, stdin,
- * stdout, stderr and exit code untouched. stdout is the Bun program's own `{"ok": …}` line, not a
- * reels document. No timeout: later commands such as `start` can run for over half an hour.
+ * stdout, stderr and exit code untouched. stdout is the Bun program's own `{"ok": …}` line (start/vote:
+ * run.py's plain report), not a reels document. No timeout: `start` can run for over half an hour.
  */
 import { spawn as spawnProcess, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
@@ -11,10 +11,11 @@ import { constants as osConstants, homedir } from "node:os";
 import path from "node:path";
 import { CliError, type ErrorDetails } from "./outcome";
 
-export const blogOutreachCommands = ["init", "ingest", "candidates", "score", "select", "result", "finish", "neighbor", "export"] as const;
-export const blogOutreachUsage = "reels blog-outreach <init|ingest|candidates|score|select|result|neighbor|export> [options]";
+export const blogOutreachCommands = ["init", "ingest", "candidates", "score", "select", "result", "finish", "neighbor", "export", "start", "vote"] as const;
+export const blogOutreachUsage = "reels blog-outreach <init|ingest|candidates|score|select|result|neighbor|export|start|vote> [options]";
 export const blogOutreachHelp = `Usage: ${blogOutreachUsage}
-Blog neighbor outreach records in one SQLite file. Stores only: never contacts Naver or KakaoTalk.
+Blog neighbor outreach in one SQLite file. The record commands only store; start and vote run the
+scheduled outreach (KakaoTalk room, public posts, Aside) with run.py's plain-text report.
   init                                      Create or upgrade the database; prints its path and schema version.
   ingest [--file <json|->]                  Store collected messages and the posts they link (stdin by default).
   candidates [--unscored] [--limit <n>]     Posts that may be picked, best first (default 20).
@@ -26,11 +27,17 @@ Blog neighbor outreach records in one SQLite file. Stores only: never contacts N
   neighbor --blog-id <id> --status <unknown|none|requested|mutual>
                                             Correct a confirmed neighbor relation.
   export <posts|actions>                    JSON lines of an analytics view; no senders, messages or comments.
+  start <ISO time|manual|dry-run>           Scheduled run: waits 0-30 min, collects the room, previews new posts,
+                                            prints a ballot (JSON) or the pick's report. dry-run touches nothing.
+  vote <token> <grades...>                  Grade a ballot (e.g. 54E 00H), then Aside handles the best post.
 Options for every command: --db <file> (or REELS_OUTREACH_DB), --comments <blog-comments.json>.
 The default database is <profile>/blog-outreach/outreach.sqlite; REELS_USER_DATA selects the profile.
 Output is the records' own contract, as pipelines/blog-outreach/outreach.py printed it: one
 {"ok": true, "data": …} line, a rejection is ok false with exit 1, and an argument error exits 2 with
-usage on stderr. Runs with bun: REELS_BUN, then PATH, then ~/.bun/bin/bun. Works without the app.
+usage on stderr. start and vote print one plain line, exit 0, or 1 after a stop or a failure (the stack
+goes to workflow-errors.log next to the database). Their KakaoTalk room, blog id and Aside account come
+from workflow-config.json next to the database (see pipelines/blog-outreach-bun/README.md).
+Runs with bun: REELS_BUN, then PATH, then ~/.bun/bin/bun. Works without the app.
 Example: reels blog-outreach candidates --limit 1`;
 const valueOptions = ["--db", "--comments", "--file", "--limit", "--post-url", "--action-id", "--result", "--comment-file", "--neighbor-status", "--note", "--blog-id", "--status"];
 export const blogOutreachWords = () => [...blogOutreachCommands, "posts", "actions", ...valueOptions, "--unscored", "--help"];

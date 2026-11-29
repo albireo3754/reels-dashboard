@@ -1079,7 +1079,7 @@ const blogOutreachBuiltin = {
   usage: blogOutreachUsage,
   help: blogOutreachHelp,
   summary:
-    "Blog neighbor outreach records (SQLite via bun): ingest, score, candidates, select, result. Works without the app.",
+    "Blog neighbor outreach (SQLite via bun): records, plus the scheduled start/vote run. Works without the app.",
   completions: blogOutreachWords,
   completionValues: blogOutreachValueWords,
   run: async (args, { io, scope }): Promise<Success> => {

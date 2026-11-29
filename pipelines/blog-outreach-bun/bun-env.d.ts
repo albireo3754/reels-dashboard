@@ -24,6 +24,10 @@ declare module "bun:test" {
     toBeNull(): void;
     toContain(expected: unknown): void;
     toThrow(expected?: unknown): void;
+    toBeInstanceOf(expected: unknown): void;
+    toBeUndefined(): void;
+    toStartWith(expected: string): void;
+    toEndWith(expected: string): void;
   }
   interface Test {
     (name: string, body: Body, timeout?: number): void;

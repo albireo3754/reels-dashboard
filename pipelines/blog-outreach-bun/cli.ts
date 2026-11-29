@@ -13,7 +13,7 @@ function writeAll(fd: number, text: string) {
   for (let offset = 0; offset < bytes.length; ) offset += writeSync(fd, bytes, offset);
 }
 
-process.exitCode = main(
+const code = await main(
   process.argv.slice(2),
   {
     env: process.env,
@@ -23,3 +23,5 @@ process.exitCode = main(
   },
   { open: openDb, openReadonly },
 );
+// Output is written synchronously; exit now rather than wait on idle sockets or timers.
+process.exit(code);

@@ -1,0 +1,486 @@
+// bun test pipelines/blog-outreach-bun — every scenario of run.py's test_run.py (same names in
+// snake_case comments), plus the port's own edges. Fakes only: no KakaoTalk, Aside, reels or HTTP.
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { openDb } from "./bun-sqlite";
+import { type Db, clock, isoSeconds as iso } from "./db";
+import { Preview, unescape } from "./html-preview";
+import * as outreach from "./outreach";
+import * as w from "./workflow";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const SLOT = Date.UTC(2026, 10, 28, 5); // 2026-11-28 14:00 KST
+const URL = "https://m.blog.naver.com/example/42";
+const OTHER = "https://m.blog.naver.com/second/52";
+const ROOM = "room-1";
+const BLOG = "example_owner"; // the configured Naver blog id
+const here = import.meta.dir;
+
+const row = (url = URL, key = "1"): w.Message => ({ message_text: "private body " + url, message_id: key, source_room: ROOM, sent_at: iso(SLOT) });
+const response = (changes: Record<string, unknown> = {}) =>
+  JSON.stringify({
+    url: URL, like: "done", reply: "done", request: "done",
+    reply_visible_after_reload: true, [`reply_author_is_${BLOG}`]: true, reply_exact_text: true, reply_timestamp_visible: true,
+    comment: "실제 확인한 예시", neighbor: "requested", note: "확인", ...changes,
+  });
+const page = (title: string, description = "", width = 0, height = 0) =>
+  `<meta property="og:title" content="${title}"><meta property="og:description" content="${description}">` +
+  (width ? `<script data-module='{"type":"v2_video","data":{"originalWidth":${width},"originalHeight":${height}}}'></script>` : "");
+const bytes = (text: string) => new TextEncoder().encode(text);
+const done = (stdout: string, code = 0, stderr = ""): w.ExecResult => ({ code, stdout: bytes(stdout), stderr: bytes(stderr) });
+
+let root: string;
+let dbFile: string;
+let comments: string;
+let db: Db;
+const opened: Db[] = [];
+let calls: { argv: string[]; input?: string }[];
+let execute: (argv: string[], input?: string) => w.ExecResult | Promise<w.ExecResult>;
+let pages: string[];
+let fetchPage: (url: string) => { status: number; body: Uint8Array } | Promise<{ status: number; body: Uint8Array }>;
+const realNow = clock.now;
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(tmpdir(), "outreach-workflow-"));
+  dbFile = path.join(root, "db");
+  comments = path.join(root, "blog-comments.json");
+  clock.now = () => SLOT + 5 * MINUTE;
+  db = open(dbFile);
+  calls = [];
+  pages = [];
+  // A test must explicitly fake any process or public network read.
+  execute = () => {
+    throw new Error("live command");
+  };
+  fetchPage = () => {
+    throw new Error("live HTTP");
+  };
+});
+afterEach(() => {
+  clock.now = realNow;
+  for (const each of opened.splice(0)) each.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+function open(file: string) {
+  const handle = openDb(file);
+  opened.push(handle);
+  return handle;
+}
+
+function deps(overrides: Partial<w.Deps> = {}): w.Deps {
+  return {
+    env: {},
+    dbFile,
+    commentsFile: comments,
+    open,
+    config: { file: path.join(root, "workflow-config.json"), kakaoCli: "/fake/kakao", asideCli: "/fake/aside", kakaoRoom: ROOM, naverBlogId: BLOG, asideAccount: "acct", asideProfile: "profile", asideModelFile: "/fake/model.json", model: "test-model" },
+    now: () => clock.now(),
+    randrange: () => 0,
+    sleep: async () => {},
+    exec: async (argv, options) => {
+      calls.push({ argv, input: options.input });
+      return execute(argv, options.input);
+    },
+    httpGet: async (url) => {
+      pages.push(url);
+      return fetchPage(url);
+    },
+    tokenHex: () => [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, "0")).join(""),
+    reels: ["/fake/reels"],
+    ...overrides,
+  };
+}
+
+function seed(url = URL, key = "1") {
+  outreach.ingest(db, [row(url, key)]);
+  outreach.score(db, [{ post_url: url, food_score: 4, reels_score: 4, total_score: 8 }]);
+}
+
+async function failure(promise: Promise<unknown>) {
+  try {
+    await promise;
+  } catch (error) {
+    return error as Error;
+  }
+  throw new Error("expected a failure");
+}
+
+// ---- test_run.py ---------------------------------------------------------------------------------
+
+test("outside slot and dry run have no access (test_outside_slot_and_dry_no_access)", async () => {
+  const blocked = deps({ open: () => { throw new Error("DB write"); }, exec: async () => { throw new Error("live command"); } });
+  for (const value of ["dry-run", "", "2026-11-28T14:00:00", "2026-11-28T14:00:00Z", iso(SLOT - 2 * HOUR)]) expect(await w.run(blocked, value)).toContain("건너뜀");
+  expect(w.scheduled(iso(SLOT), SLOT + w.WINDOW)).toBeNull();
+});
+
+test("collect scope and paging (test_collect_scope_and_paging)", async () => {
+  const message = (id: number, at: number, text: string) => ({ log_id: String(id), sent_at: at / 1000, message: text, author_name: "private" });
+  const batch = Array.from({ length: 100 }, (_, index) => message(index, SLOT, URL));
+  const answers = [batch, [...batch, message(110, SLOT - 3 * HOUR, OTHER), message(111, SLOT, "just text")]];
+  execute = () => done(JSON.stringify(answers.shift()));
+  const data = await w.collect(deps(), SLOT - 2 * HOUR, SLOT);
+  expect(data.length).toBe(100);
+  expect(Object.keys(data[0]).sort()).toEqual(["message_id", "message_text", "sent_at", "source_room"]);
+  expect(calls.at(-1)!.argv.at(-2)).toBe("200");
+  expect(calls[0].argv).toEqual(["/fake/kakao", "message", "list", "-n", "100", ROOM]);
+});
+
+test("public video metadata (test_public_video_metadata)", () => {
+  const preview = new Preview();
+  preview.feed(`<meta property="og:title" content="Example">
+        <script data-module='{"type":"v2_video","data":{"originalWidth":720,"originalHeight":1280}}'></script>`);
+  expect([preview.meta["og:title"], preview.videos, preview.vertical]).toEqual(["Example", 1, 1]);
+});
+
+test("excerpt uses article paragraphs (test_excerpt_uses_article_paragraphs)", () => {
+  const preview = new Preview();
+  preview.feed('<nav>체험단 광고 메뉴</nav><p class="se-text-paragraph">직접 <b>주문</b>한 메뉴가 나왔다.</p>' + '<p class="se-text-paragraph">음료를 제공받았다고 밝혔다.</p>');
+  expect(preview.excerpt()).toBe("음료를 제공받았다고 밝혔다. / 직접 주문한 메뉴가 나왔다.");
+});
+
+test("terminal reset in Aside output (test_terminal_reset_in_aside_output)", () => {
+  expect(w.asideResult("도구 로그\n" + response() + "\x1b[0m\n", URL, BLOG)[0]).toBe("success");
+});
+
+test("entire flow with isolated commands (test_entire_flow_with_isolated_commands)", async () => {
+  fetchPage = () => ({ status: 200, body: bytes(page("공개 제목", "미리보기", 1, 2)) });
+  execute = (argv, input) => {
+    if (argv[0] === "/fake/kakao") return done(JSON.stringify([{ log_id: "1", sent_at: SLOT / 1000, message: row().message_text }]));
+    if (argv[0] === "/fake/aside") {
+      expect(argv.at(-1)).toContain(URL);
+      return done(response());
+    }
+    expect(argv).toEqual(["/fake/reels", "create-blog-comment", "--input", "-"]);
+    expect(JSON.parse(input!).postUrl).toBe(URL);
+    return done('{"ok":true}');
+  };
+  const run = deps();
+  const ballot = await w.run(run, iso(SLOT));
+  expect(ballot).not.toContain("private body");
+  const parsed = JSON.parse(ballot);
+  expect(parsed.posts).toEqual([[1, "공개 제목", "미리보기", 1, 1]]);
+  expect(await w.vote(run, parsed.vote, "54E")).toContain("공감 완료");
+  expect(await w.run(run, iso(SLOT))).toContain("이미 처리");
+  expect(calls.length).toBe(3);
+  expect(db.get("SELECT action_result, comment_text FROM actions")).toEqual({ action_result: "success", comment_text: "실제 확인한 예시" });
+});
+
+test("cap includes failed makeup and same day (test_cap_includes_failed_makeup_and_same_day)", () => {
+  seed();
+  for (let index = 0; index < w.BOOST_MUTUAL_TARGET; index++) outreach.setNeighbor(db, `m${index}`, "mutual");
+  for (let index = 0; index < 5; index++)
+    db.run("INSERT INTO actions(action_id,post_url,blog_id,selected_at,action_result) VALUES(?,?,?,?,?)", String(index), URL, "example", iso(SLOT - HOUR), "failed");
+  expect(w.selectSlot(db, comments, SLOT, [URL])[1]).toContain("5건");
+  db.run("DELETE FROM actions WHERE action_id != '0'");
+  expect(w.selectSlot(db, comments, SLOT, [URL])[0]).toBeNull();
+});
+
+test("boost mode every 30 minutes until 200 mutual or 20 pending (test_boost_mode_30min_until_200_mutual_or_20_pending)", () => {
+  seed();
+  const halfSlot = Date.UTC(2026, 10, 28, 0, 30); // 09:30 KST
+  expect(w.scheduled(iso(halfSlot), halfSlot + 5 * MINUTE)).toBe(halfSlot);
+  for (let index = 0; index < w.BOOST_PENDING_CAP; index++) outreach.setNeighbor(db, `req${index}`, "requested");
+  expect(w.selectSlot(db, comments, halfSlot, [URL])[1]).toContain("신청 대기 20명");
+  outreach.setNeighbor(db, "req0", "none");
+  expect(w.selectSlot(db, comments, halfSlot, [URL])[0]).not.toBeNull();
+});
+
+test("duplicate starts reserve once (test_duplicate_starts_reserve_once)", async () => {
+  seed();
+  seed(OTHER, "2");
+  const script = path.join(root, "pick.ts");
+  writeFileSync(
+    script,
+    `import { openDb } from ${JSON.stringify(path.join(here, "bun-sqlite.ts"))};
+import { clock } from ${JSON.stringify(path.join(here, "db.ts"))};
+import { selectSlot } from ${JSON.stringify(path.join(here, "workflow.ts"))};
+clock.now = () => ${SLOT + 5 * MINUTE};
+const db = openDb(${JSON.stringify(dbFile)});
+while (Date.now() < Number(process.env.AT)) {}
+const [picked] = selectSlot(db, ${JSON.stringify(comments)}, ${SLOT}, ${JSON.stringify([URL, OTHER])});
+db.close();
+process.stdout.write(picked ? "picked" : "none");
+`,
+  );
+  const at = String(Date.now() + 1500);
+  const pick = () =>
+    new Promise<string>((resolve) => {
+      const child = spawn(process.execPath, [script], { env: { ...process.env, AT: at } });
+      let out = "";
+      child.stdout.on("data", (chunk) => (out += chunk));
+      child.stderr.on("data", (chunk) => (out += chunk));
+      child.on("close", () => resolve(out));
+    });
+  const picks = await Promise.all([pick(), pick()]);
+  expect(picks.sort()).toEqual(["none", "picked"]);
+});
+
+test("out of window and dashboard exclusions (test_out_of_window_and_dashboard_exclusions)", async () => {
+  seed(OTHER);
+  seed(URL, "2");
+  writeFileSync(comments, JSON.stringify({ comments: [{ blogId: "example", status: "posted" }] }));
+  expect(await w.prepare(deps(), db, comments, SLOT, [row(URL, "9")])).toContain("후보 없음");
+  expect(pages).toEqual([]);
+});
+
+test("hold does not visit and incomplete grades are rejected (test_hold_does_not_visit_and_incomplete_grades_rejected)", async () => {
+  fetchPage = () => ({ status: 200, body: bytes(page("글")) });
+  const run = deps();
+  const result = JSON.parse(await w.prepare(run, db, comments, SLOT, [row()]));
+  expect(result.posts).toEqual([[1, "글", "", 0, 0]]);
+  expect(await failure(w.vote(run, result.vote, "5"))).toBeInstanceOf(w.Stop);
+  expect(await w.vote(run, result.vote, "00E")).toContain("후보 없음");
+  expect(db.get("SELECT status FROM scores WHERE post_url=?", URL)).toEqual({ status: "hold" });
+  expect(calls).toEqual([]);
+});
+
+test("invalid Aside output stays unknown (test_invalid_aside_output_stays_unknown)", async () => {
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  execute = () => done(response() + "\n미확인");
+  expect(await w.handle(deps(), db, selected![0], selected![1], reason)).toContain("확인 필요");
+  expect(db.get("SELECT action_result, comment_text FROM actions")).toEqual({ action_result: "unknown", comment_text: null });
+  expect(calls.length).toBe(1);
+});
+
+test("reply needs reload, author and exact text (test_reply_needs_reload_author_and_exact_text)", () => {
+  for (const name of ["reply_visible_after_reload", `reply_author_is_${BLOG}`, "reply_exact_text"])
+    for (const value of [undefined, false, "true"]) {
+      const report = JSON.parse(response());
+      if (value === undefined) delete report[name];
+      else report[name] = value;
+      const [status, states, comment] = w.asideResult(JSON.stringify(report), URL, BLOG);
+      expect([name, value, status, states, comment]).toEqual([name, value, "partial", ["done", "unknown", "done"], ""]);
+    }
+});
+
+test("reply timestamp is optional (test_reply_timestamp_is_optional)", () => {
+  const report = JSON.parse(response());
+  delete report.reply_timestamp_visible;
+  const [status, states, comment] = w.asideResult(JSON.stringify(report), URL, BLOG);
+  expect([status, states, comment]).toEqual(["success", ["done", "done", "done"], report.comment]);
+});
+
+test("existing neighbors are not selected (test_existing_neighbors_not_selected)", () => {
+  seed();
+  seed(OTHER, "2");
+  outreach.setNeighbor(db, "example", "mutual");
+  outreach.setNeighbor(db, "second", "requested");
+  expect(w.selectSlot(db, comments, SLOT, [URL, OTHER])[0]).toBeNull();
+  expect(db.get("SELECT count(*) AS n FROM actions")).toEqual({ n: 0 });
+});
+
+test("partial and inconsistent Aside result (test_partial_and_inconsistent_aside_result)", () => {
+  expect(w.asideResult(response({ request: "unknown", neighbor: "unknown" }), URL, BLOG)[0]).toBe("partial");
+  expect(() => w.asideResult(response({ reply: "none" }), URL, BLOG)).toThrow();
+  expect(() => w.asideResult(response({ url: OTHER }), URL, BLOG)).toThrow();
+});
+
+test("ISO Z timestamps parse cleanly (test_iso_z_timestamps_parse_cleanly)", () => {
+  expect(outreach.timestamp("2026-11-29T03:00:08Z")).toBe("2026-11-29T03:00:08Z");
+  expect(outreach.timestamp("2026-11-29T03:00:08z")).toBe("2026-11-29T03:00:08Z");
+  expect(w.parseIso(iso(SLOT))).toBe(SLOT);
+});
+
+// ---- the port's own cases ------------------------------------------------------------------------
+
+test("an unconfirmed reply is rechecked read-only and a failed Dashboard record is reported", async () => {
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  execute = (argv) => {
+    if (argv[0] === "/fake/reels") return done("not json", 0);
+    if (argv.at(-1)!.startsWith("읽기 전용 검증"))
+      return done(JSON.stringify({ url: URL, found: true, author_blog_id: BLOG, comment_text: "맛있어 보여요", display_time: "방금", comment_id: 7 }));
+    return done("progress\n" + response({ reply_exact_text: false, attempt_comment: "맛있어 보여요", comment: "", note: "토스트만 봄" }));
+  };
+  const report = await w.handle(deps(), db, selected![0], selected![1], reason);
+  expect(calls.map((call) => call.argv[0])).toEqual(["/fake/aside", "/fake/aside", "/fake/reels"]);
+  expect(calls[1].argv.at(-1)).toEndWith(`검사할 데이터: {"url": "${URL}", "comment": "맛있어 보여요"}`);
+  expect(calls[0].argv.slice(0, 8)).toEqual(["/fake/aside", "exec", "--account", "acct", "--profile", "profile", "-m", "test-model"]);
+  expect(report).toBe(
+    `${URL} (맛집 4점·릴스 4점) · 공감 완료 · 댓글 완료 · 서이추 완료 · 제출 응답 미확인. 재열기에서 작성자·전문 확인 (방금, ID 7). 시도 문구: 맛있어 보여요 · 시도 ${iso(SLOT + 5 * MINUTE)} · Dashboard 기록 확인 필요`,
+  );
+  expect(db.get("SELECT action_result, comment_text FROM actions")).toEqual({ action_result: "success", comment_text: "맛있어 보여요" });
+});
+
+test("a post Aside leaves alone is filtered and the next candidate is tried", async () => {
+  seed();
+  seed(OTHER, "2");
+  outreach.score(db, [{ post_url: OTHER, food_score: 1, reels_score: 1, total_score: 2 }]);
+  execute = (argv) =>
+    done(
+      argv.at(-1)!.includes(URL)
+        ? response({ like: "none", reply: "none", request: "none", comment: "", neighbor: "mutual", note: "이미 이웃" })
+        : response({ url: OTHER, like: "none", reply: "none", request: "none", comment: "", neighbor: "none", note: "협찬" }),
+    );
+  const report = await w.decide(deps(), db, comments, SLOT, [URL, OTHER]);
+  // Third round: nothing left, so the report ends with that reason (run.py's loop).
+  expect(report).toBe(`제외: ${URL} / 제외: ${OTHER} / 조건에 맞는 새 후보 없음`);
+  expect(db.all("SELECT status, reason FROM scores ORDER BY post_url")).toEqual([
+    { status: "filtered", reason: "본문 확인 후 제외(협찬·광고 등)" },
+    { status: "filtered", reason: "본문 확인 후 제외(협찬·광고 등)" },
+  ]);
+  expect(db.get("SELECT neighbor_status FROM blogs WHERE blog_id='example'")).toEqual({ neighbor_status: "mutual" });
+  expect(db.all("SELECT action_result FROM actions")).toEqual([{ action_result: "skipped" }, { action_result: "skipped" }]);
+});
+
+test("Aside failing to run is an unknown outcome that keeps the blog excluded", async () => {
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  execute = () => done("", 1);
+  expect(await w.handle(deps(), db, selected![0], selected![1], reason)).toBe(
+    `${URL} (맛집 4점·릴스 4점) · 공감 확인 필요 · 댓글 확인 필요 · 서이추 확인 필요 · Aside 최종 결과 확인 불가 · 시도 ${iso(SLOT + 5 * MINUTE)}`,
+  );
+  expect(w.excludedBlogs(db, comments, SLOT).has("example")).toBe(true);
+});
+
+test("ballots: private file, single use, expiry, format errors and stale cleanup", async () => {
+  fetchPage = () => ({ status: 200, body: bytes(page("글")) });
+  const run = deps();
+  const folder = path.join(root, "workflow-pending");
+  const stale = path.join(folder, "vote-" + "a".repeat(24) + ".json");
+  const result = JSON.parse(await w.prepare(run, db, comments, SLOT, [row()]));
+  writeFileSync(stale, "{}");
+  utimesSync(stale, new Date(SLOT - 2 * 86_400_000), new Date(SLOT - 2 * 86_400_000));
+  const ballot = path.join(folder, `vote-${result.vote}.json`);
+  expect(statSync(folder).mode & 0o777).toBe(0o700);
+  expect(statSync(ballot).mode & 0o777).toBe(0o600);
+  expect(readFileSync(ballot, "utf8")).toBe(`{"slot": "${iso(SLOT)}", "urls": ["${URL}"], "pending": ["${URL}"]}`);
+  expect((await failure(w.vote(run, "XYZ", "55E"))).message).toBe("평가 번호 오류");
+  expect((await failure(w.vote(run, result.vote, "55E 00H"))).message).toBe("평가 누락 또는 형식 오류");
+  expect((await failure(w.vote(run, result.vote, "65E"))).message).toBe("평가 누락 또는 형식 오류");
+  clock.now = () => SLOT + 2 * HOUR;
+  expect((await failure(w.vote(run, result.vote, "55E"))).message).toBe("평가 회차 만료");
+  clock.now = () => SLOT + 5 * MINUTE;
+  // A second ballot run cleans the stale one.
+  fetchPage = () => ({ status: 200, body: bytes(page("글")) });
+  db.run("DELETE FROM scores");
+  await w.prepare(run, db, comments, SLOT, [row()]);
+  expect(existsSync(stale)).toBe(false);
+  expect(await w.vote(run, result.vote, "00A")).toBe("조건에 맞는 새 후보 없음");
+  expect(existsSync(ballot)).toBe(false);
+  expect(db.get("SELECT status, is_ad_spam, total_score FROM scores")).toEqual({ status: "filtered", is_ad_spam: 1, total_score: 0 });
+  // Single use: the same token again is an unexpected failure, logged with its stack.
+  const lines: string[] = [];
+  expect(await w.workflowMain("vote", [result.vote, "00A"], run, (text) => lines.push(text))).toBe(1);
+  const log = path.join(root, "workflow-errors.log");
+  // str(e)[:120], as run.py cuts it.
+  const message = Array.from(`[Errno 2] No such file or directory: '${ballot}'`).slice(0, 120).join("");
+  expect(lines).toEqual([`처리 중단 (FileNotFoundError: ${message}). 상세: ${log}. 자동 재시도 금지.\n`]);
+  expect(readFileSync(log, "utf8")).toStartWith(`--- ${iso(SLOT + 5 * MINUTE)} ['vote', '${result.vote}']\n`);
+});
+
+test("previews: one retry, 404 and 410 skip at once, redirects are refused, a page without a title is skipped", async () => {
+  const sleeps: number[] = [];
+  const run = deps({ sleep: async (ms) => void sleeps.push(ms) });
+  const answers: Record<string, ({ status: number; body: Uint8Array } | Error)[]> = {
+    a: [new Error("timeout"), { status: 200, body: bytes(page("두 번째에 열림")) }],
+    b: [{ status: 404, body: bytes("") }],
+    c: [{ status: 302, body: bytes("") }, { status: 302, body: bytes("") }],
+    d: [{ status: 200, body: bytes("<p>no title</p>") }],
+    e: [{ status: 500, body: bytes("") }, new Error("reset")],
+  };
+  fetchPage = (url) => {
+    const next = answers[url].shift()!;
+    if (next instanceof Error) throw next;
+    return next;
+  };
+  expect(await w.publicPreview(run, "a")).toEqual(["두 번째에 열림", "", 0, 0]);
+  expect(await w.publicPreview(run, "b")).toBeNull();
+  expect(await w.publicPreview(run, "c")).toBeNull();
+  expect(await w.publicPreview(run, "d")).toBeNull();
+  expect(await w.publicPreview(run, "e")).toBeNull();
+  expect(pages).toEqual(["a", "a", "b", "c", "c", "d", "e", "e"]);
+  expect(sleeps).toEqual([2000, 2000, 2000]);
+});
+
+test("collection stops on a failed, partial, malformed or out-of-shape answer", async () => {
+  const cases: [w.ExecResult, string][] = [
+    [done("[]", 1), "카톡 수집 실패 또는 일부 누락"],
+    [done("[]", 0, "warning: may be incomplete"), "카톡 수집 실패 또는 일부 누락"],
+    [done('{"messages": []}'), "카톡 응답 형식 오류"],
+    [done(JSON.stringify([{ log_id: "x1", sent_at: SLOT / 1000, message: URL }])), "카톡 메시지 ID 오류"],
+  ];
+  for (const [answer, message] of cases) {
+    execute = () => answer;
+    expect([message, (await failure(w.collect(deps(), SLOT - HOUR, SLOT))).message]).toEqual([message, message]);
+  }
+  execute = () => done("not json");
+  expect((await failure(w.collect(deps(), SLOT - HOUR, SLOT))).name).toBe("JSONDecodeError");
+  let size = 0;
+  execute = (argv) => done(JSON.stringify(Array.from({ length: (size = Number(argv[4])) }, (_, index) => ({ log_id: String(index), sent_at: SLOT / 1000, message: "" }))));
+  expect((await failure(w.collect(deps(), SLOT - HOUR, SLOT))).message).toBe("수집 구간을 전부 확인하지 못함");
+  expect(size).toBe(6400);
+});
+
+test("the start schedule: jitter, late wake-up, manual runs and the post-200 hours", async () => {
+  // Waits a random part of the window, then gives up if the slot closed meanwhile.
+  let current = SLOT + MINUTE;
+  const slept: number[] = [];
+  const late = deps({ now: () => current, randrange: (n) => (expect(n).toBe(300), 120), sleep: async (ms) => { slept.push(ms); current += 40 * MINUTE; } });
+  expect(await w.run(late, iso(SLOT))).toBe("예약 후 30분 경과로 건너뜀");
+  expect(slept).toEqual([MINUTE]);
+  for (let index = 0; index < w.BOOST_MUTUAL_TARGET; index++) outreach.setNeighbor(db, `m${index}`, "mutual");
+  const odd = Date.UTC(2026, 10, 28, 4, 30); // 13:30 KST
+  expect(w.slotLimit(db, odd)).toBe("서로이웃 200명(200명 달성)으로 기본 예약 시간대만 실행");
+  expect(w.slotLimit(db, odd, true)).toBeUndefined();
+  // After 200 the jitter is the whole half hour.
+  current = SLOT + MINUTE;
+  const waits: number[] = [];
+  execute = () => done("[]");
+  const full = deps({ now: () => current, randrange: (n) => (waits.push(n), 0) });
+  expect(await w.run(full, iso(SLOT))).toBe("조건에 맞는 새 후보 없음");
+  expect(waits).toEqual([1800]);
+  // manual: no jitter, the last two hours of chat. Its own gate skips the hour rule, but the pick inside
+  // select_slot does not (run.py passes manual only to the first check), so after 200 an off-hour manual
+  // run collects and then stops there.
+  execute = () => done("[]");
+  calls = [];
+  expect(await w.run(deps({ randrange: () => { throw new Error("jitter"); } }), "manual")).toBe("서로이웃 200명(200명 달성)으로 기본 예약 시간대만 실행");
+  expect(calls.map((call) => call.argv[0])).toEqual(["/fake/kakao"]);
+});
+
+test("missing settings stop a run before any access; dry-run needs none", async () => {
+  const bare = deps({ config: w.loadConfig({ HOME: root }, dbFile), open: () => { throw new Error("DB"); } });
+  expect(await w.run(bare, "dry-run")).toBe("예약 회차 밖이거나 테스트 입력으로 건너뜀");
+  const stop = await failure(w.run(bare, iso(SLOT)));
+  expect([stop.name, stop.message]).toEqual(["Stop", `설정 누락: kakaoRoom, naverBlogId, asideAccount, asideProfile, asideModelFile (${path.join(root, "workflow-config.json")})`]);
+  writeFileSync(path.join(root, "model.json"), JSON.stringify({ current: "switch-model" }));
+  writeFileSync(
+    path.join(root, "workflow-config.json"),
+    JSON.stringify({ kakaoRoom: "r", naverBlogId: "id_1", asideAccount: "a", asideProfile: "p", asideModelFile: path.join(root, "model.json") }),
+  );
+  const config = w.loadConfig({ HOME: root, REELS_OUTREACH_KAKAO: "/k" }, dbFile);
+  expect([config.kakaoCli, config.asideCli, config.model, w.configProblem(config, ["kakaoRoom"])]).toEqual(["/k", path.join(root, ".local/bin/aside"), "switch-model", undefined]);
+  writeFileSync(path.join(root, "model.json"), "broken");
+  expect(w.loadConfig({}, dbFile).model).toBe(w.FALLBACK_MODEL);
+  expect(w.reelsArgv({ HOME: root })).toEqual([path.join(root, ".local/bin/reels")]);
+  expect(w.reelsArgv({ REELS_CLI: '["/app","/cli/reels.mjs"]' })).toEqual(["/app", "/cli/reels.mjs"]);
+});
+
+test("the prompts carry the configured blog id and the post URL", () => {
+  const task = w.asideTask(URL, BLOG);
+  expect(task.startsWith(URL + " 한 글만.")).toBe(true);
+  expect(task).toContain(`reply_author_is_${BLOG}(각 boolean)`.replace("(각", ", reply_exact_text(각"));
+  expect(task.includes("{")).toBe(false);
+  expect(w.verifyTask('{"url": "x"}', BLOG)).toEndWith('검사할 데이터: {"url": "x"}');
+});
+
+test("number formatting and the HTML subset match Python", () => {
+  expect([4, 4.5, 0, 10, 1e-5, 1234567, 0.1 + 0.2].map(w.formatG)).toEqual(["4", "4.5", "0", "10", "1e-05", "1.23457e+06", "0.3"]);
+  expect(unescape("a&amp;b &lt;&gt; &#54620;&#xAE00; &nbsp;&amp &unknown; &#0;")).toBe("a&b <> 한글 \u{a0}& &unknown; \u{fffd}");
+  const preview = new Preview();
+  preview.feed(
+    "<P CLASS='x se-text-paragraph'>첫 문단<p class=se-text-paragraph>둘째 &quot;문단&quot; 입니다 길게</p>" +
+      "<p class=\"se-text-paragraph\">짧음</p><!-- <p class=\"se-text-paragraph\">주석 속 문단입니다</p> -->" +
+      "<script type=\"text/data\" data-module=\"{&quot;type&quot;:&quot;v2_video&quot;,&quot;data&quot;:{&quot;originalWidth&quot;:&quot;1920&quot;,&quot;originalHeight&quot;:1080.7}}\"></script>" +
+      "<script data-module='{\"type\":\"v2_video\",\"data\":{\"originalWidth\":0,\"originalHeight\":9}}'>if (a < b) {}</script>" +
+      "<meta property=og:title content='  제목\n  여러   줄 '/>",
+  );
+  expect([preview.paragraphs, preview.videos, preview.vertical, preview.meta]).toEqual([["둘째 \"문단\" 입니다 길게"], 1, 0, { "og:title": "제목 여러 줄" }]);
+});

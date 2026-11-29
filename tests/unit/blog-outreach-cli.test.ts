@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { findBun, findRunner } from "../../src/app/cli/blog-outreach";
@@ -55,6 +56,11 @@ function reels(args: string[], env: NodeJS.ProcessEnv, options: { stdin?: string
     child.stdin.end(options.stdin ?? "");
     options.onSpawn?.(child.pid!);
   });
+}
+/** The real bun for the end-to-end check: REELS_BUN, else ~/.bun/bin/bun. */
+function realBun() {
+  for (const candidate of [process.env.REELS_BUN, path.join(homedir(), ".bun/bin/bun")]) if (candidate && existsSync(candidate)) return candidate;
+  return undefined;
 }
 const baseEnv = (dir: string, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
   PATH: "/usr/bin:/bin",
@@ -165,5 +171,18 @@ test("help and argument errors stay reels documents and never start bun", async 
     const { error } = stdout();
     assert.equal(error.code, "USAGE");
     assert.ok(error.didYouMean.includes("candidates"));
+  }
+});
+
+test("start dry-run runs the real records through bun and touches nothing", { skip: !realBun() && "bun not installed" }, async () => {
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "reels-blog-outreach-")));
+  try {
+    const result = await reels(["blog-outreach", "start", "dry-run"], baseEnv(dir, { REELS_BUN: realBun()! }));
+    assert.deepEqual(result, { code: 0, stdout: "예약 회차 밖이거나 테스트 입력으로 건너뜀\n", stderr: "" });
+    await assert.rejects(readFile(path.join(dir, "profile/blog-outreach/outreach.sqlite")));
+    const stopped = await reels(["blog-outreach", "vote", "nothex", "55E"], baseEnv(dir, { REELS_BUN: realBun()! }));
+    assert.deepEqual(stopped, { code: 1, stdout: "평가 번호 오류\n", stderr: "" });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

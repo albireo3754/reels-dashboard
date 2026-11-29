@@ -21,7 +21,11 @@ export interface Db {
 
 export type Env = Record<string, string | undefined>;
 
-export const now = () => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+/** The clock behind every stored timestamp and the workflow's "now"; tests replace clock.now (Python's tests patch db.now). */
+export const clock = { now: () => Date.now() };
+/** strftime("%Y-%m-%dT%H:%M:%SZ") of an instant in ms: UTC, fractions dropped. */
+export const isoSeconds = (ms: number) => new Date(Math.floor(ms / 1000) * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+export const now = () => isoSeconds(clock.now());
 
 /** Python's Path.expanduser for `~` and `~/…`. */
 export function expandUser(value: string, env: Env = process.env) {

@@ -5,13 +5,13 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { type Db, type Param, type Row, now, transaction } from "./db";
+import { type Db, type Param, type Row, isoSeconds, now, transaction } from "./db";
 import { dumps, pyStr } from "./pyjson";
 
 export const neighborStatuses = ["unknown", "none", "requested", "mutual"] as const;
 export const actionResults = ["success", "partial", "failed", "skipped", "unknown"] as const;
 
-const postInText = /https?:\/\/(?:m\.)?blog\.naver\.com\/[A-Za-z0-9_\-./?=&%]+/g;
+export const postInText = /https?:\/\/(?:m\.)?blog\.naver\.com\/[A-Za-z0-9_\-./?=&%]+/g;
 const shortLink = /https?:\/\/naver\.me\/[A-Za-z0-9_-]+/g;
 const blogIdPattern = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -44,7 +44,7 @@ const typeName = (value: unknown) =>
   value === null ? "NoneType" : typeof value === "number" ? (Number.isInteger(value) ? "int" : "float") : typeof value === "boolean" ? "bool" : "object";
 
 /** item[name] with Python's errors: KeyError for a missing key, TypeError for a non-object. */
-function key(item: unknown, name: string): unknown {
+export function key(item: unknown, name: string): unknown {
   if (typeof item === "string") throw new PyError("TypeError", "string indices must be integers, not 'str'");
   if (Array.isArray(item)) throw new PyError("TypeError", "list indices must be integers or slices, not str");
   if (item === null || typeof item !== "object") throw new PyError("TypeError", `'${typeName(item)}' object is not subscriptable`);
@@ -52,7 +52,7 @@ function key(item: unknown, name: string): unknown {
   return (item as Item)[name];
 }
 /** item.get(name): null for a missing key. */
-const get = (item: Item, name: string): unknown => (Object.hasOwn(item, name) ? item[name] : null);
+export const get = (item: Item, name: string): unknown => (Object.hasOwn(item, name) ? item[name] : null);
 
 /** A value SQLite can bind, refusing what Python's sqlite3 refuses. */
 function bindable(value: unknown): Param {
@@ -111,26 +111,34 @@ const isoPattern =
 const leap = (year: number) => year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
 const monthDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-/** datetime.fromisoformat(value) converted to UTC "YYYY-MM-DDTHH:MM:SSZ"; a timezone is required. */
-export function timestamp(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  if (typeof value !== "string") throw new Rejected("timestamp must be an ISO 8601 string with a timezone");
+/**
+ * datetime.fromisoformat(value) as an instant: ms since the epoch (fractions kept to the millisecond) and
+ * whether the text named a timezone. A naive time is read as UTC; callers decide what naive means.
+ * Raises ValueError like Python for text fromisoformat refuses.
+ */
+export function parseIsoformat(value: string): { ms: number; aware: boolean } {
   const match = isoPattern.exec(value);
   const invalid = () => new PyError("ValueError", `Invalid isoformat string: ${pyRepr(value)}`);
   if (!match) throw invalid();
-  const [, y, mo, d, h = "0", mi = "0", s = "0", , zulu, sign, oh = "0", om = "0", os = "0"] = match;
+  const [, y, mo, d, h = "0", mi = "0", s = "0", fraction = "", zulu, sign, oh = "0", om = "0", os = "0"] = match;
   const [year, month, day, hour, minute, second] = [y, mo, d, h, mi, s].map(Number);
   const days = month === 2 && leap(year) ? 29 : monthDays[month - 1];
   if (year < 1 || month < 1 || month > 12 || day < 1 || day > days || hour > 23 || minute > 59 || second > 59 || Number(oh) > 23 || Number(om) > 59 || Number(os) > 59)
     throw invalid();
-  if (!zulu && !sign) throw new Rejected("timestamp must include a timezone");
   const offset = sign ? (sign === "-" ? -1 : 1) * (Number(oh) * 3600 + Number(om) * 60 + Number(os)) : 0;
   const local = new Date(0);
   local.setUTCFullYear(year, month - 1, day);
-  local.setUTCHours(hour, minute, second, 0);
-  const utc = new Date(local.getTime() - offset * 1000);
-  const pad = (n: number, width = 2) => String(n).padStart(width, "0");
-  return `${pad(utc.getUTCFullYear(), 4)}-${pad(utc.getUTCMonth() + 1)}-${pad(utc.getUTCDate())}T${pad(utc.getUTCHours())}:${pad(utc.getUTCMinutes())}:${pad(utc.getUTCSeconds())}Z`;
+  local.setUTCHours(hour, minute, second, Number((fraction + "000").slice(0, 3)));
+  return { ms: local.getTime() - offset * 1000, aware: Boolean(zulu || sign) };
+}
+
+/** datetime.fromisoformat(value) converted to UTC "YYYY-MM-DDTHH:MM:SSZ"; a timezone is required. */
+export function timestamp(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") throw new Rejected("timestamp must be an ISO 8601 string with a timezone");
+  const { ms, aware } = parseIsoformat(value);
+  if (!aware) throw new Rejected("timestamp must include a timezone");
+  return isoSeconds(ms);
 }
 
 function addBlog(db: Db, blogId: string) {

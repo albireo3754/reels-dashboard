@@ -5,7 +5,6 @@
  */
 import { type Db, type Env, dbPath, expandUser, profilePath } from "./db";
 import {
-  PyError,
   Rejected,
   actionResults,
   candidates,
@@ -24,6 +23,7 @@ import {
   select,
 } from "./outreach";
 import { dumps } from "./pyjson";
+import { createDeps, errorParts, workflowMain } from "./workflow";
 
 export type Driver = { open(file: string): Db; openReadonly(file: string): Db };
 export type Io = {
@@ -35,7 +35,8 @@ export type Io = {
 };
 
 type Option = { type: "string" | "boolean" | "int"; required?: boolean; choices?: readonly string[]; metavar?: string; help: string };
-type Spec = { help: string; options: Record<string, Option>; positional?: { name: string; choices: readonly string[] } };
+type Positional = { name: string; choices?: readonly string[]; help?: string; rest?: boolean };
+type Spec = { help: string; options: Record<string, Option>; positionals?: Positional[] };
 
 const prog = "blog-outreach";
 const globalOptions: Record<string, Option> = {
@@ -75,9 +76,21 @@ const commands: Record<string, Spec> = {
   export: {
     help: "Read-only JSONL of an analytics view (export.py): no senders, messages or comments.",
     options: {},
-    positional: { name: "dataset", choices: Object.keys(exportViews) },
+    positionals: [{ name: "dataset", choices: Object.keys(exportViews) }],
+  },
+  start: {
+    help: "Scheduled run (run.py start): collect, preview new posts, print a ballot or the pick's report.",
+    options: {},
+    positionals: [{ name: "slot", help: "OpenBot scheduled ISO 8601 time, manual, or dry-run" }],
+  },
+  vote: {
+    help: "Grade a ballot from start (run.py vote) and hand the best post to Aside.",
+    options: {},
+    positionals: [{ name: "token" }, { name: "grades", rest: true }],
   },
 };
+/** Commands with run.py's plain-text output instead of the {"ok": …} line. */
+const workflowCommands = new Set(["start", "vote"]);
 const aliases: Record<string, string> = { finish: "result" };
 export const commandNames = [...Object.keys(commands), ...Object.keys(aliases)];
 
@@ -92,21 +105,34 @@ function usageLine(command?: string) {
   if (!command) return `usage: ${prog} [-h] [--db DB] [--comments COMMENTS] {${Object.keys(commands).join(",")}} ...`;
   const spec = commands[command];
   const parts = Object.entries(spec.options).map(([name, option]) => (option.required ? optionUsage(name, option) : `[${optionUsage(name, option)}]`));
-  if (spec.positional) parts.push("{" + spec.positional.choices.join(",") + "}");
+  for (const positional of spec.positionals ?? []) {
+    const shown = positional.choices ? "{" + positional.choices.join(",") + "}" : positional.name;
+    parts.push(positional.rest ? `${shown} [${shown} ...]` : shown);
+  }
   return `usage: ${prog} [--db DB] [--comments COMMENTS] ${command} [-h] ${parts.join(" ")}`.trimEnd();
 }
 
 function helpText(command?: string) {
   const lines = [usageLine(command), ""];
   if (!command) {
-    lines.push("Blog neighbor outreach records. Stores only: nothing here contacts Naver or KakaoTalk.", "", "commands:");
+    lines.push(
+      "Blog neighbor outreach. The records (init … export) only store; start and vote run the scheduled",
+      "outreach (KakaoTalk room, public posts, Aside) as run.py did.",
+      "",
+      "commands:",
+    );
     for (const [name, spec] of Object.entries(commands)) lines.push(`  ${name.padEnd(12)}${spec.help}`);
     lines.push("", "options:");
     for (const [name, option] of Object.entries(globalOptions)) lines.push(`  ${optionUsage(name, option).padEnd(22)}${option.help}`);
-    lines.push("", "Every command prints one JSON line. Exit 0 on success, 1 on a rejected request.");
+    lines.push("", "Record commands print one JSON line: exit 0 on success, 1 on a rejected request.", "start and vote print run.py's plain report: exit 0, or 1 after a stop or a failure.");
   } else {
     lines.push(commands[command].help);
     const entries = Object.entries(commands[command].options);
+    const described = (commands[command].positionals ?? []).filter((positional) => positional.help);
+    if (described.length) {
+      lines.push("", "positional arguments:");
+      for (const positional of described) lines.push(`  ${positional.name.padEnd(34)}${positional.help}`);
+    }
     if (entries.length) {
       lines.push("", "options:");
       for (const [name, option] of entries) lines.push(`  ${optionUsage(name, option).padEnd(34)}${option.help}`);
@@ -121,7 +147,7 @@ function parseInt10(value: string) {
   return Number(value.trim().replaceAll("_", ""));
 }
 
-type Parsed = { command: string; values: Record<string, string | number | boolean | undefined>; positional?: string };
+type Parsed = { command: string; values: Record<string, string | number | boolean | undefined>; positional?: string; positionals: string[] };
 
 /**
  * argparse's rules for this command set: --name value or --name=value, unique prefixes, the last
@@ -129,7 +155,7 @@ type Parsed = { command: string; values: Record<string, string | number | boolea
  */
 export function parseArguments(argv: string[]): Parsed {
   let command: string | undefined;
-  let positional: string | undefined;
+  const positionals: string[] = [];
   const values: Parsed["values"] = {};
   const known = () => ({ ...globalOptions, ...(command ? commands[command].options : {}) });
   for (let index = 0; index < argv.length; index++) {
@@ -172,42 +198,24 @@ export function parseArguments(argv: string[]): Parsed {
       command = name;
       continue;
     }
-    const spec = commands[command].positional;
-    if (spec && positional === undefined) {
-      if (!spec.choices.includes(token)) throw new UsageError(`argument ${spec.name}: invalid choice: '${token}' (choose from ${choiceList(spec.choices)})`);
-      positional = token;
+    const specs = commands[command].positionals ?? [];
+    const spec = specs[Math.min(positionals.length, specs.length - 1)];
+    if (spec && (positionals.length < specs.length || spec.rest)) {
+      if (spec.choices && !spec.choices.includes(token)) throw new UsageError(`argument ${spec.name}: invalid choice: '${token}' (choose from ${choiceList(spec.choices)})`);
+      positionals.push(token);
       continue;
     }
     throw new UsageError(`unrecognized arguments: ${argv.slice(index).join(" ")}`);
   }
   if (!command) throw new UsageError("the following arguments are required: command");
   const missing = Object.entries(commands[command].options).filter(([name, option]) => option.required && values[name] === undefined).map(([name]) => "--" + name);
-  if (commands[command].positional && positional === undefined) missing.push(commands[command].positional!.name);
+  missing.push(...(commands[command].positionals ?? []).slice(positionals.length).map((positional) => positional.name));
   if (missing.length) throw new UsageError(`the following arguments are required: ${missing.join(", ")}`);
-  return { command, values, positional };
+  return { command, values, positional: positionals[0], positionals };
 }
-
-const errnoText: Record<string, [string, string]> = {
-  ENOENT: ["FileNotFoundError", "No such file or directory"],
-  EACCES: ["PermissionError", "Permission denied"],
-  EPERM: ["PermissionError", "Operation not permitted"],
-  EISDIR: ["IsADirectoryError", "Is a directory"],
-  ENOTDIR: ["NotADirectoryError", "Not a directory"],
-  EEXIST: ["FileExistsError", "File exists"],
-};
 
 /** "<Python exception name>: <message>", the form outreach.py prints. */
-export function describeError(error: unknown) {
-  if (error instanceof Rejected || error instanceof PyError) return `${error.name}: ${error.message}`;
-  const failure = error as Error & { code?: unknown; errno?: number; path?: string };
-  if (failure?.name === "SQLiteError")
-    return `${String(failure.code ?? "").startsWith("SQLITE_CONSTRAINT") ? "IntegrityError" : "OperationalError"}: ${failure.message}`;
-  if (typeof failure?.code === "string" && /^E[A-Z]+$/.test(failure.code)) {
-    const [name, text] = errnoText[failure.code] ?? ["OSError", failure.message];
-    return `${name}: [Errno ${Math.abs(failure.errno ?? 0)}] ${text}${failure.path ? `: '${failure.path}'` : ""}`;
-  }
-  return `${failure?.name ?? "Error"}: ${failure?.message ?? String(error)}`;
-}
+export const describeError = (error: unknown) => errorParts(error).join(": ");
 
 function readItems(io: Io, file: string) {
   const items = parseJson(file === "-" ? decodeUtf8(io.stdin()) : readUtf8(file));
@@ -242,8 +250,8 @@ function runCommand(db: Db, file: string, parsed: Parsed, io: Io) {
   }
 }
 
-/** Runs one command and returns the exit code. */
-export function main(argv: string[], io: Io, driver: Driver): number {
+/** Runs one command and returns the exit code (a promise for the workflow commands). */
+export function main(argv: string[], io: Io, driver: Driver): number | Promise<number> {
   let parsed: Parsed;
   try {
     parsed = parseArguments(argv);
@@ -258,6 +266,11 @@ export function main(argv: string[], io: Io, driver: Driver): number {
     return 2;
   }
   const file = dbPath(parsed.values.db as string | undefined, io.env);
+  if (workflowCommands.has(parsed.command)) {
+    const commentsFile = expandUser(String(parsed.values.comments ?? profilePath(io.env) + "/blog-comments.json"), io.env);
+    const deps = createDeps({ env: io.env, dbFile: file, commentsFile, open: driver.open });
+    return workflowMain(parsed.command as "start" | "vote", parsed.positionals, deps, io.stdout);
+  }
   if (parsed.command === "export") {
     // export.py: JSON lines of one view, nothing else on stdout; a failure goes to stderr.
     let db: Db | undefined;
