@@ -1,6 +1,6 @@
 # 블로그 이웃 소통 (Bun · bun:sqlite)
 
-`pipelines/blog-outreach`(Python)의 기록 계층과 OpenBot 예약 실행기(`run.py`)를 Bun으로 옮긴 것이다. 같은 SQLite 파일·스키마(`schema_migrations` 1·2)를 쓰고, 명령·인자·출력·상태 전이·중복 규칙이 `outreach.py`·`export.py`·`run.py`와 같다. 기록 명령(`init`~`export`)은 저장만 하고 네이버·카카오톡에 아무것도 보내지 않는다. `start`·`vote`는 예약 실행이라 카카오톡 방을 읽고, 공개 글을 내려받고, Aside에 글 하나를 맡긴다.
+`pipelines/blog-outreach`(Python)의 기록 계층과 OpenBot 예약 실행기를 Bun으로 옮긴 것이다. SQLite 스키마 3에서 7일 블랙리스트·대기 인원 제외가 추가됐다. 이전 Python 스크립트는 스키마 3 기능이 없으므로 실행기로 되돌리지 않는다. 기록 명령(`init`~`export`)은 DB만 사용하고 네이버·카카오톡에 아무것도 보내지 않는다. `start`·`vote`는 예약 실행이라 카카오톡 방을 읽고, 공개 글을 내려받고, Aside에 글 하나를 맡긴다.
 
 ## 실행
 
@@ -24,7 +24,7 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 | `select --post-url URL` | `outreach.py select` | `{"action_id", "post_url", "blog_id"}` |
 | `result`(별칭 `finish`) `--action-id ID --result R [--comment-file F] [--neighbor-status S] [--note T]` | `outreach.py result` | `{"action_id", "action_result"}` |
 | `neighbor --blog-id ID --status S` | `outreach.py neighbor` | `{"blog_id", "neighbor_status"}` |
-| `export posts\|actions` | `export.py posts\|actions` | 뷰 한 행당 JSON 한 줄(읽기 전용 연결) |
+| `export posts\|actions\|blacklist` | 분석·이웃 블랙리스트 뷰 | 뷰 한 행당 JSON 한 줄(읽기 전용 연결) |
 | `start <예약 시각\|manual\|dry-run>` | `run.py start` | 평문 한 줄(평가표면 JSON 한 줄) |
 | `vote <토큰> <점수들...>` | `run.py vote` | 평문 한 줄 |
 | `neighbor-sync [--dry-run] [--from-file F]` | `neighbor_sync.py` | `{"ok": true, "dry_run", "complete", "seen", "changes", "to_none", "to_requested", "note"}` 한 줄, 실패는 `{"ok": false, "error"}` + exit 1 |
@@ -35,11 +35,15 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 - 댓글 이력은 앱의 `blog-comments.json`을 직접 읽는다(쓰지 않는다). 초안 제외, 파일이 없으면 빈 이력, 깨졌으면 실패.
 
 
-## 예약 실행 (start · vote, run.py와 대응)
+## 예약 실행 (start · vote)
+
+2026-11-30부터 이 Bun 실행기가 정본이다. Python `run.py`·`neighbor_sync.py`는 더 갱신하지 않고 비교 기준에서도 뺐다. 아래에서 run.py를 언급하는 곳은 이식 당시의 출처다.
 
 - `start <예약 시각>`: 회차(KST 정각·30분, 30분 안)가 아니면 `예약 회차 밖이거나 테스트 입력으로 건너뜀`을 출력하고 DB·외부 서비스에 접근하지 않는다(`start dry-run`이 이 경로). 회차면 게이트 확인 → 0~5분(서로이웃 200명 이후 0~30분) 분산 대기 → 지정 방 최근 2시간 수집(`agent-kakaotalk message list -n N <방>`, N은 100부터 두 배씩 최대 6400) → 적재 → 점수 없는 공개 글 미리보기(6개 동시, 한 번 재시도, 404·410·리다이렉트는 건너뜀) → 평가표 JSON 또는 바로 선정. `manual`은 분산 없이 지금 기준으로 같은 일을 한다.
 - `vote <토큰> <점수들>`: `workflow-pending/vote-<24hex>.json`(slot·urls·pending, 0600, 2시간 유효, 하루 지난 파일 정리)을 한 번만 쓴다. 점수는 `[0-5][0-5][EHA]`, `00E`는 `00H`로 바꾼다. 기존 점수는 덮지 않는다.
 - 게이트(같은 `BEGIN IMMEDIATE` 안에서 다시 확인): 서로이웃 200명 전에는 30분 회차마다 1건, 보낸 신청 대기 20명 이상이면 대기. 200명 이후에는 KST 12·14·16·18·20·22시, 하루 5건, 2시간에 1건. `skipped`(네이버에서 아무것도 안 함)는 횟수에 넣지 않는다.
+- 보낸 신청은 `request_sent_at`을 기록한다. 신청 후 7일이 지나도 `requested`인 계정은 다음 후보 선정·한도 확인 때 `blacklisted_at`과 사유를 기록해 블랙리스트에 넣는다. DB 행과 관계 이력은 보존하고, 후보·대기 집계에서는 영구 제외한다. 블랙리스트는 주간 이웃 동기화가 상태를 바꿔도 해제하지 않는다. 한도는 기존 20명을 유지하며, 블랙리스트된 신청은 대기 인원에서 빠진다. `export blacklist`로 현재 목록을 읽는다.
+- 공감 규칙: 하트가 처음부터 켜져 있으면 이미 소통한 글로 보고 아무것도 하지 않는다(`like_was_on_initially`). 처음 꺼진 경우에만 댓글 → 공감 → 서이추 순서로 한다. `공감 완료`는 최초 꺼짐, 클릭 1회(`like_clicked`), 다시 연 뒤 켜짐(`like_visible_after_reload`)이 모두 있을 때만이고, 불확실하면 `확인 필요`로 두고 다시 누르지 않는다.
 - 선정 뒤 Aside(`aside --permission full-access exec --profile … -m <모델> <지시>`, 계정은 CLI 기본값)가 글 하나를 처리하고, 마지막 JSON 줄만 결과로 읽는다. 댓글은 재열기·작성자·전문 일치가 모두 확인될 때만 완료로 보고, 확인이 안 되면 읽기 전용 재확인을 한 번 더 한다. 확인된 댓글만 `reels create-blog-comment --input -`로 앱에 기록한다(`REELS_CLI` → `~/.local/bin/reels`). Aside가 손대지 않고 끝낸 글은 제외(`filtered`)하고 다음 후보로, 한 회차에 최대 3건.
 - 출력은 run.py와 같다. 멈춤(`Stop`)은 그 문구 + exit 1, 예상 밖 오류는 DB 폴더 `workflow-errors.log`에 스택을 남기고 `처리 중단 (<예외>: <메시지 120자>). 상세: <로그>. 자동 재시도 금지.` + exit 1.
 - Aside가 실패하면(0이 아닌 종료, 마지막 줄 JSON 해석 실패, 재확인 예외) `workflow-errors.log`에 한 블록을 남긴다: `stage=실행|해석|확인 exit=<코드> error=<예외>: <메시지>`, 이어서 `stdout 끝:`·`stderr 끝:`에 각 500자까지만. 명령줄(지시문 전문)은 남기지 않고, Aside 프로필·블로그 ID와 알고 있는 댓글 문구는 `[…]`로 가린다. 기록에 실패해도 실행 결과는 바뀌지 않는다.
@@ -75,24 +79,9 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 
 `workflow.ts`의 `Deps`로 외부 효과를 모두 바꾼다: 프로세스 실행(`exec`), 공개 글 읽기(`httpGet`), 시계(`now`, 저장 시각은 `db.ts`의 `clock.now`), 난수(`randrange`), 대기(`sleep`), 평가표 토큰(`tokenHex`), reels argv(`reels`). CLI에서는 실행 파일 경로를 `REELS_OUTREACH_KAKAO`·`REELS_OUTREACH_ASIDE`·`REELS_CLI`로 바꿀 수 있다.
 
-## OpenBot 워크플로우 교체 (전환 메모)
+## Python 실행기 은퇴 (2026-11-30)
 
-워크플로우 자체는 이 저장소에서 바꾸지 않는다. 바꿀 때는 명령 문자열만 교체한다(출력이 같아서 블로그 인턴 지시와 알림은 그대로 둔다).
-
-| 현행 (OpenBot 공유 폴더의 Python) | 교체 |
-|---|---|
-| `run.py start <예약 시각>` | `reels blog-outreach start <예약 시각>` |
-| `run.py vote <토큰> <점수들>` | `reels blog-outreach vote <토큰> <점수들>` |
-| `neighbor_sync.py [--dry-run] [--from-file F]` (월요일 09시 흐름) | `reels blog-outreach neighbor-sync [--dry-run] [--from-file F]` |
-
-준비:
-1. 이 커밋이 `main`에 머지되고 `reels`(`~/.local/bin/reels` 또는 앱 번들 CLI)가 `blog-outreach start`를 아는 빌드여야 한다. `reels blog-outreach start dry-run`이 `예약 회차 밖이거나 테스트 입력으로 건너뜀`을 출력하고 exit 0이면 된다.
-2. DB 폴더(`<profile>/blog-outreach/`)에 `workflow-config.json`을 만들고 `run.py` 상단 상수(방·계정·프로필·모델 스위치 경로)와 같은 값을 넣는다(위「설정」). bun이 `REELS_BUN`·`PATH`·`~/.bun/bin/bun` 중 하나에 있어야 한다.
-3. 대기 중인 평가표가 없을 때(`workflow-pending/`에 2시간 안의 `vote-*.json` 없음) `start`와 `vote`를 함께 바꾼다.
-
-`neighbor-sync`는 start·vote와 따로 바꿔도 된다(상태를 남기지 않는다). 바꾸기 전에 `--dry-run`으로 두 쪽 출력을 비교해 볼 수 있다.
-
-롤백: 워크플로우 명령을 `run.py start`·`run.py vote`·`neighbor_sync.py`로 되돌린다. DB·`workflow-pending/vote-*.json`·`workflow-errors.log`는 형식과 위치가 같아서 상태가 그대로 이어진다(한쪽이 만든 평가표를 다른 쪽이 받아도 되지만, 바꿀 때는 위 3번처럼 쌍으로 바꾼다). `workflow-config.json`은 Python이 읽지 않으니 남겨 둬도 된다.
+워크플로우는 `reels blog-outreach start|vote|neighbor-sync`를 쓴다. Python 실행기에는 schema 3(7일 블랙리스트)과 공감 판정 갱신이 이 저장소 기준으로 유지되지 않으므로 되돌림 경로로 쓰지 않는다. 문제가 생기면 이 폴더를 고쳐 `npm run test:blog-outreach` 뒤 `dist-cli/blog-outreach.js`를 다시 빌드한다.
 
 ## 구조
 
@@ -109,9 +98,9 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test --
 ```
 
 - `outreach.test.ts`: `test_outreach.py`의 모든 시나리오와 URL·시각·JSON·인자 규칙, 내장 SQL과 Python 파일의 동일성(파일이 있을 때).
-- `compat.test.ts`: Python이 만든 DB를 Bun이 이어 쓰고 그 반대도 하면서 `candidates`·거절·`export` 출력이 바이트 단위로 같은지 본다. Python은 `REELS_TEST_PYTHON` 또는 `~/.local/share/automation-python/runtime/bin/python3`, 없으면 건너뛴다.
+- `compat.test.ts`: Python이 만든 DB를 Bun이 이어 쓰고 그 반대도 하면서 `candidates`·거절·`export` 출력이 바이트 단위로 같은지 본다. Python 원본이 `pipelines/blog-outreach/`(이 저장소에는 없다. 운영 Mac의 `~/OpenBot/Shared/blog-outreach`를 복사해 두어야 한다)에 있고 `outreach.py`·`export.py`를 돌릴 인터프리터가 `REELS_TEST_PYTHON` 또는 `~/.local/share/automation-python/runtime/bin/python3`에 있을 때만 돌고, 둘 중 하나라도 없으면 건너뛴다. `outreach.test.ts`의 내장 SQL 동일성 검사도 같은 폴더가 있어야 돈다.
 - `workflow.test.ts`: `run.py`의 `test_run.py` 17개 시나리오 전부와 이식본 자체 경우(아래 표). 가짜 실행기·가짜 HTTP만 쓴다.
-- `workflow-compat.test.ts`: 같은 가짜 카톡·Aside·reels 실행 파일, 같은 공개 페이지, 같은 시계로 `run.py`(test_run.py처럼 모듈 상수를 바꾸는 하네스를 임시 폴더에 써서 실행, run.py는 읽기만)와 이식본을 돌려 출력·Aside 지시문·Dashboard 기록 입력·DB 행이 같은지 본다. 공개 페이지 파서 결과도 표본 HTML로 대조한다. `run.py` 위치는 `REELS_TEST_WORKFLOW_DIR`(기본 `~/OpenBot/Shared/blog-outreach`), 없으면 건너뛴다.
+- `workflow-compat.test.ts`: 가짜 카톡·Aside·reels 실행 파일, 고정 공개 페이지·시계로 예약 실행 전체를 돌려 출력·Dashboard 기록 입력·DB 행·공개 페이지 파서 결과를 고정 기대값과 비교한다. Python은 필요 없다.
 
 | test_run.py | workflow.test.ts |
 |---|---|
@@ -133,8 +122,9 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test --
 | `test_partial_and_inconsistent_aside_result` | partial and inconsistent Aside result |
 | `test_iso_z_timestamps_parse_cleanly` | ISO Z timestamps parse cleanly |
 | (이식본 추가) | 미확인 댓글 재확인·Dashboard 기록 실패, Aside가 손대지 않은 글 제외 후 다음 후보, Aside 실행 실패, 평가표 파일·일회성·만료·정리·오류 로그, 미리보기 재시도·404·리다이렉트, 수집 실패 경로, 분산 대기·늦은 깨어남·manual·200명 이후 시간대, 설정 누락, 지시문, 숫자·HTML 규칙 |
-- `neighbor-sync.test.ts`: 목록 줄 해석(마지막 줄, ANSI, 총수 불일치, 잘못된 ID), 파일 입력 상태 갱신, 불완전한 읽기·dry run, 가짜 Aside 호출·실패·설정 누락, CLI 출력. `neighbor-sync-compat.test.ts`: `neighbor_sync.py`와 이식본이 같은 저장 출력(`--from-file`, dry run 포함)으로 같은 DB 사본을 갱신해 출력·종료 코드·상태가 같은지 본다(Aside는 부르지 않는다).
-- 타입: 저장소 tsconfig 밖에 있어 `npm run typecheck`에 들어가지 않는다. `bun-env.d.ts`에 쓰는 만큼의 `bun:sqlite`·`bun:test` 선언을 두고 저장소의 `tsc`로 검사한다.
+- `neighbor-sync.test.ts`: 목록 줄 해석(마지막 줄, ANSI, 총수 불일치, 잘못된 ID), 파일 입력 상태 갱신, 불완전한 읽기·dry run, 가짜 Aside 호출·실패·설정 누락, CLI 출력. `neighbor-sync-compat.test.ts`: 저장 출력(`--from-file`, dry run 포함)에 대한 CLI 출력·종료 코드·저장 상태를 고정 기대값과 비교한다(Aside는 부르지 않는다).
+- 타입: `npm run typecheck`가 저장소 트리 검사에 이어 `tsc -p pipelines/blog-outreach-bun`을 돌리므로 CI(`verify`)에서도 검사된다. `bun-env.d.ts`에 쓰는 만큼의 `bun:sqlite`·`bun:test` 선언을 두어 저장소의 `tsc`로 검사한다(bun 없이도 돈다).
+- CI: `bun test`는 CI에 bun이 없어 돌지 않는다. CI가 보는 것은 Node 쪽 `tests/unit/blog-outreach-cli.test.ts`(`npm test`, 인자·stdio·종료 코드·SIGTERM 전달)와 위 타입 검사뿐이고, `test:blog-outreach`(예약 실행·이웃 동기화 시험은 Python 없이 돌고, `compat.test.ts`만 위 조건에서 skip)는 Mac에서 돌린다.
 
 ## 알려진 차이
 

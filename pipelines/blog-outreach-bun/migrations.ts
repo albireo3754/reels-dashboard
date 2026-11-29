@@ -91,4 +91,42 @@ CREATE VIEW analytics_actions AS
   SELECT action_id, post_url, blog_id, selected_at, action_result, neighbor_status, finished_at FROM actions;
 `,
   },
+  {
+    version: 3,
+    name: "003_neighbor_request_blacklist.sql",
+    sql: `ALTER TABLE blogs ADD COLUMN request_sent_at TEXT;
+ALTER TABLE blogs ADD COLUMN blacklisted_at TEXT;
+ALTER TABLE blogs ADD COLUMN blacklist_reason TEXT;
+
+UPDATE blogs
+SET request_sent_at = COALESCE(
+  (SELECT MIN(COALESCE(a.finished_at, a.selected_at))
+   FROM actions a WHERE a.blog_id = blogs.blog_id AND a.neighbor_status = 'requested'),
+  updated_at
+)
+WHERE neighbor_status = 'requested';
+
+CREATE INDEX blogs_request_expiry ON blogs (neighbor_status, blacklisted_at, request_sent_at);
+
+DROP VIEW excluded_blogs;
+CREATE VIEW excluded_blogs AS
+  SELECT blog_id FROM blogs WHERE neighbor_status IN ('requested', 'mutual') OR blacklisted_at IS NOT NULL
+  UNION
+  SELECT blog_id FROM actions WHERE action_result IN ('pending', 'success', 'partial', 'unknown');
+
+DROP VIEW analytics_posts;
+CREATE VIEW analytics_posts AS
+  SELECT p.post_url, p.blog_id, p.log_no, p.title, p.first_seen_at, b.neighbor_status,
+         b.request_sent_at, b.blacklisted_at, b.blacklist_reason,
+         s.food_score, s.reels_score, s.total_score, s.is_ad_spam, s.status, s.scored_at,
+         (SELECT COUNT(*) FROM message_posts m WHERE m.post_url = p.post_url) AS mention_count
+  FROM posts p
+  JOIN blogs b ON b.blog_id = p.blog_id
+  LEFT JOIN scores s ON s.post_url = p.post_url;
+
+CREATE VIEW analytics_blacklist AS
+  SELECT blog_id, neighbor_status, request_sent_at, blacklisted_at, blacklist_reason
+  FROM blogs WHERE blacklisted_at IS NOT NULL;
+`,
+  },
 ];

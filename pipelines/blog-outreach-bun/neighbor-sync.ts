@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { type Db, transaction } from "./db";
-import { PyError, decodeUtf8, pyStrip, setNeighbor } from "./outreach";
+import { PyError, blacklistExpiredRequests, decodeUtf8, pyStrip, setNeighbor } from "./outreach";
 import { dumps, pyStr } from "./pyjson";
 import { pyLstrip, pySlice, pySplitlines } from "./pystr";
 import { type Deps, asideArgv, configProblem, creditExhausted, errorParts, logAsideFailure } from "./workflow";
@@ -79,7 +79,10 @@ export async function neighborSyncMain(options: { dryRun: boolean; fromFile?: st
     const db = deps.open(deps.dbFile);
     try {
       changes = plan(db, read[0], read[1], read[2]);
-      if (!options.dryRun && changes.size) transaction(db, () => changes.forEach((status, blog) => setNeighbor(db, blog, status)));
+      if (!options.dryRun) {
+        if (changes.size) transaction(db, () => changes.forEach((status, blog) => setNeighbor(db, blog, status)));
+        blacklistExpiredRequests(db);
+      }
     } finally {
       db.close();
     }
