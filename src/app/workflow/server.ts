@@ -157,6 +157,12 @@ export async function startWorkflowServer(options: {
             return json(200, await runtime.create(input));
           case "/api/workflows/followups-open":
             return json(200, await runtime.openFollowups(input));
+          case "/api/workflows/recall-read":
+            return json(200, await runtime.readMarkdownRecall(input));
+          case "/api/workflows/recall-save":
+            return json(200, await runtime.saveMarkdownRecall(input));
+          case "/api/workflows/recall-image":
+            return json(200, await runtime.markdownRecallImage(input));
           case "/api/workflows/experience-save":
             return json(200, await runtime.saveExperience(input));
           case "/api/workflows/experience-media":
