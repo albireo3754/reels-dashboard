@@ -64,6 +64,22 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 
 `workflow.ts`의 `Deps`로 외부 효과를 모두 바꾼다: 프로세스 실행(`exec`), 공개 글 읽기(`httpGet`), 시계(`now`, 저장 시각은 `db.ts`의 `clock.now`), 난수(`randrange`), 대기(`sleep`), 평가표 토큰(`tokenHex`), reels argv(`reels`). CLI에서는 실행 파일 경로를 `REELS_OUTREACH_KAKAO`·`REELS_OUTREACH_ASIDE`·`REELS_CLI`로 바꿀 수 있다.
 
+## OpenBot 워크플로우 교체 (전환 메모)
+
+워크플로우 자체는 이 저장소에서 바꾸지 않는다. 바꿀 때는 명령 문자열만 교체한다(출력이 같아서 블로그 인턴 지시와 알림은 그대로 둔다).
+
+| 현행 (OpenBot 공유 폴더의 Python) | 교체 |
+|---|---|
+| `run.py start <예약 시각>` | `reels blog-outreach start <예약 시각>` |
+| `run.py vote <토큰> <점수들>` | `reels blog-outreach vote <토큰> <점수들>` |
+
+준비:
+1. 이 커밋이 `main`에 머지되고 `reels`(`~/.local/bin/reels` 또는 앱 번들 CLI)가 `blog-outreach start`를 아는 빌드여야 한다. `reels blog-outreach start dry-run`이 `예약 회차 밖이거나 테스트 입력으로 건너뜀`을 출력하고 exit 0이면 된다.
+2. DB 폴더(`<profile>/blog-outreach/`)에 `workflow-config.json`을 만들고 `run.py` 상단 상수(방·계정·프로필·모델 스위치 경로)와 같은 값을 넣는다(위「설정」). bun이 `REELS_BUN`·`PATH`·`~/.bun/bin/bun` 중 하나에 있어야 한다.
+3. 대기 중인 평가표가 없을 때(`workflow-pending/`에 2시간 안의 `vote-*.json` 없음) `start`와 `vote`를 함께 바꾼다.
+
+롤백: 워크플로우 명령을 `run.py start`·`run.py vote`로 되돌린다. DB·`workflow-pending/vote-*.json`·`workflow-errors.log`는 형식과 위치가 같아서 상태가 그대로 이어진다(한쪽이 만든 평가표를 다른 쪽이 받아도 되지만, 바꿀 때는 위 3번처럼 쌍으로 바꾼다). `workflow-config.json`은 Python이 읽지 않으니 남겨 둬도 된다.
+
 ## 구조
 
 - `db.ts`: `Db` 인터페이스(위치형 `?`, exec/run/get/all), 경로 규칙, `BEGIN IMMEDIATE` 트랜잭션, 마이그레이션 적용. `migrations.ts`: Python `migrations/*.sql`의 바이트 동일 사본(번들 내장).
