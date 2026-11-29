@@ -1,7 +1,7 @@
 import { errorMessage } from "../../../shared/lib/errors";
 import { useEffect, useState } from "react";
 import type { InputFormRecord } from "../../../shared/input-forms";
-import type { ExperienceAnswer } from "../../../shared/experience";
+import { answersForSubmission, type ExperienceAnswer } from "../../../shared/experience";
 import { workflowCall } from "../../../shared/workflow-client";
 import { PreviewImage } from "../../../shared/ui/PreviewImage";
 
@@ -124,7 +124,7 @@ export function ExperienceForm({
       const result: InputFormRecord = await workflowCall("form-save", {
         formId: record.formId,
         expectedRevision: revision,
-        answers,
+        answers: submit ? answersForSubmission(record.form, answers) : answers,
         submit,
       });
       setRevision(result.revision);

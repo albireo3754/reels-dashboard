@@ -6,6 +6,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { realpath, stat, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
+  answersForSubmission,
   type ExperienceRecord,
   type ExperienceForm,
 } from "../../shared/experience";
@@ -208,9 +209,12 @@ export class InputFormService {
       ids.some((id) => !r.form.questions.some((q) => q.id === id))
     )
       throw new Error("Unknown or duplicate question ID");
+    const answers = input.submit
+      ? answersForSubmission(r.form, input.answers)
+      : input.answers;
     if (input.submit) {
       for (const q of r.form.questions) {
-        const a = input.answers.find((a) => a.questionId === q.id);
+        const a = answers.find((a) => a.questionId === q.id);
         if (q.required && !a)
           throw new Error(
             "답변하거나 기억나지 않음·본문 제외를 선택해주세요: " + q.prompt,
@@ -226,7 +230,7 @@ export class InputFormService {
     }
     const next: InputFormRecord = {
       ...r,
-      answers: input.answers,
+      answers,
       revision: r.revision + 1,
       updatedAt: new Date().toISOString(),
     };
@@ -239,7 +243,7 @@ export class InputFormService {
         "# 직접 경험 답변\n\n사용자 입력 원문. 미확인·제외 답변을 경험으로 보충하지 않는다.\n\n" +
         r.form.questions
           .map((q) => {
-            const a = input.answers.find((a) => a.questionId === q.id);
+            const a = answers.find((a) => a.questionId === q.id);
             return `## ${q.prompt}\n\n상태: ${a?.status ?? "unanswered"}\n\n${a?.text ?? ""}\n`;
           })
           .join("\n");
