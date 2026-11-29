@@ -11,6 +11,7 @@ import {
   canReopenFollowups,
   currentFollowup,
   requiresSessionWork,
+  isMarkdownRecall,
   runStatusLabels,
   stageLabels,
   workflowStepLabel,
@@ -25,6 +26,7 @@ import { SdkProgress } from "../../../shared/ui/SdkProgress";
 import { ConversationFeed } from "../../../shared/ui/ConversationFeed";
 import { MarkdownView } from "../../../shared/ui/MarkdownView";
 import { createRunInput } from "../model/create-input";
+import { RecallWorkspace } from "../../../shared/ui/RecallWorkspace";
 import { TaskResult, type ResultDraft } from "./TaskResult";
 const request = (action = "", input?: unknown) =>
   workflowCall((action.replace(/^\//, "") || "list") as WorkflowAction, input);
@@ -381,6 +383,10 @@ function ConnectedWorkflowPanel({
                 <h3>{run.title}</h3>
                 <span>{runStatusLabels[run.status]}</span>
               </div>
+              {run.task && isMarkdownRecall(run) && (
+                <RecallWorkspace key={run.task.taskId} runId={run.runId}
+                  taskId={run.task.taskId} onDirtyChange={onDirtyChange} />
+              )}
               {run.definition ? (
                 <DefinitionFlow run={run} />
               ) : (
@@ -499,7 +505,7 @@ function ConnectedWorkflowPanel({
               ) : (
                 <p>이 세션에서 첫 작업을 수행한 뒤 결과를 제출해주세요.</p>
               )}
-              {run.task && (
+              {run.task && !isMarkdownRecall(run) && (
                 <article className="workflow-task">
                   <h4>현재 요청 · {workflowStepLabel(run)}</h4>
                   {["requests", "followup"].includes(run.stage) ? (
