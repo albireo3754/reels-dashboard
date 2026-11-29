@@ -1,4 +1,5 @@
 import { blogPublishWebhook } from "./blog-publish-webhook";
+import { progressSnapshot } from "../shared/project-progress";
 import { blogBookingChecker } from "./scheduled-blog-publications";
 import { AnalysisSelection } from "./analysis-selection";
 import { EditsAutomation } from "../features/edits-automation";
@@ -225,6 +226,7 @@ async function awaitReady() {
   // Embedded workflow server: started before anything reads REELS_WORKFLOW_URL.
   const workflowHost = new DesktopWorkflowHost({
     webRoot: path.join(app.getAppPath(), "dist"),
+    profile: app.getPath("userData"),
     openForm: (formId) => inputForms.open({ formId }),
   });
   const workflowStatus = await workflowHost.start();
@@ -1334,6 +1336,10 @@ async function awaitReady() {
   });
   handle("loadDashboard", () => store.load());
   handle("projects:listEdits", () => contentLibrary.listEdits());
+  handle("projects:progress", () => {
+    const unified = store.unified();
+    return unified ? progressSnapshot(unified.runs()) : null;
+  });
   handle("projects:merge", (input) => {
     agentSession.assertWritable();
     if (editorService.busy || cardNews.busy) throw new Error("편집·내보내기가 끝난 뒤 합쳐주세요.");
@@ -1631,6 +1637,7 @@ async function awaitReady() {
       editor: editorService,
       session: agentSession,
       dashboard: () => store.load(),
+      runRecords: async () => store.unified()?.runs(),
       content: contentLibrary,
       inputForms,
       forms: { request: requestWorkflow },

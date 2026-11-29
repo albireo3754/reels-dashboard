@@ -21,6 +21,7 @@ import {
   publishReadinessLabels,
   type PublishReadiness,
 } from "../shared/publish-readiness";
+import type { ProjectProgress } from "../shared/project-progress";
 
 /** Booked publish time in this computer's time zone, e.g. 11/20 15:56. */
 const scheduledLabel = (iso: string) => {
@@ -55,8 +56,11 @@ export function ProjectCard({
   onEdit,
   onReveal,
   onTerminal,
+  progress,
 }: {
   project: Project;
+  /** The card's latest workflow run, derived from the unified store (never stored on the card). */
+  progress?: ProjectProgress;
   bridge: DashboardBridge;
   readOnly: boolean;
   busy: boolean;
@@ -141,6 +145,11 @@ export function ProjectCard({
           </ul>
         )}
         <StageProgress project={project} />
+        {progress && (
+          <p className="project-run" title={`${progress.runTitle} · ${progress.updatedAt}`}>
+            진행 · {progress.summary}
+          </p>
+        )}
         {!readOnly && bridge.editsFinalShare && canShareInstagramFromEdits(project) && (
           <EditsFinalShare project={project} bridge={bridge.editsFinalShare} disabled={busy} />
         )}

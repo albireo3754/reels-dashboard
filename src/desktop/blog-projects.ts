@@ -8,12 +8,16 @@ import type {CanonicalBlogProject} from "../shared/blog";
 import {isPublishedOn,publicationOn} from "../shared/publications";
 import {errorMessage} from "../shared/lib/errors";
 import {LocalStore} from "../shared/lib/storage";
+import {profileStore} from "../shared/lib/store/unified-store";
+import {projectProgress} from "../shared/project-progress";
 import type {EditorConfig} from "../app/blog-editor/store";
 
 /**
  * Blog → 프로젝트 is a query over the dashboard's content table, not a registry of its own.
- * A content card is a blog project when one of its `document` resources is a blog-markup
- * manuscript (frontmatter `markup: 1`). The card gives id and title; every editor path is
+ * With the unified store a card is a blog project when it has a blog output (a blog posting
+ * record or a blog workflow run); its manuscript, if any, only decides whether the editor can
+ * open yet. Before the profile is migrated, a card is a blog project when one of its
+ * `document` resources is a blog-markup manuscript (frontmatter `markup: 1`). The card gives id and title; every editor path is
  * derived from the manuscript's folder by convention, and a manuscript whose files live
  * elsewhere names them in its frontmatter `editor:` map (paths relative to the manuscript).
  *
@@ -28,6 +32,8 @@ import type {EditorConfig} from "../app/blog-editor/store";
  */
 export type BlogProjectConfig=EditorConfig&{format:"markup"};
 export interface BlogProject extends CanonicalBlogProject{config:BlogProjectConfig}
+/** A blog project whose manuscript is not linked yet (for example a run still collecting memories). */
+export interface PendingBlogProject extends CanonicalBlogProject{manuscript:false}
 /** Why a card that looks like a blog project is not listed. */
 export interface BlogProjectIssue{id:string;title:string;reason:string}
 
@@ -165,33 +171,56 @@ export async function linkedManuscripts(card:Pick<Project,"resources">,issue:(re
   return [...new Map(found.flat().map(m=>[m.file,m])).values()];
 }
 
-/** Blog projects among the content cards, plus the cards that point at a manuscript but cannot open. */
-export async function blogProjectsFrom(cards:readonly Pick<Project,"id"|"title"|"resources"|"stage"|"publications">[]){
-  const projects:BlogProject[]=[],issues:BlogProjectIssue[]=[],owners=new Map<string,string>();
+type BlogCard=Pick<Project,"id"|"title"|"resources"|"stage"|"publications">;
+/** Store facts for the blog list: which cards are blog projects, and their run progress. */
+export interface BlogQuery{ids:ReadonlySet<string>;progress?:ReadonlyMap<string,{summary:string;runId:string;link:string}>}
+
+const blogState=(card:BlogCard)=>{
+  // Channel records own blog completion; cards without them still use the project stage.
+  const published=isPublishedOn(card,"blog")||(!card.publications?.length&&card.stage==="published");
+  const record=publicationOn(card,"blog");
+  const blog=record&&{status:record.status,...(record.publishedAt?{publishedAt:record.publishedAt}:{}),...(record.url?{url:record.url}:{})};
+  return {published,...(blog?{blog}:{})};
+};
+
+/**
+ * Blog projects among the content cards, plus the cards that point at a manuscript but cannot open.
+ * With `query` (the unified store) only its cards are listed and one without a manuscript is pending.
+ */
+export async function blogProjectsFrom(cards:readonly BlogCard[],query?:BlogQuery){
+  const projects:BlogProject[]=[],pending:PendingBlogProject[]=[],issues:BlogProjectIssue[]=[],owners=new Map<string,string>();
   for(const card of cards){
+    if(query&&!query.ids.has(card.id))continue;
     const issue=(reason:string)=>issues.push({id:card.id,title:card.title,reason});
+    const p=query?.progress?.get(card.id);
+    const progress=p?{progress:{summary:p.summary,runId:p.runId,link:p.link}}:{};
     // One card's unreadable file (permissions, a link loop) is that card's issue, not the list's.
     try{
       const manuscripts=(await linkedManuscripts(card,issue)).map(m=>m.file);
-      if(!manuscripts.length)continue;
+      if(!manuscripts.length){
+        if(query)pending.push({id:card.id,title:card.title,...blogState(card),...progress,manuscript:false});
+        continue;
+      }
       if(manuscripts.length>1){issue("blog-markup 원고가 여러 개 연결돼 있어요: "+manuscripts.join(", "));continue;}
       const [file]=manuscripts;
       const owner=owners.get(file);
       if(owner){issue(`같은 원고가 ${owner} 카드에 이미 연결돼 있어요.`);continue;}
       owners.set(file,card.id);
-      // Channel records own blog completion; cards without them still use the project stage.
-      const published=isPublishedOn(card,"blog")||(!card.publications?.length&&card.stage==="published");
-      const record=publicationOn(card,"blog");
-      const blog=record&&{status:record.status,...(record.publishedAt?{publishedAt:record.publishedAt}:{}),...(record.url?{url:record.url}:{})};
-      projects.push({id:card.id,title:card.title,published,...(blog?{blog}:{}),config:{...await manuscriptConfig(file),projectId:card.id}});
+      projects.push({id:card.id,title:card.title,...blogState(card),...progress,config:{...await manuscriptConfig(file),projectId:card.id}});
     }catch(e){issue(errorMessage(e));}
   }
-  return {projects,issues};
+  return {projects,pending,issues};
+}
+
+/** The unified store's blog query for a profile; undefined before the profile is migrated. */
+export function blogQuery(root:string):BlogQuery|undefined{
+  const store=profileStore(root);
+  return store&&{ids:store.blogProjectIds(),progress:projectProgress(store.runs())};
 }
 
 /** Reads the dashboard in the given user-data folder and returns its blog projects. */
 export async function scanBlogProjects(root:string){
-  return blogProjectsFrom((await new LocalStore(root).load()).projects);
+  return blogProjectsFrom((await new LocalStore(root).load()).projects,blogQuery(root));
 }
 
 export async function readBlogProjects(root:string){

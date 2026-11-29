@@ -43,6 +43,7 @@ import {
 } from "./blog-outreach";
 import { runtimeCheck, setupChecks, type Check } from "./doctor";
 import { reportCommand, reportHelp, reportOptions, reportUsage } from "./report";
+import { storeCommand, storeHelp, storeUsage, storeWords } from "./store";
 import {
   completionScript,
   completionShells,
@@ -1106,6 +1107,15 @@ const reportBuiltin = {
     return reportCommand(args, { root: profileRoot(io), io });
   },
 } satisfies Builtin;
+const storeBuiltin = {
+  name: "store",
+  usage: storeUsage,
+  help: storeHelp,
+  summary:
+    "Unified store: migrate dashboard.json and workflow records into reels.sqlite (dry-run, apply, verify), status, link-run. Works without the app.",
+  completions: () => storeWords,
+  run: (args, { io, scope }) => storeCommand(args, { root: profileRoot(io), io }, scope),
+} satisfies Builtin;
 export const helpTopics: readonly HelpTopic[] = [
   { name: "exit-codes", run: exitCodeHelp },
   {
@@ -1166,6 +1176,7 @@ export const builtins: readonly Builtin[] = [
   autopilotBuiltin,
   blogOutreachBuiltin,
   reportBuiltin,
+  storeBuiltin,
   helpCommand,
   completionCommand,
 ];

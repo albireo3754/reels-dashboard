@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { errorMessage } from "../../shared/lib/errors";
 import { startWorkflowServer } from "./server";
 import { workflowRequest } from "./client";
+import { agentRoot } from "../../shared/lib/agent-socket";
 
 const [command, arg] = process.argv.slice(2);
 try {
@@ -14,6 +15,7 @@ try {
         path.join(os.homedir(), ".local/share/reels-dashboard/workflows"),
       port: Number(process.env.REELS_WORKFLOW_PORT ?? 4318),
       webRoot: process.env.REELS_WORKFLOW_WEB_ROOT ?? "dist",
+      profile: agentRoot(),
     });
     console.log(`Reels Dashboard workflows: ${handle.url}/?workflow=1`);
     let closing = false;

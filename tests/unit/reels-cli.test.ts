@@ -2848,6 +2848,7 @@ test("suggestions and tool lookups lead to the command an agent wanted", async (
         "reels autopilot",
         "reels blog-outreach",
         "reels report",
+        "reels store",
       ],
     );
   });

@@ -1,4 +1,5 @@
 import { ProductionOverview } from "../../packages/briefing/ui";
+import type { ProjectProgress } from "../shared/project-progress";
 import { PublicationCalendar } from "../features/publication-calendar";
 import { AutopilotToday } from "../features/after-work-autopilot";
 import { WeeklyGoals } from "../features/weekly-goals";
@@ -107,6 +108,18 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [dashboard, setDashboard] = useState<Dashboard>(emptyDashboard);
+  const [runProgress, setRunProgress] = useState<ReadonlyMap<string, ProjectProgress>>(() => new Map());
+  useEffect(() => {
+    // Derived from workflow runs in the unified store; re-read whenever the cards change or the window returns.
+    const load = () =>
+      void bridge.projects?.progress?.().then(
+        (snapshot) => setRunProgress(new Map((snapshot?.progress ?? []).map((p) => [p.projectId, p]))),
+        () => {},
+      );
+    load();
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [bridge, dashboard.updatedAt]);
   const reelWork = dashboard.projects.find(p => p.id === reelWorkId);
   const [planningRevision, setPlanningRevision] = useState(0);
   const [boardQuery, setBoardQuery] = useState<BoardQuery>(() => {
@@ -655,6 +668,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                   <ProjectCard
                     key={project.id}
                     project={project}
+                    progress={runProgress.get(project.id)}
                     bridge={bridge}
                     readOnly={readOnly}
                     busy={!!busy}
