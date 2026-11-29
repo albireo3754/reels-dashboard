@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { openDb, openReadonly } from "./bun-sqlite";
 import { parseArguments } from "./command";
-import { type Db, statements } from "./db";
+import { clock, type Db, statements } from "./db";
 import { migrations } from "./migrations";
 import * as outreach from "./outreach";
 import { dumps, pyFloat } from "./pyjson";
@@ -51,7 +51,7 @@ test("private file and repeatable migration", () => {
   expect(statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
   const again = openDb(file);
   opened.push(again);
-  expect(again.all<{ version: number }>("SELECT version FROM schema_migrations ORDER BY version").map((row) => row.version)).toEqual([1, 2]);
+  expect(again.all<{ version: number }>("SELECT version FROM schema_migrations ORDER BY version").map((row) => row.version)).toEqual([1, 2, 3]);
 });
 
 test("migration keeps version one actions", () => {
@@ -120,6 +120,28 @@ test("selection blocks a second pick until it failed", () => {
   outreach.score(db, [scored(POST, 10, { neighbor_status: "unknown" })]);
   expect(db.get<{ neighbor_status: string }>("SELECT neighbor_status FROM blogs WHERE blog_id = 'example_a'")!.neighbor_status).toBe("requested");
   expect(urls()).toEqual([OTHER]);
+});
+
+test("requested neighbors keep their request date and move to a persistent blacklist after seven days", () => {
+  try {
+    clock.now = () => Date.parse("2026-11-01T00:00:00Z");
+    outreach.setNeighbor(db, "stale-request", "requested");
+    const original = db.get<{ request_sent_at: string }>("SELECT request_sent_at FROM blogs WHERE blog_id = 'stale-request'")!.request_sent_at;
+
+    clock.now = () => Date.parse("2026-11-07T23:59:59Z");
+    outreach.setNeighbor(db, "stale-request", "requested", true);
+    expect(db.get<{ request_sent_at: string }>("SELECT request_sent_at FROM blogs WHERE blog_id = 'stale-request'")!.request_sent_at).toBe(original);
+    expect(outreach.blacklistExpiredRequests(db)).toEqual([]);
+
+    clock.now = () => Date.parse("2026-11-08T00:00:00Z");
+    expect(outreach.blacklistExpiredRequests(db)).toEqual(["stale-request"]);
+    expect(db.get<{ blacklisted_at: string; blacklist_reason: string; neighbor_status: string }>(
+      "SELECT blacklisted_at, blacklist_reason, neighbor_status FROM blogs WHERE blog_id = 'stale-request'",
+    )).toEqual({ blacklisted_at: "2026-11-08T00:00:00Z", blacklist_reason: "서이추 신청 후 7일 이상 수락 대기", neighbor_status: "requested" });
+    expect(outreach.exportRows(db, "blacklist").map((row) => row.blog_id)).toEqual(["stale-request"]);
+  } finally {
+    clock.now = () => Date.now();
+  }
 });
 
 test("a released result needs partial when anything reached Naver", () => {

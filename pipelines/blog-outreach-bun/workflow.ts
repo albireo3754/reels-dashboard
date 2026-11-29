@@ -14,6 +14,7 @@ import { Preview } from "./html-preview";
 import {
   PyError,
   Rejected,
+  blacklistExpiredRequests,
   commentedBlogs,
   decodeUtf8,
   finish,
@@ -344,7 +345,9 @@ async function mapLimited<T, R>(items: T[], limit: number, work: (item: T) => Pr
 // ---- gates and selection -------------------------------------------------------------------------
 
 export function neighborCounts(db: Db): [mutual: number, requested: number] {
-  const counts = new Map(db.all<{ neighbor_status: string; n: number }>("SELECT neighbor_status, count(*) AS n FROM blogs GROUP BY neighbor_status").map((row) => [row.neighbor_status, row.n]));
+  const counts = new Map(db.all<{ neighbor_status: string; n: number }>(
+    "SELECT neighbor_status, count(*) AS n FROM blogs WHERE blacklisted_at IS NULL GROUP BY neighbor_status",
+  ).map((row) => [row.neighbor_status, row.n]));
   return [counts.get("mutual") ?? 0, counts.get("requested") ?? 0];
 }
 
@@ -399,6 +402,7 @@ type Selected = [actionId: string, url: string];
 
 /** Rechecks the cap, slot and eligibility inside one write transaction, then reserves the best post. */
 export function selectSlot(db: Db, comments: string, slot: number, urls: string[]): [Selected | null, string] {
+  blacklistExpiredRequests(db);
   return transaction(db, (): [Selected | null, string] => {
     const limit = slotLimit(db, slot);
     if (limit) return [null, limit];
@@ -664,6 +668,7 @@ export async function vote(deps: Deps, token: string, grades: string) {
   return withDb(deps, async (db) => {
     // A duplicate delivery must not override another completed decision: the ballot is single use.
     unlinkSync(file);
+    blacklistExpiredRequests(db);
     const limit = slotLimit(db, slot);
     if (limit) return limit;
     // Scores may have appeared since the preview: the first verdict stays.
@@ -687,6 +692,7 @@ export async function run(deps: Deps, value: string) {
     const problem = configProblem(deps.config, startNeeds);
     if (problem) throw new Stop(problem);
     return withDb(deps, async (db) => {
+      blacklistExpiredRequests(db);
       const limit = slotLimit(db, slot, true);
       if (limit) return limit;
       return prepare(deps, db, deps.commentsFile, slot, await collect(deps, slot - 2 * HOUR, now));
@@ -697,6 +703,7 @@ export async function run(deps: Deps, value: string) {
   const problem = configProblem(deps.config, startNeeds);
   if (problem) throw new Stop(problem);
   const early = await withDb(deps, (db) => {
+    blacklistExpiredRequests(db);
     const limit = slotLimit(db, slot);
     return limit ? { limit } : { jitter: neighborCounts(db)[0] < BOOST_MUTUAL_TARGET ? 300 : 1800 };
   });
@@ -706,6 +713,7 @@ export async function run(deps: Deps, value: string) {
   const end = deps.now();
   if (scheduled(value, end) === null) return "예약 후 30분 경과로 건너뜀";
   return withDb(deps, async (db) => {
+    blacklistExpiredRequests(db);
     const limit = slotLimit(db, slot);
     if (limit) return limit;
     const rows = await collect(deps, slot - 2 * HOUR, end);

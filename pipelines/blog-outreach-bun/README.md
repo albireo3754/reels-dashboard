@@ -1,6 +1,6 @@
 # 블로그 이웃 소통 (Bun · bun:sqlite)
 
-`pipelines/blog-outreach`(Python)의 기록 계층과 OpenBot 예약 실행기(`run.py`)를 Bun으로 옮긴 것이다. 같은 SQLite 파일·스키마(`schema_migrations` 1·2)를 쓰고, 명령·인자·출력·상태 전이·중복 규칙이 `outreach.py`·`export.py`·`run.py`와 같다. 기록 명령(`init`~`export`)은 저장만 하고 네이버·카카오톡에 아무것도 보내지 않는다. `start`·`vote`는 예약 실행이라 카카오톡 방을 읽고, 공개 글을 내려받고, Aside에 글 하나를 맡긴다.
+`pipelines/blog-outreach`(Python)의 기록 계층과 OpenBot 예약 실행기를 Bun으로 옮긴 것이다. SQLite 스키마 3에서 7일 블랙리스트·대기 인원 제외가 추가됐다. 이전 Python 스크립트는 스키마 3 기능이 없으므로 실행기로 되돌리지 않는다. 기록 명령(`init`~`export`)은 DB만 사용하고 네이버·카카오톡에 아무것도 보내지 않는다. `start`·`vote`는 예약 실행이라 카카오톡 방을 읽고, 공개 글을 내려받고, Aside에 글 하나를 맡긴다.
 
 ## 실행
 
@@ -24,7 +24,7 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 | `select --post-url URL` | `outreach.py select` | `{"action_id", "post_url", "blog_id"}` |
 | `result`(별칭 `finish`) `--action-id ID --result R [--comment-file F] [--neighbor-status S] [--note T]` | `outreach.py result` | `{"action_id", "action_result"}` |
 | `neighbor --blog-id ID --status S` | `outreach.py neighbor` | `{"blog_id", "neighbor_status"}` |
-| `export posts\|actions` | `export.py posts\|actions` | 뷰 한 행당 JSON 한 줄(읽기 전용 연결) |
+| `export posts\|actions\|blacklist` | 분석·이웃 블랙리스트 뷰 | 뷰 한 행당 JSON 한 줄(읽기 전용 연결) |
 | `start <예약 시각\|manual\|dry-run>` | `run.py start` | 평문 한 줄(평가표면 JSON 한 줄) |
 | `vote <토큰> <점수들...>` | `run.py vote` | 평문 한 줄 |
 | `neighbor-sync [--dry-run] [--from-file F]` | `neighbor_sync.py` | `{"ok": true, "dry_run", "complete", "seen", "changes", "to_none", "to_requested", "note"}` 한 줄, 실패는 `{"ok": false, "error"}` + exit 1 |
@@ -40,6 +40,7 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 - `start <예약 시각>`: 회차(KST 정각·30분, 30분 안)가 아니면 `예약 회차 밖이거나 테스트 입력으로 건너뜀`을 출력하고 DB·외부 서비스에 접근하지 않는다(`start dry-run`이 이 경로). 회차면 게이트 확인 → 0~5분(서로이웃 200명 이후 0~30분) 분산 대기 → 지정 방 최근 2시간 수집(`agent-kakaotalk message list -n N <방>`, N은 100부터 두 배씩 최대 6400) → 적재 → 점수 없는 공개 글 미리보기(6개 동시, 한 번 재시도, 404·410·리다이렉트는 건너뜀) → 평가표 JSON 또는 바로 선정. `manual`은 분산 없이 지금 기준으로 같은 일을 한다.
 - `vote <토큰> <점수들>`: `workflow-pending/vote-<24hex>.json`(slot·urls·pending, 0600, 2시간 유효, 하루 지난 파일 정리)을 한 번만 쓴다. 점수는 `[0-5][0-5][EHA]`, `00E`는 `00H`로 바꾼다. 기존 점수는 덮지 않는다.
 - 게이트(같은 `BEGIN IMMEDIATE` 안에서 다시 확인): 서로이웃 200명 전에는 30분 회차마다 1건, 보낸 신청 대기 20명 이상이면 대기. 200명 이후에는 KST 12·14·16·18·20·22시, 하루 5건, 2시간에 1건. `skipped`(네이버에서 아무것도 안 함)는 횟수에 넣지 않는다.
+- 보낸 신청은 `request_sent_at`을 기록한다. 신청 후 7일이 지나도 `requested`인 계정은 다음 후보 선정·한도 확인 때 `blacklisted_at`과 사유를 기록해 블랙리스트에 넣는다. DB 행과 관계 이력은 보존하고, 후보·대기 집계에서는 영구 제외한다. 블랙리스트는 주간 이웃 동기화가 상태를 바꿔도 해제하지 않는다. 한도는 기존 20명을 유지하며, 블랙리스트된 신청은 대기 인원에서 빠진다. `export blacklist`로 현재 목록을 읽는다.
 - 선정 뒤 Aside(`aside exec --account … --profile … -m <모델> <지시>`)가 글 하나를 처리하고, 마지막 JSON 줄만 결과로 읽는다. 댓글은 재열기·작성자·전문 일치가 모두 확인될 때만 완료로 보고, 확인이 안 되면 읽기 전용 재확인을 한 번 더 한다. 확인된 댓글만 `reels create-blog-comment --input -`로 앱에 기록한다(`REELS_CLI` → `~/.local/bin/reels`). Aside가 손대지 않고 끝낸 글은 제외(`filtered`)하고 다음 후보로, 한 회차에 최대 3건.
 - 출력은 run.py와 같다. 멈춤(`Stop`)은 그 문구 + exit 1, 예상 밖 오류는 DB 폴더 `workflow-errors.log`에 스택을 남기고 `처리 중단 (<예외>: <메시지 120자>). 상세: <로그>. 자동 재시도 금지.` + exit 1.
 

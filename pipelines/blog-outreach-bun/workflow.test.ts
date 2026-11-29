@@ -190,6 +190,22 @@ test("boost mode every 30 minutes until 200 mutual or 20 pending (test_boost_mod
   expect(w.selectSlot(db, comments, halfSlot, [URL])[0]).not.toBeNull();
 });
 
+test("stale requests are blacklisted before the 20-person pending cap is checked", () => {
+  try {
+    seed();
+    clock.now = () => Date.parse("2026-11-01T00:00:00Z");
+    for (let index = 0; index < w.BOOST_PENDING_CAP; index++) outreach.setNeighbor(db, `stale${index}`, "requested");
+    clock.now = () => Date.parse("2026-11-08T00:00:00Z");
+
+    const [selected] = w.selectSlot(db, comments, SLOT, [URL]);
+    expect(selected?.[1]).toBe(URL);
+    expect(w.neighborCounts(db)).toEqual([0, 0]);
+    expect(db.get<{ n: number }>("SELECT count(*) AS n FROM analytics_blacklist")!.n).toBe(w.BOOST_PENDING_CAP);
+  } finally {
+    clock.now = () => Date.now();
+  }
+});
+
 test("duplicate starts reserve once (test_duplicate_starts_reserve_once)", async () => {
   seed();
   seed(OTHER, "2");

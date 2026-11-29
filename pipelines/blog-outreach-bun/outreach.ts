@@ -151,10 +151,40 @@ export function setNeighbor(db: Db, blogId: unknown, status: unknown, observed =
   if (!(neighborStatuses as readonly unknown[]).includes(status)) throw new Rejected("invalid neighbor_status");
   addBlog(db, blogId);
   if (observed) {
-    const current = db.get<{ neighbor_status: string }>("SELECT neighbor_status FROM blogs WHERE blog_id = ?", blogId)!.neighbor_status;
-    if (current === "mutual" || (current === "requested" && status !== "mutual")) return;
+    const current = db.get<{ neighbor_status: string; request_sent_at: string | null }>("SELECT neighbor_status, request_sent_at FROM blogs WHERE blog_id = ?", blogId)!;
+    if (current.neighbor_status === "mutual" || (current.neighbor_status === "requested" && status !== "mutual")) {
+      if (current.neighbor_status === "requested" && status === "requested" && current.request_sent_at === null)
+        db.run("UPDATE blogs SET request_sent_at = ? WHERE blog_id = ?", now(), blogId);
+      return;
+    }
   }
-  db.run("UPDATE blogs SET neighbor_status = ?, updated_at = ? WHERE blog_id = ?", status as string, now(), blogId);
+  const at = now();
+  const current = db.get<{ neighbor_status: string; request_sent_at: string | null }>("SELECT neighbor_status, request_sent_at FROM blogs WHERE blog_id = ?", blogId)!;
+  const requestSentAt = status === "requested"
+    ? current.neighbor_status === "requested" ? current.request_sent_at ?? at : at
+    : null;
+  db.run("UPDATE blogs SET neighbor_status = ?, request_sent_at = ?, updated_at = ? WHERE blog_id = ?", status as string, requestSentAt, at, blogId);
+}
+
+const REQUEST_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const REQUEST_BLACKLIST_REASON = "서이추 신청 후 7일 이상 수락 대기";
+
+/** Permanently marks pending requests older than seven days without deleting their relationship history. */
+export function blacklistExpiredRequests(db: Db, at = now()) {
+  const instant = timestamp(at);
+  if (!instant) throw new Rejected("timestamp must include a timezone");
+  const cutoff = isoSeconds(Date.parse(instant) - REQUEST_MAX_AGE_MS);
+  return transaction(db, () => {
+    const expired = db.all<{ blog_id: string }>(
+      "SELECT blog_id FROM blogs WHERE neighbor_status = 'requested' AND blacklisted_at IS NULL " +
+        "AND request_sent_at IS NOT NULL AND request_sent_at <= ? ORDER BY request_sent_at, blog_id",
+      cutoff,
+    );
+    for (const row of expired)
+      db.run("UPDATE blogs SET blacklisted_at = ?, blacklist_reason = ? WHERE blog_id = ? AND blacklisted_at IS NULL",
+        instant, REQUEST_BLACKLIST_REASON, row.blog_id);
+    return expired.map((row) => row.blog_id);
+  });
 }
 
 /** items: [{source_room, message_text, sender?, sent_at?, message_id?, collected_at?, post_url?, title?}] */
@@ -264,6 +294,7 @@ export function commentedBlogs(file: string) {
 }
 
 export function candidates(db: Db, commentsFile: string, unscored = false, limit = 20) {
+  blacklistExpiredRequests(db);
   const done = commentedBlogs(commentsFile);
   const where = unscored ? "s.post_url IS NULL" : "s.status = 'eligible' AND s.is_ad_spam = 0";
   const rows = db.all<Row & { blog_id: string }>(
@@ -281,6 +312,7 @@ export function candidates(db: Db, commentsFile: string, unscored = false, limit
 }
 
 export function select(db: Db, commentsFile: string, postUrl: unknown) {
+  blacklistExpiredRequests(db);
   const [url, blogId] = requirePost(postUrl);
   const done = commentedBlogs(commentsFile);
   return transaction(db, () => {
@@ -349,7 +381,7 @@ export function schemaVersion(db: Db) {
 }
 
 /** export.py: the analytics views only (no sender, message or comment text), ordered by their first column. */
-export const exportViews = { posts: "analytics_posts", actions: "analytics_actions" } as const;
+export const exportViews = { posts: "analytics_posts", actions: "analytics_actions", blacklist: "analytics_blacklist" } as const;
 export function exportRows(db: Db, dataset: keyof typeof exportViews) {
   return db.all(`SELECT * FROM ${exportViews[dataset]} ORDER BY 1`);
 }
