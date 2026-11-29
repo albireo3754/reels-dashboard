@@ -1,5 +1,5 @@
 import { build } from "esbuild";
-import { buildCli } from "./build-cli.mjs";
+import { buildBlogOutreach, buildCli } from "./build-cli.mjs";
 import { chmod } from "node:fs/promises";
 // npm can disable dependency install scripts; node-pty's prebuilt helper still
 // needs its executable bit in development and in the packaged asarUnpack tree.
@@ -42,3 +42,4 @@ await build({
 });
 
 await buildCli("dist-cli/reels.mjs");
+await buildBlogOutreach("dist-cli/blog-outreach.js");

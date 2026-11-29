@@ -1,0 +1,135 @@
+// bun test pipelines/blog-outreach-bun — neighbor_sync.py's paths: file input, status updates (only a
+// complete read lowers a status), dry run, the Aside call and its failures, and the CLI output.
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { openDb } from "./bun-sqlite";
+import type { Db } from "./db";
+import { neighborSyncMain, neighborTask, parseSync, plan } from "./neighbor-sync";
+import * as outreach from "./outreach";
+import * as w from "./workflow";
+
+const here = import.meta.dir;
+let root: string;
+let dbFile: string;
+let db: Db;
+let calls: string[][];
+let answer: w.ExecResult;
+
+beforeEach(() => {
+  root = mkdtempSync(path.join(tmpdir(), "outreach-sync-"));
+  dbFile = path.join(root, "outreach.sqlite");
+  db = openDb(dbFile);
+  for (const [blog, status] of [["a_mutual", "mutual"], ["b_req", "requested"], ["c_req", "requested"], ["d_none", "none"]]) outreach.setNeighbor(db, blog, status);
+  calls = [];
+  answer = { code: 0, stdout: new Uint8Array(), stderr: new Uint8Array() };
+});
+afterEach(() => {
+  db.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+const deps = (config: Partial<w.WorkflowConfig> = {}): w.Deps => ({
+  env: {},
+  dbFile,
+  commentsFile: path.join(root, "blog-comments.json"),
+  open: openDb,
+  config: { file: "cfg", kakaoCli: "/fake/kakao", asideCli: "/fake/aside", naverBlogId: "example_owner", asideAccount: "acct", asideProfile: "profile", asideModelFile: "/m", model: "test-model", ...config },
+  now: () => Date.now(),
+  randrange: () => 0,
+  sleep: async () => {},
+  exec: async (argv) => {
+    calls.push(argv);
+    return answer;
+  },
+  httpGet: async () => {
+    throw new Error("live HTTP");
+  },
+  tokenHex: () => "0".repeat(24),
+  reels: ["/fake/reels"],
+});
+const line = (data: Record<string, unknown>) => JSON.stringify(data);
+const statuses = () => Object.fromEntries(db.all<{ blog_id: string; neighbor_status: string }>("SELECT blog_id, neighbor_status FROM blogs ORDER BY blog_id").map((row) => [row.blog_id, row.neighbor_status]));
+async function sync(options: { dryRun?: boolean; fromFile?: string }, config: Partial<w.WorkflowConfig> = {}) {
+  let out = "";
+  const code = await neighborSyncMain({ dryRun: options.dryRun ?? false, fromFile: options.fromFile }, deps(config), (text) => (out += text));
+  return { code, out: JSON.parse(out) };
+}
+function saved(text: string) {
+  const file = path.join(root, "aside.txt");
+  writeFileSync(file, text);
+  return file;
+}
+
+test("the last {\"mutual\" line is read; requested drops mutual ids; a count mismatch is incomplete", () => {
+  const output = [
+    "도구 로그 {\"mutual\": [\"ignored\"]}",
+    "  " + line({ mutual: ["x"], requested: [], complete: true }),
+    line({ mutual: ["a", "b"], requested: ["b", "c"], mutual_total_shown: 2, complete: true, note: "메모" }) + "\x1b[0m",
+    "",
+  ].join("\n");
+  const [mutual, requested, complete, note] = parseSync(output);
+  expect([[...mutual], [...requested], complete, note]).toEqual([["a", "b"], ["c"], true, "메모"]);
+  expect(parseSync(line({ mutual: ["a"], requested: [], mutual_total_shown: 3, complete: true }))[2]).toBe(false);
+  expect(parseSync(line({ mutual: ["a"], requested: [], complete: "true" }))[2]).toBe(false);
+  expect(parseSync(line({ mutual: [], requested: [], complete: true, note: null }))[3]).toBe("None");
+  expect(parseSync(line({ mutual: [], requested: [], complete: true, note: "가".repeat(300) }))[3]).toBe("가".repeat(200));
+  for (const [text, error] of [
+    ["완료했습니다", "IndexError: list index out of range"],
+    [line({ mutual: ["bad id"], requested: [] }), "ValueError: bad mutual"],
+    [line({ mutual: [], requested: "c" }), "ValueError: bad requested"],
+  ]) {
+    let message = "";
+    try {
+      parseSync(text);
+    } catch (failure) {
+      message = `${(failure as Error).name}: ${(failure as Error).message}`;
+    }
+    expect(message).toBe(error);
+  }
+});
+
+test("a complete read from a file updates statuses, and lowers those no longer listed", async () => {
+  const file = saved("Aside 결과\n" + line({ mutual: ["a_mutual", "b_req"], requested: ["e_new"], mutual_total_shown: 2, complete: true, note: "끝까지 읽음" }));
+  expect(plan(db, new Set(["a_mutual", "b_req"]), new Set(["e_new"]), true)).toEqual(new Map([["b_req", "mutual"], ["e_new", "requested"], ["c_req", "none"]]));
+  const result = await sync({ fromFile: file });
+  expect(result).toEqual({
+    code: 0,
+    out: { ok: true, dry_run: false, complete: true, seen: { mutual: 2, requested: 1 }, changes: { mutual: 1, requested: 1, none: 1 }, to_none: ["c_req"], to_requested: ["e_new"], note: "끝까지 읽음" },
+  });
+  expect(statuses()).toEqual({ a_mutual: "mutual", b_req: "mutual", c_req: "none", d_none: "none", e_new: "requested" });
+  expect(calls).toEqual([]);
+});
+
+test("an incomplete read only raises; a dry run stores nothing", async () => {
+  const file = saved(line({ mutual: ["b_req"], requested: [], complete: false, note: "2페이지에서 멈춤" }));
+  const dry = await sync({ fromFile: file, dryRun: true });
+  expect(dry.out).toEqual({ ok: true, dry_run: true, complete: false, seen: { mutual: 1, requested: 0 }, changes: { mutual: 1, requested: 0, none: 0 }, to_none: [], to_requested: [], note: "2페이지에서 멈춤" });
+  expect(statuses().b_req).toBe("requested");
+  await sync({ fromFile: file });
+  expect(statuses()).toEqual({ a_mutual: "mutual", b_req: "mutual", c_req: "requested", d_none: "none" });
+});
+
+test("Aside reads the lists with the configured account, and its failures are reported", async () => {
+  answer = { code: 0, stdout: new TextEncoder().encode(line({ mutual: ["a_mutual"], requested: ["b_req", "c_req"], complete: true })), stderr: new Uint8Array() };
+  expect((await sync({})).out.changes).toEqual({ mutual: 0, requested: 0, none: 0 });
+  expect(calls).toEqual([["/fake/aside", "exec", "--account", "acct", "--profile", "profile", "-m", "test-model", neighborTask("example_owner")]]);
+  expect(neighborTask("example_owner")).toStartWith("읽기 전용. example_owner로 로그인된 네이버 블로그의 이웃관리");
+  answer = { code: 2, stdout: new Uint8Array(), stderr: new Uint8Array() };
+  expect(await sync({})).toEqual({ code: 1, out: { ok: false, error: "ValueError: Aside 실행 실패" } });
+  const missing = await sync({}, { asideProfile: undefined, file: "/cfg.json" });
+  expect(missing).toEqual({ code: 1, out: { ok: false, error: "ValueError: 설정 누락: asideProfile (/cfg.json)" } });
+  const gone = await sync({ fromFile: path.join(root, "nope.txt") });
+  expect(gone).toEqual({ code: 1, out: { ok: false, error: `FileNotFoundError: [Errno 2] No such file or directory: '${path.join(root, "nope.txt")}'` } });
+});
+
+test("the CLI takes neighbor_sync.py's options and prints its JSON line", () => {
+  const file = saved(line({ mutual: ["z_new"], requested: [], complete: false, note: "" }));
+  const run = (...args: string[]) => spawnSync(process.execPath, [path.join(here, "cli.ts"), "--db", dbFile, "neighbor-sync", ...args], { encoding: "utf8", env: { ...process.env, REELS_USER_DATA: root } });
+  const dry = run("--dry", "--from-file", file);
+  expect([dry.status, dry.stdout, dry.stderr]).toEqual([0, '{"ok": true, "dry_run": true, "complete": false, "seen": {"mutual": 1, "requested": 0}, "changes": {"mutual": 1, "requested": 0, "none": 0}, "to_none": [], "to_requested": [], "note": ""}\n', ""]);
+  const wrong = run("--from-file");
+  expect([wrong.status, wrong.stderr.split("\n")[1]]).toEqual([2, "blog-outreach: error: argument --from-file: expected one argument"]);
+});

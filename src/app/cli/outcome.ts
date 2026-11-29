@@ -92,6 +92,17 @@ const localRules: Record<string, Rule> = {
     retry: "no",
     writeOutcome: "not_applied",
   },
+  // reels blog-outreach: bun or the bundled records program is missing; nothing ran.
+  BUN_NOT_FOUND: {
+    exitCode: exitCodes.localIo,
+    retry: "no",
+    writeOutcome: "not_applied",
+  },
+  RUNNER_NOT_FOUND: {
+    exitCode: exitCodes.localIo,
+    retry: "no",
+    writeOutcome: "not_applied",
+  },
   PREPARE_FAILED: {
     exitCode: exitCodes.localIo,
     retry: "inspect_first",
