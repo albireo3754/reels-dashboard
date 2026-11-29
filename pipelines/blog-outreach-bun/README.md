@@ -102,7 +102,7 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 ## 검사
 
 ```sh
-npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test pipelines/blog-outreach-bun
+npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test --timeout 60000 pipelines/blog-outreach-bun
 ```
 
 - `outreach.test.ts`: `test_outreach.py`의 모든 시나리오와 URL·시각·JSON·인자 규칙, 내장 SQL과 Python 파일의 동일성(파일이 있을 때).

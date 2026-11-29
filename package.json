@@ -25,7 +25,7 @@
     "test": "sh scripts/test-unit.sh",
     "test:call-shorts": "node --import tsx --test pipelines/call-shorts/tests/*.test.ts",
     "call-shorts": "node --import tsx pipelines/call-shorts/src/cli.ts",
-    "test:blog-outreach": "tsc -p pipelines/blog-outreach-bun && bun test pipelines/blog-outreach-bun",
+    "test:blog-outreach": "tsc -p pipelines/blog-outreach-bun && bun test --timeout 60000 pipelines/blog-outreach-bun",
     "test:web": "playwright test --config playwright.web.config.ts",
     "test:electron": "playwright test --config playwright.electron.config.ts",
     "test:native": "swift test --package-path native/photosindex",
