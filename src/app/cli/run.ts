@@ -34,6 +34,13 @@ import {
   autopilotValueWords,
   autopilotWords,
 } from "./autopilot";
+import {
+  blogOutreachCommand,
+  blogOutreachHelp,
+  blogOutreachUsage,
+  blogOutreachValueWords,
+  blogOutreachWords,
+} from "./blog-outreach";
 import { runtimeCheck, setupChecks, type Check } from "./doctor";
 import { reportCommand, reportHelp, reportOptions, reportUsage } from "./report";
 import {
@@ -122,7 +129,13 @@ type Scope = {
  * forms set it (`help --plain`, `tools --plain`, `completion`); failures are
  * always JSON.
  */
-type Success = { tool?: ToolName; data: unknown; raw?: string };
+type Success = {
+  tool?: ToolName;
+  data: unknown;
+  raw?: string;
+  /** A child process already wrote this command's stdout (`blog-outreach`): print nothing, exit with this. */
+  exitCode?: number;
+};
 
 const shellArg = (value: unknown) => {
   const text = String(value);
@@ -916,7 +929,7 @@ Render:  reels start-render --project-id <id> --expected-updated-at <rev> --targ
 Resume:  reels get-render-job --job-id <id> --wait
 Any:     reels call <tool> --input - < input.json
 Copy:    reels prepare-media --list | reels prepare-media --help
-No app:  reels report (progress as one HTML file) | reels collect-instagram-insights --source manual
+No app:  reels report (progress as one HTML file) | reels collect-instagram-insights --source manual | reels blog-outreach --help
 Env:     REELS_USER_DATA selects the app profile.
 Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first.
 Agents: reels help agent prints the usage guide for this version.`;
@@ -1061,6 +1074,24 @@ const autopilotBuiltin = {
       scope,
     ),
 } satisfies Builtin;
+const blogOutreachBuiltin = {
+  name: "blog-outreach",
+  usage: blogOutreachUsage,
+  help: blogOutreachHelp,
+  summary:
+    "Blog neighbor outreach records (SQLite via bun): ingest, score, candidates, select, result. Works without the app.",
+  completions: blogOutreachWords,
+  completionValues: blogOutreachValueWords,
+  run: async (args, { io, scope }): Promise<Success> => {
+    const result = await blogOutreachCommand(args, {
+      env: io.env,
+      script: io.script,
+      execPath: process.execPath,
+      execArgv: process.execArgv,
+    }, scope);
+    return "exitCode" in result ? { data: null, exitCode: result.exitCode } : result;
+  },
+} satisfies Builtin;
 const reportBuiltin = {
   name: "report",
   usage: reportUsage,
@@ -1133,6 +1164,7 @@ export const builtins: readonly Builtin[] = [
   prepareMediaCommand,
   collectInstagramCommand,
   autopilotBuiltin,
+  blogOutreachBuiltin,
   reportBuiltin,
   helpCommand,
   completionCommand,
@@ -1309,11 +1341,12 @@ export async function run(argv: string[], io: CliIO): Promise<number> {
   };
   try {
     // The race ends the command even if what it was doing cannot be aborted.
-    const { tool, data, raw } = await Promise.race([
+    const { tool, data, raw, exitCode } = await Promise.race([
       route(argv, io, scope),
       signals.raised,
     ]);
     signals.stop();
+    if (exitCode !== undefined) return exitCode;
     // Text for people goes through the same writer, so a failed write still exits 11.
     if (raw !== undefined) io.stdout(raw.endsWith("\n") ? raw : raw + "\n");
     else write({ ok: true, ...(tool ? { tool } : {}), data });

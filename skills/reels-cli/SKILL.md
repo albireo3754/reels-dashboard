@@ -5,7 +5,7 @@ description: Operate a running Reels Dashboard app from a shell with the `reels`
 
 # Reels CLI
 
-Most `reels` commands call the running Reels Dashboard app through the same private socket tools as MCP. The app owns projects, Photos access and render jobs. `prepare-media`, `collect-instagram-insights` and `report` work directly with local files without the app. The CLI has no queue or retry logic, and it never launches the app. If `reels` is not on `PATH`, run `node <repo>/dist-cli/reels.mjs` instead.
+Most `reels` commands call the running Reels Dashboard app through the same private socket tools as MCP. The app owns projects, Photos access and render jobs. `prepare-media`, `collect-instagram-insights`, `report`, `autopilot` and `blog-outreach` work directly with local files without the app. The CLI has no queue or retry logic, and it never launches the app. If `reels` is not on `PATH`, run `node <repo>/dist-cli/reels.mjs` instead.
 
 ## Start
 
@@ -94,6 +94,10 @@ On `INSTAGRAM_AUTH`, ask Codex to help renew the Instagram read token through th
 ## After-work autopilot
 
 `reels autopilot status|inbox|tick|today|run --manual <key>|resolve|pause|resume|refresh-linear [--dry-run]|connect-linear|disconnect-linear` reads the Linear copy and Dashboard queue without the app: at most 3 automatic reservations, nothing starts while 3 or more items wait for review, manual runs are unlimited, `today` shows the one item to look at, `inbox` lists every review item with what holds it, where it closes and what a local `resolve` would leave (read-only, `data.text` is a short phone summary). `reels autopilot tick --dry-run` changes nothing. `refresh-linear` reads Linear without a model through a Keychain API key (service `reels-dashboard-linear`); `connect-linear` runs only in a terminal and never takes the key as an argument, so do not ask the user to paste it. See `docs/autopilot.md`.
+
+## Blog outreach records
+
+`reels blog-outreach init|ingest|candidates|score|select|result|neighbor|export` keeps the blog neighbor outreach records (collected chat messages, scored posts, picks and their outcomes) in one private SQLite file, `<profile>/blog-outreach/outreach.sqlite` (`--db` or `REELS_OUTREACH_DB` to choose another). It runs with `bun` (`REELS_BUN`, then `PATH`, then `~/.bun/bin/bun`; `BUN_NOT_FOUND` exits 11) and never contacts Naver or KakaoTalk. Its stdout is the records' own line, not a reels document: `{"ok": true, "data": …}`, a rejection is `ok: false` with exit 1, and an argument error exits 2 with usage on stderr. `select` excludes the blog until `result --result failed|skipped`; record `partial` whenever anything reached Naver. `reels blog-outreach --help` lists every option. See `pipelines/blog-outreach-bun/README.md`.
 
 ## Built-in schedules
 
