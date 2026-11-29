@@ -23,6 +23,7 @@ import {
   select,
 } from "./outreach";
 import { dumps } from "./pyjson";
+import { neighborSyncMain } from "./neighbor-sync";
 import { createDeps, errorParts, workflowMain } from "./workflow";
 
 export type Driver = { open(file: string): Db; openReadonly(file: string): Db };
@@ -88,9 +89,16 @@ const commands: Record<string, Spec> = {
     options: {},
     positionals: [{ name: "token" }, { name: "grades", rest: true }],
   },
+  "neighbor-sync": {
+    help: "Weekly full read of the blog's neighbor lists (neighbor_sync.py): Aside reads them, or --from-file.",
+    options: {
+      "dry-run": { type: "boolean", help: "print the changes without storing them" },
+      "from-file": { type: "string", metavar: "FROM_FILE", help: "saved Aside output instead of running Aside" },
+    },
+  },
 };
 /** Commands with run.py's plain-text output instead of the {"ok": …} line. */
-const workflowCommands = new Set(["start", "vote"]);
+const workflowCommands = new Set(["start", "vote", "neighbor-sync"]);
 const aliases: Record<string, string> = { finish: "result" };
 export const commandNames = [...Object.keys(commands), ...Object.keys(aliases)];
 
@@ -117,14 +125,14 @@ function helpText(command?: string) {
   if (!command) {
     lines.push(
       "Blog neighbor outreach. The records (init … export) only store; start and vote run the scheduled",
-      "outreach (KakaoTalk room, public posts, Aside) as run.py did.",
+      "outreach (KakaoTalk room, public posts, Aside) as run.py did; neighbor-sync is neighbor_sync.py.",
       "",
       "commands:",
     );
     for (const [name, spec] of Object.entries(commands)) lines.push(`  ${name.padEnd(12)}${spec.help}`);
     lines.push("", "options:");
     for (const [name, option] of Object.entries(globalOptions)) lines.push(`  ${optionUsage(name, option).padEnd(22)}${option.help}`);
-    lines.push("", "Record commands print one JSON line: exit 0 on success, 1 on a rejected request.", "start and vote print run.py's plain report: exit 0, or 1 after a stop or a failure.");
+    lines.push("", "Record commands print one JSON line: exit 0 on success, 1 on a rejected request.", "start and vote print run.py's plain report: exit 0, or 1 after a stop or a failure. neighbor-sync prints one JSON line.");
   } else {
     lines.push(commands[command].help);
     const entries = Object.entries(commands[command].options);
@@ -269,6 +277,8 @@ export function main(argv: string[], io: Io, driver: Driver): number | Promise<n
   if (workflowCommands.has(parsed.command)) {
     const commentsFile = expandUser(String(parsed.values.comments ?? profilePath(io.env) + "/blog-comments.json"), io.env);
     const deps = createDeps({ env: io.env, dbFile: file, commentsFile, open: driver.open });
+    if (parsed.command === "neighbor-sync")
+      return neighborSyncMain({ dryRun: parsed.values["dry-run"] === true, fromFile: parsed.values["from-file"] as string | undefined }, deps, io.stdout);
     return workflowMain(parsed.command as "start" | "vote", parsed.positionals, deps, io.stdout);
   }
   if (parsed.command === "export") {

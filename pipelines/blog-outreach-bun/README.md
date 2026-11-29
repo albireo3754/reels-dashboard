@@ -27,6 +27,7 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 | `export posts\|actions` | `export.py posts\|actions` | 뷰 한 행당 JSON 한 줄(읽기 전용 연결) |
 | `start <예약 시각\|manual\|dry-run>` | `run.py start` | 평문 한 줄(평가표면 JSON 한 줄) |
 | `vote <토큰> <점수들...>` | `run.py vote` | 평문 한 줄 |
+| `neighbor-sync [--dry-run] [--from-file F]` | `neighbor_sync.py` | `{"ok": true, "dry_run", "complete", "seen", "changes", "to_none", "to_requested", "note"}` 한 줄, 실패는 `{"ok": false, "error"}` + exit 1 |
 
 - 공통 옵션 `--db`(또는 `REELS_OUTREACH_DB`), `--comments`(기본 `<profile>/blog-comments.json`). DB 기본 경로는 `<profile>/blog-outreach/outreach.sqlite`이고 `<profile>`은 `REELS_USER_DATA` 또는 `~/Library/Application Support/Reels Dashboard`다. 새로 만드는 폴더는 0700, 파일은 0600.
 - 출력은 Python의 `json.dumps(ensure_ascii=False)`와 같은 바이트다(`", "`·`": "` 구분자, REAL 열은 `9.0`처럼 실수 표기). 성공 `{"ok": true, "data": …}`, 거절 `{"ok": false, "error": "<Python 예외 이름>: <메시지>"}` + exit 1, 인자 오류는 stderr에 usage + exit 2.
@@ -41,6 +42,13 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 - 게이트(같은 `BEGIN IMMEDIATE` 안에서 다시 확인): 서로이웃 200명 전에는 30분 회차마다 1건, 보낸 신청 대기 20명 이상이면 대기. 200명 이후에는 KST 12·14·16·18·20·22시, 하루 5건, 2시간에 1건. `skipped`(네이버에서 아무것도 안 함)는 횟수에 넣지 않는다.
 - 선정 뒤 Aside(`aside exec --account … --profile … -m <모델> <지시>`)가 글 하나를 처리하고, 마지막 JSON 줄만 결과로 읽는다. 댓글은 재열기·작성자·전문 일치가 모두 확인될 때만 완료로 보고, 확인이 안 되면 읽기 전용 재확인을 한 번 더 한다. 확인된 댓글만 `reels create-blog-comment --input -`로 앱에 기록한다(`REELS_CLI` → `~/.local/bin/reels`). Aside가 손대지 않고 끝낸 글은 제외(`filtered`)하고 다음 후보로, 한 회차에 최대 3건.
 - 출력은 run.py와 같다. 멈춤(`Stop`)은 그 문구 + exit 1, 예상 밖 오류는 DB 폴더 `workflow-errors.log`에 스택을 남기고 `처리 중단 (<예외>: <메시지 120자>). 상세: <로그>. 자동 재시도 금지.` + exit 1.
+
+## 주간 이웃 동기화 (neighbor-sync, neighbor_sync.py와 대응)
+
+- Aside가 이웃관리의 서로이웃 목록과 보낸 신청 목록을 읽기 전용으로 끝까지 읽고 마지막 `{"mutual"…` JSON 줄을 남긴다. `--from-file`이면 저장된 출력을 쓰고 Aside를 부르지 않는다.
+- 서로이웃은 `mutual`, 보낸 신청은 `requested`(서로이웃과 겹치면 뺀다)로 올린다. 두 목록을 끝까지 읽었고(`complete: true`) 보인 총수가 맞을 때만, 목록에 없는 `requested`·`mutual`을 `none`으로 내린다.
+- `--dry-run`은 바뀔 내용만 출력한다. 원본처럼 DB는 연다(없으면 만든다).
+- Aside 호출에는 `naverBlogId`·`asideAccount`·`asideProfile`·`asideModelFile` 설정이 필요하다(없으면 `ValueError: 설정 누락 …`). 타임아웃 30분.
 
 ### 설정 (workflow-config.json)
 
@@ -72,20 +80,23 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 |---|---|
 | `run.py start <예약 시각>` | `reels blog-outreach start <예약 시각>` |
 | `run.py vote <토큰> <점수들>` | `reels blog-outreach vote <토큰> <점수들>` |
+| `neighbor_sync.py [--dry-run] [--from-file F]` (월요일 09시 흐름) | `reels blog-outreach neighbor-sync [--dry-run] [--from-file F]` |
 
 준비:
 1. 이 커밋이 `main`에 머지되고 `reels`(`~/.local/bin/reels` 또는 앱 번들 CLI)가 `blog-outreach start`를 아는 빌드여야 한다. `reels blog-outreach start dry-run`이 `예약 회차 밖이거나 테스트 입력으로 건너뜀`을 출력하고 exit 0이면 된다.
 2. DB 폴더(`<profile>/blog-outreach/`)에 `workflow-config.json`을 만들고 `run.py` 상단 상수(방·계정·프로필·모델 스위치 경로)와 같은 값을 넣는다(위「설정」). bun이 `REELS_BUN`·`PATH`·`~/.bun/bin/bun` 중 하나에 있어야 한다.
 3. 대기 중인 평가표가 없을 때(`workflow-pending/`에 2시간 안의 `vote-*.json` 없음) `start`와 `vote`를 함께 바꾼다.
 
-롤백: 워크플로우 명령을 `run.py start`·`run.py vote`로 되돌린다. DB·`workflow-pending/vote-*.json`·`workflow-errors.log`는 형식과 위치가 같아서 상태가 그대로 이어진다(한쪽이 만든 평가표를 다른 쪽이 받아도 되지만, 바꿀 때는 위 3번처럼 쌍으로 바꾼다). `workflow-config.json`은 Python이 읽지 않으니 남겨 둬도 된다.
+`neighbor-sync`는 start·vote와 따로 바꿔도 된다(상태를 남기지 않는다). 바꾸기 전에 `--dry-run`으로 두 쪽 출력을 비교해 볼 수 있다.
+
+롤백: 워크플로우 명령을 `run.py start`·`run.py vote`·`neighbor_sync.py`로 되돌린다. DB·`workflow-pending/vote-*.json`·`workflow-errors.log`는 형식과 위치가 같아서 상태가 그대로 이어진다(한쪽이 만든 평가표를 다른 쪽이 받아도 되지만, 바꿀 때는 위 3번처럼 쌍으로 바꾼다). `workflow-config.json`은 Python이 읽지 않으니 남겨 둬도 된다.
 
 ## 구조
 
 - `db.ts`: `Db` 인터페이스(위치형 `?`, exec/run/get/all), 경로 규칙, `BEGIN IMMEDIATE` 트랜잭션, 마이그레이션 적용. `migrations.ts`: Python `migrations/*.sql`의 바이트 동일 사본(번들 내장).
 - `bun-sqlite.ts`: 유일한 Bun 전용 파일. `busy_timeout 10000`, `foreign_keys ON`. 다른 드라이버(`node:sqlite`)를 붙일 때는 이 파일 하나만 더 만들면 된다.
 - `outreach.ts`: 업무 로직(런타임 중립). `command.ts`: 인자·출력. `pyjson.ts`: Python식 JSON. `cli.ts`: Bun 진입점.
-- `workflow.ts`: `run.py` 이식(start·vote, 게이트, Aside 결과 해석). `html-preview.ts`: `run.py`의 `Preview`와 그것이 쓰는 만큼의 `html.parser`. `pystr.ts`: Python 문자열 규칙(공백, 코드 포인트 길이·자르기, splitlines, repr).
+- `workflow.ts`: `run.py` 이식(start·vote, 게이트, Aside 결과 해석). `neighbor-sync.ts`: `neighbor_sync.py` 이식. `html-preview.ts`: `run.py`의 `Preview`와 그것이 쓰는 만큼의 `html.parser`. `pystr.ts`: Python 문자열 규칙(공백, 코드 포인트 길이·자르기, splitlines, repr).
 - 빌드: `npm run build:desktop`이 `dist-cli/blog-outreach.js`를 만든다(`bun build --target bun`, bun이 없으면 esbuild로 같은 단일 파일). 앱 패키지에는 `Resources/cli/blog-outreach.js`로 들어간다.
 
 ## 검사
@@ -119,6 +130,7 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test pi
 | `test_partial_and_inconsistent_aside_result` | partial and inconsistent Aside result |
 | `test_iso_z_timestamps_parse_cleanly` | ISO Z timestamps parse cleanly |
 | (이식본 추가) | 미확인 댓글 재확인·Dashboard 기록 실패, Aside가 손대지 않은 글 제외 후 다음 후보, Aside 실행 실패, 평가표 파일·일회성·만료·정리·오류 로그, 미리보기 재시도·404·리다이렉트, 수집 실패 경로, 분산 대기·늦은 깨어남·manual·200명 이후 시간대, 설정 누락, 지시문, 숫자·HTML 규칙 |
+- `neighbor-sync.test.ts`: 목록 줄 해석(마지막 줄, ANSI, 총수 불일치, 잘못된 ID), 파일 입력 상태 갱신, 불완전한 읽기·dry run, 가짜 Aside 호출·실패·설정 누락, CLI 출력. `neighbor-sync-compat.test.ts`: `neighbor_sync.py`와 이식본이 같은 저장 출력(`--from-file`, dry run 포함)으로 같은 DB 사본을 갱신해 출력·종료 코드·상태가 같은지 본다(Aside는 부르지 않는다).
 - 타입: 저장소 tsconfig 밖에 있어 `npm run typecheck`에 들어가지 않는다. `bun-env.d.ts`에 쓰는 만큼의 `bun:sqlite`·`bun:test` 선언을 두고 저장소의 `tsc`로 검사한다.
 
 ## 알려진 차이
@@ -126,6 +138,7 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test pi
 - `message_id`가 실수(`1.0`)나 객체면 Python `str()`과 문자열이 달라 메시지 해시가 다를 수 있다(정수·문자열은 같다).
 - 시각 파싱은 `datetime.fromisoformat`의 흔한 형식(확장·기본형, 소수 초, `Z`·`±HH[:MM[:SS]]`)만 받는다. 주 단위 날짜(`2026-W48-1`) 등은 거절한다.
 - JSON 입력의 `NaN`·`Infinity` 리터럴은 Python은 읽고 Bun은 거절한다.
+- `neighbor-sync`: neighbor_sync.py가 잡지 않던 예외(SQLite 오류 등)도 `{"ok": false, "error"}` 줄로 낸다. `mutual_total_shown`이 `3.0`처럼 실수 표기면 Python은 정수가 아니라 보고 비교하지 않지만 이식본은 3과 비교한다.
 - `start`·`vote`: run.py가 잡지 않던 예외(AttributeError·IndexError 등, Python은 traceback만 남기고 exit 1)도 같은 `처리 중단 …` 줄과 로그로 처리한다. Python 예외 이름은 같게 맞추지만 JSON 해석 오류의 메시지 문구는 런타임마다 다르다.
 - 공개 페이지 파서는 `run.py`가 읽는 범위(태그·속성·본문·script/style 원문)만 따른다. 이름 있는 문자 참조는 블로그 글에 흔한 것만 알고, 나머지는 그대로 둔다. 요청은 urllib과 같은 `User-Agent`로 보낸다.
 - 운영 값(방·블로그 ID·Aside 계정·프로필·모델 스위치 경로)은 코드 상수가 아니라 `workflow-config.json`에서 읽는다(공개 저장소라서).

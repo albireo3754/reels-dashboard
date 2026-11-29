@@ -11,8 +11,8 @@ import { constants as osConstants, homedir } from "node:os";
 import path from "node:path";
 import { CliError, type ErrorDetails } from "./outcome";
 
-export const blogOutreachCommands = ["init", "ingest", "candidates", "score", "select", "result", "finish", "neighbor", "export", "start", "vote"] as const;
-export const blogOutreachUsage = "reels blog-outreach <init|ingest|candidates|score|select|result|neighbor|export|start|vote> [options]";
+export const blogOutreachCommands = ["init", "ingest", "candidates", "score", "select", "result", "finish", "neighbor", "export", "start", "vote", "neighbor-sync"] as const;
+export const blogOutreachUsage = "reels blog-outreach <init|ingest|candidates|score|select|result|neighbor|export|start|vote|neighbor-sync> [options]";
 export const blogOutreachHelp = `Usage: ${blogOutreachUsage}
 Blog neighbor outreach in one SQLite file. The record commands only store; start and vote run the
 scheduled outreach (KakaoTalk room, public posts, Aside) with run.py's plain-text report.
@@ -30,6 +30,9 @@ scheduled outreach (KakaoTalk room, public posts, Aside) with run.py's plain-tex
   start <ISO time|manual|dry-run>           Scheduled run: waits 0-30 min, collects the room, previews new posts,
                                             prints a ballot (JSON) or the pick's report. dry-run touches nothing.
   vote <token> <grades...>                  Grade a ballot (e.g. 54E 00H), then Aside handles the best post.
+  neighbor-sync [--dry-run] [--from-file <path>]
+                                            Weekly full read of the neighbor lists by Aside (or a saved output);
+                                            only a complete read lowers a status. Prints one JSON line.
 Options for every command: --db <file> (or REELS_OUTREACH_DB), --comments <blog-comments.json>.
 The default database is <profile>/blog-outreach/outreach.sqlite; REELS_USER_DATA selects the profile.
 Output is the records' own contract, as pipelines/blog-outreach/outreach.py printed it: one
@@ -39,8 +42,8 @@ goes to workflow-errors.log next to the database). Their KakaoTalk room, blog id
 from workflow-config.json next to the database (see pipelines/blog-outreach-bun/README.md).
 Runs with bun: REELS_BUN, then PATH, then ~/.bun/bin/bun. Works without the app.
 Example: reels blog-outreach candidates --limit 1`;
-const valueOptions = ["--db", "--comments", "--file", "--limit", "--post-url", "--action-id", "--result", "--comment-file", "--neighbor-status", "--note", "--blog-id", "--status"];
-export const blogOutreachWords = () => [...blogOutreachCommands, "posts", "actions", ...valueOptions, "--unscored", "--help"];
+const valueOptions = ["--db", "--comments", "--file", "--limit", "--post-url", "--action-id", "--result", "--comment-file", "--neighbor-status", "--note", "--blog-id", "--status", "--from-file"];
+export const blogOutreachWords = () => [...blogOutreachCommands, "posts", "actions", "dry-run", "manual", ...valueOptions, "--unscored", "--dry-run", "--help"];
 export const blogOutreachValueWords = () => valueOptions;
 
 /** Where the outreach program and bun live. */
