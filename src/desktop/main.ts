@@ -12,6 +12,8 @@ import { AutopilotStore, processAlive, processStartTime } from "../shared/lib/au
 import { computeAutopilotView } from "../shared/autopilot";
 import { InstagramInsightsStore } from "../shared/lib/instagram-insights-store";
 import { instagramConnectionInput } from "../shared/instagram-insights";
+import { YoutubeMetricsStore } from "../shared/lib/youtube-metrics-store";
+import { emptyYoutubeState } from "../shared/youtube-metrics";
 import {InputFormWindows} from "./input-form-window";
 import { sha256Hex } from "../shared/lib/hash";
 import { ExecutionLogs } from "../shared/lib/execution-logs";
@@ -350,6 +352,13 @@ async function awaitReady() {
     if (["instagram-history.json", "instagram-connection.json", "instagram-collection.lock"].includes(String(file)))
       emit("instagram:changed", null);
   });
+  const youtubeMetrics = new YoutubeMetricsStore(root);
+  // Test fixtures never read the real credential or channel.
+  const youtube = {
+    get: (input?: unknown) => (fixture ? Promise.resolve(emptyYoutubeState()) : youtubeMetrics.get(input ?? {})),
+    refresh: () => (fixture ? Promise.resolve(emptyYoutubeState()) : youtubeMetrics.refresh()),
+    setWatch: (watch: unknown) => (fixture ? Promise.resolve(emptyYoutubeState()) : youtubeMetrics.setWatch(watch)),
+  };
   const refreshInstagramInsights = () => fixture ? demo.instagramInsights!.refresh() : instagramInsights.startRefresh();
   const clipUpload = new ClipUpload(contentLibrary, async bytes => {
     const image = nativeImage.createFromBuffer(Buffer.from(bytes));
@@ -697,7 +706,7 @@ async function awaitReady() {
       : dialog.showMessageBoxSync(options);
   };
   const workBusy = () =>
-    activeOperations > 0 || shutdown.busy || editorService.busy || slowmo.busy || cardNews.busy || icloudDelivery.busy || downloads.busy || instagramInsights.busy;
+    activeOperations > 0 || shutdown.busy || editorService.busy || slowmo.busy || cardNews.busy || icloudDelivery.busy || downloads.busy || instagramInsights.busy || youtubeMetrics.busy;
   const confirmAbortJobs = () =>
     messageBox({
       type: "warning",
@@ -1184,6 +1193,18 @@ async function awaitReady() {
     const [snapshot, dashboard, config, state] = await Promise.all([planning.get(), store.load(), autopilot.readConfig(), autopilot.readState()]);
     return computeAutopilotView({ planning: snapshot, projects: dashboard.projects, state, config, now: new Date(), probe: { isAlive: processAlive, startedAt: processStartTime } });
   });
+  handle("youtube:get", (input: unknown) => youtube.get(input));
+  handle("youtube:refresh", () => youtube.refresh());
+  handle("youtube:watch", (watch: unknown) => youtube.setWatch(watch));
+  handle("youtube:connect", async () => {
+    if (fixture) return emptyYoutubeState();
+    const selected = await dialog.showOpenDialog({
+      title: "YouTube 조회용 인증 파일 선택 (authorized user JSON)",
+      properties: ["openFile", "showHiddenFiles"],
+    });
+    if (selected.canceled || !selected.filePaths[0]) return null;
+    return youtubeMetrics.connect(selected.filePaths[0]);
+  });
   handle("instagram:get", (input: unknown) => fixture ? demo.instagramInsights!.get() : instagramInsights.get(input ?? {}));
   handle("instagram:topics", (input: unknown) => fixture ? demo.instagramInsights!.setTopics(input as Record<string,string>) : instagramInsights.setTopics(input));
   handle("instagram:refresh", refreshInstagramInsights);
@@ -1565,6 +1586,7 @@ async function awaitReady() {
       edits: { request: (name, input) => shutdown.track(() => edits.request(name, input)) },
       coverPreferences,
       planning,
+      youtubeMetrics: youtube,
       instagramInsights: { get: input => instagramInsights.get(input), refresh: refreshInstagramInsights, setTopics: input => instagramInsights.setTopics(input) },
       clipUpload: { create: createClipBundle },
       gif: { convert: convertGif },

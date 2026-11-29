@@ -19,7 +19,7 @@ export const toolGroups = {
   blog: "Naver blog references, comment records and GIF motion clips.",
   planning: "Calendar and Linear snapshots, weekly goals, posting queue (blog and video).",
   edits: "Edits app automation through Dashboard main and its native AX helper.",
-  insights: "Private Instagram account insights and topic labels.",
+  insights: "Private Instagram insights, topic labels and YouTube video metrics.",
   scheduler: "Built-in schedules: list, set, run now and run history.",
 } as const;
 export type ToolGroup = keyof typeof toolGroups;
@@ -28,6 +28,9 @@ export const toolGroupIds = Object.keys(toolGroups) as ToolGroup[];
 /** Exactly one group per tool; a tool added to toolDefinitions fails the type check until listed here. */
 export const toolGroupOf = {
   ...Object.fromEntries(Object.keys(editsTools).map(name => [name, "edits"])) as Record<keyof typeof editsTools, "edits">,
+  reels_get_youtube_metrics: "insights",
+  reels_refresh_youtube_metrics: "insights",
+  reels_set_youtube_watch: "insights",
   reels_get_instagram_insights: "insights",
   reels_refresh_instagram_insights: "insights",
   reels_set_instagram_topics: "insights",

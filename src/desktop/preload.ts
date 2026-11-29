@@ -46,6 +46,12 @@ const bridge: DashboardBridge = {
         invoke("meetingNotes:summarize", input),
     },
   } : {}),
+  youtubeMetrics: {
+    get: input => invoke("youtube:get", input),
+    connect: () => invoke("youtube:connect"),
+    refresh: () => invoke("youtube:refresh"),
+    setWatch: watch => invoke("youtube:watch", watch),
+  },
   instagramInsights: {
     get: input => invoke("instagram:get", input),
     connect: input => invoke("instagram:connect", input),
