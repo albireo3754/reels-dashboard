@@ -1,0 +1,8 @@
+.youtube-metrics { display: grid; gap: 12px; padding: 24px 0; }
+.youtube-metrics header { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+.youtube-metrics header h2, .youtube-metrics p { margin: 0; }
+.youtube-metrics table { width: 100%; border-collapse: collapse; }
+.youtube-metrics th, .youtube-metrics td { padding: 8px; text-align: left; border-bottom: 1px solid rgba(127, 127, 127, 0.25); }
+.youtube-metrics label { display: grid; gap: 4px; max-width: 360px; }
+.youtube-metrics button { justify-self: start; }
+.youtube-metrics [role="alert"] { color: #c0392b; }
