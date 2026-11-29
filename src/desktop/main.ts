@@ -44,6 +44,7 @@ import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
+  appendFile,
   mkdir,
   mkdtemp,
   readFile,
@@ -57,6 +58,7 @@ import { callShortsSource } from "./call-shorts";
 import { MeetingNotes, meetingContext } from "./meeting-notes";
 import { callNotesPrefixSchema, recentNotesRecordings, withImportedCallNotes } from "./notes-recordings";
 import { transcribeEpisode, episodeFiles, episodeWorkDir } from "./episode-transcription";
+import { attachApiTranscript, apiFiles } from "./episode-api-transcript";
 import { isYoutubeEpisode, isEpisodeVideo } from "../shared/episode-transcription";
 import { transcribeLocalCallRecordings } from "./call-shorts-local-stt";
 import { Workbench, PREVIEW_URL } from "./workbench";
@@ -816,8 +818,19 @@ async function awaitReady() {
         throw new Error("Untrusted IPC sender");
       return fn(...args);
     });
+  const meeting = new MeetingNotes(new MeetingCreditGuard(root));
   if (!fixture && process.platform === "darwin") {
     let transcribingEpisode = false;
+    // QA only (`tests/electron/episode-api-transcript.spec.ts`): the file holds what OpenAI
+    // would return, so the card flow runs without credits or network, and each call is
+    // recorded in `<file>.calls` for the test to read.
+    const apiFixture = process.env.REELS_EPISODE_API_FIXTURE;
+    const transcribeSource = apiFixture
+      ? async () => {
+          await appendFile(apiFixture + ".calls", "called\n");
+          return { provider: "openai" as const, text: (await readFile(apiFixture, "utf8")).trim() };
+        }
+      : (file: string, context: string) => meeting.transcribe(file, context);
     handle("episodeTranscription:run", async (id: string, linkedSource?: string) => {
       agentSession.assertWritable();
       if (transcribingEpisode) throw new Error("다른 회차 원본을 전사 중이에요.");
@@ -846,6 +859,10 @@ async function awaitReady() {
           directory = await realpath(picked.filePaths[0]);
         }
         const result = await transcribeEpisode(source, directory);
+        // Same OpenAI credit guard as meeting notes. Whisper word times stay the timing source.
+        const api = await attachApiTranscript({ source, cache: result.cache,
+          work: result.directory === directory ? directory : undefined,
+          hint: "후라이윤 유튜브 토크. " + project.title, transcribe: transcribeSource });
         const dashboard = await store.update(current => {
           const card = current.projects.find(p => p.id === id);
           if (!card) throw new Error("전사 중 회차 카드가 삭제됐어요. 결과는 작업 폴더에 저장했어요.");
@@ -853,13 +870,15 @@ async function awaitReady() {
           const file = path.basename(source);
           const outputs = episodeFiles.map(name => ({ role: "document" as const,
             label: file + " · " + name, path: path.join(result.directory, name) }));
+          if (api.status !== "skipped") outputs.push(...apiFiles.map(name => ({ role: "document" as const,
+            label: file + " · " + name, path: path.join(api.directory, name) })));
           for (const item of [{ role: "footage" as const, label: file, path: source }, ...outputs]) {
             if (!resources.some(r => r.path === item.path && r.role === item.role)) resources.push(item);
           }
           return current;
         });
         emit("dashboard:changed", dashboard);
-        return result;
+        return { directory: result.directory, reused: result.reused, api };
       } finally { transcribingEpisode = false; activeOperations--; }
     });
     const notesRoot = path.join(os.homedir(), "Library/Group Containers/group.com.apple.notes");
@@ -918,7 +937,6 @@ async function awaitReady() {
     handle("editsFinalShare:cancel", (token: unknown) => share.cancel(textArgument(token)));
     app.once("will-quit", () => session.invalidate());
   }
-  const meeting = new MeetingNotes(new MeetingCreditGuard(root));
   if (!fixture) {
     const shorts = callShortsSource(
       app.isPackaged ? path.join(os.homedir(), "side/reels-dashboard") : app.getAppPath(),

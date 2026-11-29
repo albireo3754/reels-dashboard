@@ -1,5 +1,6 @@
 import path from "node:path";
-import { realpath, stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { copyFile, link, lstat, mkdir, realpath, stat } from "node:fs/promises";
 import { localRuntime, runLocalWhisper } from "./call-shorts-local-stt";
 
 export const episodeFiles = ["transcript.json", "words.json", "transcript.md"] as const;
@@ -72,12 +73,39 @@ if canonical:
         for n in created:
             if own(n): (work/n).unlink()
         canonical = False
-print(json.dumps({"directory":str(work if canonical else target), "reused":reused}))
+print(json.dumps({"directory":str(work if canonical else target), "reused":reused, "cache":str(target)}))
 `;
 
-export async function transcribeEpisode(source: string, directory: string): Promise<{directory: string; reused: boolean}> {
+/**
+ * QA only (`tests/electron/episode-api-transcript.spec.ts`): `REELS_EPISODE_STT_FIXTURE` points to
+ * a folder holding the three result files, which replaces the MLX worker so the card flow can be
+ * checked without a cached model. The layout is the worker's: one folder per source version,
+ * linked into `work/` while that copy is canonical.
+ */
+async function fixtureEpisode(source: string, directory: string) {
+  const fixture = process.env.REELS_EPISODE_STT_FIXTURE!;
+  const names = [...episodeFiles];
+  const info = await stat(source);
+  const key = createHash("sha256").update(`${source}|${info.dev}|${info.ino}|${info.size}|${info.mtimeMs}`).digest("hex").slice(0, 24);
+  const target = path.join(directory, "원본전사", key);
+  const reused = Boolean((await stat(target).catch(() => undefined))?.isDirectory());
+  if (!reused) {
+    await mkdir(target, { recursive: true });
+    for (const name of names) await copyFile(path.join(fixture, name), path.join(target, name));
+  }
+  const canonical = (await Promise.all(names.map(async name => {
+    const dest = path.join(directory, name);
+    const existing = await lstat(dest).catch(() => undefined);
+    if (!existing) return link(path.join(target, name), dest).then(() => true, () => false);
+    return existing.isFile() && !existing.isSymbolicLink() && (await stat(dest)).ino === (await lstat(path.join(target, name))).ino;
+  }))).every(Boolean);
+  return { directory: canonical ? directory : target, reused, cache: target };
+}
+
+export async function transcribeEpisode(source: string, directory: string): Promise<{directory: string; reused: boolean; cache: string}> {
   if (await realpath(source) !== source || !(await stat(source)).isFile()) throw new Error("원본 영상을 다시 연결해 주세요.");
   if (await realpath(path.dirname(directory)) !== path.dirname(directory)) throw new Error("작업 폴더의 실제 위치를 선택해 주세요.");
+  if (process.env.REELS_EPISODE_STT_FIXTURE) return fixtureEpisode(source, directory);
   const { python, model } = await localRuntime();
   try {
     const { stdout } = await runLocalWhisper(python, model, worker, [source, directory]);
