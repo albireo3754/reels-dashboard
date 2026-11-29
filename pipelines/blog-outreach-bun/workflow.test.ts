@@ -379,6 +379,39 @@ test("a 402 before the session retries once with the fallback model and says so"
   expect(readFileSync(path.join(root, "workflow-errors.log"), "utf8")).toContain("stage=실행 exit=1 error=ValueError: 402 크레딧 부족");
 });
 
+test("a 402 counts only as the CLI's own error line on stderr with nothing on stdout", () => {
+  const credit = (stdout: string, stderr: string, code = 1) => w.creditExhausted(done(stdout, code, stderr));
+  expect(credit("", "Error: 402 Payment Required")).toBe(true);
+  expect(credit("", "aside: HTTP 402 — insufficient credits")).toBe(true);
+  expect(credit("", "402 Payment Required")).toBe(true);
+  // A "402" on stdout can be page text, so it is never proof that nothing was submitted.
+  expect(credit("방문 후기: 402호\n[402] 예약", "")).toBe(false);
+  // The marker is on stderr, but page text on stdout means the run may have opened the blog.
+  expect(credit("방문 후기: 402호", "Error: 402 Payment Required")).toBe(false);
+  // A session started: the run cannot be told apart from one that submitted a comment.
+  expect(credit("created new session: 7\n", "Error: 402 Payment Required")).toBe(false);
+  // A stderr line that is not the CLI's own error (an echoed page line) does not count.
+  expect(credit("", "페이지 문구: 402호")).toBe(false);
+  expect(credit("", "Error: 402 Payment Required", 0)).toBe(false);
+});
+
+test("page text with 402 and no session line is not a confirmed start failure, so no retry", async () => {
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  execute = () => done("방문 후기: 402호 예약 글\n모델이 읽은 본문", 1, "");
+  expect(await w.handle(deps(), db, selected![0], selected![1], reason)).toContain("Aside 최종 결과 확인 불가");
+  expect(calls.length).toBe(1);
+  expect(readFileSync(path.join(root, "workflow-errors.log"), "utf8")).toContain("stage=실행 exit=1");
+});
+
+test("a stderr 402 beside page text on stdout is not a confirmed start failure, so no retry", async () => {
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  execute = () => done("방문 후기: 402호 예약 글", 1, "Error: 402 Payment Required");
+  expect(await w.handle(deps(), db, selected![0], selected![1], reason)).toContain("Aside 최종 결과 확인 불가");
+  expect(calls.length).toBe(1);
+});
+
 test("a 402 is not retried when a session had started or no fallback model is set", async () => {
   seed();
   const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);

@@ -543,7 +543,7 @@ export const asideArgv = (config: WorkflowConfig, model: string) => [
   model,
 ];
 
-/** How a provider credit failure (HTTP 402) shows up in the Aside CLI's own output. */
+/** How a provider credit failure (HTTP 402) shows up in the Aside CLI's own error line. */
 const CREDIT_MARKERS = [
   /\b402\b/,
   /payment required/i,
@@ -551,25 +551,23 @@ const CREDIT_MARKERS = [
   /(?:credits?|quota)\s+(?:exhausted|exceeded|depleted|ran out)/i,
   /out of credits/i,
 ];
+/** A line the CLI itself prints for a fatal error, not a line echoed from a page. */
+const CLI_ERROR_LINE = /^\s*(?:aside:|error\b|fatal\b|panic\b|(?:http\s*)?402\b|payment required\b)/i;
 const ANSI = /\x1b\[[0-9;]*m/g;
+const plainText = (bytes: Uint8Array) => decode(bytes).replace(ANSI, "");
 
 /**
- * The part of an exec result the Aside CLI itself wrote before it started a model session. Text after
- * the session line is what the model read on the pages, so it is never read as a CLI error (the same
- * rule as src/features/scheduler/model/verdict.ts). No session line means all of it is the CLI's own.
- */
-export function asideCliText(proc: ExecResult) {
-  const plain = `${decode(proc.stdout)}\n${decode(proc.stderr)}`.replace(ANSI, "");
-  const session = /^\s*created new session:/m.exec(plain);
-  return session ? plain.slice(0, session.index) : plain;
-}
-
-/**
- * True when Aside stopped on a 402 before its model session started. Nothing was opened or submitted
- * then, so it is the only failure that may be retried without risking a second comment.
+ * True only when the failure is provably before the model session: stdout is empty (no banner, page
+ * text, session line or model output) and stderr's own error line carries a 402. The streams are
+ * judged apart and only error lines count: any stdout means the run may have opened the blog, and a
+ * "402" printed there can be page text, so it is not proof that nothing was submitted. Such a run
+ * stays unknown and is never retried.
  */
 export function creditExhausted(proc: ExecResult) {
-  return proc.code !== 0 && CREDIT_MARKERS.some((pattern) => pattern.test(asideCliText(proc)));
+  if (proc.code === 0 || plainText(proc.stdout).trim()) return false;
+  return plainText(proc.stderr)
+    .split(/\r?\n/)
+    .some((line) => CLI_ERROR_LINE.test(line) && CREDIT_MARKERS.some((pattern) => pattern.test(line)));
 }
 
 const LOG_TAIL = 500;
