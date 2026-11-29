@@ -71,7 +71,6 @@ export type WorkflowConfig = {
   asideCli: string;
   kakaoRoom?: string;
   naverBlogId?: string;
-  asideAccount?: string;
   asideProfile?: string;
   asideModelFile?: string;
   /** The -m model of the next Aside call: "current" of asideModelFile, read once per run, else the fallback (as run.py). */
@@ -80,7 +79,7 @@ export type WorkflowConfig = {
   fallbackModel: string;
   problem?: string;
 };
-const configKeys = ["kakaoCli", "asideCli", "kakaoRoom", "naverBlogId", "asideAccount", "asideProfile", "asideModelFile", "fallbackModel"] as const;
+const configKeys = ["kakaoCli", "asideCli", "kakaoRoom", "naverBlogId", "asideProfile", "asideModelFile", "fallbackModel"] as const;
 
 export function loadConfig(env: Env, dbFile: string): WorkflowConfig {
   const file = env.REELS_OUTREACH_CONFIG || path.join(path.dirname(dbFile), "workflow-config.json");
@@ -102,7 +101,6 @@ export function loadConfig(env: Env, dbFile: string): WorkflowConfig {
     asideCli: env.REELS_OUTREACH_ASIDE || text("asideCli") || path.join(home, ".local/bin/aside"),
     kakaoRoom: text("kakaoRoom"),
     naverBlogId: text("naverBlogId"),
-    asideAccount: text("asideAccount"),
     asideProfile: text("asideProfile"),
     asideModelFile: text("asideModelFile"),
     model: fallbackModel,
@@ -123,13 +121,13 @@ export function loadConfig(env: Env, dbFile: string): WorkflowConfig {
 }
 
 /** The message for missing or broken settings, or undefined when everything named is there. */
-export function configProblem(config: WorkflowConfig, needed: readonly ("kakaoRoom" | "naverBlogId" | "asideAccount" | "asideProfile" | "asideModelFile")[]) {
+export function configProblem(config: WorkflowConfig, needed: readonly ("kakaoRoom" | "naverBlogId" | "asideProfile" | "asideModelFile")[]) {
   if (config.problem) return `${config.problem} (${config.file})`;
   const missing = needed.filter((name) => !config[name]);
   return missing.length ? `설정 누락: ${missing.join(", ")} (${config.file})` : undefined;
 }
-const startNeeds = ["kakaoRoom", "naverBlogId", "asideAccount", "asideProfile", "asideModelFile"] as const;
-const voteNeeds = ["naverBlogId", "asideAccount", "asideProfile", "asideModelFile"] as const;
+const startNeeds = ["kakaoRoom", "naverBlogId", "asideProfile", "asideModelFile"] as const;
+const voteNeeds = ["naverBlogId", "asideProfile", "asideModelFile"] as const;
 
 // ---- outside effects -----------------------------------------------------------------------------
 
@@ -529,17 +527,16 @@ export function verifyComment(output: string, url: string, expected: string, blo
 const decode = (bytes: Uint8Array) => decodeUtf8(bytes);
 
 /**
- * `aside` for one account, profile and model. `--permission full-access` is the repository owner's
- * standing instruction and a global option, so it goes before the subcommand (`aside exec
- * --permission …` fails with exit 0, see src/features/scheduler/model/handoff.ts).
+ * `aside` for one profile and model. The CLI's own default account is used, so no `--account`.
+ * `--permission full-access` is the repository owner's standing instruction and a global option, so it
+ * goes before the subcommand (`aside exec --permission …` fails with exit 0, see
+ * src/features/scheduler/model/handoff.ts).
  */
 export const asideArgv = (config: WorkflowConfig, model: string) => [
   config.asideCli,
   "--permission",
   "full-access",
   "exec",
-  "--account",
-  config.asideAccount!,
   "--profile",
   config.asideProfile!,
   "-m",
@@ -586,7 +583,7 @@ function logTail(text: string, secrets: (string | undefined)[]) {
 
 /**
  * One Aside failure in workflow-errors.log: which stage (실행·해석·확인), the exit code, the error and
- * the end of stdout/stderr. The account settings and the posting text are never written, and the
+ * the end of stdout/stderr. The profile, the blog id and the posting text are never written, and the
  * command line (the whole task prompt) is left out on purpose. Never throws.
  */
 export function logAsideFailure(
@@ -613,7 +610,7 @@ export async function handle(deps: Deps, db: Db, action: string, url: string, re
   const blog = config.naverBlogId!;
   let model = config.model;
   const aside = (task: string) => [...asideArgv(config, model), task];
-  const secrets = [config.asideAccount, config.asideProfile, config.naverBlogId];
+  const secrets = [config.asideProfile, config.naverBlogId];
   const attemptTime = iso(deps.now());
   let status: string, states: States, comment: string, relation: string, note: string;
   let stage: "실행" | "해석" | "확인" = "실행";

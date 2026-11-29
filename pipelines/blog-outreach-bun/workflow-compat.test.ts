@@ -145,7 +145,7 @@ async function bun(f: Fakes, argv: string[]): Promise<Outcome> {
     dbFile,
     commentsFile: path.join(f.root, "blog-comments.json"),
     open: openDb,
-    config: { file: "-", kakaoCli: f.kakao, asideCli: f.aside, kakaoRoom: ROOM, naverBlogId: blog, asideAccount: settings.account, asideProfile: settings.profile, asideModelFile: "-", model: settings.model, fallbackModel: w.FALLBACK_MODEL },
+    config: { file: "-", kakaoCli: f.kakao, asideCli: f.aside, kakaoRoom: ROOM, naverBlogId: blog, asideProfile: settings.profile, asideModelFile: "-", model: settings.model, fallbackModel: w.FALLBACK_MODEL },
     now: () => NOW,
     randrange: () => 0,
     sleep: async () => {},
@@ -183,9 +183,11 @@ function state(f: Fakes, outcomes: Outcome[]) {
     : null;
   db?.close();
   const clean = (text: string) => text.split(f.root).join("<root>").replace(/[0-9a-f]{24}/g, "<token>");
-  // The port passes --permission full-access before exec (the repository owner's standing instruction);
-  // run.py does not. That is the one deliberate argv difference, so it is taken out before comparing.
-  const asideLog = (text: string) => clean(text).split("--permission full-access ").join("");
+  // The port leaves out run.py's --account (Aside's own default account) and adds --permission
+  // full-access (the repository owner's standing instruction); run.py does neither. Those are the
+  // deliberate argv differences, so they are taken out before comparing.
+  const asideLog = (text: string) =>
+    clean(text).split("--permission full-access ").join("").split(`--account ${settings.account} `).join("");
   return {
     outcomes: outcomes.map((outcome) => ({ code: outcome.code, out: clean(outcome.out) })),
     kakao: read("kakao.log"),

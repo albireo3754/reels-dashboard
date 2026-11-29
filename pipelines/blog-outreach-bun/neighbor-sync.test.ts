@@ -39,7 +39,7 @@ const deps = (config: Partial<w.WorkflowConfig> = {}): w.Deps => ({
   dbFile,
   commentsFile: path.join(root, "blog-comments.json"),
   open: openDb,
-  config: { file: "cfg", kakaoCli: "/fake/kakao", asideCli: "/fake/aside", naverBlogId: "example_owner", asideAccount: "acct", asideProfile: "profile", asideModelFile: "/m", model: "test-model", fallbackModel: "fallback-model", ...config },
+  config: { file: "cfg", kakaoCli: "/fake/kakao", asideCli: "/fake/aside", naverBlogId: "example_owner", asideProfile: "profile", asideModelFile: "/m", model: "test-model", fallbackModel: "fallback-model", ...config },
   now: () => Date.now(),
   randrange: () => 0,
   sleep: async () => {},
@@ -118,7 +118,8 @@ test("an incomplete read only raises; a dry run stores nothing", async () => {
 test("Aside reads the lists with the configured account, and its failures are reported", async () => {
   answer = { code: 0, stdout: new TextEncoder().encode(line({ mutual: ["a_mutual"], requested: ["b_req", "c_req"], complete: true })), stderr: new Uint8Array() };
   expect((await sync({})).out.changes).toEqual({ mutual: 0, requested: 0, none: 0 });
-  expect(calls).toEqual([["/fake/aside", "--permission", "full-access", "exec", "--account", "acct", "--profile", "profile", "-m", "test-model", neighborTask("example_owner")]]);
+  expect(calls).toEqual([["/fake/aside", "--permission", "full-access", "exec", "--profile", "profile", "-m", "test-model", neighborTask("example_owner")]]);
+  expect(calls[0].includes("--account")).toBe(false);
   expect(neighborTask("example_owner")).toStartWith("읽기 전용. example_owner로 로그인된 네이버 블로그의 이웃관리");
   answer = { code: 2, stdout: new Uint8Array(), stderr: new Uint8Array() };
   expect(await sync({})).toEqual({ code: 1, out: { ok: false, error: "ValueError: Aside 실행 실패" } });
@@ -135,7 +136,8 @@ test("a 402 on the read-only Aside call is retried once with the fallback model"
   ];
   expect((await sync({})).code).toBe(0);
   expect(calls.map((argv) => argv[argv.indexOf("-m") + 1])).toEqual(["test-model", "fallback-model"]);
-  expect(calls.every((argv) => argv.slice(0, 4).join(" ") === "/fake/aside --permission full-access exec")).toBe(true);
+  expect(calls.every((argv) => argv.slice(0, 5).join(" ") === "/fake/aside --permission full-access exec --profile")).toBe(true);
+  expect(calls.every((argv) => argv.includes("--account"))).toBe(false);
 });
 
 test("the CLI takes neighbor_sync.py's options and prints its JSON line", () => {

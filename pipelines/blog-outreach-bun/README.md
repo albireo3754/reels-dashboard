@@ -40,9 +40,9 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 - `start <예약 시각>`: 회차(KST 정각·30분, 30분 안)가 아니면 `예약 회차 밖이거나 테스트 입력으로 건너뜀`을 출력하고 DB·외부 서비스에 접근하지 않는다(`start dry-run`이 이 경로). 회차면 게이트 확인 → 0~5분(서로이웃 200명 이후 0~30분) 분산 대기 → 지정 방 최근 2시간 수집(`agent-kakaotalk message list -n N <방>`, N은 100부터 두 배씩 최대 6400) → 적재 → 점수 없는 공개 글 미리보기(6개 동시, 한 번 재시도, 404·410·리다이렉트는 건너뜀) → 평가표 JSON 또는 바로 선정. `manual`은 분산 없이 지금 기준으로 같은 일을 한다.
 - `vote <토큰> <점수들>`: `workflow-pending/vote-<24hex>.json`(slot·urls·pending, 0600, 2시간 유효, 하루 지난 파일 정리)을 한 번만 쓴다. 점수는 `[0-5][0-5][EHA]`, `00E`는 `00H`로 바꾼다. 기존 점수는 덮지 않는다.
 - 게이트(같은 `BEGIN IMMEDIATE` 안에서 다시 확인): 서로이웃 200명 전에는 30분 회차마다 1건, 보낸 신청 대기 20명 이상이면 대기. 200명 이후에는 KST 12·14·16·18·20·22시, 하루 5건, 2시간에 1건. `skipped`(네이버에서 아무것도 안 함)는 횟수에 넣지 않는다.
-- 선정 뒤 Aside(`aside --permission full-access exec --account … --profile … -m <모델> <지시>`)가 글 하나를 처리하고, 마지막 JSON 줄만 결과로 읽는다. 댓글은 재열기·작성자·전문 일치가 모두 확인될 때만 완료로 보고, 확인이 안 되면 읽기 전용 재확인을 한 번 더 한다. 확인된 댓글만 `reels create-blog-comment --input -`로 앱에 기록한다(`REELS_CLI` → `~/.local/bin/reels`). Aside가 손대지 않고 끝낸 글은 제외(`filtered`)하고 다음 후보로, 한 회차에 최대 3건.
+- 선정 뒤 Aside(`aside --permission full-access exec --profile … -m <모델> <지시>`, 계정은 CLI 기본값)가 글 하나를 처리하고, 마지막 JSON 줄만 결과로 읽는다. 댓글은 재열기·작성자·전문 일치가 모두 확인될 때만 완료로 보고, 확인이 안 되면 읽기 전용 재확인을 한 번 더 한다. 확인된 댓글만 `reels create-blog-comment --input -`로 앱에 기록한다(`REELS_CLI` → `~/.local/bin/reels`). Aside가 손대지 않고 끝낸 글은 제외(`filtered`)하고 다음 후보로, 한 회차에 최대 3건.
 - 출력은 run.py와 같다. 멈춤(`Stop`)은 그 문구 + exit 1, 예상 밖 오류는 DB 폴더 `workflow-errors.log`에 스택을 남기고 `처리 중단 (<예외>: <메시지 120자>). 상세: <로그>. 자동 재시도 금지.` + exit 1.
-- Aside가 실패하면(0이 아닌 종료, 마지막 줄 JSON 해석 실패, 재확인 예외) `workflow-errors.log`에 한 블록을 남긴다: `stage=실행|해석|확인 exit=<코드> error=<예외>: <메시지>`, 이어서 `stdout 끝:`·`stderr 끝:`에 각 500자까지만. 명령줄(지시문 전문)은 남기지 않고, Aside 계정·프로필·블로그 ID와 알고 있는 댓글 문구는 `[…]`로 가린다. 기록에 실패해도 실행 결과는 바뀌지 않는다.
+- Aside가 실패하면(0이 아닌 종료, 마지막 줄 JSON 해석 실패, 재확인 예외) `workflow-errors.log`에 한 블록을 남긴다: `stage=실행|해석|확인 exit=<코드> error=<예외>: <메시지>`, 이어서 `stdout 끝:`·`stderr 끝:`에 각 500자까지만. 명령줄(지시문 전문)은 남기지 않고, Aside 프로필·블로그 ID와 알고 있는 댓글 문구는 `[…]`로 가린다. 기록에 실패해도 실행 결과는 바뀌지 않는다.
 - 402(크레딧 부족)는 Aside가 모델 세션을 시작하기 전에 남긴 출력(`created new session:` 앞)에서 `402`·`Payment Required`·`insufficient credits` 따위를 찾았을 때만 확인된 것으로 본다. 세션이 시작된 뒤의 출력은 모델이 읽은 페이지 내용이라 판단에 쓰지 않는다(앱의 `src/features/scheduler/model/verdict.ts`와 같은 규칙). 이때만 `fallbackModel`로 **한 번** 다시 실행한다: 아직 아무것도 열지 않았으므로 중복 댓글 위험이 없다. 세션 시작 여부를 알 수 없으면 지금처럼 `unknown`으로 두고 재시도하지 않는다. 재시도한 실행은 결과 note에 `· 402 후 <모델> 재시도`를 붙인다.
 - 모델 전환 파일(`asideModelFile`)은 토큰 관리자가 다른 도구와 함께 쓰므로 이식본이 고쳐 쓰지 않는다. 402 뒤 대체 모델은 **그 실행에만** 적용되고, 다음 실행은 다시 파일의 `current`로 시작한다.
 
@@ -51,7 +51,7 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 - Aside가 이웃관리의 서로이웃 목록과 보낸 신청 목록을 읽기 전용으로 끝까지 읽고 마지막 `{"mutual"…` JSON 줄을 남긴다. `--from-file`이면 저장된 출력을 쓰고 Aside를 부르지 않는다.
 - 서로이웃은 `mutual`, 보낸 신청은 `requested`(서로이웃과 겹치면 뺀다)로 올린다. 두 목록을 끝까지 읽었고(`complete: true`) 보인 총수가 맞을 때만, 목록에 없는 `requested`·`mutual`을 `none`으로 내린다.
 - `--dry-run`은 바뀔 내용만 출력한다. 원본처럼 DB는 연다(없으면 만든다).
-- Aside 호출에는 `naverBlogId`·`asideAccount`·`asideProfile`·`asideModelFile` 설정이 필요하다(없으면 `ValueError: 설정 누락 …`). 타임아웃 30분. 읽기만 하므로 402면 `fallbackModel`로 한 번 다시 부른다(같은 확인 규칙, `workflow-errors.log`에 한 줄).
+- Aside 호출에는 `naverBlogId`·`asideProfile`·`asideModelFile` 설정이 필요하다(없으면 `ValueError: 설정 누락 …`). 타임아웃 30분. 읽기만 하므로 402면 `fallbackModel`로 한 번 다시 부른다(같은 확인 규칙, `workflow-errors.log`에 한 줄).
 
 ### 설정 (workflow-config.json)
 
@@ -61,12 +61,12 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 {
   "kakaoRoom": "<run.py ROOM>",
   "naverBlogId": "<Aside 지시·댓글 작성자 확인에 쓰는 네이버 블로그 ID>",
-  "asideAccount": "<run.py ACCOUNT>",
   "asideProfile": "<run.py PROFILE>",
   "asideModelFile": "<토큰 관리자의 aside-model.json 경로>"
 }
 ```
 
+- Aside는 `--account`를 넘기지 않고 CLI의 기본 계정을 쓴다. 예전 `workflow-config.json`에 `asideAccount`가 남아 있어도 읽지 않고 그대로 두니 오류가 나지 않는다(지우지 않아도 된다).
 - 선택: `kakaoCli`(기본 `/opt/homebrew/bin/agent-kakaotalk`, 환경변수 `REELS_OUTREACH_KAKAO`), `asideCli`(기본 `~/.local/bin/aside`, `REELS_OUTREACH_ASIDE`), `fallbackModel`(기본 `openai-codex/gpt-6.2-sol`).
 - `-m` 모델은 실행마다 `asideModelFile`의 `current`를 읽고, 못 읽으면 `fallbackModel`(run.py와 같은 규칙).
 - `start`(회차 안)·`manual`·`vote`는 필요한 값이 없으면 아무것도 하기 전에 `설정 누락: <키들> (<파일>)`로 멈춘다. `start dry-run`은 설정이 없어도 된다.
@@ -149,5 +149,5 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test --
   - 200명 미만 모드의 회차 중복 검사는 `selected_at`이 `[회차, 회차+30분)` 안인지만 본다. 평가표는 2시간 유효하고 선점에는 실제 vote 시각이 기록되므로, 같은 회차의 서로 다른 평가표 두 장을 회차+30분 뒤에 각각 vote하면 두 건이 선점된다(중복 start로 평가표가 두 장 나온 경우).
   - 중단 신호: `reels`는 SIGTERM을 bun 자식에게만 넘기고, bun은 실행 중인 Aside·카톡·reels 하위 프로세스를 끝내지 않는다. run.py가 SIGTERM을 받을 때와 같다. 선점은 pending으로 남아 재선정은 막히지만, 하위 실행기는 계속 돌 수 있다.
 - 그대로 옮긴 run.py 동작 하나: `manual`은 첫 게이트에서만 시간대 규칙을 건너뛰고, 선점(`select_slot`) 안의 재확인은 일반 규칙이라 서로이웃 200명 이후 정각이 아닌 manual 실행은 수집 뒤 `기본 예약 시간대만 실행`으로 끝난다.
-- run.py에 없던 것(이식본에서 더한 것): Aside가 실패한 자리(실행·해석·확인)와 출력 끝을 `workflow-errors.log`에 남기고, 모델 세션 전에 확인된 402면 `fallbackModel`로 한 번 재시도한다(위 「예약 실행」). 로그에는 계정 설정·블로그 ID·알고 있는 댓글 문구를 가려 넣고 명령줄은 넣지 않는다. `asideModelFile`은 고쳐 쓰지 않는다.
-- 실제 Aside 호출은 모두 `aside --permission full-access exec …` 형태다(저장소 소유자의 상시 지침). `--permission`은 하위 명령 앞에 오는 전역 옵션이라 `exec` 뒤에 두면 exit 0으로 실패한다(`src/features/scheduler/model/handoff.ts`). `verify`·`neighbor-sync`의 읽기 전용 호출도 같다. run.py는 이 옵션을 붙이지 않으므로 `workflow-compat`은 기록된 Aside 인자에서 이 두 토큰을 빼고 비교한다.
+- run.py에 없던 것(이식본에서 더한 것): Aside가 실패한 자리(실행·해석·확인)와 출력 끝을 `workflow-errors.log`에 남기고, 모델 세션 전에 확인된 402면 `fallbackModel`로 한 번 재시도한다(위 「예약 실행」). 로그에는 프로필·블로그 ID·알고 있는 댓글 문구를 가려 넣고 명령줄은 넣지 않는다. `asideModelFile`은 고쳐 쓰지 않는다.
+- Aside 호출 인자: run.py는 `--account`를 넘기고 이식본은 넘기지 않는다(CLI 기본 계정). 둘 다 `--profile`·`-m`을 쓰고, 이식본만 `--permission full-access`를 하위 명령 앞에 붙인다(저장소 소유자의 상시 지침, `exec` 뒤면 exit 0으로 실패 · `src/features/scheduler/model/handoff.ts`). `handle()`의 본 호출·재확인과 `neighbor-sync`가 모두 같다. `workflow-compat`은 기록된 Aside 인자에서 이 두 차이만 빼고 비교한다.

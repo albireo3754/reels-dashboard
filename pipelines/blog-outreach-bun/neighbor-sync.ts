@@ -62,14 +62,14 @@ export async function neighborSyncMain(options: { dryRun: boolean; fromFile?: st
     let output: string;
     if (options.fromFile) output = decodeUtf8(readFileSync(options.fromFile));
     else {
-      const problem = configProblem(deps.config, ["naverBlogId", "asideAccount", "asideProfile", "asideModelFile"]);
+      const problem = configProblem(deps.config, ["naverBlogId", "asideProfile", "asideModelFile"]);
       if (problem) throw new PyError("ValueError", problem);
       const config = deps.config;
       const task = neighborTask(config.naverBlogId!);
       let proc = await deps.exec([...asideArgv(config, config.model), task], { timeoutMs: 1_800_000 });
       if (creditExhausted(proc) && config.fallbackModel !== config.model) {
         // Only a read: nothing can be submitted twice, so the one 402 retry is always safe here.
-        logAsideFailure(deps, "실행", new PyError("ValueError", "402 크레딧 부족"), proc, [config.asideAccount, config.asideProfile, config.naverBlogId]);
+        logAsideFailure(deps, "실행", new PyError("ValueError", "402 크레딧 부족"), proc, [config.asideProfile, config.naverBlogId]);
         proc = await deps.exec([...asideArgv(config, config.fallbackModel), task], { timeoutMs: 1_800_000 });
       }
       output = decodeUtf8(proc.stdout);
