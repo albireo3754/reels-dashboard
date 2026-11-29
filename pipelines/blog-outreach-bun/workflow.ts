@@ -74,8 +74,10 @@ export type WorkflowConfig = {
   asideAccount?: string;
   asideProfile?: string;
   asideModelFile?: string;
-  /** The -m model: "current" of asideModelFile, read once per run, else the fallback (as run.py). */
+  /** The -m model of the next Aside call: "current" of asideModelFile, read once per run, else the fallback (as run.py). */
   model: string;
+  /** Used for one retry when Aside stops on a 402 (no credits) before its model session started. */
+  fallbackModel: string;
   problem?: string;
 };
 const configKeys = ["kakaoCli", "asideCli", "kakaoRoom", "naverBlogId", "asideAccount", "asideProfile", "asideModelFile", "fallbackModel"] as const;
@@ -93,6 +95,7 @@ export function loadConfig(env: Env, dbFile: string): WorkflowConfig {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") problem = "설정 파일 형식 오류";
   }
   const text = (name: (typeof configKeys)[number]) => (typeof values[name] === "string" && values[name] ? (values[name] as string) : undefined);
+  const fallbackModel = text("fallbackModel") || FALLBACK_MODEL;
   const config: WorkflowConfig = {
     file,
     kakaoCli: env.REELS_OUTREACH_KAKAO || text("kakaoCli") || "/opt/homebrew/bin/agent-kakaotalk",
@@ -102,7 +105,8 @@ export function loadConfig(env: Env, dbFile: string): WorkflowConfig {
     asideAccount: text("asideAccount"),
     asideProfile: text("asideProfile"),
     asideModelFile: text("asideModelFile"),
-    model: text("fallbackModel") || FALLBACK_MODEL,
+    model: fallbackModel,
+    fallbackModel,
     problem,
   };
   if (config.naverBlogId && !/^[A-Za-z0-9_-]{1,64}$/.test(config.naverBlogId)) config.problem = "설정 오류: naverBlogId";
@@ -524,25 +528,122 @@ export function verifyComment(output: string, url: string, expected: string, blo
 
 const decode = (bytes: Uint8Array) => decodeUtf8(bytes);
 
+/**
+ * `aside` for one account, profile and model. `--permission full-access` is the repository owner's
+ * standing instruction and a global option, so it goes before the subcommand (`aside exec
+ * --permission …` fails with exit 0, see src/features/scheduler/model/handoff.ts).
+ */
+export const asideArgv = (config: WorkflowConfig, model: string) => [
+  config.asideCli,
+  "--permission",
+  "full-access",
+  "exec",
+  "--account",
+  config.asideAccount!,
+  "--profile",
+  config.asideProfile!,
+  "-m",
+  model,
+];
+
+/** How a provider credit failure (HTTP 402) shows up in the Aside CLI's own output. */
+const CREDIT_MARKERS = [
+  /\b402\b/,
+  /payment required/i,
+  /insufficient[_ -]?(?:credits?|balance|funds|quota)/i,
+  /(?:credits?|quota)\s+(?:exhausted|exceeded|depleted|ran out)/i,
+  /out of credits/i,
+];
+const ANSI = /\x1b\[[0-9;]*m/g;
+
+/**
+ * The part of an exec result the Aside CLI itself wrote before it started a model session. Text after
+ * the session line is what the model read on the pages, so it is never read as a CLI error (the same
+ * rule as src/features/scheduler/model/verdict.ts). No session line means all of it is the CLI's own.
+ */
+export function asideCliText(proc: ExecResult) {
+  const plain = `${decode(proc.stdout)}\n${decode(proc.stderr)}`.replace(ANSI, "");
+  const session = /^\s*created new session:/m.exec(plain);
+  return session ? plain.slice(0, session.index) : plain;
+}
+
+/**
+ * True when Aside stopped on a 402 before its model session started. Nothing was opened or submitted
+ * then, so it is the only failure that may be retried without risking a second comment.
+ */
+export function creditExhausted(proc: ExecResult) {
+  return proc.code !== 0 && CREDIT_MARKERS.some((pattern) => pattern.test(asideCliText(proc)));
+}
+
+const LOG_TAIL = 500;
+
+/** The end of an output, without terminal colours and with the named values blanked out. */
+function logTail(text: string, secrets: (string | undefined)[]) {
+  let plain = text.replace(ANSI, "").replace(/\r/g, "");
+  for (const secret of secrets) if (secret) plain = plain.split(secret).join("[…]");
+  return plain.length > LOG_TAIL ? "…" + plain.slice(-LOG_TAIL) : plain;
+}
+
+/**
+ * One Aside failure in workflow-errors.log: which stage (실행·해석·확인), the exit code, the error and
+ * the end of stdout/stderr. The account settings and the posting text are never written, and the
+ * command line (the whole task prompt) is left out on purpose. Never throws.
+ */
+export function logAsideFailure(
+  deps: Deps,
+  stage: "실행" | "해석" | "확인",
+  error: unknown,
+  proc: ExecResult | undefined,
+  secrets: (string | undefined)[] = [],
+) {
+  const [name, message] = error === undefined ? ["-", ""] : errorParts(error);
+  const lines = [`stage=${stage} exit=${proc ? proc.code : "-"} error=${name}: ${logTail(message, secrets)}`];
+  if (proc) {
+    const out = logTail(decode(proc.stdout), secrets);
+    const err = logTail(decode(proc.stderr), secrets);
+    if (out) lines.push(`stdout 끝: ${out}`);
+    if (err) lines.push(`stderr 끝: ${err}`);
+  }
+  return failureLog(deps, "aside", lines);
+}
+
 /** Hands one reserved post to Aside, records what was confirmed, and returns the report line. */
 export async function handle(deps: Deps, db: Db, action: string, url: string, reason: string) {
   const config = deps.config;
   const blog = config.naverBlogId!;
-  const aside = [config.asideCli, "exec", "--account", config.asideAccount!, "--profile", config.asideProfile!, "-m", config.model];
+  let model = config.model;
+  const aside = (task: string) => [...asideArgv(config, model), task];
+  const secrets = [config.asideAccount, config.asideProfile, config.naverBlogId];
   const attemptTime = iso(deps.now());
   let status: string, states: States, comment: string, relation: string, note: string;
+  let stage: "실행" | "해석" | "확인" = "실행";
+  let proc: ExecResult | undefined;
+  let retried = false;
+  let attempted = "";
   try {
-    const proc = await deps.exec([...aside, asideTask(url, blog)], { timeoutMs: 900_000 });
+    proc = await deps.exec(aside(asideTask(url, blog)), { timeoutMs: 900_000 });
+    if (creditExhausted(proc) && config.fallbackModel !== model) {
+      // The CLI stopped before a session started, so nothing reached the blog: one retry is safe.
+      logAsideFailure(deps, "실행", new PyError("ValueError", "402 크레딧 부족"), proc, secrets);
+      model = config.fallbackModel;
+      retried = true;
+      proc = undefined;
+      proc = await deps.exec(aside(asideTask(url, blog)), { timeoutMs: 900_000 });
+    }
     if (proc.code !== 0) throw new PyError("ValueError", "");
-    let attempted: string;
+    stage = "해석";
     [status, states, comment, relation, note, attempted] = asideResult(decode(proc.stdout), url, blog);
     if (states[1] === "unknown" && attempted) {
       const payload = dumps({ url, comment: attempted });
       let verify: ExecResult | null;
+      stage = "확인";
+      const checked = [...secrets, attempted];
       try {
-        verify = await deps.exec([...aside, verifyTask(payload, blog)], { timeoutMs: 300_000 });
-      } catch {
+        verify = await deps.exec(aside(verifyTask(payload, blog)), { timeoutMs: 300_000 });
+        if (verify.code !== 0) logAsideFailure(deps, "확인", new PyError("ValueError", "재확인 실행 실패"), verify, checked);
+      } catch (error) {
         verify = null;
+        logAsideFailure(deps, "확인", error, undefined, checked);
       }
       if (verify && verify.code === 0) {
         const evidence = verifyComment(decode(verify.stdout), url, attempted, blog);
@@ -555,12 +656,19 @@ export async function handle(deps: Deps, db: Db, action: string, url: string, re
             `제출 응답 미확인. 재열기에서 작성자·전문 확인 ` +
             `(${truthy(displayTime) ? fmt(displayTime) : "시각 미표시"}, ID ${truthy(commentId) ? fmt(commentId) : "미표시"}). ` +
             `시도 문구: ${pySlice(attempted, 80)}`;
-        }
+        } else logAsideFailure(deps, "확인", new PyError("ValueError", "재확인 결과가 증거로 성립하지 않음"), verify, checked);
       }
     }
-    note = pySlice(`${note} · 시도 ${attemptTime}`, 240);
-  } catch {
-    [status, states, comment, relation, note] = ["unknown", ["unknown", "unknown", "unknown"], "", "unknown", `Aside 최종 결과 확인 불가 · 시도 ${attemptTime}`];
+    note = pySlice(`${note}${retried ? ` · 402 후 ${model} 재시도` : ""} · 시도 ${attemptTime}`, 240);
+  } catch (error) {
+    logAsideFailure(deps, stage, error, proc, [...secrets, attempted]);
+    [status, states, comment, relation, note] = [
+      "unknown",
+      ["unknown", "unknown", "unknown"],
+      "",
+      "unknown",
+      `Aside 최종 결과 확인 불가${retried ? ` · 402 후 ${model} 재시도` : ""} · 시도 ${attemptTime}`,
+    ];
   }
   // A relationship that already existed is not a new external action, and finish() refuses a released
   // action with it: record the observation separately; exclusion holds even if interrupted.
@@ -734,16 +842,23 @@ export function errorParts(error: unknown): [string, string] {
   return [failure?.name ?? "Error", failure?.message ?? String(error)];
 }
 
-/** Appends the stack to workflow-errors.log next to the DB so a failed scheduled run can be diagnosed. */
-export function errorLog(deps: Deps, args: string[], error: unknown) {
+/**
+ * Appends one block to workflow-errors.log next to the DB. Local only; a failure to write it never
+ * becomes the run's failure.
+ */
+export function failureLog(deps: Deps, header: string, lines: string[]) {
   const file = path.join(path.dirname(deps.dbFile), "workflow-errors.log");
   try {
-    const trace = (error as Error)?.stack ?? String(error);
-    appendFileSync(file, `--- ${iso(deps.now())} ${pyReprList(args.slice(0, 2))}\n${trace}\n\n`, "utf8");
+    appendFileSync(file, `--- ${iso(deps.now())} ${header}\n${lines.join("\n")}\n\n`, "utf8");
     return file;
   } catch {
     return "기록 실패";
   }
+}
+
+/** Appends the stack to workflow-errors.log next to the DB so a failed scheduled run can be diagnosed. */
+export function errorLog(deps: Deps, args: string[], error: unknown) {
+  return failureLog(deps, pyReprList(args.slice(0, 2)), [(error as Error)?.stack ?? String(error)]);
 }
 
 /** start/vote as run.py's main(): one plain line on stdout, exit 0, or 1 after a stop or a failure. */

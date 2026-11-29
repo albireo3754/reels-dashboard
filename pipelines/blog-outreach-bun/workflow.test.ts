@@ -78,7 +78,7 @@ function deps(overrides: Partial<w.Deps> = {}): w.Deps {
     dbFile,
     commentsFile: comments,
     open,
-    config: { file: path.join(root, "workflow-config.json"), kakaoCli: "/fake/kakao", asideCli: "/fake/aside", kakaoRoom: ROOM, naverBlogId: BLOG, asideAccount: "acct", asideProfile: "profile", asideModelFile: "/fake/model.json", model: "test-model" },
+    config: { file: path.join(root, "workflow-config.json"), kakaoCli: "/fake/kakao", asideCli: "/fake/aside", kakaoRoom: ROOM, naverBlogId: BLOG, asideAccount: "acct", asideProfile: "profile", asideModelFile: "/fake/model.json", model: "test-model", fallbackModel: "fallback-model" },
     now: () => clock.now(),
     randrange: () => 0,
     sleep: async () => {},
@@ -301,7 +301,7 @@ test("an unconfirmed reply is rechecked read-only and a failed Dashboard record 
   const report = await w.handle(deps(), db, selected![0], selected![1], reason);
   expect(calls.map((call) => call.argv[0])).toEqual(["/fake/aside", "/fake/aside", "/fake/reels"]);
   expect(calls[1].argv.at(-1)).toEndWith(`검사할 데이터: {"url": "${URL}", "comment": "맛있어 보여요"}`);
-  expect(calls[0].argv.slice(0, 8)).toEqual(["/fake/aside", "exec", "--account", "acct", "--profile", "profile", "-m", "test-model"]);
+  expect(calls[0].argv.slice(0, 10)).toEqual(["/fake/aside", "--permission", "full-access", "exec", "--account", "acct", "--profile", "profile", "-m", "test-model"]);
   expect(report).toBe(
     `${URL} (맛집 4점·릴스 4점) · 공감 완료 · 댓글 완료 · 서이추 완료 · 제출 응답 미확인. 재열기에서 작성자·전문 확인 (방금, ID 7). 시도 문구: 맛있어 보여요 · 시도 ${iso(SLOT + 5 * MINUTE)} · Dashboard 기록 확인 필요`,
   );
@@ -337,6 +337,89 @@ test("Aside failing to run is an unknown outcome that keeps the blog excluded", 
     `${URL} (맛집 4점·릴스 4점) · 공감 확인 필요 · 댓글 확인 필요 · 서이추 확인 필요 · Aside 최종 결과 확인 불가 · 시도 ${iso(SLOT + 5 * MINUTE)}`,
   );
   expect(w.excludedBlogs(db, comments, SLOT).has("example")).toBe(true);
+});
+
+test("a failed Aside run leaves its stage, exit code and output tail in the log, without the account settings", async () => {
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  const config = { ...deps().config, asideAccount: "account-4f1c", asideProfile: "profile-9ab2", naverBlogId: "blog_x9" };
+  execute = (argv) => done("", 3, `bad ${argv.join(" ")} ` + "x".repeat(2000) + " END");
+  expect(await w.handle(deps({ config }), db, selected![0], selected![1], reason)).toContain("Aside 최종 결과 확인 불가");
+  const log = readFileSync(path.join(root, "workflow-errors.log"), "utf8");
+  expect(log).toStartWith(`--- ${iso(SLOT + 5 * MINUTE)} aside\n`);
+  expect(log).toContain("stage=실행 exit=3 error=ValueError");
+  expect(log).toContain("stderr 끝: …");
+  expect(log).toContain("END");
+  // The tail is cut, and the account settings and blog id never reach the file.
+  expect(log.length < 1000).toBe(true);
+  for (const secret of ["account-4f1c", "profile-9ab2", "blog_x9"]) expect(log.includes(secret)).toBe(false);
+  expect(log).not.toContain("한 글만");
+});
+
+test("an Aside answer that cannot be read is logged as the parse stage", async () => {
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  execute = () => done("도구 로그\n미확인");
+  await w.handle(deps(), db, selected![0], selected![1], reason);
+  const log = readFileSync(path.join(root, "workflow-errors.log"), "utf8");
+  expect(log).toContain("stage=해석 exit=0 error=JSONDecodeError");
+  expect(log).toContain("stdout 끝: 도구 로그\n미확인");
+});
+
+test("a 402 before the session retries once with the fallback model and says so", async () => {
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  execute = (argv) =>
+    argv[argv.indexOf("-m") + 1] === "test-model" ? done("", 1, "Error: 402 Payment Required — insufficient credits") : done(response());
+  const report = await w.handle(deps(), db, selected![0], selected![1], reason);
+  expect(calls.filter((call) => call.argv[0] === "/fake/aside").map((call) => call.argv[call.argv.indexOf("-m") + 1])).toEqual(["test-model", "fallback-model"]);
+  expect(report).toContain("402 후 fallback-model 재시도");
+  expect(db.get("SELECT action_result, comment_text FROM actions")).toEqual({ action_result: "success", comment_text: "실제 확인한 예시" });
+  // The 402 itself is kept so the next run's cause is known.
+  expect(readFileSync(path.join(root, "workflow-errors.log"), "utf8")).toContain("stage=실행 exit=1 error=ValueError: 402 크레딧 부족");
+});
+
+test("a 402 is not retried when a session had started or no fallback model is set", async () => {
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  // Text after the session line is what the model read on the page: not a CLI failure.
+  execute = () => done("created new session: 7\n402 Payment Required", 1, "402 Payment Required");
+  expect(await w.handle(deps(), db, selected![0], selected![1], reason)).toContain("Aside 최종 결과 확인 불가");
+  expect(calls.length).toBe(1);
+  calls = [];
+  const same = { ...deps().config, fallbackModel: "test-model" };
+  execute = () => done("", 1, "402 Payment Required");
+  await w.handle(deps({ config: same }), db, selected![0], selected![1], reason);
+  expect(calls.length).toBe(1);
+});
+
+test("an exception while rechecking a comment is logged as the check stage, and the posting text is not", async () => {
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  execute = (argv) => {
+    if (argv.at(-1)!.startsWith("읽기 전용 검증")) throw new Error("spawn EAGAIN");
+    return done("progress\n" + response({ reply_exact_text: false, attempt_comment: "비밀 댓글 문구", comment: "", note: "토스트만 봄" }));
+  };
+  const report = await w.handle(deps(), db, selected![0], selected![1], reason);
+  const log = readFileSync(path.join(root, "workflow-errors.log"), "utf8");
+  expect(log).toContain("stage=확인 exit=- error=Error: spawn EAGAIN");
+  expect(log.includes("비밀 댓글 문구")).toBe(false);
+  expect(report).toContain("댓글 확인 필요");
+  expect(report).toContain("시도 문구: 비밀 댓글 문구");
+});
+
+test("every Aside call passes --permission full-access before the subcommand", async () => {
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  execute = (argv) => {
+    if (argv.at(-1)!.startsWith("읽기 전용 검증"))
+      return done(JSON.stringify({ url: URL, found: true, author_blog_id: BLOG, comment_text: "맛있어 보여요", display_time: "방금", comment_id: 7 }));
+    return done("progress\n" + response({ reply_exact_text: false, attempt_comment: "맛있어 보여요", comment: "" }));
+  };
+  await w.handle(deps(), db, selected![0], selected![1], reason);
+  const aside = calls.filter((call) => call.argv[0] === "/fake/aside");
+  expect(aside.length).toBe(2);
+  for (const call of aside) expect(call.argv.slice(0, 4)).toEqual(["/fake/aside", "--permission", "full-access", "exec"]);
 });
 
 test("ballots: private file, single use, expiry, format errors and stale cleanup", async () => {

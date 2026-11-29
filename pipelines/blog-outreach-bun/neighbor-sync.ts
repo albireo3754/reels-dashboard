@@ -8,7 +8,7 @@ import { type Db, transaction } from "./db";
 import { PyError, decodeUtf8, pyStrip, setNeighbor } from "./outreach";
 import { dumps, pyStr } from "./pyjson";
 import { pyLstrip, pySlice, pySplitlines } from "./pystr";
-import { type Deps, configProblem, errorParts } from "./workflow";
+import { type Deps, asideArgv, configProblem, creditExhausted, errorParts, logAsideFailure } from "./workflow";
 
 const BLOG_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const ANSI_RESET = "\x1b[0m";
@@ -65,10 +65,13 @@ export async function neighborSyncMain(options: { dryRun: boolean; fromFile?: st
       const problem = configProblem(deps.config, ["naverBlogId", "asideAccount", "asideProfile", "asideModelFile"]);
       if (problem) throw new PyError("ValueError", problem);
       const config = deps.config;
-      const proc = await deps.exec(
-        [config.asideCli, "exec", "--account", config.asideAccount!, "--profile", config.asideProfile!, "-m", config.model, neighborTask(config.naverBlogId!)],
-        { timeoutMs: 1_800_000 },
-      );
+      const task = neighborTask(config.naverBlogId!);
+      let proc = await deps.exec([...asideArgv(config, config.model), task], { timeoutMs: 1_800_000 });
+      if (creditExhausted(proc) && config.fallbackModel !== config.model) {
+        // Only a read: nothing can be submitted twice, so the one 402 retry is always safe here.
+        logAsideFailure(deps, "실행", new PyError("ValueError", "402 크레딧 부족"), proc, [config.asideAccount, config.asideProfile, config.naverBlogId]);
+        proc = await deps.exec([...asideArgv(config, config.fallbackModel), task], { timeoutMs: 1_800_000 });
+      }
       output = decodeUtf8(proc.stdout);
       if (proc.code !== 0) throw new PyError("ValueError", "Aside 실행 실패");
     }

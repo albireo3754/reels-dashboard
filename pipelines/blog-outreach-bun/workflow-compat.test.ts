@@ -145,7 +145,7 @@ async function bun(f: Fakes, argv: string[]): Promise<Outcome> {
     dbFile,
     commentsFile: path.join(f.root, "blog-comments.json"),
     open: openDb,
-    config: { file: "-", kakaoCli: f.kakao, asideCli: f.aside, kakaoRoom: ROOM, naverBlogId: blog, asideAccount: settings.account, asideProfile: settings.profile, asideModelFile: "-", model: settings.model },
+    config: { file: "-", kakaoCli: f.kakao, asideCli: f.aside, kakaoRoom: ROOM, naverBlogId: blog, asideAccount: settings.account, asideProfile: settings.profile, asideModelFile: "-", model: settings.model, fallbackModel: w.FALLBACK_MODEL },
     now: () => NOW,
     randrange: () => 0,
     sleep: async () => {},
@@ -183,10 +183,13 @@ function state(f: Fakes, outcomes: Outcome[]) {
     : null;
   db?.close();
   const clean = (text: string) => text.split(f.root).join("<root>").replace(/[0-9a-f]{24}/g, "<token>");
+  // The port passes --permission full-access before exec (the repository owner's standing instruction);
+  // run.py does not. That is the one deliberate argv difference, so it is taken out before comparing.
+  const asideLog = (text: string) => clean(text).split("--permission full-access ").join("");
   return {
     outcomes: outcomes.map((outcome) => ({ code: outcome.code, out: clean(outcome.out) })),
     kakao: read("kakao.log"),
-    aside: clean(read("aside.log")),
+    aside: asideLog(read("aside.log")),
     reels: read("reels.log"),
     rows,
   };
