@@ -340,12 +340,28 @@ export const toolDefinitions = {
   },
   reels_update_project: {
     description:
-      "Patch only specified place-guide, body-caption, or cover fields. Coordinates select manual placement unless explicitly overridden. Caption items replace the full list; omitted fields are preserved. hookSize:null restores template sizing. Returns a new revision.",
+      "Patch only specified place-guide, body-caption, or cover fields. Coordinates select manual placement unless explicitly overridden. Caption items replace the full list; omitted fields are preserved. hookSize:null restores template sizing; crop:null and adjust:null remove the cover crop and background correction. cover.sourceMode selects the editing source or the attached cover original. Returns a new revision.",
     input: z.strictObject({
       projectId: id,
       expectedUpdatedAt: revision,
       patch: settingsPatchSchema,
     }),
+    readOnly: false,
+  },
+  reels_set_cover_source: {
+    description:
+      "Attach a separate cover original (MOV/MP4 video or PNG/JPG/WebP still) to one saved project with sourcePath, or detach it with remove:true. Exactly one is required. The editing source file and settings stay unchanged; only the cover reads the new original, cropped and corrected separately. Returns a new revision. Never copies, moves or edits the original file.",
+    input: z
+      .strictObject({
+        projectId: id,
+        expectedUpdatedAt: revision,
+        sourcePath: absolutePath.optional(),
+        remove: z.boolean().optional(),
+      })
+      .refine(
+        (value) => (value.sourcePath !== undefined) !== (value.remove === true),
+        { path: ["sourcePath"], message: "sourcePath or remove:true, not both." },
+      ),
     readOnly: false,
   },
   reels_preview_frame: {

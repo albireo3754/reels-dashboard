@@ -562,6 +562,21 @@ async function awaitReady() {
       });
       return result.canceled ? null : result.filePaths[0];
     },
+    chooseCoverSource: async () => {
+      const result = await dialog.showOpenDialog(window, {
+        title: "표지용 원본 선택",
+        properties: ["openFile"],
+        filters: [
+          {
+            name: "표지 원본 (영상·이미지)",
+            extensions: ["mov", "mp4", "m4v", "png", "jpg", "jpeg", "webp"],
+          },
+          { name: "영상", extensions: ["mov", "mp4", "m4v"] },
+          { name: "이미지", extensions: ["png", "jpg", "jpeg", "webp"] },
+        ],
+      });
+      return result.canceled ? null : result.filePaths[0];
+    },
     chooseOutput: async (name) => {
       const result = await dialog.showSaveDialog(window, {
         defaultPath: name,
@@ -1073,6 +1088,8 @@ async function awaitReady() {
   for (const method of [
     "runtime",
     "chooseVideo",
+    "chooseCoverSource",
+    "setCoverSource",
     "fromPhotos",
     "list",
     "load",

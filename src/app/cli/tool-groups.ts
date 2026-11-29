@@ -37,6 +37,7 @@ export const toolGroupOf = {
   reels_open_project: "editor",
   reels_import_video: "editor",
   reels_update_project: "editor",
+  reels_set_cover_source: "editor",
   reels_list_templates: "editor",
   reels_list_local_media: "editor",
 

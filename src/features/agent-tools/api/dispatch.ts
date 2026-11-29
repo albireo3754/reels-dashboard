@@ -36,6 +36,7 @@ export interface AgentEditorPort extends EditorBridge {
     project: EditorProject,
     time: number,
     kind: "video" | "cover",
+    coverBaseline?: boolean,
   ): Promise<{ image: string; manifest: unknown }>;
   render(
     project: EditorProject,
@@ -340,6 +341,11 @@ export function createAgentDispatch(ports: AgentPorts) {
           patchProject(project, input.expectedUpdatedAt, input.patch),
         );
       }
+      case "reels_set_cover_source":
+        return editor.setCoverSource(
+          await current(input.projectId, input.expectedUpdatedAt),
+          input.remove ? null : (input.sourcePath ?? null),
+        );
       case "reels_preview_frame": {
         const project = await current(input.projectId, input.expectedUpdatedAt);
         const time =

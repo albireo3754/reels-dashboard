@@ -94,6 +94,8 @@ test("loads built React UI with an isolated, typed preload bridge", async ({}, t
     [
       "runtime",
       "chooseVideo",
+      "chooseCoverSource",
+      "setCoverSource",
       "fromPhotos",
       "list",
       "load",

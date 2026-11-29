@@ -36,7 +36,31 @@ export interface EditSettings {
     followCta?: string;
     followSignature?: string;
     followDarkness?: number;
+    /**
+     * `video` reads the editing source at `time`; `separate` reads the cover
+     * original attached to the project. Absent keeps the old single-source
+     * behaviour, so saved projects open unchanged.
+     */
+    sourceMode?: "video" | "separate";
+    /** Frame-ratio crop of the cover background. Absent means the whole frame. */
+    crop?: { x: number; y: number; width: number; height: number };
+    /**
+     * Percent deltas applied to the cover background only. Hook, pin and
+     * signature keep their own colours and placement; absent means no change.
+     */
+    adjust?: { brightness: number; contrast: number; saturation: number };
   };
+}
+/** A cover original selected apart from `EditorProject.source`. */
+export interface CoverSource {
+  kind: "video" | "image";
+  name: string;
+  /** null for a still image. */
+  duration: number | null;
+  width: number;
+  height: number;
+  /** Streams the original file for inspection; the editing source is untouched. */
+  url: string;
 }
 export interface EditorSource {
   id: string;
@@ -55,6 +79,8 @@ export interface EditorProject {
   source: EditorSource;
   settings: EditSettings;
   updatedAt: string;
+  /** Present once a cover original was selected; the file itself lives in the record. */
+  coverSource?: CoverSource;
 }
 export interface EditorSummary {
   id: string;
@@ -83,11 +109,23 @@ export interface EditorBridge {
   list(): Promise<EditorSummary[]>;
   load(id: string): Promise<EditorProject>;
   save(project: EditorProject): Promise<EditorProject>;
+  /**
+   * `coverBaseline` renders the cover background without its brightness,
+   * contrast and saturation values, so the same engine can show before/after.
+   */
   preview(
     project: EditorProject,
     time: number,
     kind: "video" | "cover",
+    coverBaseline?: boolean,
   ): Promise<string>;
+  /** Attach a cover original (video or still) to a saved project; null removes it. */
+  setCoverSource(
+    project: EditorProject,
+    sourcePath: string | null,
+  ): Promise<EditorProject>;
+  /** Ask for a cover original file and attach it; null when the dialog is cancelled. */
+  chooseCoverSource(project: EditorProject): Promise<EditorProject | null>;
   export(
     project: EditorProject,
     target?: "both" | "cover",
@@ -128,6 +166,12 @@ export function defaultEditSettings(duration: number): EditSettings {
     },
   };
 }
+/** Neutral background correction; a reset removes `cover.adjust` rather than storing it. */
+export const coverAdjustDefaults = {
+  brightness: 0,
+  contrast: 0,
+  saturation: 0,
+} as const;
 
 export interface AgentUiBridge {
   reportContext(context: {

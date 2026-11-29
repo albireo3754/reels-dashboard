@@ -15,7 +15,16 @@ export const EDIT_LIMITS = {
   captionY: { min: 0.2, max: 0.79 },
   hookSize: { min: 1, max: 185 },
   followDarkness: { min: 0, max: 0.85 },
+  /** Percent deltas; 0 leaves the background unchanged. */
+  coverAdjust: {
+    brightness: { min: -50, max: 50 },
+    contrast: { min: -50, max: 50 },
+    saturation: { min: -100, max: 100 },
+  },
+  /** Smallest allowed crop side as a frame ratio, so a crop never collapses. */
+  coverCropMin: 0.1,
 } as const;
+const COVER_SOURCE_MODES = ["video", "separate"] as const;
 const obj = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown, max = 2000) => {
@@ -32,10 +41,16 @@ const bool = (v: unknown) => {
   if (typeof v !== "boolean") throw new Error("배치 옵션을 확인해주세요.");
   return v;
 };
+/**
+ * `coverDuration` bounds `cover.time` when the cover original is a different
+ * video; null means a still image (no time to bound). It defaults to the
+ * editing source duration, which keeps single-source projects unchanged.
+ */
 export function validateEditSettings(
   value: unknown,
   duration: number,
   mode: "draft" | "video" | "cover" | "export" = "draft",
+  coverDuration: number | null = duration,
 ): EditSettings {
   if (
     !obj(value) ||
@@ -52,6 +67,11 @@ export function validateEditSettings(
     !["rosy-auto", "rosy-large", "rosy-follow"].includes(String(h.template))
   )
     throw new Error("알 수 없는 편집 템플릿이에요.");
+  if (
+    h.sourceMode !== undefined &&
+    !COVER_SOURCE_MODES.includes(h.sourceMode as (typeof COVER_SOURCE_MODES)[number])
+  )
+    throw new Error("표지 원본 설정을 확인해주세요.");
   if (!Array.isArray(c.items) || c.items.length > EDIT_LIMITS.maxCaptions)
     throw new Error("자막은 최대 300개까지 사용할 수 있어요.");
   const result: EditSettings = {
@@ -82,7 +102,10 @@ export function validateEditSettings(
     },
     cover: {
       useDefaultPosition: bool(h.useDefaultPosition),
-      time: num(h.time, 0, Math.max(0, duration - 0.001)),
+      time:
+        coverDuration === null
+          ? num(h.time, 0, 86400)
+          : num(h.time, 0, Math.max(0, coverDuration - 0.001)),
       hook: str(h.hook, EDIT_LIMITS.hook),
       template: h.template as EditSettings["cover"]["template"],
       x: num(h.x, 0, 1),
@@ -105,6 +128,11 @@ export function validateEditSettings(
       ...(h.followDarkness === undefined
         ? {}
         : { followDarkness: num(h.followDarkness, EDIT_LIMITS.followDarkness.min, EDIT_LIMITS.followDarkness.max) }),
+      ...(h.sourceMode === undefined
+        ? {}
+        : { sourceMode: h.sourceMode as EditSettings["cover"]["sourceMode"] }),
+      ...(h.crop === undefined ? {} : { crop: coverCrop(h.crop) }),
+      ...(h.adjust === undefined ? {} : { adjust: coverAdjust(h.adjust) }),
     },
   };
   if (mode !== "draft") {
@@ -154,11 +182,42 @@ function optionalOffsets(value: Record<string, unknown>, keys: string[]) {
       .map((key) => [key, num(value[key], -1, 1)]),
   );
 }
+function coverCrop(value: unknown) {
+  if (!obj(value)) throw new Error("표지 크롭 값을 확인해주세요.");
+  const x = num(value.x, 0, 1);
+  const y = num(value.y, 0, 1);
+  const width = num(value.width, EDIT_LIMITS.coverCropMin, 1);
+  const height = num(value.height, EDIT_LIMITS.coverCropMin, 1);
+  if (x + width > 1 + 1e-9 || y + height > 1 + 1e-9)
+    throw new Error("표지 크롭은 원본 프레임 안에 들어와야 해요.");
+  return { x, y, width, height };
+}
+function coverAdjust(value: unknown) {
+  if (!obj(value)) throw new Error("표지 색보정 값을 확인해주세요.");
+  const limits = EDIT_LIMITS.coverAdjust;
+  return {
+    brightness: num(value.brightness, limits.brightness.min, limits.brightness.max),
+    contrast: num(value.contrast, limits.contrast.min, limits.contrast.max),
+    saturation: num(value.saturation, limits.saturation.min, limits.saturation.max),
+  };
+}
 function hookSize(value: unknown) {
   const size = num(value, EDIT_LIMITS.hookSize.min, EDIT_LIMITS.hookSize.max);
   if (!Number.isInteger(size))
     throw new Error("표지 글자 크기는 1~185 사이 정수로 입력해주세요.");
   return size;
+}
+/** Removes the background correction so the cover shows the original colours again. */
+export function resetCoverAdjust(settings: EditSettings): EditSettings {
+  if (!settings.cover.adjust) return settings;
+  const { adjust: _adjust, ...cover } = settings.cover;
+  return { ...settings, cover };
+}
+/** Removes the cover crop so the whole frame is used again. */
+export function resetCoverCrop(settings: EditSettings): EditSettings {
+  if (!settings.cover.crop) return settings;
+  const { crop: _crop, ...cover } = settings.cover;
+  return { ...settings, cover };
 }
 /** Switching cover template drops a manual hook size and seeds the follow hook when empty. */
 export function selectCoverTemplate(
