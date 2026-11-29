@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
-import { snapshotSchema, rangeFor } from './contracts';
+import { snapshotSchema } from './contracts';
 import { acceptPreviewResult, listPreviewJobs, previewMedia, previewStatus, reapExpiredPreviews } from './previews';
+import { acceptMediaJob, mediaState, readMedia, reapExpiredMedia } from './media';
 import { handleBridgeInstructions, handleInstructions, heartbeatReadiness, readable as readableFor, whoami, service as serviceFor, type InstructionEnv } from './instructions.mjs';
 const E=()=>env as Cloudflare.Env & InstructionEnv & {MEDIA_READS_ENABLED?:string;MEDIA_PREVIEWS_ENABLED?:string};
 const db=()=>{if(!E().DB)throw new Error('DATABASE_UNAVAILABLE');return E().DB!;};
@@ -12,9 +13,16 @@ function previewBindings(){
 }
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
 const previewPath=/^\/api\/previews\/([a-f0-9]{64})(\/media)?$/;
+const mediaPath=/^\/api\/media\/([a-f0-9]{64})(\/state)?$/;
 export function isPreviewMediaRequest(req:Request){
  return (req.method==='GET'||req.method==='HEAD')&&previewPath.exec(new URL(req.url).pathname)?.[2]==='/media';
 }
+// The original file streams with a fixed length, so it answers beside the framework like previews.
+export function isMediaRequest(req:Request){
+ if(req.method!=='GET'&&req.method!=='HEAD')return false;
+ const match=mediaPath.exec(new URL(req.url).pathname);return !!match&&!match[2];
+}
+function mediaBindings(){const bucket=E().BUCKET;if(!bucket)throw new Error('RELAY_UNAVAILABLE');return {db:db(),bucket};}
 const service=(req:Request)=>serviceFor(req,E());
 // Bridge key or any signed-in Sites user (the Site access policy decides who that is).
 const readable=(req:Request)=>readableFor(req,E());
@@ -42,41 +50,7 @@ async function ingest(req:Request){
  for(const r of obsolete.results){await db().batch([db().prepare('DELETE FROM assets WHERE run_id=?').bind(r.id),db().prepare('DELETE FROM contents WHERE run_id=?').bind(r.id),db().prepare('DELETE FROM sync_runs WHERE id=? AND id NOT IN (SELECT latest_run_id FROM sources WHERE latest_run_id IS NOT NULL)').bind(r.id)]);}
  return json({runId,contents:data.contents.length,assets:data.assets.length,syncedAt:t});
 }
-async function chunk(object:any,start:number,end:number){
- const bucket=E().BUCKET;if(!bucket)throw new Error('RELAY_UNAVAILABLE');
- const id=crypto.randomUUID();const expires=new Date(Date.now()+30000).toISOString();
- await db().prepare('INSERT INTO media_requests(id,object_key,etag,range_start,range_end,status,created_at,expires_at) VALUES(?,?,?,?,?,?,?,?)').bind(id,object.object_key,object.etag,start,end,'pending',now(),expires).run();
- for(let attempt=0;attempt<70;attempt++){
-  await new Promise(r=>setTimeout(r,250));
-  const result=await db().prepare('SELECT status,error FROM media_requests WHERE id=?').bind(id).first<any>();
-  if(result?.status==='error')throw new Error(result.error||'SOURCE_UNAVAILABLE');
-  if(result?.status==='complete'){
-   const file=await bucket.get('relay/'+id);if(!file)throw new Error('RELAY_EXPIRED');
-   const bytes=await file.arrayBuffer();await bucket.delete('relay/'+id);await db().prepare('DELETE FROM media_requests WHERE id=?').bind(id).run();return new Uint8Array(bytes);
-  }
- }
- await db().prepare('UPDATE media_requests SET status=? WHERE id=?').bind('expired',id).run();throw new Error('LOCAL_OFFLINE');
-}
-async function media(req:Request,id:string){
- if(E().MEDIA_READS_ENABLED!=="true")return json({error:"MEDIA_NOT_ENABLED",message:"원본 파일 열기는 준비 중이에요."},503);
- const src=await source();const object=src?.latest_run_id?await db().prepare('SELECT * FROM assets WHERE run_id=? AND id=?').bind(src.latest_run_id,id).first<any>():null;
- if(!object)return json({error:'NOT_FOUND'},404);
- if(object.is_directory)return json({error:'DIRECTORY',itemCount:object.item_count},400);
- if(!object.available)return json({error:'SOURCE_UNAVAILABLE'},404);
- let range;try{range=rangeFor(req.headers.get('range'),object.bytes);}catch{return new Response(null,{status:416,headers:{'Content-Range':`bytes */${object.bytes}`}});}
- const type=/^(image\/(png|jpeg|webp|heic)|video\/(mp4|quicktime)|audio\/)/.test(object.mime_type)?object.mime_type:'application/octet-stream';
- const headers=new Headers({'Content-Type':type,'Content-Length':String(range.end-range.start+1),'Accept-Ranges':'bytes','Cache-Control':'private, no-store','ETag':object.etag,'X-Content-Type-Options':'nosniff','Content-Disposition':`${type==='application/octet-stream'?'attachment':'inline'}; filename*=UTF-8''${encodeURIComponent(object.file_name)}`});
- if(range.partial)headers.set('Content-Range',`bytes ${range.start}-${range.end}/${object.bytes}`);
- if(req.method==='HEAD')return new Response(null,{headers,status:range.partial?206:200});
- if(Date.now()-Date.parse(src.heartbeat_at)>45000)return json({error:'LOCAL_OFFLINE',message:'로컬 서버가 연결되면 파일을 열 수 있어요.'},503);
- if(object.bytes===0)return new Response(null,{headers});
- try{
-  let position=range.start;
-  const first=await chunk(object,position,Math.min(range.end,position+2*1024*1024-1));position+=first.byteLength;
-  const stream=new ReadableStream({start(controller){controller.enqueue(first);},async pull(controller){if(position>range.end){controller.close();return;}try{const bytes=await chunk(object,position,Math.min(range.end,position+2*1024*1024-1));position+=bytes.byteLength;controller.enqueue(bytes);}catch(e){controller.error(e);}},cancel(){position=range.end+1;}});
-  return new Response(stream,{headers,status:range.partial?206:200});
- }catch{return json({error:'LOCAL_OFFLINE',message:'파일을 읽지 못했어요. Mac과 iCloud 연결을 확인해주세요.'},503);}
-}
+const mediaEnabled=()=>E().MEDIA_READS_ENABLED==="true";
 export async function handleApi(req:Request){
  try{
  const url=new URL(req.url),p=url.pathname;
@@ -89,6 +63,7 @@ export async function handleApi(req:Request){
    if(readiness.value)await db().prepare('UPDATE sources SET heartbeat_at=?,status=?,instructions_ready=?,instructions_reason=?,instructions_at=? WHERE id=?').bind(t,'online',readiness.value.ready?1:0,readiness.value.reason,t,'primary-mac').run();
    else await db().prepare('UPDATE sources SET heartbeat_at=?,status=? WHERE id=?').bind(t,'online','primary-mac').run();
    if(E().BUCKET)await reapExpiredPreviews(previewBindings()).catch(()=>console.error('preview-expiry-cleanup-failed'));
+   if(E().BUCKET)await reapExpiredMedia(mediaBindings()).catch(()=>console.error('media-expiry-cleanup-failed'));
    const src=await source();
    const run=src?.latest_run_id?await db().prepare('SELECT source_revision FROM sync_runs WHERE id=?').bind(src.latest_run_id).first<{source_revision:string}>():null;
    return json({ok:true,mediaEnabled:E().MEDIA_READS_ENABLED==="true",previewsEnabled:previewsEnabled(),instructionsEnabled:E().INSTRUCTIONS_ENABLED==="true",sourceRevision:run?.source_revision??null});
@@ -100,19 +75,14 @@ export async function handleApi(req:Request){
    return await acceptPreviewResult(req,previewJob[1],previewBindings());
   }
   if(p==='/api/bridge/jobs'&&req.method==='GET'){
-   const expired=await db().prepare('SELECT id FROM media_requests WHERE expires_at<? LIMIT 100').bind(now()).all<{id:string}>();
-   for(const x of expired.results){await E().BUCKET?.delete('relay/'+x.id);await db().prepare('DELETE FROM media_requests WHERE id=?').bind(x.id).run();}
+   if(E().BUCKET)await reapExpiredMedia(mediaBindings()).catch(()=>console.error('media-expiry-cleanup-failed'));
    const jobs=await db().prepare("SELECT * FROM media_requests WHERE status='pending' AND expires_at>? ORDER BY created_at LIMIT 4").bind(now()).all();return json({jobs:jobs.results});
   }
   const instructions=await handleBridgeInstructions(req,E(),db(),p);if(instructions)return instructions;
   const match=/^\/api\/bridge\/jobs\/([a-f0-9-]{36})$/.exec(p);
   if(match&&req.method==='PUT'){
-   const job=await db().prepare('SELECT * FROM media_requests WHERE id=? AND expires_at>?').bind(match[1],now()).first<any>();
-   if(!job||job.status!=='pending')return json({error:'EXPIRED'},409);
-   const error=req.headers.get('x-reels-source-error');
-   if(error){await db().prepare('UPDATE media_requests SET status=?,error=? WHERE id=?').bind('error',['SOURCE_CHANGED','SOURCE_UNAVAILABLE','NOT_LOCAL'].includes(error)?error:'SOURCE_UNAVAILABLE',job.id).run();return json({ok:true});}
-   const bytes=await req.arrayBuffer();if(bytes.byteLength!==job.range_end-job.range_start+1||bytes.byteLength>2*1024*1024)return json({error:'INVALID_CHUNK'},400);
-   await E().BUCKET!.put('relay/'+job.id,bytes);await db().prepare('UPDATE media_requests SET status=? WHERE id=?').bind('complete',job.id).run();return json({ok:true});
+   if(!E().BUCKET)return json({error:'RELAY_UNAVAILABLE'},503);
+   return await acceptMediaJob(req,match[1],mediaBindings());
   }
   return json({error:'NOT_FOUND'},404);
  }
@@ -131,7 +101,12 @@ export async function handleApi(req:Request){
   const bindings=previewBindings();
   return await (preview[2]?previewMedia(req,url,preview[1],bindings):previewStatus(req,preview[1],bindings));
  }
- const match=/^\/api\/media\/([a-f0-9]{64})$/.exec(p);if(match&&['GET','HEAD'].includes(req.method))return media(req,match[1]);
+ const mediaRead=mediaPath.exec(p);
+ if(mediaRead&&['GET','HEAD'].includes(req.method)){
+  const bindings={...mediaBindings(),enabled:mediaEnabled()};
+  if(mediaRead[2])return req.method==='GET'?await mediaState(mediaRead[1],bindings):json({error:'METHOD_NOT_ALLOWED'},405);
+  return await readMedia(req,mediaRead[1],bindings);
+ }
  return json({error:'NOT_FOUND'},404);
  }catch(error){console.error('briefing-api',error instanceof Error?error.name:'Error');return json({error:'REQUEST_FAILED'},500);}
 }

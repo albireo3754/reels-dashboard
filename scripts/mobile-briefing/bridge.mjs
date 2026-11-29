@@ -1,7 +1,6 @@
 import { Client } from '@modelcontextprotocol/client';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import {execFileSync,execFile} from 'node:child_process';
-import {promisify} from 'node:util';
+import {execFileSync} from 'node:child_process';
 import {readFile,writeFile,mkdir,rename,lstat} from 'node:fs/promises';
 import path from 'node:path';
 import {tsImport} from 'tsx/esm/api';
@@ -11,6 +10,7 @@ import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {LocalObjectStore,projectSnapshot} from '../../packages/icloud-object-sdk/index.mjs';
 import {createMediaJobPoller,createPreviewRunner} from './media-preview.mjs';
+import {createOriginalReader,originalReadError} from './media-original.mjs';
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 // Local tests and E2E inject the site URL and a key file instead of the Keychain:
 // REELS_BRIDGE_URL (https, or http on loopback) + REELS_BRIDGE_KEY_FILE (0600).
@@ -38,9 +38,9 @@ try{const cached=JSON.parse(await readFile(path.join(root,'registry.json'),'utf8
 // The app serves MCP over local HTTP; connect lazily so an app that is not running yet is only "unavailable".
 const mcpUrl=new URL(process.env.REELS_MCP_URL??'http://127.0.0.1:4319/mcp');let client=null;
 const shutdown=new AbortController();
-const execute=promisify(execFile);
 const log=(message)=>console.log(new Date().toISOString(),message);
 const registry=path.join(root,'registry.json');
+const readOriginal=createOriginalReader({registry});
 const runtime=path.join(repo,'native/editor-engine/.build/runtime/bin');
 const jobs=createMediaJobPoller({
  request,pollOriginal,log,
@@ -99,8 +99,8 @@ async function pollOriginal(){
  const {jobs}=await (await request('/api/bridge/jobs')).json();
  if(jobs.length)log(`Received ${jobs.length} media request(s).`);
  await Promise.all(jobs.map(async job=>{
-  try{log('Reading requested file range.');const result=await execute(process.execPath,[path.join(repo,'scripts/mobile-briefing/read-object.mjs'),registry,job.object_key,String(job.range_start),String(job.range_end),job.etag],{encoding:'buffer',timeout:8000,killSignal:'SIGKILL',maxBuffer:3*1024*1024});log('File range ready; forwarding.');await request('/api/bridge/jobs/'+job.id,{method:'PUT',body:result.stdout,headers:{'Content-Type':'application/octet-stream'}});}
-  catch(e){log('Media request failed: '+(['SOURCE_CHANGED','SOURCE_UNAVAILABLE','NOT_LOCAL'].includes(e.message)?e.message:'REQUEST_FAILED'));const error=['SOURCE_CHANGED','SOURCE_UNAVAILABLE','NOT_LOCAL'].includes(e.message)?e.message:'SOURCE_UNAVAILABLE';await request('/api/bridge/jobs/'+job.id,{method:'PUT',headers:{'X-Reels-Source-Error':error}}).catch(()=>{});}
+  try{log('Reading requested file range.');const bytes=await readOriginal(job);log('File range ready; forwarding.');await request('/api/bridge/jobs/'+job.id,{method:'PUT',body:bytes,headers:{'Content-Type':'application/octet-stream'}});}
+  catch(e){const known=['SOURCE_CHANGED','SOURCE_UNAVAILABLE','NOT_LOCAL','READ_TIMEOUT'].includes(e?.message)?e.message:originalReadError(e);log('Media request failed: '+known);await request('/api/bridge/jobs/'+job.id,{method:'PUT',headers:{'X-Reels-Source-Error':known}}).catch(()=>{});}
  }));
 }
 let nextSync=0,nextHeartbeat=0,nextFailureLog=0;

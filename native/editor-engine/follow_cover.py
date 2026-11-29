@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
-from reels_editor.shared.media import extract_frame
+import cover_background
 from reels_editor.entities.overlay import (
     KR_FONT, KR_BOLD, BYLINE_FONT, BYLINE_INDEX, ROSE_ACCENT,
     render_brand_emoji,
@@ -47,7 +47,7 @@ def signature_layer(value, size):
     return layer
 
 
-def render_follow_cover(request, output):
+def render_follow_cover(request, output, baseline=False):
     cover = request['cover']
     hook = text(cover['hook'], '안내', 600).replace('|', '\n').split('\n')
     if len(hook) != 2 or any(not line.strip() for line in hook):
@@ -103,7 +103,7 @@ def render_follow_cover(request, output):
     if any(left < WIDTH*.03 or top < HEIGHT*.05 or right > WIDTH*.92 or bottom > HEIGHT*.88
            for left, top, right, bottom in all_bounds):
         raise ValueError('마지막 장 문구가 안전영역을 넘어요. 위치 또는 글자 크기를 조정해주세요.')
-    frame = extract_frame(Path(request['sourcePath']), at)
+    frame = cover_background.background(request, baseline=baseline)
     image = ImageOps.fit(frame, (WIDTH, HEIGHT), method=Image.Resampling.LANCZOS).convert('RGBA')
     overlay = Image.new('RGBA', image.size)
     shade = ImageDraw.Draw(overlay)
@@ -124,5 +124,9 @@ def render_follow_cover(request, output):
                     layers=[dict(role=l['role'], text=l['text'], fontSize=l['fontSize'], bounds=list(b))
                             for l, b in zip(layers, all_bounds)],
                     signature=dict(text=signature, fontSize=max(1,round(48*factor)), bounds=list(all_bounds[-1])))
+    applied = cover_background.record(request, baseline=baseline)
+    manifest.update(applied)
+    manifest['source'] = applied['cover_source']['path']
+    manifest['sourceTime'] = applied['cover_source']['time']
     Path(output).with_suffix('.style.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2))
     return manifest

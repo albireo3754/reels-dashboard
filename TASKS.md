@@ -1,11 +1,18 @@
 # Reels Dashboard 진행 상태
 
+## YouTube 영상 지표 — 2026-11-29
+
+- [x] 인사이트 화면에 채널 영상 제목·공개 상태·공개일·길이·조회·좋아요·댓글과 조회 시점 표시, 업로드 전 회차는 빈 값. 읽기 전용, 수집 기록 누적, MCP/CLI 3개. [사용법](docs/youtube-metrics.md).
+- [x] 합성 단위 검사 4개, 임시 프로필의 실제 채널 조회·화면·MCP 확인. EP02 값이 별도 API 조회와 일치.
+- [ ] push·develop PR·main 반영·설치 앱에서 인증 파일 연결. 유지율(Analytics)은 별도 범위 동의 뒤.
+
 ## iCloud Drive 공유 원본 내려받기 — 2026-11-29
 
 - [x] 앱 MCP와 CLI delivery 그룹에 다운로드 시작·조회·취소·로컬 사본 정리를 추가했다. 개별 경로 선택, 폴더 재귀 옵션, 5 GiB 여유를 포함한 용량 검사, 파일별 진행률과 실패 사유를 지원한다. 앱 상태에서 작업과 사본 ID를 다시 찾을 수 있다.
 - [x] 선택한 원본이 Mac에 상주하면 분석용 사본을 만들고 재호출 때 재사용한다. 사본 정리는 앱이 등록한 폴더와 파일 식별자를 확인한다. [MCP 계약](docs/mcp-usage.md#download-shared-icloud-drive-footage) · [CLI 예시](docs/cli-usage.md#download-selected-icloud-drive-footage)
 - [x] 합성 파일·provider로 경계, 용량, 재호출, inode 교체, 취소, 사본 보존·정리를 확인했다. Node 22.21.1 전체 단위 검사와 Swift 테스트, 타입·FSD·명세 보존 검사, native·desktop 빌드, 번들 CLI, 임시 설치·재빌드 검증을 통과했다.
-- [ ] 설치 앱에서 공유 원본 다운로드와 로컬 사본의 번들 ffprobe 검증은 라이브 반영 뒤 진행한다.
+- [x] 라이브 앱(main c939154)에서 공유 원본 10개(7.56GB, 모두 dataless)를 명시 경로로 받아 35분 만에 다운로드·로컬 사본 10/10을 마쳤다. 사본 10개를 번들 ffprobe로 열어 모두 exit 0(각 약 0.3초)이었고, 같은 입력 재호출은 필요 용량 0으로 0.2초 만에 같은 사본을 재사용했다(2026-11-29).
+- [ ] 후속(교차 리뷰 minor): 비-Failure Foundation 오류를 `PROVIDER_ERROR`로 매핑, evict 뒤 취소·Finder 선상주 파일의 사본 재사용이 `SOURCE_CHANGED`로 고착되는 경로, `plan()` 정확 일치 비교의 대소문자 구분.
 
 ## 여러 날짜 Photos 촬영 목록·선별 상태 저장 (#6) — 2026-11-29
 

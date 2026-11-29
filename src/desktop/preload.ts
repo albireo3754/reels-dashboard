@@ -46,6 +46,12 @@ const bridge: DashboardBridge = {
         invoke("meetingNotes:summarize", input),
     },
   } : {}),
+  youtubeMetrics: {
+    get: input => invoke("youtube:get", input),
+    connect: () => invoke("youtube:connect"),
+    refresh: () => invoke("youtube:refresh"),
+    setWatch: watch => invoke("youtube:watch", watch),
+  },
   instagramInsights: {
     get: input => invoke("instagram:get", input),
     connect: input => invoke("instagram:connect", input),
@@ -135,11 +141,13 @@ const bridge: DashboardBridge = {
   editor: {
     runtime: () => invoke("editor:runtime"),
     chooseVideo: () => invoke("editor:chooseVideo"),
+    chooseCoverSource: () => invoke("editor:chooseCoverSource"),
+    setCoverSource: (p, path) => invoke("editor:setCoverSource", p, path),
     fromPhotos: (s) => invoke("editor:fromPhotos", s),
     list: () => invoke("editor:list"),
     load: (id) => invoke("editor:load", id),
     save: (p) => invoke("editor:save", p),
-    preview: (p, t, k) => invoke("editor:preview", p, t, k),
+    preview: (p, t, k, baseline) => invoke("editor:preview", p, t, k, baseline),
     export: (p, target) => invoke("editor:export", p, target),
     job: (id) => invoke("editor:job", id),
     cancel: (id) => invoke("editor:cancel", id),

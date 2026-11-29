@@ -5,6 +5,7 @@ import { WeeklyGoals } from "../features/weekly-goals";
 import { TopicSelection } from "../features/topic-selection";
 import { decidePitch, type PitchDecision } from "../shared/topic-pitch";
 import { InstagramInsights } from "../features/instagram-insights";
+import { YoutubeMetrics } from "../features/youtube-metrics";
 import { ShortcutHint, useShortcut } from "../shared/ui/shortcuts";
 import { goToTab } from "../shared/keymap";
 import {
@@ -750,6 +751,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
         /></div>
         {tab === "calendar" && <PublicationCalendar api={bridge.planning} projects={dashboard.projects} />}
         {tab === "insights" && <InstagramInsights api={bridge.instagramInsights} projects={dashboard.projects} demo={bridge.mode === "demo"} onProject={project => {setEditingRevision(dashboard.updatedAt);setEditingProject({...project});}} />}
+        {tab === "insights" && <YoutubeMetrics api={bridge.youtubeMetrics} />}
         {tab === "logs" && bridge.executionLogs && <ExecutionLogsPanel bridge={bridge.executionLogs} />}
         {(workflowVisited || tab === "workflow") && <div hidden={tab !== "workflow"}><WorkflowPanel openRunRequest={notificationRun} /></div>}
         {tab === "transfers" &&

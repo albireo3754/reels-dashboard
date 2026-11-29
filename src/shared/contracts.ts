@@ -97,6 +97,7 @@ export interface DashboardBridge {
   readonly meetingNotes?: import("./meeting-notes").MeetingNotesBridge;
   readonly editsFinalShare?: import("./edits-final-share").EditsFinalShareBridge;
   readonly instagramInsights?: import("./instagram-insights").InstagramInsightsBridge;
+  readonly youtubeMetrics?: import("./youtube-metrics").YoutubeMetricsBridge;
   readonly planning?: import("./planning").PlanningBridge;
   /** Read-only after-work queue summary; absent in the web demo and shared read-only views. */
   readonly autopilot?: import("./autopilot").AutopilotBridge;

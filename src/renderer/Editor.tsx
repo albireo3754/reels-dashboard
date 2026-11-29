@@ -21,6 +21,8 @@ import "./editor.css";
 import { TemplatePanel } from "../features/editor-templates";
 import { CaptionFileTools } from "../features/subtitle-files";
 import {
+  resetCoverAdjust,
+  resetCoverCrop,
   selectCoverTemplate,
 } from "../shared/editor-model";
 import {
@@ -37,6 +39,7 @@ import { Menu } from "../shared/ui/Popover";
 import { Icon } from "./ui";
 import {
   clampedTime,
+  coverTimeLimit,
   formatSeconds,
   signature,
   validate,
@@ -57,6 +60,13 @@ type Preview = {
   url: string;
   time: number;
   kind: "video" | "cover";
+  signature: string;
+};
+/** Before/after of the cover background made by the same engine. */
+type CoverCompare = {
+  before: string;
+  after: string;
+  time: number;
   signature: string;
 };
 const recentDate = (value: string) => {
@@ -89,6 +99,7 @@ export function Editor({
   const [conflict, setConflict] = useState(false);
   const [time, setTime] = useState(0);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [compare, setCompare] = useState<CoverCompare | null>(null);
   const [job, setJob] = useState<RenderJob | null>(null);
   const [mediaError, setMediaError] = useState("");
   // Original-first playback: `project.source.videoURL` streams the source file.
@@ -99,6 +110,7 @@ export function Editor({
     url: string;
   } | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const coverVideoRef = useRef<HTMLVideoElement>(null);
   const workspaceRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const projectRef = useRef(project);
@@ -175,6 +187,7 @@ export function Editor({
     setDirty(false);
     setConflict(false);
     setPreview(null);
+    setCompare(null);
     setTime(0);
     setMediaError("");
     setError("");
@@ -285,6 +298,7 @@ export function Editor({
     });
     setDirty(true);
     setPreview(null);
+    setCompare(null);
     setNotice("");
   }
   const setPlace = <K extends keyof EditSettings["place"]>(
@@ -295,6 +309,31 @@ export function Editor({
     key: K,
     value: EditSettings["cover"][K],
   ) => changeSettings((s) => ({ ...s, cover: { ...s.cover, [key]: value } }));
+  const setCoverAdjust = (
+    key: "brightness" | "contrast" | "saturation",
+    value: number,
+  ) => {
+    if (!project) return;
+    const base = project.settings.cover.adjust ?? {
+      brightness: 0,
+      contrast: 0,
+      saturation: 0,
+    };
+    setCover("adjust", { ...base, [key]: value });
+  };
+  /** Crop sides stay inside the frame; moving one edge never spills past it. */
+  const setCoverCrop = (
+    patch: Partial<{ x: number; y: number; width: number; height: number }>,
+  ) => {
+    if (!project) return;
+    const next = {
+      ...(project.settings.cover.crop ?? { x: 0, y: 0, width: 1, height: 1 }),
+      ...patch,
+    };
+    next.x = Math.min(Math.max(0, next.x), 1 - next.width);
+    next.y = Math.min(Math.max(0, next.y), 1 - next.height);
+    setCover("crop", next);
+  };
   const setCaptions = <K extends keyof EditSettings["captions"]>(
     key: K,
     value: EditSettings["captions"][K],
@@ -369,12 +408,72 @@ export function Editor({
       if (!project) return;
       validate(project, kind);
       videoRef.current?.pause();
+      coverVideoRef.current?.pause();
       const at = kind === "cover" ? project.settings.cover.time : time;
       const sig = signature(project);
       const url = await bridge.preview(project, at, kind);
       if (projectRef.current && signature(projectRef.current) === sig)
         setPreview({ url, time: at, kind, signature: sig });
     });
+  /** Both sides come from the cover route of the same engine, only the values differ. */
+  const compareCover = () =>
+    run("보정 전후 미리보기 생성", async () => {
+      if (!project) return;
+      validate(project, "cover");
+      videoRef.current?.pause();
+      coverVideoRef.current?.pause();
+      const at = project.settings.cover.time;
+      const sig = signature(project);
+      const [after, before] = await Promise.all([
+        bridge.preview(project, at, "cover"),
+        bridge.preview(project, at, "cover", true),
+      ]);
+      if (projectRef.current && signature(projectRef.current) === sig)
+        setCompare({ before, after, time: at, signature: sig });
+    });
+  /** Save pending edits first so the attachment lands on the newest revision. */
+  const savePending = async () => {
+    if (!project) return null;
+    const base = dirty ? await bridge.save(project) : project;
+    setProject(base);
+    setDirty(false);
+    return base;
+  };
+  const chooseCoverSource = () =>
+    run("표지 원본 선택", async () => {
+      const base = await savePending();
+      if (!base) return;
+      const next = await bridge.chooseCoverSource(base);
+      if (!next) {
+        setNotice("표지 원본 선택을 취소했어요.");
+        return;
+      }
+      setProject(next);
+      setPreview(null);
+      setCompare(null);
+      await refreshRecent();
+      onDashboardChange();
+      setNotice(
+        `표지 원본을 ${next.coverSource?.name ?? "선택한 파일"}(으)로 걸었어요. 영상 원본은 그대로예요.`,
+      );
+    });
+  const removeCoverSource = () =>
+    run("표지 원본 해제", async () => {
+      const base = await savePending();
+      if (!base) return;
+      const next = await bridge.setCoverSource(base, null);
+      setProject(next);
+      setPreview(null);
+      setCompare(null);
+      await refreshRecent();
+      onDashboardChange();
+      setNotice("표지 원본을 해제했어요. 영상 원본의 표지 시점을 써요.");
+    });
+  const useCoverMoment = () =>
+    setCover(
+      "time",
+      Number((coverVideoRef.current?.currentTime ?? 0).toFixed(2)),
+    );
   const exportProject = (target: "both" | "cover" = "both") =>
     run("내보내기 준비", async () => {
       if (!project) return;
@@ -430,6 +529,8 @@ export function Editor({
     : "표지 PNG 내보내기";
   const previewReady =
     !!project && !!preview && preview.signature === signature(project);
+  const compareReady =
+    !!project && !!compare && compare.signature === signature(project);
   const frameStyle = project
     ? ({
         "--editor-aspect": `${project.source.width || 9} / ${project.source.height || 16}`,
@@ -793,6 +894,17 @@ export function Editor({
                     : "합성 미리보기"}
                 </figcaption>
               </figure>
+              {compareReady && compare && (
+                <figure className="editor-frame editor-compare">
+                  <div className="editor-frame-media editor-compare-media">
+                    <PreviewImage src={compare.before} alt="보정 전 표지 미리보기" />
+                    <PreviewImage src={compare.after} alt="보정 후 표지 미리보기" />
+                  </div>
+                  <figcaption className="ui-meta">
+                    왼쪽 보정 전 · 오른쪽 보정 후 ({compare.time.toFixed(2)}초)
+                  </figcaption>
+                </figure>
+              )}
             </div>
             {mediaError && <Notice tone="warning">{mediaError}</Notice>}
             <input
@@ -1076,6 +1188,109 @@ export function Editor({
                 </Button>
               }
             >
+              <fieldset className="cover-source-fields" disabled={locked}>
+                <legend>표지 원본</legend>
+                <p className="ui-meta">
+                  {project.coverSource
+                    ? `${project.coverSource.name} · ${
+                        project.coverSource.kind === "image"
+                          ? `이미지 ${project.coverSource.width}×${project.coverSource.height}`
+                          : `${formatSeconds(project.coverSource.duration ?? 0)} 영상`
+                      }`
+                    : "지금은 편집 영상의 표지 시점을 써요. 자막 없는 다른 촬영본이나 사진을 표지에만 쓸 수 있어요."}
+                </p>
+                <div className="editor-section-actions">
+                  <Button
+                    size="small"
+                    onClick={() => void chooseCoverSource()}
+                    disabled={locked || unavailable}
+                  >
+                    표지용 영상·이미지 선택
+                  </Button>
+                  {project.coverSource && (
+                    <label className="ui-check">
+                      <input
+                        type="checkbox"
+                        checked={
+                          project.settings.cover.sourceMode === "separate"
+                        }
+                        onChange={(e) => {
+                          const mode = e.target.checked
+                            ? "separate"
+                            : "video";
+                          const limit =
+                            mode === "separate"
+                              ? (project.coverSource?.duration ?? 0)
+                              : project.source.duration;
+                          changeSettings((s) => ({
+                            ...s,
+                            cover: {
+                              ...s.cover,
+                              sourceMode: mode,
+                              time: Math.min(
+                                s.cover.time,
+                                Math.max(0, limit - 0.01),
+                              ),
+                            },
+                          }));
+                        }}
+                        disabled={locked}
+                      />
+                      표지에 이 원본 사용
+                    </label>
+                  )}
+                  {project.coverSource && (
+                    <Button
+                      size="small"
+                      variant="secondary"
+                      onClick={() => void removeCoverSource()}
+                      disabled={locked}
+                    >
+                      표지 원본 해제
+                    </Button>
+                  )}
+                </div>
+                {project.coverSource &&
+                  project.settings.cover.sourceMode === "separate" &&
+                  (project.coverSource.kind === "image" ? (
+                    <figure className="editor-frame cover-source-media">
+                      <div className="editor-frame-media">
+                        <img
+                          src={project.coverSource.url}
+                          alt="표지 원본 이미지"
+                        />
+                      </div>
+                      <figcaption className="ui-meta">
+                        정지 이미지를 표지 배경으로 써요.
+                      </figcaption>
+                    </figure>
+                  ) : (
+                    <figure className="editor-frame cover-source-media">
+                      <div className="editor-frame-media">
+                        <video
+                          ref={coverVideoRef}
+                          key={project.coverSource.url}
+                          src={project.coverSource.url}
+                          controls
+                          preload="metadata"
+                          playsInline
+                          aria-label="표지 원본 재생"
+                        />
+                      </div>
+                      <figcaption className="ui-meta">
+                        표지로 쓸 장면을 찾은 뒤{" "}
+                        <Button
+                          size="small"
+                          variant="secondary"
+                          onClick={useCoverMoment}
+                          disabled={locked}
+                        >
+                          이 시점을 표지로
+                        </Button>
+                      </figcaption>
+                    </figure>
+                  ))}
+              </fieldset>
               <div className="editor-fields">
                 <label>
                   표지 글자 크기 방식
@@ -1102,7 +1317,7 @@ export function Editor({
                   label="표지 시점"
                   value={project.settings.cover.time}
                   min={0}
-                  max={Math.max(0, project.source.duration - 0.01)}
+                  max={Math.max(0, coverTimeLimit(project) - 0.01)}
                   step={0.01}
                   onChange={(v) => setCover("time", v)}
                   disabled={locked}
@@ -1170,6 +1385,122 @@ export function Editor({
                   </div>
                 </fieldset>
               )}
+              <fieldset className="cover-adjust-fields" disabled={locked}>
+                <legend>배경 밝기·대비·채도</legend>
+                <p className="ui-meta">
+                  훅·장소 핀·서명 글자는 그대로 두고 배경만 바꿔요. 0이면
+                  원본 색 그대로예요.
+                </p>
+                <div className="editor-numbers">
+                  <NumberField
+                    label="배경 밝기 (%)"
+                    short="밝기"
+                    min={-50}
+                    max={50}
+                    step={1}
+                    value={project.settings.cover.adjust?.brightness ?? 0}
+                    onChange={(v) => setCoverAdjust("brightness", v)}
+                    disabled={locked}
+                  />
+                  <NumberField
+                    label="배경 대비 (%)"
+                    short="대비"
+                    min={-50}
+                    max={50}
+                    step={1}
+                    value={project.settings.cover.adjust?.contrast ?? 0}
+                    onChange={(v) => setCoverAdjust("contrast", v)}
+                    disabled={locked}
+                  />
+                  <NumberField
+                    label="배경 채도 (%)"
+                    short="채도"
+                    min={-100}
+                    max={100}
+                    step={1}
+                    value={project.settings.cover.adjust?.saturation ?? 0}
+                    onChange={(v) => setCoverAdjust("saturation", v)}
+                    disabled={locked}
+                  />
+                </div>
+                <div className="editor-section-actions">
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    onClick={() => changeSettings((s) => resetCoverAdjust(s))}
+                    disabled={locked || !project.settings.cover.adjust}
+                  >
+                    배경 보정 초기화
+                  </Button>
+                </div>
+              </fieldset>
+              <fieldset className="cover-crop-fields" disabled={locked}>
+                <legend>표지 크롭</legend>
+                <p className="ui-meta">
+                  배경에서 남길 영역을 비율로 정해요. 위치는 왼쪽·위쪽
+                  기준이고 오른쪽·아래쪽은 자동으로 맞춰요.
+                </p>
+                <div className="editor-numbers">
+                  <NumberField
+                    label="크롭 왼쪽 (%)"
+                    short="크롭 왼쪽"
+                    min={0}
+                    max={90}
+                    step={1}
+                    value={Math.round(
+                      (project.settings.cover.crop?.x ?? 0) * 100,
+                    )}
+                    onChange={(v) => setCoverCrop({ x: v / 100 })}
+                    disabled={locked}
+                  />
+                  <NumberField
+                    label="크롭 위 (%)"
+                    short="크롭 위"
+                    min={0}
+                    max={90}
+                    step={1}
+                    value={Math.round(
+                      (project.settings.cover.crop?.y ?? 0) * 100,
+                    )}
+                    onChange={(v) => setCoverCrop({ y: v / 100 })}
+                    disabled={locked}
+                  />
+                  <NumberField
+                    label="크롭 너비 (%)"
+                    short="크롭 너비"
+                    min={10}
+                    max={100}
+                    step={1}
+                    value={Math.round(
+                      (project.settings.cover.crop?.width ?? 1) * 100,
+                    )}
+                    onChange={(v) => setCoverCrop({ width: v / 100 })}
+                    disabled={locked}
+                  />
+                  <NumberField
+                    label="크롭 높이 (%)"
+                    short="크롭 높이"
+                    min={10}
+                    max={100}
+                    step={1}
+                    value={Math.round(
+                      (project.settings.cover.crop?.height ?? 1) * 100,
+                    )}
+                    onChange={(v) => setCoverCrop({ height: v / 100 })}
+                    disabled={locked}
+                  />
+                </div>
+                <div className="editor-section-actions">
+                  <Button
+                    size="small"
+                    variant="secondary"
+                    onClick={() => changeSettings((s) => resetCoverCrop(s))}
+                    disabled={locked || !project.settings.cover.crop}
+                  >
+                    크롭 초기화
+                  </Button>
+                </div>
+              </fieldset>
               <div className="editor-checks">
                 <label className="ui-check">
                   <input
@@ -1232,6 +1563,14 @@ export function Editor({
                   disabled={locked || unavailable}
                 >
                   {follow ? "마지막 장 미리보기 만들기" : "표지 미리보기 만들기"}
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => void compareCover()}
+                  disabled={locked || unavailable}
+                  title="같은 엔진으로 밝기·대비·채도를 뺀 배경과 넣은 배경을 나란히 만들어요."
+                >
+                  보정 전후 미리보기
                 </Button>
               </div>
             </EditorSection>

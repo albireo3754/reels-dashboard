@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowUpRight, FileText, Film, Image as ImageIcon, X } from 'lucide-react';
+import { isMediaErrorCode, mediaErrors, type MediaErrorCode } from '../lib/media-errors.mjs';
 
 export function MediaPreviewDialog({ name, label, onClose, children }: {
   name: string;
@@ -37,6 +38,22 @@ export function MediaPlaceholder({ kind, children }: {
   return <div className="media-placeholder"><Icon size={28} aria-hidden="true" />{children}</div>;
 }
 
+// Ask the relay why a file cannot be opened without starting one. A network failure leaves the
+// cause unknown, and the dialog then shows its own generic sentence.
+async function probeMedia(id: string): Promise<MediaErrorCode | null> {
+  try {
+    const response = await fetch(`/api/media/${id}/state`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (response.ok) return null;
+    const body = await response.json().catch(() => null) as { error?: unknown } | null;
+    return typeof body?.error === 'string' && isMediaErrorCode(body.error) ? body.error : null;
+  } catch {
+    return null;
+  }
+}
+
 export function OriginalMediaPreview({ id, label, mimeType, onClose }: {
   id: string;
   label: string;
@@ -47,28 +64,67 @@ export function OriginalMediaPreview({ id, label, mimeType, onClose }: {
   const image = mimeType.startsWith('image/');
   const video = mimeType.startsWith('video/');
   const kind = image ? 'image' : video ? 'video' : 'file';
-  const [state, setState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
-  const unavailable = () => setState('unavailable');
+  const [attempt, setAttempt] = useState(0);
+  const [screen, setScreen] = useState<'checking' | 'loading' | 'ready' | 'failed'>('checking');
+  const [error, setError] = useState<MediaErrorCode | null>(null);
+
+  useEffect(() => {
+    if (!image && !video) return;
+    const controller = new AbortController();
+    setScreen('checking');
+    setError(null);
+    void probeMedia(id).then(code => {
+      if (controller.signal.aborted) return;
+      setError(code);
+      setScreen(code ? 'failed' : 'loading');
+    });
+    return () => controller.abort();
+  }, [attempt, id, image, video]);
+
+  // A media element only says that it failed; the relay's state names the cause.
+  const explain = () => {
+    void probeMedia(id).then(code => {
+      setError(code);
+      setScreen('failed');
+    });
+  };
+  const retry = () => setAttempt(value => value + 1);
+  const message = error
+    ? mediaErrors[error].message
+    : image ? '이미지를 표시할 수 없어요. 원본 파일을 열어서 확인해주세요.'
+    : '영상을 재생할 수 없어요. 원본 파일을 열어서 확인해주세요.';
+  const canRetry = error ? mediaErrors[error].retry : true;
 
   return (
     <MediaPreviewDialog name="자료 미리보기" label={label} onClose={onClose}>
       <div className="media-viewport">
-        {state === 'unavailable' ? (
+        {kind === 'file' ? (
+          <MediaPlaceholder kind="file"><p>문서·자료 파일은 저장해서 확인할 수 있어요.</p></MediaPlaceholder>
+        ) : screen === 'failed' ? (
           <MediaPlaceholder kind={kind}>
-            <p role="alert">{image ? '이미지를 표시할 수 없어요. 원본 파일을 열어서 확인해주세요.' : '영상을 재생할 수 없어요. 원본 파일을 열어서 확인해주세요.'}</p>
+            <p role="alert">{message}</p>
+            {canRetry && <button className="video-preview-retry" onClick={retry}>다시 시도</button>}
           </MediaPlaceholder>
         ) : image ? (
           <>
-            {state === 'loading' && <MediaPlaceholder kind="image"><p role="status">사진을 불러오고 있어요.</p></MediaPlaceholder>}
-            <img src={url} alt={label} data-loading={state === 'loading' || undefined} onLoad={() => setState('ready')} onError={unavailable} />
+            {screen !== 'ready' && <MediaPlaceholder kind="image"><p role="status">사진을 불러오고 있어요.</p></MediaPlaceholder>}
+            {(screen === 'loading' || screen === 'ready') &&
+              <img key={attempt} src={url} alt={label} data-loading={screen !== 'ready' || undefined}
+                onLoad={() => setScreen('ready')} onError={explain} />}
           </>
-        ) : video ? (
-          <video src={url} aria-label={label} controls playsInline preload="metadata" onError={unavailable}
-            onLoadedMetadata={event => { if (!event.currentTarget.videoWidth) unavailable(); }} />
         ) : (
-          <MediaPlaceholder kind="file"><p>문서·자료 파일은 저장해서 확인할 수 있어요.</p></MediaPlaceholder>
+          <>
+            {screen !== 'ready' && <MediaPlaceholder kind="video"><p className="video-preview-status" role="status">영상을 불러오고 있어요.</p></MediaPlaceholder>}
+            {(screen === 'loading' || screen === 'ready') &&
+              <video key={attempt} src={url} aria-label={label} controls playsInline preload="metadata"
+                onLoadedData={() => setScreen('ready')}
+                onLoadedMetadata={event => { if (!event.currentTarget.videoWidth) explain(); }}
+                onError={explain} />}
+          </>
         )}
       </div>
+      {kind !== 'file' && screen === 'ready' &&
+        <p className="video-preview-status" role="status">{image ? '원본 사진을 보고 있어요.' : '원본 영상을 보고 있어요.'}</p>}
       <a href={url} target="_blank" rel="noreferrer">원본 파일 열기 <ArrowUpRight size={15} /></a>
     </MediaPreviewDialog>
   );

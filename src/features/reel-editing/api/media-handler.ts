@@ -14,11 +14,24 @@ export const safeID = (id: unknown) => {
 };
 /** The EditorService state the reels-media:// handler reads. */
 export interface MediaDeps {
-  record: (id: string) => Promise<{ sourcePath: string }>;
+  record: (id: string) => Promise<{
+    sourcePath: string;
+    coverSource?: { path: string };
+  }>;
   copyPath: (id: string) => string;
   dir: (id: string) => string;
   options: { dataless?: (file: string) => Promise<boolean> };
 }
+const IMAGE_CONTENT_TYPES: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+};
+/** A cover original may be a still image; everything else is video. */
+const mediaContentType = (file: string) =>
+  IMAGE_CONTENT_TYPES[path.extname(file).toLowerCase()] ??
+  videoContentType(file);
 export async function serveMedia(
   request: Request,
   deps: MediaDeps,
@@ -47,9 +60,13 @@ export async function serveMedia(
       u.search
     )
       throw new Error();
-    // reels-media://video/{id} streams the original; /{id}/copy the playback copy.
+    // reels-media://video/{id} streams the original, /{id}/copy the playback
+    // copy and /{id}/cover the separately selected cover original.
     const [name, variant, ...extra] = u.pathname.slice(1).split("/");
-    if (extra.length || (variant !== undefined && variant !== "copy"))
+    if (
+      extra.length ||
+      (variant !== undefined && !["copy", "cover"].includes(variant))
+    )
       throw new Error();
     const id = safeID(name);
     const record = await deps.record(id);
@@ -61,6 +78,9 @@ export async function serveMedia(
       file = await realpath(deps.copyPath(id));
       if (!file.startsWith((await realpath(deps.dir(id))) + path.sep))
         throw new Error();
+    } else if (variant === "cover") {
+      if (!record.coverSource) throw new Error();
+      file = record.coverSource.path;
     } else file = record.sourcePath;
     const info = await stat(file);
     if (!info.isFile()) throw new Error();
@@ -84,7 +104,7 @@ export async function serveMedia(
       return new Response(null, { status: 503, headers: cors });
     const headers = {
       ...cors,
-      "content-type": copy ? "video/mp4" : videoContentType(file),
+      "content-type": copy ? "video/mp4" : mediaContentType(file),
       "accept-ranges": "bytes",
       "content-length": String(range.end - range.start + 1),
       ...(range.partial

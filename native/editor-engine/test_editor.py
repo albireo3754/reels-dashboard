@@ -412,5 +412,173 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), original_hash)
 
 
+class CoverSourceTests(unittest.TestCase):
+    """Separate cover original, crop and background correction (issue #5)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.temporary = tempfile.TemporaryDirectory(prefix='reels-cover-test-')
+        cls.root = Path(cls.temporary.name).resolve()
+        ffmpeg = os.environ.get('FFMPEG_TEST_BIN', 'ffmpeg')
+        # 1.0s editing source; the cover original is a longer two-colour clip.
+        cls.source = cls.root / 'source.mp4'
+        subprocess.run([ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'color=black:s=720x1280:r=10:d=1',
+                        '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-c:v', 'libx264',
+                        '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', str(cls.source)], check=True)
+        cls.colors = cls.root / 'colors.mp4'
+        subprocess.run([ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'color=red:s=1080x1920:r=10:d=0.6',
+                        '-f', 'lavfi', '-i', 'color=blue:s=1080x1920:r=10:d=0.6',
+                        '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0', '-c:v', 'libx264',
+                        '-pix_fmt', 'yuv420p', str(cls.colors)], check=True)
+        cls.gray = cls.root / 'gray.mp4'
+        subprocess.run([ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'color=gray:s=1080x1920:r=10:d=1',
+                        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(cls.gray)], check=True)
+        cls.still = cls.root / 'still.png'
+        subprocess.run([ffmpeg, '-v', 'error', '-f', 'lavfi', '-i', 'color=orange:s=800x1200',
+                        '-frames:v', '1', str(cls.still)], check=True)
+        cls.request = {
+            'sourcePath': str(cls.source),
+            'place': {'name': '서울', 'description': '함께 걷는 길', 'material': 'tape', 'x': .5, 'y': .24,
+                      'size': .042, 'persistent': True, 'showDuring': '', 'useDefaultPosition': True},
+            'captions': {'fontSizeRatio': .045, 'y': .65, 'items': []},
+            'cover': {'time': .8, 'hook': '함께 걷는\n가을 산책', 'template': 'rosy-auto', 'x': .07, 'y': .60,
+                      'placeX': .5, 'placeY': .21, 'useDefaultPosition': True},
+            'coverSignature': '@your_account',
+        }
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temporary.cleanup()
+
+    def call(self, *args, ok=True):
+        runtime = os.environ.get('EDITOR_RUNTIME')
+        command = [runtime] if runtime else [sys.executable, str(ROOT / 'editor_cli.py')]
+        env = dict(os.environ)
+        if runtime: env['PATH'] = '/usr/bin:/bin'
+        result = subprocess.run([*command, *map(str, args)], capture_output=True, text=True, env=env)
+        if ok: self.assertEqual(result.returncode, 0, result.stderr[-3000:])
+        else: self.assertNotEqual(result.returncode, 0)
+        return result
+
+    def config(self, name, **changes):
+        request = copy.deepcopy(self.request)
+        cover = changes.pop('cover', {})
+        request['cover'].update(cover)
+        request.update(changes)
+        path = self.root / name
+        path.write_text(json.dumps(request, ensure_ascii=False))
+        return path
+
+    def pixel(self, image, point=(20, 20)):
+        with Image.open(image) as loaded:
+            return loaded.convert('RGB').getpixel(point)
+
+    def test_separate_video_cover_uses_its_own_frame_and_keeps_the_original(self):
+        before = hashlib.sha256(self.source.read_bytes()).hexdigest()
+        config = self.config('separate.json', coverSourcePath=str(self.colors))
+        output = self.root / 'separate.png'
+        self.call('cover', config, output)
+        # .8s is past the 1.0s editing source's usable end only if it were used there;
+        # it lands in the blue half of the cover original.
+        red, green, blue = self.pixel(output)
+        self.assertLess(red, 60); self.assertGreater(blue, 160)
+        self.assertEqual(hashlib.sha256(self.source.read_bytes()).hexdigest(), before)
+        manifest = json.loads(output.with_suffix('.style.json').read_text())
+        self.assertEqual(manifest['cover_source']['kind'], 'video')
+        self.assertEqual(manifest['cover_source']['time'], .8)
+        self.assertTrue(manifest['cover_source']['separate'])
+        self.assertEqual(manifest['source'], str(self.colors.resolve()))
+        self.assertEqual(manifest['source_time'], .8)
+
+    def test_still_cover_original_is_cropped_and_both_engines_agree(self):
+        area = {'x': .25, 'y': .25, 'width': .5, 'height': .5}
+        config = self.config('still.json', coverSourcePath=str(self.still), cover={'crop': area})
+        preview, final = self.root / 'still-preview.png', self.root / 'still-final.png'
+        # The app's cover preview and the PNG export call the same cover route.
+        self.call('cover', config, preview)
+        self.call('cover', config, final)
+        self.assertEqual(preview.read_bytes(), final.read_bytes())
+        with Image.open(final) as image:
+            self.assertEqual(image.size, (400, 600))
+        # Orange corner, so the crop kept the picture instead of a black frame.
+        red, green, blue = self.pixel(final)
+        self.assertGreater(red, 200); self.assertGreater(green, 90); self.assertLess(blue, 60)
+        manifest = json.loads(final.with_suffix('.style.json').read_text())
+        self.assertEqual(manifest['cover_source']['kind'], 'image')
+        self.assertIsNone(manifest['cover_source']['time'])
+        self.assertEqual(manifest['cover_crop'], area)
+        self.assertEqual(manifest['size'], [400, 600])
+        self.assertEqual(manifest['output_size'], [400, 600])
+
+    def test_adjustment_changes_only_the_background(self):
+        hook = (0, 1150, 1080, 1500)
+        config = self.config('gray.json', coverSourcePath=str(self.gray),
+                             cover={'adjust': {'brightness': -40, 'contrast': 0, 'saturation': 0}})
+        adjusted, baseline = self.root / 'adjust.png', self.root / 'baseline.png'
+        self.call('cover', config, adjusted)
+        plain = self.config('gray-plain.json', coverSourcePath=str(self.gray))
+        self.call('cover', plain, baseline)
+        self.assertLess(self.pixel(adjusted)[0], 100)
+        self.assertGreater(self.pixel(baseline)[0], 110)
+        with Image.open(adjusted) as a, Image.open(baseline) as b:
+            brightest = lambda image: image.crop(hook).convert('L').getextrema()[1]
+            self.assertEqual(brightest(a), 255)
+            self.assertEqual(brightest(b), 255)
+        manifest = json.loads(adjusted.with_suffix('.style.json').read_text())
+        self.assertTrue(manifest['adjust_applied'])
+        self.assertEqual(manifest['cover_adjust']['percent']['brightness'], -40)
+        self.assertEqual(manifest['cover_adjust']['factor']['brightness'], .6)
+
+    def test_baseline_preview_skips_the_adjustment_but_keeps_source_and_crop(self):
+        config = self.config('baseline.json', coverSourcePath=str(self.gray), coverBaseline=True,
+                             cover={'crop': {'x': .1, 'y': .1, 'width': .8, 'height': .8},
+                                    'adjust': {'brightness': 40, 'contrast': 20, 'saturation': 100}})
+        output = self.root / 'baseline-preview.png'
+        self.call('cover', config, output)
+        with Image.open(output) as image:
+            self.assertEqual(image.size, (864, 1536))
+        manifest = json.loads(output.with_suffix('.style.json').read_text())
+        self.assertFalse(manifest['adjust_applied'])
+        self.assertEqual(manifest['cover_crop']['width'], .8)
+        self.assertEqual(manifest['cover_source']['kind'], 'video')
+
+    def test_follow_card_also_reads_the_separate_original(self):
+        request = copy.deepcopy(self.request)
+        request['coverSourcePath'] = str(self.still)
+        request['place']['name'] = ''
+        request['cover'].update(template='rosy-follow', hook='여행 전에 알아둘 정보를\n더 보고 싶다면',
+                                followCta='팔로우해 주세요!', followSignature='@travel_notes')
+        path = self.root / 'follow.json'
+        path.write_text(json.dumps(request, ensure_ascii=False))
+        output = self.root / 'follow.png'
+        self.call('cover', path, output)
+        with Image.open(output) as image:
+            self.assertEqual(image.size, (1080, 1920))
+        manifest = json.loads(output.with_suffix('.style.json').read_text())
+        self.assertEqual(manifest['cover_source']['kind'], 'image')
+        self.assertEqual(manifest['source'], str(self.still.resolve()))
+
+    def test_bad_cover_values_and_original_overwrite_are_refused(self):
+        for name, changes in (
+            ('crop-spill.json', {'cover': {'crop': {'x': .5, 'y': 0, 'width': .6, 'height': 1}}}),
+            ('crop-small.json', {'cover': {'crop': {'x': 0, 'y': 0, 'width': .05, 'height': 1}}}),
+            ('adjust-range.json', {'cover': {'adjust': {'brightness': 60, 'contrast': 0, 'saturation': 0}}}),
+            ('bad-source.json', {'coverSourcePath': str(self.root / 'missing.mp4')}),
+        ):
+            config = self.config(name, **changes)
+            self.call('cover', config, self.root / name.replace('.json', '.png'), ok=False)
+        # The cover original is read only; writing the PNG over it must fail.
+        before = hashlib.sha256(self.still.read_bytes()).hexdigest()
+        config = self.config('overwrite.json', coverSourcePath=str(self.still))
+        self.call('cover', config, self.still, ok=False)
+        self.assertEqual(hashlib.sha256(self.still.read_bytes()).hexdigest(), before)
+
+    def test_still_image_probe_reports_dimensions_without_a_duration(self):
+        metadata = json.loads(self.call('probe', self.still).stdout)
+        self.assertEqual((metadata['width'], metadata['height']), (800, 1200))
+        self.assertIsNone(metadata['duration'])
+        self.assertFalse(metadata['hasAudio'])
+
+
 if __name__ == '__main__':
     unittest.main()

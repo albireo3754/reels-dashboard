@@ -150,6 +150,56 @@ test("session forms do not create workflows; IDs are idempotent, answers survive
   }
 });
 
+test("blank optional answers submit as unanswered in results and exports", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "optional-answers-"));
+  const rt = await WorkflowRuntime.open(path.join(root, "db"));
+  try {
+    const questions = ["untouched", "cleared", "spaces"].map((id) => ({
+      id, section: "Memory", prompt: id, required: false, images: [],
+    }));
+    const { formId } = await rt.createForm({ workspace: root, form: { ...form, questions } });
+    const blanks = [
+      { questionId: "cleared", status: "answered", text: "" },
+      { questionId: "spaces", status: "answered", text: " \t " },
+    ];
+    const draft = await rt.saveForm({ formId, expectedRevision: 0, answers: blanks });
+    assert.deepEqual(draft.answers, blanks);
+    const submitted = await rt.saveForm({
+      formId, expectedRevision: draft.revision, answers: draft.answers, submit: true,
+    });
+    assert.equal(submitted.status, "submitted");
+    assert.deepEqual(submitted.answers, []);
+    assert.deepEqual(
+      rt.formResults({ formId }).responses.map(({ questionId, status, text }) => ({ questionId, status, text })),
+      questions.map(({ id }) => ({ questionId: id, status: "unanswered", text: "" })),
+    );
+    const [json, markdown] = await Promise.all(submitted.exports.map((file) => readFile(path.join(root, file), "utf8")));
+    assert.deepEqual(JSON.parse(json).answers, []);
+    for (const { prompt } of questions) assert.ok(markdown.includes(`## ${prompt}\n\n상태: unanswered\n`));
+  } finally {
+    await rt.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("required questions keep the missing and blank answer errors", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "required-answer-"));
+  const rt = await WorkflowRuntime.open(path.join(root, "db"));
+  try {
+    const { formId } = await rt.createForm({ workspace: root, form });
+    const input = { formId, expectedRevision: 0, submit: true };
+    await assert.rejects(rt.saveForm({ ...input, answers: [] }), {
+      message: "답변하거나 기억나지 않음·본문 제외를 선택해주세요: What happened?",
+    });
+    await assert.rejects(rt.saveForm({ ...input, answers: [{ ...answers[0], text: " " }] }), {
+      message: "빈 답변: What happened?",
+    });
+  } finally {
+    await rt.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("real HTTP MCP and forms CLI share create/save/results/apply/open with HTTP and no workflow", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "forms-mcp-"));
   const opened: string[] = [];
@@ -184,7 +234,10 @@ test("real HTTP MCP and forms CLI share create/save/results/apply/open with HTTP
   try {
     await writeFile(
       path.join(root, "create.json"),
-      JSON.stringify({ workspace: root, form }),
+      JSON.stringify({
+        workspace: root,
+        form: { ...form, questions: [...form.questions, { id: "extra", section: "Extra", prompt: "Anything else?", required: false }] },
+      }),
     );
     const f = await cli("create", path.join(root, "create.json"));
     assert.equal((await cli("list")).forms[0].formId,f.formId);
@@ -200,7 +253,7 @@ test("real HTTP MCP and forms CLI share create/save/results/apply/open with HTTP
       arguments: {
         formId: f.formId,
         expectedRevision: 1,
-        answers,
+        answers: [...answers, { questionId: "extra", status: "answered", text: " " }],
         submit: true,
       },
     });
@@ -209,6 +262,7 @@ test("real HTTP MCP and forms CLI share create/save/results/apply/open with HTTP
     assert.equal((await cli("sync",f.formId)).revision,2);
     const out = await cli("results", f.formId);
     assert.equal(out.responses[0].text, answers[0].text);
+    assert.equal(out.responses[2].status, "unanswered");
     assert.equal((await workflowRequest("list", {}, h.url)).runs.length, 0);
     const openedLink = await cli("open", f.formId);
     assert.equal(openedLink.opened, false);

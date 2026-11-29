@@ -125,6 +125,13 @@ export function createDemoEditor(
       onStage?.(project, "editing");
       return clone(project);
     },
+    // The demo has no local files: the picker reports a cancel and attaching is a no-op.
+    async chooseCoverSource() {
+      return null;
+    },
+    async setCoverSource(project) {
+      return clone(project);
+    },
     async preview(project, time, kind) {
       validate(project, kind);
       if (params.get("demoPreviewError") === "1")

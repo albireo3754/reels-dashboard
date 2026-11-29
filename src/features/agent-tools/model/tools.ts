@@ -7,6 +7,7 @@ import { gifConvertInput } from "../../../shared/gif-convert";
 import { slowmoJobInput, slowmoStartInput } from "../../../shared/slowmo";
 import { planningUpdateSchema } from "../../../shared/planning";
 import { instagramTopicsInput } from "../../../shared/instagram-insights";
+import { youtubeGetInput, youtubeWatchInput } from "../../../shared/youtube-metrics";
 import {inputFormTools} from "../../../shared/input-form-tools";
 import {formIdInput} from "../../../shared/input-forms";
 import { analysisStart, analysisQuery, analysisCorrection } from "../../../shared/media-analysis";
@@ -47,6 +48,18 @@ const nativeID = z
 const formDefinitions = Object.fromEntries(inputFormTools.map(([_action,name,input,description,readOnly])=>[name,{input,description,readOnly}])) as Record<typeof inputFormTools[number][1], {input:typeof inputFormTools[number][2];description:string;readOnly:boolean}>;
 export const toolDefinitions = {
   ...editsTools,
+  reels_get_youtube_metrics: {
+    description: "Read the stored YouTube record: connected channel, watched episodes, and per video title, privacy, publish time, duration, views, likes and comments as of collectedAt. No network request; pass a snapshotId from history for an older record. Null means not provided or not public, never zero. Retention and other Analytics values are not collected.",
+    input: youtubeGetInput, readOnly: true,
+  },
+  reels_refresh_youtube_metrics: {
+    description: "Read the connected channel's newest 50 uploads and watched videos from the YouTube Data API (GET only) and store them. Needs the desktop's configured credential file. Does not change anything on YouTube; a failure keeps the previous record.",
+    input: z.strictObject({}), readOnly: false,
+  },
+  reels_set_youtube_watch: {
+    description: "Replace the list of episodes kept on screen, e.g. [{label:\"EP05\",videoId:null}] before upload. videoId is the 11-character YouTube ID.",
+    input: z.strictObject({ videos: youtubeWatchInput }), readOnly: false,
+  },
   reels_get_instagram_insights: {
     description: "Read private Instagram connection status, latest or selected snapshot, history and topic labels. Never returns tokens or credential paths; does not call Instagram. No insights enter shared snapshots.",
     input: z.strictObject({ snapshotId: z.string().uuid().optional() }), readOnly: true,
@@ -340,12 +353,28 @@ export const toolDefinitions = {
   },
   reels_update_project: {
     description:
-      "Patch only specified place-guide, body-caption, or cover fields. Coordinates select manual placement unless explicitly overridden. Caption items replace the full list; omitted fields are preserved. hookSize:null restores template sizing. Returns a new revision.",
+      "Patch only specified place-guide, body-caption, or cover fields. Coordinates select manual placement unless explicitly overridden. Caption items replace the full list; omitted fields are preserved. hookSize:null restores template sizing; crop:null and adjust:null remove the cover crop and background correction. cover.sourceMode selects the editing source or the attached cover original. Returns a new revision.",
     input: z.strictObject({
       projectId: id,
       expectedUpdatedAt: revision,
       patch: settingsPatchSchema,
     }),
+    readOnly: false,
+  },
+  reels_set_cover_source: {
+    description:
+      "Attach a separate cover original (MOV/MP4 video or PNG/JPG/WebP still) to one saved project with sourcePath, or detach it with remove:true. Exactly one is required. The editing source file and settings stay unchanged; only the cover reads the new original, cropped and corrected separately. Returns a new revision. Never copies, moves or edits the original file.",
+    input: z
+      .strictObject({
+        projectId: id,
+        expectedUpdatedAt: revision,
+        sourcePath: absolutePath.optional(),
+        remove: z.boolean().optional(),
+      })
+      .refine(
+        (value) => (value.sourcePath !== undefined) !== (value.remove === true),
+        { path: ["sourcePath"], message: "sourcePath or remove:true, not both." },
+      ),
     readOnly: false,
   },
   reels_preview_frame: {

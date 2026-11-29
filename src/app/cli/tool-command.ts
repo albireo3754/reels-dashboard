@@ -41,11 +41,13 @@ export const cliOptions = {
   reels_start_render: { wait: true, sample: { outputPath: "/abs/new.mov" } },
   reels_get_render_job: { wait: true },
   reels_update_project: { sample: { patch: `'{"cover":{"time":7.25}}'` } },
+  reels_set_cover_source: { sample: { sourcePath: "/abs/cover.png" } },
   reels_photos_find: { sample: { date: "2026-01-15", mediaKind: "video", minDuration: "90", maxDuration: "150" } },
   reels_photos_search: { sample: { text: "cafe" } },
   reels_sync_planning: { sample: { weeklyTargets: `'{"blog":2,"naver-clip":3,"instagram":2,"youtube":1}'` } },
   reels_set_instagram_topics: { sample: { topics: `'{"123":"Example topic"}'` } },
   reels_start_icloud_download: { sample: { paths: `'["/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/clip.mov"]'` } },
+  reels_set_youtube_watch: { sample: { videos: `'[{"label":"EP05","videoId":null}]'` } },
   reels_start_slowmo: { sample: { outputPath: "/abs/slow.mov", speed: "0.5" } },
   reels_convert_gif: { sample: { outputPath: "/abs/clip.gif", crop: `'{"x":0,"y":0.15,"width":1,"height":0.85}'` } },
 } satisfies Partial<Record<ToolName, ToolCliOption>>;

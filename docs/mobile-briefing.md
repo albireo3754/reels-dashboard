@@ -60,6 +60,33 @@
 node --import tsx --test tests/unit/mobile-preview.test.ts tests/unit/local-object-store.test.ts
 ```
 
+## 모바일 원본 열기 계약 — 2026-11-29
+
+`MEDIA_READS_ENABLED`가 켜진 사이트에서만 동작해요(꺼져 있으면 `503 MEDIA_NOT_ENABLED`). 읽기는 `GET·HEAD /api/media/<asset-id>`이고, 인증은 기존 사이트 audience를 그대로 써요. 대상은 `sources.latest_run_id`가 가리키는 최신 완료 snapshot의 자산뿐이라, 이전 snapshot에만 있던 자산은 `404 NOT_FOUND`예요. 자산 id만 받고 경로·objectKey는 응답에 넣지 않아요.
+
+- **헤더**: MIME allowlist(`image/png·jpeg·webp·heic`, `video/mp4·quicktime`, `audio/*`)는 원래 타입으로, 그 밖은 `application/octet-stream` + `attachment`로 내려요. 항상 `Accept-Ranges: bytes`, ETag, `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, UTF-8 파일명 `Content-Disposition`을 붙여요.
+- **범위**: 명시한 `Range`는 2MiB까지만 206으로 답하고(브라우저는 필요한 만큼 다시 요청해요), `Range` 없는 요청은 200으로 파일 전체를 조각내어 흘려요. `bytes=-N` 꼬리 범위와 `If-Range`(ETag 일치 시 범위 유지, 불일치 시 전체)를 지원하고, 읽을 수 없는 범위는 `416` + `Content-Range: bytes */<size>`예요. `HEAD`는 본문 없이 같은 헤더를 돌려줘요.
+- **상태 프로브**: `GET /api/media/<asset-id>/state`는 중계를 시작하지 않고 `{"state":"ready"}` 또는 오류 코드·문장만 답해요. 화면은 파일을 열기 전과 미디어 요소가 실패한 뒤에 이 주소로 원인을 확인해 문장을 골라요.
+
+| 코드 | 응답 | 뜻 |
+| --- | --- | --- |
+| `MEDIA_NOT_ENABLED` | 503 | 사이트의 원본 읽기가 꺼져 있어요. |
+| `NOT_FOUND` | 404 | 최신 snapshot에 없는 자산이에요. |
+| `DIRECTORY` | 400 | 폴더는 원본으로 열 수 없어요. |
+| `SOURCE_UNAVAILABLE` | 404(목록상 없음)·503(읽기 실패) | Mac에서 파일을 찾지 못했어요. |
+| `LOCAL_OFFLINE` | 503 | heartbeat가 45초 넘게 없어요(Mac 꺼짐·브리지 중단). |
+| `NOT_LOCAL` | 503 | iCloud에서 아직 내려오지 않은 파일이에요. |
+| `SOURCE_CHANGED` | 409 | ETag가 달라 원본이 바뀌었어요. |
+| `READ_TIMEOUT` | 504 | 브리지가 8초 안에 구간 읽기를 끝내지 못했어요(잠금·디스크 지연). |
+| `RELAY_TIMEOUT` | 504 | 브리지가 살아 있지만 16초 안에 구간을 올리지 않았어요. |
+| `RELAY_FAILED` | 503 | R2 업로드·조각 검증이 실패했어요. |
+
+브리지는 구간 읽기를 `scripts/mobile-briefing/read-object.mjs` 자식 프로세스로 격리해 8초에서 끊고, stderr의 `SOURCE_CHANGED`·`SOURCE_UNAVAILABLE`·`NOT_LOCAL`을 그대로 전달해요. 강제 종료는 `READ_TIMEOUT`, `INVALID_RANGE`는 `SOURCE_CHANGED`로 올려요. 이 매핑과 argv 순서는 `tests/unit/mobile-original-read.test.ts`가 확인해요.
+
+큐 행은 30초 임대이고, 사이트는 16초까지 기다려요. 읽은 뒤에는 R2 `relay/<id>` 객체와 행을 삭제하고, 보는 사람이 사라져 중계가 끝나면 같은 자리에서 정리해요. 업로드가 시작된 행은 `uploading`으로 표시해 두었다가 상대가 사라지면 무효화해서 늦은 업로드가 스스로 객체를 지우게 해요. 만료된 행·객체는 인증된 heartbeat와 `/api/bridge/jobs` 조회에서 청크 50건씩 정리하고, 끝까지 올라왔지만 아무도 받지 않은 `complete` 행도 만료 뒤 함께 지워요.
+
+검증: `npm run test:media`가 최신 snapshot 한정, 401/503 게이트, 상태 프로브, 전체·구간·꼬리·416, If-Range, MIME 밖 다운로드, 5MB 영상 다중 조각, 네 가지 원본 오류, 16초 `RELAY_TIMEOUT` 중에도 heartbeat·snapshot·briefing 동작, 보는 사람 이탈과 만료 정리, 새 snapshot 이후 이전 자산 404를 실제 `lib/api.ts`(workerd + D1 + R2)로 확인해요. 남은 확인은 실제 휴대폰 재생·다운로드와 잠긴 Mac에서의 장시간 읽기이고, production `MEDIA_READS_ENABLED`는 그 뒤에만 켜요.
+
 ## 사용자 확정 범위와 남은 확인
 
 사용자가 **진행사항 사이트만 먼저 마무리**하도록 선택했어요. 모바일 원본 열기는 `MEDIA_READS_ENABLED`를 꺼둔 상태이며 화면에서도 준비 중으로 표시해요. 로컬 중계 검사에서는 실제 파일 구간의 일치를 확인했지만, production 상시 서비스의 파일 open은 잠긴 Mac에서 대기해 전체 원본 열기는 검증하지 못했어요. 파일 읽기를 별도 프로세스와 제한 시간으로 격리해 메타데이터 동기화가 함께 멈추지 않게 했어요.

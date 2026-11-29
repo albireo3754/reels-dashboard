@@ -54,6 +54,8 @@ try {
     ["check-topics.mjs"],
     ["check-source-board.mjs", origin],
     ["check-pwa.mjs"],
+    // The original-file relay boots its own Worker in workerd, so it takes no origin.
+    ["check-media-relay.mjs"],
   ]) {
     const { stdout } = await run(
       process.execPath,
