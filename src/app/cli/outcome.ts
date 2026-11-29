@@ -45,7 +45,7 @@ export const exitCodeMeanings = {
   jobCancelled: "The render was cancelled.",
   waitTimeout: "Stopped waiting; the render keeps running.",
   localIo:
-    "A local file failed: saving an image, a prepare-media copy, reading dashboard.json, or writing stdout.",
+    "A local file or program failed: saving an image, a prepare-media copy, reading dashboard.json, writing stdout, or (blog-outreach) the missing bun or blog-outreach.js.",
   hangup: "SIGHUP: stopped; the error says what happened to the work.",
   interrupted: "SIGINT: stopped; the error says what happened to the work.",
   terminated: "SIGTERM: stopped; the error says what happened to the work.",

@@ -21,7 +21,7 @@
     "build": "npm run build:web && npm run build:desktop",
     "build:native": "node scripts/build-native.mjs && npm run build:edits-native",
     "start": "electron .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p pipelines/blog-outreach-bun",
     "test": "sh scripts/test-unit.sh",
     "test:call-shorts": "node --import tsx --test pipelines/call-shorts/tests/*.test.ts",
     "call-shorts": "node --import tsx pipelines/call-shorts/src/cli.ts",
