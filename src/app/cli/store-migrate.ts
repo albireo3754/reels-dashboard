@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, mkdtemp, open, readFile, readlink, rename, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, open, readFile, readlink, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
@@ -215,13 +215,27 @@ async function linksManuscript(card: Project) {
 }
 
 /** The cards a run's workspace points at: resources inside it, or a folder resource holding it. */
-function workspaceOwners(cards: readonly Project[], workspace: string) {
-  const inside = (child: string, parent: string) => child === parent || child.startsWith(parent + path.sep);
-  return cards.filter((card) =>
-    (card.resources ?? []).some(
-      (r) => inside(path.resolve(r.path), workspace) || (r.role === "folder" && inside(workspace, path.resolve(r.path))),
-    ),
+/**
+ * Real, NFC-normalized path: the runtime stores the realpath of a workspace (on macOS /var is
+ * /private/var, and Finder names can be NFD), while card resources keep the path as linked.
+ */
+const canonical = async (file: string) =>
+  (await realpath(file).catch(() => path.resolve(file))).normalize("NFC");
+
+type CardPaths = { card: Project; paths: { role: string; path: string }[] };
+const cardPathsOf = (cards: readonly Project[]): Promise<CardPaths[]> =>
+  Promise.all(
+    cards.map(async (card) => ({
+      card,
+      paths: await Promise.all((card.resources ?? []).map(async (r) => ({ role: r.role, path: await canonical(r.path) }))),
+    })),
   );
+
+function workspaceOwners(cards: readonly CardPaths[], workspace: string) {
+  const inside = (child: string, parent: string) => child === parent || child.startsWith(parent + path.sep);
+  return cards
+    .filter(({ paths }) => paths.some((r) => inside(r.path, workspace) || (r.role === "folder" && inside(workspace, r.path))))
+    .map(({ card }) => card);
 }
 
 interface Plan {
@@ -241,6 +255,10 @@ async function plan(options: MigrateOptions, scratch: string): Promise<Plan> {
   const linkFailures: LinkFailure[] = [];
   const inferredLinks: MigrationReport["inferredLinks"] = [];
   let linked = 0, inferred = 0, byFlag = 0;
+  const cardPaths = await cardPathsOf(cards);
+  const workspaces = new Map(
+    await Promise.all(sources.runs.map(async ({ run }) => [run.runId, await canonical(run.workspace)] as const)),
+  );
   const runs = sources.runs.map(({ run, at }): RunRecord => {
     const named = run.projectId?.trim() || null;
     let projectId: string | null = null;
@@ -248,7 +266,7 @@ async function plan(options: MigrateOptions, scratch: string): Promise<Plan> {
     if (flag) (projectId = flag), byFlag++;
     else if (named && ids.has(named)) (projectId = named), linked++;
     else {
-      const owners = workspaceOwners(cards, run.workspace);
+      const owners = workspaceOwners(cardPaths, workspaces.get(run.runId)!);
       if (owners.length === 1) {
         projectId = owners[0].id;
         inferred++;

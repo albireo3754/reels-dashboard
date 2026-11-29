@@ -47,8 +47,12 @@ async function legacyProfile() {
   const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
   const profile = path.join(root, "profile");
   const workflows = path.join(root, "workflows");
-  const recallFolder = path.join(root, "recall-post");
-  const markupFolder = path.join(root, "markup-post");
+  // Cards link their files through a symlinked folder while the runtime stores real paths,
+  // as on macOS (/var → /private/var); owner inference must still match them.
+  await mkdir(path.join(root, "real"));
+  await symlink(path.join(root, "real"), path.join(root, "alias"));
+  const recallFolder = path.join(root, "alias", "recall-post");
+  const markupFolder = path.join(root, "alias", "markup-post");
   const other = path.join(root, "unrelated");
   for (const dir of [profile, recallFolder, markupFolder, path.join(markupFolder, "media"), other]) await mkdir(dir, { recursive: true });
   for (const dir of [recallFolder, other]) await writeFile(path.join(dir, "source.md"), "Synthetic facts\n");
