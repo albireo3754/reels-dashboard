@@ -135,11 +135,14 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test pi
 
 ## 알려진 차이
 
-- `message_id`가 실수(`1.0`)나 객체면 Python `str()`과 문자열이 달라 메시지 해시가 다를 수 있다(정수·문자열은 같다).
+- `message_id`가 실수(`1.0`)나 객체면 Python `str()`과 문자열이 달라 메시지 해시가 다를 수 있다. 정수는 안전 범위(2^53 미만, 그리고 1e16 미만)일 때만 같다. 더 큰 정수를 JSON **숫자**로 넣으면 JavaScript Number로 읽혀 지수 표기·정밀도 손실이 생기고, `start` 수집은 `카톡 메시지 ID 오류`로 멈추며 `ingest`는 Python과 다른 해시로 적재한다. `agent-kakaotalk`는 `log_id`를 문자열로 내므로 운영 수집 경로에는 해당하지 않는다. 큰 ID는 문자열로 넣는다.
 - 시각 파싱은 `datetime.fromisoformat`의 흔한 형식(확장·기본형, 소수 초, `Z`·`±HH[:MM[:SS]]`)만 받는다. 주 단위 날짜(`2026-W48-1`) 등은 거절한다.
 - JSON 입력의 `NaN`·`Infinity` 리터럴은 Python은 읽고 Bun은 거절한다.
 - `neighbor-sync`: neighbor_sync.py가 잡지 않던 예외(SQLite 오류 등)도 `{"ok": false, "error"}` 줄로 낸다. `mutual_total_shown`이 `3.0`처럼 실수 표기면 Python은 정수가 아니라 보고 비교하지 않지만 이식본은 3과 비교한다.
 - `start`·`vote`: run.py가 잡지 않던 예외(AttributeError·IndexError 등, Python은 traceback만 남기고 exit 1)도 같은 `처리 중단 …` 줄과 로그로 처리한다. Python 예외 이름은 같게 맞추지만 JSON 해석 오류의 메시지 문구는 런타임마다 다르다.
 - 공개 페이지 파서는 `run.py`가 읽는 범위(태그·속성·본문·script/style 원문)만 따른다. 이름 있는 문자 참조는 블로그 글에 흔한 것만 알고, 나머지는 그대로 둔다. 요청은 urllib과 같은 `User-Agent`로 보낸다.
 - 운영 값(방·블로그 ID·Aside 계정·프로필·모델 스위치 경로)은 코드 상수가 아니라 `workflow-config.json`에서 읽는다(공개 저장소라서).
+- 그대로 옮긴 run.py 한계 두 가지(이식본에서도 고치지 않음):
+  - 200명 미만 모드의 회차 중복 검사는 `selected_at`이 `[회차, 회차+30분)` 안인지만 본다. 평가표는 2시간 유효하고 선점에는 실제 vote 시각이 기록되므로, 같은 회차의 서로 다른 평가표 두 장을 회차+30분 뒤에 각각 vote하면 두 건이 선점된다(중복 start로 평가표가 두 장 나온 경우).
+  - 중단 신호: `reels`는 SIGTERM을 bun 자식에게만 넘기고, bun은 실행 중인 Aside·카톡·reels 하위 프로세스를 끝내지 않는다. run.py가 SIGTERM을 받을 때와 같다. 선점은 pending으로 남아 재선정은 막히지만, 하위 실행기는 계속 돌 수 있다.
 - 그대로 옮긴 run.py 동작 하나: `manual`은 첫 게이트에서만 시간대 규칙을 건너뛰고, 선점(`select_slot`) 안의 재확인은 일반 규칙이라 서로이웃 200명 이후 정각이 아닌 manual 실행은 수집 뒤 `기본 예약 시간대만 실행`으로 끝난다.
