@@ -74,9 +74,9 @@ export type WorkflowConfig = {
   naverBlogId?: string;
   asideProfile?: string;
   asideModelFile?: string;
-  /** The -m model of the next Aside call: "current" of asideModelFile, read once per run, else the fallback (as run.py). */
+  /** The -m model of an Aside call: "current" of asideModelFile, read once per run, else the fallback (as run.py). */
   model: string;
-  /** Used for one retry when Aside stops on a 402 (no credits) before its model session started. */
+  /** Used for one retry of the read-only neighbor-sync call on a 402 (no credits). */
   fallbackModel: string;
   problem?: string;
 };
@@ -576,17 +576,14 @@ const ANSI = /\x1b\[[0-9;]*m/g;
 const plainText = (bytes: Uint8Array) => decode(bytes).replace(ANSI, "");
 
 /**
- * True only when the failure is provably before the model session: stdout is empty (no banner, page
- * text, session line or model output) and stderr's own error line carries a 402. The streams are
- * judged apart and only error lines count: any stdout means the run may have opened the blog, and a
- * "402" printed there can be page text, so it is not proof that nothing was submitted. Such a run
- * stays unknown and is never retried.
+ * True when the output is nothing but the CLI's own 402 error. This does NOT prove that no action was
+ * taken (output can be lost after one), so only a read-only call may be retried on it.
  */
 export function creditExhausted(proc: ExecResult) {
   if (proc.code === 0 || plainText(proc.stdout).trim()) return false;
-  return plainText(proc.stderr)
-    .split(/\r?\n/)
-    .some((line) => CLI_ERROR_LINE.test(line) && CREDIT_MARKERS.some((pattern) => pattern.test(line)));
+  // Anything else on stderr (a session line, progress, tool logs) means the session may have started.
+  const lines = plainText(proc.stderr).split(/\r?\n/).filter((line) => line.trim());
+  return lines.every((line) => CLI_ERROR_LINE.test(line)) && lines.some((line) => CREDIT_MARKERS.some((pattern) => pattern.test(line)));
 }
 
 const LOG_TAIL = 500;
@@ -625,25 +622,18 @@ export function logAsideFailure(
 export async function handle(deps: Deps, db: Db, action: string, url: string, reason: string) {
   const config = deps.config;
   const blog = config.naverBlogId!;
-  let model = config.model;
-  const aside = (task: string) => [...asideArgv(config, model), task];
+  const aside = (task: string) => [...asideArgv(config, config.model), task];
   const secrets = [config.asideProfile, config.naverBlogId];
   const attemptTime = iso(deps.now());
   let status: string, states: States, comment: string, relation: string, note: string;
   let stage: "실행" | "해석" | "확인" = "실행";
   let proc: ExecResult | undefined;
-  let retried = false;
   let attempted = "";
   try {
     proc = await deps.exec(aside(asideTask(url, blog)), { timeoutMs: 900_000 });
-    if (creditExhausted(proc) && config.fallbackModel !== model) {
-      // The CLI stopped before a session started, so nothing reached the blog: one retry is safe.
-      logAsideFailure(deps, "실행", new PyError("ValueError", "402 크레딧 부족"), proc, secrets);
-      model = config.fallbackModel;
-      retried = true;
-      proc = undefined;
-      proc = await deps.exec(aside(asideTask(url, blog)), { timeoutMs: 900_000 });
-    }
+    // No retry here, not even on a 402: this call writes to the blog, and a run that submitted and then
+    // lost its output looks the same as one refused before it started. Aside has no structured
+    // "refused before start" signal, so the outcome stays unknown.
     if (proc.code !== 0) throw new PyError("ValueError", "");
     stage = "해석";
     [status, states, comment, relation, note, attempted] = asideResult(decode(proc.stdout), url, blog);
@@ -673,7 +663,7 @@ export async function handle(deps: Deps, db: Db, action: string, url: string, re
         } else logAsideFailure(deps, "확인", new PyError("ValueError", "재확인 결과가 증거로 성립하지 않음"), verify, checked);
       }
     }
-    note = pySlice(`${note}${retried ? ` · 402 후 ${model} 재시도` : ""} · 시도 ${attemptTime}`, 240);
+    note = pySlice(`${note} · 시도 ${attemptTime}`, 240);
   } catch (error) {
     logAsideFailure(deps, stage, error, proc, [...secrets, attempted]);
     [status, states, comment, relation, note] = [
@@ -681,7 +671,7 @@ export async function handle(deps: Deps, db: Db, action: string, url: string, re
       ["unknown", "unknown", "unknown"],
       "",
       "unknown",
-      `Aside 최종 결과 확인 불가${retried ? ` · 402 후 ${model} 재시도` : ""} · 시도 ${attemptTime}`,
+      `Aside 최종 결과 확인 불가 · 시도 ${attemptTime}`,
     ];
   }
   // A relationship that already existed is not a new external action, and finish() refuses a released

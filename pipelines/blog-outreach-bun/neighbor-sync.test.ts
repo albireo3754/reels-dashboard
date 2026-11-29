@@ -2,7 +2,7 @@
 // complete read lowers a status), dry run, the Aside call and its failures, and the CLI output.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { openDb } from "./bun-sqlite";
@@ -138,6 +138,24 @@ test("a 402 on the read-only Aside call is retried once with the fallback model"
   expect(calls.map((argv) => argv[argv.indexOf("-m") + 1])).toEqual(["test-model", "fallback-model"]);
   expect(calls.every((argv) => argv.slice(0, 5).join(" ") === "/fake/aside --permission full-access exec --profile")).toBe(true);
   expect(calls.every((argv) => argv.includes("--account"))).toBe(false);
+});
+
+test("a real child process: the read-only sync falls back once on a 402, with no --account", async () => {
+  const fake = path.join(root, "fake-aside");
+  const argvFile = path.join(root, "argv");
+  const answerLine = line({ mutual: ["a_mutual"], requested: [], complete: false, note: "" }).split("\n").at(-1)!;
+  writeFileSync(path.join(root, "answer"), answerLine + "\n");
+  writeFileSync(fake, `#!/bin/sh\necho "$1 $2 $3 $4 $5 $6 $7" >> '${argvFile}'\nif [ "$7" = test-model ]; then echo 'Error: 402 Payment Required' >&2; exit 1; fi\ncat '${path.join(root, "answer")}'\n`, { mode: 0o755 });
+  const exec: w.Deps["exec"] = async (argv) => {
+    const run = spawnSync(argv[0], argv.slice(1));
+    return { code: run.status ?? 1, stdout: run.stdout, stderr: run.stderr };
+  };
+  let out = "";
+  const code = await neighborSyncMain({ dryRun: true }, { ...deps({ asideCli: fake }), exec }, (text) => (out += text));
+  expect([code, JSON.parse(out).ok]).toEqual([0, true]);
+  expect(readFileSync(argvFile, "utf8")).toBe(
+    "--permission full-access exec --profile profile -m test-model\n--permission full-access exec --profile profile -m fallback-model\n",
+  );
 });
 
 test("the CLI takes neighbor_sync.py's options and prints its JSON line", () => {

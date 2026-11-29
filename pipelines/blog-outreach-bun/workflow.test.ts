@@ -1,7 +1,7 @@
 // bun test pipelines/blog-outreach-bun — every scenario of run.py's test_run.py (same names in
 // snake_case comments), plus the port's own edges. Fakes only: no KakaoTalk, Aside, reels or HTTP.
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -383,17 +383,25 @@ test("an Aside answer that cannot be read is logged as the parse stage", async (
   expect(log).toContain("stdout 끝: 도구 로그\n미확인");
 });
 
-test("a 402 before the session retries once with the fallback model and says so", async () => {
+test("a 402 never reruns the writing call: an action taken before the output was lost happens once", async () => {
   seed();
   const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
-  execute = (argv) =>
-    argv[argv.indexOf("-m") + 1] === "test-model" ? done("", 1, "Error: 402 Payment Required — insufficient credits") : done(response());
-  const report = await w.handle(deps(), db, selected![0], selected![1], reason);
-  expect(calls.filter((call) => call.argv[0] === "/fake/aside").map((call) => call.argv[call.argv.indexOf("-m") + 1])).toEqual(["test-model", "fallback-model"]);
-  expect(report).toContain("402 후 fallback-model 재시도");
-  expect(db.get("SELECT action_result, comment_text FROM actions")).toEqual({ action_result: "success", comment_text: "실제 확인한 예시" });
-  // The 402 itself is kept so the next run's cause is known.
-  expect(readFileSync(path.join(root, "workflow-errors.log"), "utf8")).toContain("stage=실행 exit=1 error=ValueError: 402 크레딧 부족");
+  // A real child process: it records one external action, prints only the 402 and exits.
+  const fake = path.join(root, "fake-aside");
+  const actions = path.join(root, "external-actions");
+  const argvFile = path.join(root, "argv");
+  writeFileSync(fake, `#!/bin/sh\necho submitted >> '${actions}'\necho "$1 $2 $3 $4 $5 $6 $7" >> '${argvFile}'\necho 'Error: 402 Payment Required' >&2\nexit 1\n`, { mode: 0o755 });
+  const exec: w.Deps["exec"] = async (argv) => {
+    const run = spawnSync(argv[0], argv.slice(1));
+    return { code: run.status ?? 1, stdout: run.stdout, stderr: run.stderr };
+  };
+  const report = await w.handle(deps({ config: { ...deps().config, asideCli: fake }, exec }), db, selected![0], selected![1], reason);
+  expect(readFileSync(actions, "utf8")).toBe("submitted\n");
+  expect(readFileSync(argvFile, "utf8")).toBe("--permission full-access exec --profile profile -m test-model\n");
+  expect(report).toContain("Aside 최종 결과 확인 불가");
+  expect(db.get("SELECT action_result FROM actions")).toEqual({ action_result: "unknown" });
+  expect(w.excludedBlogs(db, comments, SLOT).has("example")).toBe(true);
+  expect(readFileSync(path.join(root, "workflow-errors.log"), "utf8")).toContain("402 Payment Required");
 });
 
 test("a 402 counts only as the CLI's own error line on stderr with nothing on stdout", () => {
@@ -426,20 +434,6 @@ test("a stderr 402 beside page text on stdout is not a confirmed start failure, 
   const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
   execute = () => done("방문 후기: 402호 예약 글", 1, "Error: 402 Payment Required");
   expect(await w.handle(deps(), db, selected![0], selected![1], reason)).toContain("Aside 최종 결과 확인 불가");
-  expect(calls.length).toBe(1);
-});
-
-test("a 402 is not retried when a session had started or no fallback model is set", async () => {
-  seed();
-  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
-  // Text after the session line is what the model read on the page: not a CLI failure.
-  execute = () => done("created new session: 7\n402 Payment Required", 1, "402 Payment Required");
-  expect(await w.handle(deps(), db, selected![0], selected![1], reason)).toContain("Aside 최종 결과 확인 불가");
-  expect(calls.length).toBe(1);
-  calls = [];
-  const same = { ...deps().config, fallbackModel: "test-model" };
-  execute = () => done("", 1, "402 Payment Required");
-  await w.handle(deps({ config: same }), db, selected![0], selected![1], reason);
   expect(calls.length).toBe(1);
 });
 
@@ -648,4 +642,20 @@ test("the Aside task asks for the like evidence the result is judged by", () => 
   for (const part of ["like_was_on_initially", "like_clicked", "like_visible_after_reload", "처음에 꺼져 있을 때만", `reply_author_is_${BLOG}`])
     expect(task).toContain(part);
   expect(task).not.toContain("{blog}");
+});
+
+test("a 402 is retried only when nothing shows that a session may have started", () => {
+  const proc = (stderr: string, stdout = "", code = 1) => ({ code, stdout: new TextEncoder().encode(stdout), stderr: new TextEncoder().encode(stderr) });
+  for (const safe of ["Error: 402 Payment Required", "402 Payment Required", "\x1b[31mError\x1b[0m: insufficient credits (402)\n"])
+    expect(w.creditExhausted(proc(safe))).toBe(true);
+  for (const unsafe of [
+    proc("created new session: abc123\nError: 402 Payment Required"),
+    proc("opening the blog\nError: 402 Payment Required"),
+    proc("Error: 402 Payment Required", "created new session: abc123"),
+    proc("", "Error: 402 Payment Required"),
+    proc("Error: 402 Payment Required", "", 0),
+    proc("\u2022 Error aside API error (402): 402 \"Insufficient credits\""),
+    proc(""),
+  ])
+    expect(w.creditExhausted(unsafe)).toBe(false);
 });
