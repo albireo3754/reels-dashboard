@@ -1,3 +1,4 @@
+import { assertRecall, readRecall, saveRecall, recallImage, recallImageInput, recallSaveInput } from "./markdown-recall";
 import {
   followupManifestSchema,
   openFollowupsInput,
@@ -1242,6 +1243,26 @@ export class WorkflowRuntime {
     return workspace
       ? this.forms.forWorkflow(runId, workspace, projectId)
       : this.forms.list({}).find((r) => r.workflowRunId === runId);
+  }
+  async readMarkdownRecall(raw: unknown) {
+    const input = executeWorkflowInput.parse(raw);
+    const run = await this.get({ runId: input.runId });
+    assertRecall(run, input.taskId);
+    return readRecall(run);
+  }
+  async saveMarkdownRecall(raw: unknown) {
+    return this.serialize(async () => {
+      const input = recallSaveInput.parse(raw);
+      const run = await this.get({ runId: input.runId });
+      assertRecall(run, input.taskId);
+      return saveRecall(run, input.text, input.revision);
+    });
+  }
+  async markdownRecallImage(raw: unknown) {
+    const input = recallImageInput.parse(raw);
+    const run = await this.get({ runId: input.runId });
+    assertRecall(run, input.taskId);
+    return recallImage(run, input.preview);
   }
   async saveExperience(raw: unknown) {
     return this.serialize(async () => {
