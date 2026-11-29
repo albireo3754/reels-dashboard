@@ -1,6 +1,6 @@
 import path from "node:path";
 import { constants } from "node:fs";
-import { link, lstat, open, readFile, stat } from "node:fs/promises";
+import { link, lstat, open, readFile, rm, stat } from "node:fs/promises";
 
 // OpenAI gpt-transcribe returns text only (no verbose_json / word timestamps).
 // Keep local Whisper word timings for cuts and attach the API wording to them.
@@ -145,19 +145,31 @@ export async function attachApiTranscript(options: {
 }): Promise<ApiAttachResult> {
   const { source, cache, work, hint, transcribe } = options;
   const target = (name: string) => path.join(cache, name);
+  const present = await Promise.all(apiFiles.map((name) => regularFile(target(name))));
   let status: "added" | "reused" = "reused";
-  if (!(await regularFile(target(apiFiles[0]))) || !(await regularFile(target(apiFiles[1])))) {
+  if (!present.every(Boolean)) {
+    // The words come first: a file that cannot be read would make the alignment pointless, and the
+    // OpenAI call is paid for, so it must not happen before this check.
+    let words: TimedWord[];
+    try { words = JSON.parse(await readFile(target("words.json"), "utf8")); }
+    catch { return { status: "skipped", reason: "Whisper 단어 시각(words.json)을 읽지 못해 OpenAI 전사 없이 멈췄어요. 기존 파일은 보존했어요." }; }
     let text: string;
     try { text = (await transcribe(source, hint)).text; }
     catch (e) { return { status: "skipped", reason: e instanceof Error ? e.message : "OpenAI 전사를 완료하지 못했어요." }; }
-    const words: TimedWord[] = JSON.parse(await readFile(target("words.json"), "utf8"));
     const aligned = alignApiText(words, text);
     const json = JSON.stringify({ provider: "openai", model: apiModel, createdAt: new Date().toISOString(),
       timing: "local-whisper-words", text, words: aligned }, null, 1);
+    // Write only the missing half: an interrupted earlier save leaves one file, and writing it again
+    // would fail with EEXIST after the call was paid for, every run. A file this attempt starts is
+    // removed again if the attempt fails, so a half pair is never left behind.
+    const started: string[] = [];
     try {
-      await writeNew(target(apiFiles[0]), json);
-      await writeNew(target(apiFiles[1]), apiTranscriptMarkdown(aligned));
-    } catch { return { status: "skipped", reason: "OpenAI 전사 결과를 저장하지 못했어요. 기존 파일은 보존했어요." }; }
+      if (!present[0]) { started.push(target(apiFiles[0])); await writeNew(target(apiFiles[0]), json); }
+      if (!present[1]) { started.push(target(apiFiles[1])); await writeNew(target(apiFiles[1]), apiTranscriptMarkdown(aligned)); }
+    } catch {
+      for (const file of started) await rm(file, { force: true }).catch(() => undefined);
+      return { status: "skipped", reason: "OpenAI 전사 결과를 저장하지 못했어요. 기존 파일은 보존했어요." };
+    }
     status = "added";
   }
   if (!work) return { status, directory: cache };
