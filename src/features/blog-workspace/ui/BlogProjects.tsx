@@ -21,18 +21,19 @@ function ProjectRow({project,isOpen,opening,canOpen,onOpen}:{project:CanonicalBl
   const day=project.blog?.publishedAt;
   return <li>
     <article className="ui-row blog-project-row" data-clickable="" data-published={project.published?'':undefined}
-      aria-label={project.title} aria-busy={opening===project.id||undefined} onClick={()=>onOpen(project.id)}>
+      aria-label={project.title} aria-busy={opening===project.id||undefined} onClick={()=>{if(project.manuscript!==false)onOpen(project.id);}}>
       <DocumentIcon className="ui-row-icon"/>
       <span className="ui-row-title" title={project.title}>{project.title}</span>
       {isOpen&&<span className="ui-row-meta" title="위쪽 탭에 열려 있어요">열림</span>}
       <span className="blog-project-status">
         {project.published
           ?<><Badge tone="primary">게시 완료</Badge>{day&&<time className="ui-row-meta" dateTime={day}>{shortDate(day)}</time>}</>
-          :<><Badge>진행 중</Badge><span className="ui-row-meta">{progressNote(project)}</span></>}
+          :<><Badge>진행 중</Badge><span className="ui-row-meta" title={project.progress?.summary}>{project.progress?.summary??progressNote(project)}</span></>}
       </span>
       <span className="ui-row-actions blog-project-actions">
-        <Button size="small" disabled={!!opening||!canOpen} onClick={event=>{event.stopPropagation();onOpen(project.id);}}>
-          {opening===project.id?'여는 중…':'프로젝트 열기'}
+        <Button size="small" disabled={!!opening||!canOpen||project.manuscript===false} title={project.manuscript===false?'원고가 아직 연결되지 않았어요':undefined}
+          onClick={event=>{event.stopPropagation();onOpen(project.id);}}>
+          {opening===project.id?'여는 중…':project.manuscript===false?'원고 없음':'프로젝트 열기'}
         </Button>
       </span>
     </article>

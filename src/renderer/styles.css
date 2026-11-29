@@ -406,6 +406,11 @@
   line-height: var(--leading-normal);
   overflow-wrap: anywhere;
 }
+.project-run {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
 .project-actions {
   display: flex;
   flex-wrap: wrap;

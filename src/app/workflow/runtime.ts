@@ -18,6 +18,7 @@ import {
 import type { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
 import { openNodeSqliteSaver } from "./sqlite-checkpointer";
 import { DatabaseSync } from "node:sqlite";
+import type { ProjectRegistry } from "./project-registry";
 import { randomUUID } from "node:crypto";
 import { resolveFile, hashes, readWorkspaceJson } from "./files";
 import { InputFormService } from "./input-form-service";
@@ -88,10 +89,13 @@ export class WorkflowRuntime {
   private graph;
   private forms: InputFormService;
   private queue: Promise<unknown> = Promise.resolve();
+  /** Runs a serialized operation looked at; their public records are refreshed after it. */
+  private touched = new Set<string>();
 
-  static async open(root: string) {
+  /** `projects`: the app profile; runs then need an existing card and are recorded in its store. */
+  static async open(root: string, options: { projects?: ProjectRegistry } = {}) {
     await mkdir(root, { recursive: true, mode: 0o700 });
-    const runtime = new WorkflowRuntime(root);
+    const runtime = new WorkflowRuntime(root, options.projects);
     try {
       // Finish adoptions interrupted by a stop between the request and the advance.
       // A failure stays with that run (restart it later); other runs still open.
@@ -103,13 +107,18 @@ export class WorkflowRuntime {
               error,
             ),
           );
+      // Rebuild every public record from engine state (also heals a crash between the two writes).
+      if (options.projects) for (const run of await runtime.list()) runtime.record(run);
       return runtime;
     } catch (e) {
       await runtime.close();
       throw e;
     }
   }
-  private constructor(root: string) {
+  private constructor(
+    root: string,
+    private readonly projects?: ProjectRegistry,
+  ) {
     this.db = new DatabaseSync(path.join(root, "runs.sqlite"));
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS owner (id INTEGER PRIMARY KEY, pid INTEGER NOT NULL)",
@@ -183,7 +192,8 @@ export class WorkflowRuntime {
       this.db.close();
       throw e;
     }
-    this.forms = new InputFormService(this.db);
+    // Once the profile is migrated, forms live in its unified store.
+    this.forms = new InputFormService(projects?.formsDb() ?? this.db);
     const work = async ({ run }: { run: WorkflowRun }) => {
       // No side effects before interrupt: a resumed node begins again here.
       const response = interrupt({
@@ -779,10 +789,35 @@ export class WorkflowRuntime {
     };
   }
   private config(id: string) {
+    this.touched.add(id);
     return { configurable: { thread_id: id } };
   }
+  private record(run: WorkflowRun) {
+    try {
+      this.projects?.record(run);
+    } catch (error) {
+      console.error(`Workflow ${run.runId}: the store record could not be written.`, error);
+    }
+  }
+  private async publishTouched() {
+    const ids = [...this.touched];
+    this.touched.clear();
+    if (!this.projects) return;
+    for (const id of ids) {
+      const snapshot = await this.graph
+        .getState({ configurable: { thread_id: id } })
+        .catch(() => undefined);
+      if (snapshot?.values.run) this.record(snapshot.values.run);
+    }
+  }
   private serialize<T>(fn: () => Promise<T>): Promise<T> {
-    const next = this.queue.then(fn);
+    const next = this.queue.then(async () => {
+      try {
+        return await fn();
+      } finally {
+        await this.publishTouched();
+      }
+    });
     this.queue = next.catch(() => {});
     return next;
   }
@@ -806,6 +841,7 @@ export class WorkflowRuntime {
   async create(raw: unknown) {
     return this.serialize(async () => {
       const input = createWorkflowInput.parse(raw);
+      await this.projects?.assertRunProject(input.projectId);
       const workspace = await realpath(input.workspace);
       if (!(await stat(workspace)).isDirectory())
         throw new Error("Workspace must be a directory");
@@ -1181,7 +1217,10 @@ export class WorkflowRuntime {
     });
   }
   async createForm(raw: unknown) {
-    return this.serialize(() => this.forms.create(raw));
+    return this.serialize(async () => {
+      await this.projects?.assertFormProject(raw);
+      return this.forms.create(raw);
+    });
   }
   listForms(raw: unknown) {
     return { forms: this.forms.list(raw) };

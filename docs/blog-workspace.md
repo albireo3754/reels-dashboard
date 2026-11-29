@@ -114,6 +114,8 @@ Enter 전송 후속 검증(2026-11-11): 블로그·개발 패널 요청 입력�
 
 ## 콘텐츠 테이블이 목록의 정본 — 2026-11-12
 
+> 2026-11-29: 프로필이 [통합 저장소](unified-store.md)로 전환되면 목록은 "블로그 output(블로그 게시 기록 또는 블로그 run)이 있는 카드"다. 원고는 편집기를 열 수 있는지만 정하고, 원고가 아직 없는 recall 단계 글도 진행 요약과 함께 목록에 보인다. 아래는 전환 전 규칙이다.
+
 **블로그 → 프로젝트** 목록은 별도 등록 파일 없이 제작 대시보드의 콘텐츠 카드(`dashboard.json`, MCP `reels_get_content`·`reels_upsert_content`)를 조회한다. 카드의 `document` 리소스 중 blog-markup 원고(frontmatter `markup: 1`인 `.md`)가 있으면 블로그 프로젝트다. ID·제목은 카드 값이다. 원고가 없는 카드는 목록에 없고, 카드에 원고를 문서로 연결하면 새로고침 후 나타난다. 이전 `blog-projects.json`은 읽지 않는다(구현 `src/desktop/blog-projects.ts`).
 
 편집기 경로는 원고 폴더 관례로 정한다. 관례 밖의 파일을 쓰는 원고만 frontmatter `editor:`에 원고 기준 상대 경로로 덮어쓴다(키: `layout`, `layers`, `requests`, `review`, `mediaEvidence`, `reviewGuidance`).

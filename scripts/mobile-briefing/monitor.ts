@@ -6,6 +6,6 @@ import { finishedBlogsFromServer } from "../../src/app/workflow/client";
 import type { WeeklyGoalsView } from "../../src/shared/weekly-goals";
 export async function readMonitor(dashboard: Dashboard, root: string, goals: WeeklyGoalsView) {
   const store = new AutopilotStore(root);
-  const [planning, state, config, finishedBlogs] = await Promise.all([new PlanningStore(root).get(), store.readState(), store.readConfig(), finishedBlogsFromServer()]);
+  const [planning, state, config, finishedBlogs] = await Promise.all([new PlanningStore(root).get(), store.readState(), store.readConfig(), finishedBlogsFromServer(undefined, root)]);
   return mobileMonitor(dashboard, planning, state, config, new Date(goals.queue.now), { isAlive: processAlive, startedAt: processStartTime }, { finishedBlogs }, goals);
 }

@@ -5,6 +5,12 @@ import { errorMessage } from "./errors";
 import { readJsonFile, writeJsonAtomic } from "./fs";
 import { emptyDashboard, type Dashboard } from "../contracts";
 import { validateDashboard } from "../data";
+import {
+  profileStore,
+  STALE_DASHBOARD,
+  storeFileOf,
+  type UnifiedStore,
+} from "./store/unified-store";
 export function safeDocumentName(name: unknown): string {
   if (
     typeof name !== "string" ||
@@ -25,9 +31,22 @@ export class StoreUnreadable extends Error {
     this.code = (cause as { code?: unknown } | null)?.code;
   }
 }
+/**
+ * The cards of one app profile. Once the profile has the unified store (`reels.sqlite`, created
+ * by `reels store migrate --apply`) every read and write goes there and dashboard.json is never
+ * touched again; before that, dashboard.json stays the store. Callers see the same API either way.
+ */
 export class LocalStore {
   private queue: Promise<unknown> = Promise.resolve();
   constructor(readonly root: string) {}
+  /** The unified store when this profile has one. */
+  unified(): UnifiedStore | undefined {
+    try {
+      return profileStore(this.root);
+    } catch (error) {
+      throw new StoreUnreadable(storeFileOf(this.root), error);
+    }
+  }
   async initialize() {
     await mkdir(this.root, { recursive: true, mode: 0o700 });
     await mkdir(path.join(this.root, "documents"), {
@@ -36,6 +55,13 @@ export class LocalStore {
     });
   }
   async load(): Promise<Dashboard> {
+    const store = this.unified();
+    if (store)
+      try {
+        return store.dashboard();
+      } catch (error) {
+        throw new StoreUnreadable(store.file, error);
+      }
     const file = path.join(this.root, "dashboard.json");
     try {
       return await readJsonFile(file, validateDashboard, () => ({
@@ -51,6 +77,8 @@ export class LocalStore {
     expectedUpdatedAt?: string,
   ): Promise<Dashboard> {
     const operation = this.queue.then(async () => {
+      const store = this.unified();
+      if (store) return this.updateStore(store, change, expectedUpdatedAt);
       const current = await this.load();
       if (
         expectedUpdatedAt !== undefined &&
@@ -68,6 +96,28 @@ export class LocalStore {
     });
     this.queue = operation.catch(() => {});
     return operation;
+  }
+  /**
+   * Optimistic write: `change` runs outside the lock on a fresh read, and the write commits only
+   * if no other process wrote in between. Without an expected revision a lost race retries.
+   */
+  private async updateStore(
+    store: UnifiedStore,
+    change: (current: Dashboard) => Dashboard | Promise<Dashboard>,
+    expectedUpdatedAt?: string,
+  ): Promise<Dashboard> {
+    for (let attempt = 0; ; attempt++) {
+      const current = store.dashboard();
+      if (expectedUpdatedAt !== undefined && current.updatedAt !== expectedUpdatedAt)
+        throw new Error(STALE_DASHBOARD);
+      const next = await change(structuredClone(current));
+      try {
+        return store.transaction(() => store.writeDashboard(next, current.updatedAt));
+      } catch (error) {
+        const stale = (error as Error)?.message === STALE_DASHBOARD;
+        if (!stale || expectedUpdatedAt !== undefined || attempt >= 3) throw error;
+      }
+    }
   }
   async save(value: unknown, expectedUpdatedAt?: string) {
     await this.update(() => validateDashboard(value), expectedUpdatedAt);

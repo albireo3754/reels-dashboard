@@ -100,7 +100,7 @@ export async function reportCommand(args: string[], { root, io, now = () => new 
     autopilot = null;
   }
 
-  const report = buildStatusReport({ dashboard, planning, autopilot, now: at, signals: { finishedBlogs: await finishedBlogsFromServer() } });
+  const report = buildStatusReport({ dashboard, planning, autopilot, now: at, signals: { finishedBlogs: await finishedBlogsFromServer(undefined, root) } });
   const html = renderStatusReportHtml(report);
   try {
     await writeFileAtomic(target, html, { mode: 0o600 });

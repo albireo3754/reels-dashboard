@@ -169,6 +169,7 @@ const bridge: DashboardBridge = {
     merge: input => invoke("projects:merge", input),
     linkEdit: input => invoke("projects:linkEdit", input),
     listEdits: () => invoke("projects:listEdits"),
+    progress: () => invoke("projects:progress"),
   },
   loadDashboard: () => invoke("loadDashboard"),
   saveDashboard: (value, revision) => invoke("saveDashboard", value, revision),
