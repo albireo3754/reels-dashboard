@@ -68,6 +68,13 @@ export const experienceMediaInput = z.strictObject({
 });
 export type ExperienceForm = z.infer<typeof experienceFormSchema>;
 export type ExperienceAnswer = z.infer<typeof experienceAnswerSchema>;
+export function answersForSubmission(form: ExperienceForm, answers: ExperienceAnswer[]) {
+  return answers.filter((answer) => {
+    if (answer.status !== "answered" || answer.text.trim()) return true;
+    const question = form.questions.find((q) => q.id === answer.questionId);
+    return question?.required !== false;
+  });
+}
 export interface ExperienceRecord {
   form: ExperienceForm;
   revision: number;
