@@ -793,3 +793,70 @@ test("a lock file whose pid is not written yet is not taken over; an old unreada
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("a lock whose holder finishes writing its pid between the two reads is kept", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
+  try {
+    const { acquireMigrationLock, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const { utimesSync, writeFileSync: write } = await import("node:fs");
+    const file = migrationLockOf(root);
+    await writeFile(file, "");
+    const old = new Date(Date.now() - 10_000);
+    utimesSync(file, old, old); // looks abandoned on the first read
+    const holderPid = process.pid; // a live holder
+    let reads = 0;
+    const read = (f: string) => {
+      reads++;
+      // The holder completes its write after the lock was judged abandoned, before the
+      // re-read that guards the removal.
+      if (reads === 2) write(f, JSON.stringify({ pid: holderPid }) + "\n");
+      return readFileSync(f, "utf8");
+    };
+    const result = acquireMigrationLock(root, (pid) => pid === holderPid, read);
+    assert.ok("heldBy" in result && result.heldBy === holderPid, "the finished holder keeps its lock");
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).pid, holderPid);
+    assert.ok(reads >= 3, "the lock was judged again instead of removed");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a dashboard.json save in progress never looks like a migration to the workflow server", async () => {
+  const f = await legacyProfile();
+  try {
+    const { acquireDashboardWriteLock, migrationHolder } = await import("../../src/shared/lib/store/unified-store");
+    const writing = acquireDashboardWriteLock(f.profile);
+    assert.ok("release" in writing);
+    try {
+      assert.equal(migrationHolder(f.profile), undefined);
+      assert.doesNotThrow(() => new ProjectRegistry(f.profile).assertNotMigrating());
+      const runtime = await WorkflowRuntime.open(f.workflows, { projects: new ProjectRegistry(f.profile) });
+      await runtime.close();
+    } finally {
+      writing.release();
+    }
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("apply waits for a dashboard.json save that is writing, then migrates", async () => {
+  const f = await legacyProfile();
+  try {
+    const { acquireDashboardWriteLock, dashboardWriteLockOf, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const writing = acquireDashboardWriteLock(f.profile);
+    assert.ok("release" in writing);
+    let finished = false;
+    const applying = migrate(f, "apply").then((r) => ((finished = true), r));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(finished, false, "apply waits while the save holds the write lock");
+    writing.release();
+    assert.equal((await applying).result, "created");
+    assert.equal(existsSync(dashboardWriteLockOf(f.profile)), false);
+    assert.equal(existsSync(migrationLockOf(f.profile)), false);
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});

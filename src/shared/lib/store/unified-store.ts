@@ -23,10 +23,16 @@ export const ACCEPTED_MISSING_RUNS_META = "migration_accepted_missing_runs";
 /**
  * The profile's migration lock: `reels store migrate --apply` holds it from before its writer
  * check until reels.sqlite is in place, and the workflow server refuses to start while it is
- * held (each side writes its own mark first, then checks the other's). dashboard.json saves
- * take it for their final check and write (LocalStore).
+ * held (each side writes its own mark first, then checks the other's). Only the migrator takes it.
  */
 export const migrationLockOf = (profile: string) => path.join(profile, `${STORE_FILE}.migrate-lock`);
+/**
+ * The dashboard.json write lock: a LocalStore save holds it for its final check and write, and
+ * `reels store migrate --apply` holds it (after the migration lock) until reels.sqlite is in
+ * place. A save that finds the migration lock held lets go and waits, so the two never wait on
+ * each other, and an ordinary save never looks like a migration to the workflow server.
+ */
+export const dashboardWriteLockOf = (profile: string) => path.join(profile, "dashboard.json.write-lock");
 
 const pidAlive = (pid: number) => {
   try {
@@ -37,42 +43,68 @@ const pidAlive = (pid: number) => {
   }
 };
 
-/** The pid of a live process holding the migration lock, if any. */
-export function migrationHolder(profile: string, alive: (pid: number) => boolean = pidAlive): number | undefined {
+function lockHolder(file: string, alive: (pid: number) => boolean): number | undefined {
   let pid: number;
   try {
-    pid = Number((JSON.parse(readFileSync(migrationLockOf(profile), "utf8")) as { pid?: unknown }).pid);
+    pid = Number((JSON.parse(readFileSync(file, "utf8")) as { pid?: unknown }).pid);
   } catch {
     return undefined;
   }
   return Number.isInteger(pid) && pid > 0 && alive(pid) ? pid : undefined;
 }
 
-/** How long a lock file without a readable pid is taken to be still being written. */
-const LOCK_WRITE_WINDOW_MS = 2_000;
-function unreadableAndRecent(file: string) {
-  try {
-    JSON.parse(readFileSync(file, "utf8"));
-    return false;
-  } catch {
-    try {
-      return Date.now() - statSync(file).mtimeMs < LOCK_WRITE_WINDOW_MS;
-    } catch {
-      return false;
-    }
-  }
+/** The pid of a live process holding the migration lock, if any. */
+export function migrationHolder(profile: string, alive: (pid: number) => boolean = pidAlive): number | undefined {
+  return lockHolder(migrationLockOf(profile), alive);
 }
 
-/**
- * Takes the migration lock for this process. Returns the live holder's pid instead when another
- * process has it; a lock left by a dead process is replaced.
- */
+/** How long a lock file without a readable pid is taken to be still being written. */
+const LOCK_WRITE_WINDOW_MS = 2_000;
+const readLockText = (file: string): string | undefined => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return undefined;
+  }
+};
+const recentlyWritten = (file: string) => {
+  try {
+    return Date.now() - statSync(file).mtimeMs < LOCK_WRITE_WINDOW_MS;
+  } catch {
+    return false;
+  }
+};
+
+type Lock = { release(): void } | { heldBy: number };
+
+/** Takes the profile's migration lock (see migrationLockOf and acquireLockFile). */
 export function acquireMigrationLock(
   profile: string,
   alive: (pid: number) => boolean = pidAlive,
-): { release(): void } | { heldBy: number } {
-  const file = migrationLockOf(profile);
-  for (let attempt = 0; attempt < 2; attempt++) {
+  read: (file: string) => string | undefined = readLockText,
+): Lock {
+  return acquireLockFile(migrationLockOf(profile), alive, read);
+}
+
+/** Takes the profile's dashboard.json write lock (see dashboardWriteLockOf and acquireLockFile). */
+export function acquireDashboardWriteLock(profile: string, alive: (pid: number) => boolean = pidAlive): Lock {
+  return acquireLockFile(dashboardWriteLockOf(profile), alive, readLockText);
+}
+
+/**
+ * Takes a pid lock file for this process. Returns the live holder's pid instead when another
+ * process has it; a lock left by a dead process is replaced.
+ *
+ * The holder and the "still being written" state are judged from one read of the file, and an
+ * abandoned lock is removed only if the file still has exactly that content; otherwise it is
+ * judged again. `read` exists for tests that change the file between the two reads.
+ */
+function acquireLockFile(
+  file: string,
+  alive: (pid: number) => boolean,
+  read: (file: string) => string | undefined,
+): Lock {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       writeFileSync(file, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }) + "\n", {
         flag: "wx",
@@ -80,21 +112,28 @@ export function acquireMigrationLock(
       });
       return {
         release: () => {
-          if (migrationHolder(profile, () => true) === process.pid) rmSync(file, { force: true });
+          if (lockHolder(file, () => true) === process.pid) rmSync(file, { force: true });
         },
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const holder = migrationHolder(profile, alive);
-      if (holder !== undefined) return { heldBy: holder };
-      // A lock created a moment ago may not have its pid written yet; taking it over would let
-      // two holders in. Only an unreadable lock older than that window counts as abandoned.
-      if (unreadableAndRecent(file)) return { heldBy: -1 };
-      rmSync(file, { force: true });
+      const text = read(file);
+      if (text === undefined) continue; // released meanwhile: try to create it again
+      let pid = Number.NaN;
+      try {
+        pid = Number((JSON.parse(text) as { pid?: unknown }).pid);
+      } catch {
+        // No pid yet: the holder may be between creating the file and writing it.
+      }
+      if (Number.isInteger(pid) && pid > 0) {
+        if (alive(pid)) return { heldBy: pid };
+      } else if (recentlyWritten(file)) return { heldBy: -1 };
+      // Abandoned (dead holder, or unreadable for longer than a write takes). Remove it only if
+      // it is still the file judged above; a holder that finished writing meanwhile keeps it.
+      if (read(file) === text) rmSync(file, { force: true });
     }
   }
-  const holder = migrationHolder(profile, alive);
-  return { heldBy: holder ?? -1 };
+  return { heldBy: lockHolder(file, alive) ?? -1 };
 }
 
 export interface OutputRecord {

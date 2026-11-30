@@ -6,8 +6,9 @@ import { readJsonFile, writeJsonAtomic } from "./fs";
 import { emptyDashboard, type Dashboard } from "../contracts";
 import { validateDashboard } from "../data";
 import {
-  acquireMigrationLock,
+  acquireDashboardWriteLock,
   hasStore,
+  migrationHolder,
   profileStore,
   STALE_DASHBOARD,
   storeFileOf,
@@ -109,10 +110,11 @@ export class LocalStore {
     return operation;
   }
   /**
-   * Writes dashboard.json under the profile's migration lock, which `reels store migrate --apply`
-   * holds from its source read to the store rename. Under the lock the write goes ahead only if
-   * the profile still has no unified store and the file is still at `base`, so a save that
-   * started before a migration can never land in the retired file after it.
+   * Writes dashboard.json under the profile's write lock, which `reels store migrate --apply` also
+   * holds from its source read to the store rename. The write goes ahead only while no migration
+   * is running, the profile still has no unified store and the file is still at `base`, so a save
+   * that started before a migration can never land in the retired file after it. While a
+   * migration runs the save lets go of the write lock and waits.
    */
   private async writeLegacy(
     base: string,
@@ -121,25 +123,30 @@ export class LocalStore {
     const deadline = Date.now() + MIGRATION_WAIT_MS;
     await mkdir(this.root, { recursive: true, mode: 0o700 });
     for (;;) {
-      const lock = acquireMigrationLock(this.root);
+      const lock = acquireDashboardWriteLock(this.root);
+      let heldBy: number;
       if ("release" in lock) {
         try {
-          if (hasStore(this.root)) return "switched";
-          const file = path.join(this.root, "dashboard.json");
-          const now = await readJsonFile(file, validateDashboard, () => ({
-            ...emptyDashboard(),
-            updatedAt: "1970-01-01T00:00:00.000Z",
-          }));
-          if (now.updatedAt !== base) return "changed";
-          await this.atomic(file, value);
-          return "written";
+          const migrating = migrationHolder(this.root);
+          if (migrating !== undefined) heldBy = migrating;
+          else {
+            if (hasStore(this.root)) return "switched";
+            const file = path.join(this.root, "dashboard.json");
+            const now = await readJsonFile(file, validateDashboard, () => ({
+              ...emptyDashboard(),
+              updatedAt: "1970-01-01T00:00:00.000Z",
+            }));
+            if (now.updatedAt !== base) return "changed";
+            await this.atomic(file, value);
+            return "written";
+          }
         } finally {
           lock.release();
         }
-      }
+      } else heldBy = lock.heldBy;
       if (Date.now() > deadline)
         throw new Error(
-          `MIGRATION_RUNNING: 저장소 전환(pid ${lock.heldBy})이 끝나지 않아 저장하지 못했어요. 잠시 뒤 다시 시도해주세요.`,
+          `MIGRATION_RUNNING: 저장소 전환이나 다른 저장(pid ${heldBy})이 끝나지 않아 저장하지 못했어요. 잠시 뒤 다시 시도해주세요.`,
         );
       await new Promise((resolve) => setTimeout(resolve, 50));
     }
