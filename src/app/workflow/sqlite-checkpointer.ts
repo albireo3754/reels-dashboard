@@ -1,6 +1,6 @@
 import { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
 import type { SQLInputValue } from "node:sqlite";
-import { sqlite } from "../../shared/lib/store/sqlite";
+import { privateSqliteFile, sqlite } from "../../shared/lib/store/sqlite";
 
 /**
  * LangGraph's SqliteSaver over the built-in `node:sqlite` driver.
@@ -13,6 +13,7 @@ import { sqlite } from "../../shared/lib/store/sqlite";
  */
 export function openNodeSqliteSaver(file: string): SqliteSaver {
   const db = new (sqlite().DatabaseSync)(file);
+  privateSqliteFile(file);
   const bind = (args: unknown[]) =>
     args.map((value) => (value === undefined ? null : value)) as SQLInputValue[];
   const adapter = {
