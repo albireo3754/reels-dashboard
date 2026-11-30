@@ -85,6 +85,7 @@ const commands: Record<string, Spec> = {
     options: {
       at: { type: "string", metavar: "SLOT", help: "the slot as an option (also --scheduled-at), instead of the argument" },
       "scheduled-at": { type: "string", metavar: "SLOT", help: "the same as --at" },
+      "no-jitter": { type: "boolean", help: "skip the random 0-5 (after 200 neighbors 0-30) minute wait" },
     },
     positionals: [{ name: "slot", help: "OpenBot scheduled ISO 8601 time, manual, or dry-run" }],
   },
@@ -304,7 +305,7 @@ export function main(argv: string[], io: Io, driver: Driver): number | Promise<n
         io.stdout,
       );
     if (parsed.command === "grade") return gradeMain(parsed.positionals[0], deps, io.stdout);
-    return workflowMain(parsed.command as "start" | "vote", parsed.positionals, deps, io.stdout);
+    return workflowMain(parsed.command as "start" | "vote", parsed.positionals, deps, io.stdout, { jitter: parsed.values["no-jitter"] !== true });
   }
   if (parsed.command === "export") {
     // export.py: JSON lines of one view, nothing else on stdout; a failure goes to stderr.

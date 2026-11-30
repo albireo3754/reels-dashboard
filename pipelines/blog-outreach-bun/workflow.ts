@@ -779,7 +779,9 @@ export async function vote(deps: Deps, token: string, grades: string) {
   if (!(slot <= now && now < slot + 2 * HOUR)) throw new Stop("평가 회차 만료");
   const pending = key(sheet, "pending") as string[];
   const parts = pySplit(grades);
-  if (parts.length !== pending.length || parts.some((part) => !/^[0-5][0-5][EHA]$/.test(part))) throw new Stop("평가 누락 또는 형식 오류");
+  // Refused before the ballot is consumed, so the caller can correct the list and vote once more.
+  if (parts.length !== pending.length || parts.some((part) => !/^[0-5][0-5][EHA]$/.test(part)))
+    throw new Stop(`평가 누락 또는 형식 오류 (대기 ${pending.length}건, 입력 ${parts.length}건)`);
   const problem = configProblem(deps.config, voteNeeds);
   if (problem) throw new Stop(problem);
   const items = pending.map((url, index) => {
@@ -809,7 +811,8 @@ export async function vote(deps: Deps, token: string, grades: string) {
 }
 
 /** start: "dry-run" or anything outside an open slot returns without touching the DB or any service. */
-export async function run(deps: Deps, value: string) {
+/** `jitter: false` (start --no-jitter) skips the random wait, so a caller gets the ballot right away. */
+export async function run(deps: Deps, value: string, options: { jitter?: boolean } = {}) {
   const now = deps.now();
   if (value === "manual") {
     // A requested run: no jitter, the same caps, the last two hours of chat.
@@ -833,8 +836,10 @@ export async function run(deps: Deps, value: string) {
     return limit ? { limit } : { jitter: neighborCounts(db)[0] < BOOST_MUTUAL_TARGET ? 300 : 1800 };
   });
   if (early.limit) return early.limit;
-  const due = slot + deps.randrange(early.jitter!) * 1000;
-  await deps.sleep(Math.max(0, due - now));
+  if (options.jitter !== false) {
+    const due = slot + deps.randrange(early.jitter!) * 1000;
+    await deps.sleep(Math.max(0, due - now));
+  }
   const end = deps.now();
   if (scheduled(value, end) === null) return "예약 후 30분 경과로 건너뜀";
   return withDb(deps, async (db) => {
@@ -887,9 +892,9 @@ export function errorLog(deps: Deps, args: string[], error: unknown) {
 }
 
 /** start/vote as run.py's main(): one plain line on stdout, exit 0, or 1 after a stop or a failure. */
-export async function workflowMain(command: "start" | "vote", args: string[], deps: Deps, out: (text: string) => void) {
+export async function workflowMain(command: "start" | "vote", args: string[], deps: Deps, out: (text: string) => void, options: { jitter?: boolean } = {}) {
   try {
-    out((command === "start" ? await run(deps, args[0]) : await vote(deps, args[0], args.slice(1).join(" "))) + "\n");
+    out((command === "start" ? await run(deps, args[0], options) : await vote(deps, args[0], args.slice(1).join(" "))) + "\n");
     return 0;
   } catch (error) {
     if (error instanceof Stop) {

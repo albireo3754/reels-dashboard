@@ -25,7 +25,7 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 | `result`(별칭 `finish`) `--action-id ID --result R [--comment-file F] [--neighbor-status S] [--note T]` | `outreach.py result` | `{"action_id", "action_result"}` |
 | `neighbor --blog-id ID --status S` | `outreach.py neighbor` | `{"blog_id", "neighbor_status"}` |
 | `export posts\|actions\|blacklist` | 분석·이웃 블랙리스트 뷰 | 뷰 한 행당 JSON 한 줄(읽기 전용 연결) |
-| `start <예약 시각\|manual\|dry-run>` (또는 `--at`·`--scheduled-at <값>`, 둘 이상 주면 exit 2) | `run.py start` | 평문 한 줄(평가표면 JSON 한 줄) |
+| `start <예약 시각\|manual\|dry-run>` (또는 `--at`·`--scheduled-at <값>`, 둘 이상 주면 exit 2; `--no-jitter`는 분산 대기 생략) | `run.py start` | 평문 한 줄(평가표면 JSON 한 줄) |
 | `vote <토큰> <점수들...>` | `run.py vote` | 평문 한 줄 |
 | `neighbor-sync [--dry-run] [--from-file F]` | `neighbor_sync.py` | `{"ok": true, "dry_run", "complete", "seen", "changes", "to_none", "to_requested", "note"}` 한 줄, 실패는 `{"ok": false, "error"}` + exit 1 |
 
@@ -39,6 +39,7 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 
 2026-11-30부터 이 Bun 실행기가 정본이다. Python `run.py`·`neighbor_sync.py`는 더 갱신하지 않고 비교 기준에서도 뺐다. 아래에서 run.py를 언급하는 곳은 이식 당시의 출처다.
 
+- `start … --no-jitter`: 분산 대기 없이 바로 수집·평가표를 낸다. 회차·한도·블랙리스트 규칙은 같다. 대기를 없애는 만큼 실행 시각이 정각·30분에 고정되고, 공개 글 미리보기가 느리면 30초를 넘길 수 있다.
 - `start <예약 시각>`: 회차(KST 정각·30분, 30분 안)가 아니면 `예약 회차 밖이거나 테스트 입력으로 건너뜀`을 출력하고 DB·외부 서비스에 접근하지 않는다(`start dry-run`이 이 경로). 회차면 게이트 확인 → 0~5분(서로이웃 200명 이후 0~30분) 분산 대기 → 지정 방 최근 2시간 수집(`agent-kakaotalk message list -n N <방>`, N은 100부터 두 배씩 최대 6400) → 적재 → 점수 없는 공개 글 미리보기(6개 동시, 한 번 재시도, 404·410·리다이렉트는 건너뜀) → 평가표 JSON 또는 바로 선정. `manual`은 분산 없이 지금 기준으로 같은 일을 한다.
 - `vote <토큰> <점수들>`: `workflow-pending/vote-<24hex>.json`(slot·urls·pending, 0600, 2시간 유효, 하루 지난 파일 정리)을 한 번만 쓴다. 점수는 `[0-5][0-5][EHA]`, `00E`는 `00H`로 바꾼다. 기존 점수는 덮지 않는다.
 - 게이트(같은 `BEGIN IMMEDIATE` 안에서 다시 확인): 서로이웃 200명 전에는 30분 회차마다 1건, 보낸 신청 대기 20명 이상이면 대기. 200명 이후에는 KST 12·14·16·18·20·22시, 하루 5건, 2시간에 1건. `skipped`(네이버에서 아무것도 안 함)는 횟수에 넣지 않는다.
