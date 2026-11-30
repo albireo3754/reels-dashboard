@@ -43,14 +43,11 @@ export function NowMaking({
                   </button>
                 ) : (project.title || "제목 없음")}
               </h3>
-              <StageProgress project={project} />
+              <StageProgress project={project} progress={progress} />
               <p className="now-making-next">
                 <span className="now-making-label">다음 할 일</span>
                 {project.nextAction || "다음 할 일을 적어 주세요."}
               </p>
-              {progress && progress.openRuns > 0 && (
-                <p className="now-making-run ui-meta">{progress.summary}</p>
-              )}
           </li>
         ))}
       </ol>

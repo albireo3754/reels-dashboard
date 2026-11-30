@@ -79,6 +79,7 @@ export function ProjectCard({
       <ContentMediaCard
         key={project.id + JSON.stringify(project.resources)}
         project={project}
+        progress={progress}
         bridge={bridge}
       />
       <div className="project-body">
@@ -147,17 +148,7 @@ export function ProjectCard({
             })}
           </ul>
         )}
-        <StageProgress project={project} />
-        {progress && (
-          <p className="project-run" title={`${progress.runTitle} · ${progress.updatedAt}`}>
-            진행 · {progress.summary}
-            {onOpenRun && (
-              <button type="button" className="link-button" onClick={() => onOpenRun(progress.runId)}>
-                이어 하기
-              </button>
-            )}
-          </p>
-        )}
+        <StageProgress project={project} progress={progress} onOpenRun={onOpenRun} />
         {!readOnly && bridge.editsFinalShare && canShareInstagramFromEdits(project) && (
           <EditsFinalShare project={project} bridge={bridge.editsFinalShare} disabled={busy} />
         )}

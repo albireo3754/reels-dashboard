@@ -13,6 +13,7 @@ import type {
 import { mediaKind, resourceLabels } from "../../../shared/content-media";
 import { PreviewImage } from "../../../shared/ui/PreviewImage";
 import type { EditRef } from "../../../shared/production-project";
+import type { ProjectProgress } from "../../../shared/project-progress";
 import type { SlowmoResult } from "../../../shared/slowmo";
 import {
   openingVideoStatus,
@@ -33,30 +34,46 @@ const errorText = (e: unknown) =>
   e instanceof Error
     ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "")
     : "자료를 불러오지 못했어요.";
-export function StageProgress({ project }: { project: Project }) {
-  const keys = projectStages;
+export function StageProgress({ project, progress, onOpenRun }: {
+  project: Project;
+  progress?: ProjectProgress;
+  onOpenRun?: (runId: string) => void;
+}) {
+  const stage = stages[project.stage];
+  const position = projectStages.indexOf(project.stage);
   return (
-    <div
-      className="board-stage-progress"
-      aria-label={`현재 진행: ${stages[project.stage]}`}
-    >
-      {keys.map((stage, i) => (
-        <span
-          key={stage}
-          title={stages[stage]}
-          className={i <= keys.indexOf(project.stage) ? "reached" : ""}
-          aria-current={stage === project.stage ? "step" : undefined}
-        />
-      ))}
-      <small>{stages[project.stage]}</small>
-    </div>
+    <>
+      {progress && (
+        <p className="project-run" title={progress.runTitle}>
+          {progress.summary}
+          {onOpenRun && (
+            <button type="button" className="link-button" onClick={() => onOpenRun(progress.runId)}>
+              {progress.openRuns ? "이어 하기" : "실행 기록"}
+            </button>
+          )}
+        </p>
+      )}
+      <div className="board-stage-progress" aria-label={progress ? `카드 단계: ${stage}` : `현재 진행: ${stage}`}>
+        {projectStages.map((key, index) => (
+          <span
+            key={key}
+            title={stages[key]}
+            className={index <= position ? "reached" : ""}
+            aria-current={key === project.stage ? "step" : undefined}
+          />
+        ))}
+        <small>{progress && "카드 단계 · "}{stage}</small>
+      </div>
+    </>
   );
 }
 export function ContentMediaCard({
   project,
+  progress,
   bridge,
 }: {
   project: Project;
+  progress?: ProjectProgress;
   bridge: DashboardBridge;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -200,6 +217,7 @@ export function ContentMediaCard({
         <MediaExplorer
           key={project.outbound?.generation}
           project={project}
+          progress={progress}
           bridge={bridge}
           initial={initial}
           onClose={() => {
@@ -284,12 +302,14 @@ type SavedEdit = Awaited<ReturnType<NonNullable<DashboardBridge["projects"]>["li
 
 export function MediaExplorer({
   project,
+  progress,
   bridge,
   initial,
   onClose,
   onOpenEdit,
 }: {
   project: Project;
+  progress?: ProjectProgress;
   bridge: DashboardBridge;
   onClose: () => void;
   initial?: ContentMediaItem;
@@ -406,7 +426,7 @@ export function MediaExplorer({
           </svg>
         </button>
       </header>
-      <StageProgress project={project} />
+      <StageProgress project={project} progress={progress} />
       <div className="board-explorer-layout">
         <section className="board-player" aria-label="선택한 미디어">
           {selected ? (
