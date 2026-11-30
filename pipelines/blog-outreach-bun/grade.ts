@@ -7,15 +7,20 @@
  */
 import { mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import {
+  creditAnswerJson,
+  creditHeaders,
+  creditProviders,
+  creditRequestBody,
+  creditReserveUsd,
+  creditUsageUsd,
+} from "../../src/shared/lib/credit-provider";
 import { MeetingCreditGuard } from "../../src/desktop/meeting-credit";
 import { expandUser, profilePath } from "./db";
 import { COLUMNS, type Deps, INSTRUCTION, parseIso, pendingDir } from "./workflow";
 
-/** The same pinned models and list prices as the app's meeting summaries (USD per million tokens). */
-export const gradeProviders = {
-  openai: { endpoint: "https://api.openai.com/v1/responses", model: "gpt-4.1-mini-2025-04-14", input: 0.4, output: 1.6 },
-  claude: { endpoint: "https://api.anthropic.com/v1/messages", model: "claude-haiku-4-5-20251001", input: 1, output: 5 },
-} as const;
+/** The same pinned models and list prices as the app's other paid paths (shared/lib/credit-provider). */
+export const gradeProviders = creditProviders;
 const HOUR = 3_600_000;
 const TIMEOUT_MS = 30_000;
 
@@ -90,7 +95,7 @@ async function grade(token: string, deps: Deps, options: GradeOptions): Promise<
   const prices = gradeProviders[provider];
   const maxOutput = Math.min(4000, 200 + 40 * posts.length);
   const prompt = `${INSTRUCTION}\n점수를 인자 문자열 대신 grades 배열로 돌려준다(id는 첫 열의 번호, 모든 글을 한 번씩).\n자료(JSON): ${JSON.stringify({ columns: COLUMNS, posts })}`;
-  const upperUsd = ((Buffer.byteLength(prompt, "utf8") * 2 + 2048) * prices.input + maxOutput * prices.output) / 1_000_000;
+  const upperUsd = creditReserveUsd(prompt, maxOutput, prices);
   const root = expandUser(profilePath(deps.env), deps.env);
   const guard = new MeetingCreditGuard(root, deps.env as NodeJS.ProcessEnv, () => deps.now());
   const lease = await guard.reserveLease(provider, upperUsd, true).catch(() => undefined);
@@ -102,31 +107,20 @@ async function grade(token: string, deps: Deps, options: GradeOptions): Promise<
       method: "POST",
       redirect: "error",
       signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS),
-      headers: (provider === "openai"
-        ? { Authorization: `Bearer ${lease.key}`, "Content-Type": "application/json" }
-        : { "x-api-key": lease.key, "anthropic-version": "2023-06-01", "Content-Type": "application/json" }) as Record<string, string>,
-      body: JSON.stringify(provider === "openai"
-        ? { model: prices.model, input: prompt, max_output_tokens: maxOutput, store: false, text: { format: { type: "json_schema", name: "grades", strict: true, schema } } }
-        : { model: prices.model, max_tokens: maxOutput, messages: [{ role: "user", content: prompt }], tools: [{ name: "grades", description: "Return the grades.", input_schema: schema }], tool_choice: { type: "tool", name: "grades" } }),
+      headers: creditHeaders(provider, lease.key),
+      body: JSON.stringify(creditRequestBody(provider, {
+        prompt, maxOutputTokens: maxOutput, schema, name: "grades", description: "Return the grades.",
+      }, prices)),
     });
     reason = `http ${response.status}`;
     if (!response.ok) return { fallback: reason };
     reason = "bad-response";
     const data: any = await response.json();
-    const usage = data?.usage;
-    if ([usage?.input_tokens, usage?.output_tokens].every((n) => Number.isFinite(n) && n >= 0)) {
-      const cached = (Number(usage.cache_creation_input_tokens) || 0) + (Number(usage.cache_read_input_tokens) || 0);
-      // Billed whether or not the answer is usable.
-      await guard.settle(provider, lease.id, ((usage.input_tokens + cached) * prices.input + usage.output_tokens * prices.output) / 1_000_000).catch(() => false);
-    }
-    const answer = provider === "openai"
-      ? data?.status === "completed"
-        ? JSON.parse(data.output.flatMap((item: any) => (item.type === "message" ? item.content ?? [] : [])).filter((block: any) => block.type === "output_text").map((block: any) => block.text).join(""))
-        : undefined
-      : data?.stop_reason === "tool_use"
-        ? data.content.find((block: any) => block.type === "tool_use")?.input
-        : undefined;
-    const grades = formatGrades(answer, posts.length);
+    const actualUsd = creditUsageUsd(data?.usage, prices);
+    // Billed whether or not the answer is usable.
+    if (actualUsd !== undefined)
+      await guard.settle(provider, lease.id, actualUsd).catch(() => false);
+    const grades = formatGrades(creditAnswerJson(provider, data), posts.length);
     return grades ? { grades } : { fallback: reason };
   } catch {
     // Provider errors can carry credential-dependent text: only the short reason leaves.

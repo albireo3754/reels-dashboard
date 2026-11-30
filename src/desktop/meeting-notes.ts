@@ -4,6 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
+import {
+  creditHeaders,
+  creditProviders,
+  creditReserveUsd,
+  creditUsageUsd,
+} from "../shared/lib/credit-provider";
 import type { MeetingProvider, MeetingResult } from "../shared/meeting-notes";
 import { analysisCodexEnvironment, analysisCodexSettings } from "./analysis-codex-isolation";
 import { runFile } from "./analysis-provider";
@@ -83,15 +89,10 @@ async function summarizeWithSession(input: SummaryInput): Promise<string> {
 }
 
 // Costs are deliberately conservative reservations, not billing receipt values.
-// Constants are pinned to these specific model IDs and cannot be set by IPC.
-export const summaryProviders = {
-  openai: { endpoint: "https://api.openai.com/v1/responses", model: "gpt-4.1-mini-2025-04-14", input: 0.4, output: 1.6 },
-  claude: { endpoint: "https://api.anthropic.com/v1/messages", model: "claude-haiku-4-5-20251001", input: 1, output: 5 },
-} as const;
+// The pinned models and prices live with the other paid paths in shared/lib/credit-provider.
+export const summaryProviders = creditProviders;
 export function meetingSummaryReserve(provider: MeetingProvider, input: SummaryInput): number {
-  const prices = summaryProviders[provider];
-  const boundedTokens = Buffer.byteLength(payload(input) + prompts, "utf8") * 2 + 2048;
-  return (boundedTokens * prices.input + maxOutput * prices.output) / 1_000_000;
+  return creditReserveUsd(payload(input) + prompts, maxOutput, summaryProviders[provider]);
 }
 
 export class MeetingNotes {
@@ -157,7 +158,7 @@ export class MeetingNotes {
     for (const provider of ["openai", "claude"] as const) {
       const lease = await this.acquire(provider, meetingSummaryReserve(provider, input));
       if (!lease) continue;
-      const { endpoint, model, input: inputRate, output: outputRate } = summaryProviders[provider];
+      const { endpoint, model } = summaryProviders[provider];
       try {
         const request = provider === "openai"
           ? {
@@ -167,9 +168,7 @@ export class MeetingNotes {
             model, system: prompts, messages: [{ role: "user", content: payload(input) }], max_tokens: maxOutput,
           };
         const data = await this.json(endpoint, {
-          headers: provider === "openai"
-            ? { Authorization: `Bearer ${lease.key}`, "Content-Type": "application/json" }
-            : { "x-api-key": lease.key, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
+          headers: creditHeaders(provider, lease.key),
           body: JSON.stringify(request),
         });
         const text = (provider === "openai"
@@ -179,17 +178,8 @@ export class MeetingNotes {
         )?.trim();
         const incomplete = provider === "openai" ? data.status !== "completed" : data.stop_reason !== "end_turn";
         if (text && !incomplete) {
-          const u = data.usage;
-          if (u && typeof u.input_tokens === "number" && typeof u.output_tokens === "number" &&
-            Number.isFinite(u.input_tokens) && Number.isFinite(u.output_tokens) &&
-            u.input_tokens >= 0 && u.output_tokens >= 0) {
-            const extraInput = provider === "claude"
-              ? (Number.isFinite(u.cache_creation_input_tokens) ? u.cache_creation_input_tokens : 0) +
-                (Number.isFinite(u.cache_read_input_tokens) ? u.cache_read_input_tokens : 0)
-              : 0;
-            const actualUsd = ((u.input_tokens + extraInput) * inputRate + u.output_tokens * outputRate) / 1_000_000;
-            await this.settleIfTracked(provider, lease.id, actualUsd);
-          }
+          const actualUsd = creditUsageUsd(data.usage, summaryProviders[provider]);
+          if (actualUsd !== undefined) await this.settleIfTracked(provider, lease.id, actualUsd);
           return { provider, text };
         }
       } catch { /* Never expose credential-dependent provider error details. */ }
