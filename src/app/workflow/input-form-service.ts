@@ -210,9 +210,32 @@ export class InputFormService {
       ids.some((id) => !r.form.questions.some((q) => q.id === id))
     )
       throw new Error("Unknown or duplicate question ID");
-    const answers = input.submit
-      ? answersForSubmission(r.form, input.answers)
-      : input.answers;
+    let answers = input.answers;
+    if (input.fillMissing) {
+      if (input.submit)
+        throw new Error(
+          "VOICE_DRAFT_ONLY: 가져온 답변은 폼에서 확인 후 제출해주세요.",
+        );
+      const existing = new Map(r.answers.map((a) => [a.questionId, a]));
+      let changed = false;
+      for (const a of input.answers) {
+        if (a.status === "answered" && !a.text.trim())
+          throw new Error("빈 답변: " + a.questionId);
+        const prior = existing.get(a.questionId);
+        if (prior?.status === a.status && prior.text === a.text) continue;
+        const resolvesUnknown = prior?.status === "unknown" && a.status === "answered";
+        if (prior && !resolvesUnknown)
+          throw new Error(
+            "ANSWER_CONFLICT: 기존 답변을 폼에서 직접 확인해주세요: " +
+              a.questionId,
+          );
+        existing.set(a.questionId, a);
+        changed = true;
+      }
+      if (!changed) return r;
+      answers = [...existing.values()];
+    }
+    if (input.submit) answers = answersForSubmission(r.form, answers);
     if (input.submit) {
       for (const q of r.form.questions) {
         const a = answers.find((a) => a.questionId === q.id);
