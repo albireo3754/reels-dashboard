@@ -25,7 +25,7 @@ import type {
   Status,
 } from "../shared/contracts";
 import { emptyDashboard } from "../shared/contracts";
-import type { EditorProject } from "../shared/editor";
+import type { EditorProject, EditorSummary } from "../shared/editor";
 import type { EditRef } from "../shared/production-project";
 import { errorMessage } from "../shared/lib/errors";
 import { localDate } from "../shared/lib/format";
@@ -36,6 +36,8 @@ import { CardNews } from "../features/card-news";
 import {
   BoardToolbar,
   MediaExplorer,
+  NowMaking,
+  selectNowMaking,
   defaultBoardQuery,
   parseBoardQuery,
   selectBoardProjects,
@@ -121,6 +123,18 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
     return () => window.removeEventListener("focus", load);
   }, [bridge, dashboard.updatedAt]);
   const reelWork = dashboard.projects.find(p => p.id === reelWorkId);
+  const [editSummaries, setEditSummaries] = useState<readonly EditorSummary[]>([]);
+  useEffect(() => {
+    // Edit save times decide what is "being made now"; re-read with the cards and when the window returns.
+    const load = () => void bridge.editor?.list().then(setEditSummaries, () => {});
+    load();
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [bridge, dashboard.updatedAt]);
+  const nowMaking = useMemo(
+    () => selectNowMaking({ projects: dashboard.projects, edits: editSummaries, progress: runProgress }),
+    [dashboard.projects, editSummaries, runProgress],
+  );
   const [planningRevision, setPlanningRevision] = useState(0);
   const [boardQuery, setBoardQuery] = useState<BoardQuery>(() => {
     try {
@@ -557,6 +571,22 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
             <span className="spinner" aria-hidden="true" />
             {busy} 중…
           </div>
+        )}
+        {tab === "dashboard" && (
+          <NowMaking
+            items={nowMaking}
+            onOpen={!readOnly ? id => {
+              const project = dashboard.projects.find(p => p.id === id);
+              if (!project) return;
+              if (bridge.contentMedia && project.production?.edits.some(e => e.kind === "video")) {
+                reelWorkOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                setReelWorkId(id);
+                return;
+              }
+              setEditingRevision(dashboard.updatedAt);
+              setEditingProject({ ...project });
+            } : undefined}
+          />
         )}
         {!readOnly &&
           bridge.mobileBriefing &&
