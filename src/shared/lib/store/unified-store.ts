@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { sqlite } from "./sqlite";
@@ -18,13 +18,14 @@ export const storeFileOf = (profile: string) => path.join(profile, STORE_FILE);
 /** True once `reels store migrate --apply` (or a fresh install) created the store. */
 export const hasStore = (profile: string) => existsSync(storeFileOf(profile));
 
+/** Meta key: the run IDs a migration accepted as unreadable (see store-migrate --accept-missing-run). */
+export const ACCEPTED_MISSING_RUNS_META = "migration_accepted_missing_runs";
 /**
  * The profile's migration lock: `reels store migrate --apply` holds it from before its writer
  * check until reels.sqlite is in place, and the workflow server refuses to start while it is
- * held (each side writes its own mark first, then checks the other's).
+ * held (each side writes its own mark first, then checks the other's). dashboard.json saves
+ * take it for their final check and write (LocalStore).
  */
-/** Meta key: the run IDs a migration accepted as unreadable (see store-migrate --accept-missing-run). */
-export const ACCEPTED_MISSING_RUNS_META = "migration_accepted_missing_runs";
 export const migrationLockOf = (profile: string) => path.join(profile, `${STORE_FILE}.migrate-lock`);
 
 const pidAlive = (pid: number) => {
@@ -45,6 +46,21 @@ export function migrationHolder(profile: string, alive: (pid: number) => boolean
     return undefined;
   }
   return Number.isInteger(pid) && pid > 0 && alive(pid) ? pid : undefined;
+}
+
+/** How long a lock file without a readable pid is taken to be still being written. */
+const LOCK_WRITE_WINDOW_MS = 2_000;
+function unreadableAndRecent(file: string) {
+  try {
+    JSON.parse(readFileSync(file, "utf8"));
+    return false;
+  } catch {
+    try {
+      return Date.now() - statSync(file).mtimeMs < LOCK_WRITE_WINDOW_MS;
+    } catch {
+      return false;
+    }
+  }
 }
 
 /**
@@ -71,6 +87,9 @@ export function acquireMigrationLock(
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       const holder = migrationHolder(profile, alive);
       if (holder !== undefined) return { heldBy: holder };
+      // A lock created a moment ago may not have its pid written yet; taking it over would let
+      // two holders in. Only an unreadable lock older than that window counts as abandoned.
+      if (unreadableAndRecent(file)) return { heldBy: -1 };
       rmSync(file, { force: true });
     }
   }

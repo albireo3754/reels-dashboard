@@ -773,3 +773,23 @@ test("round 2 A-2: after --accept-missing-run the workflow server opens and resu
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+test("a lock file whose pid is not written yet is not taken over; an old unreadable one is", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
+  try {
+    const { acquireMigrationLock, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const { utimesSync } = await import("node:fs");
+    await writeFile(migrationLockOf(root), ""); // another holder between create and write
+    const busy = acquireMigrationLock(root);
+    assert.ok("heldBy" in busy, "a fresh lock without a pid stays with its creator");
+    assert.equal(readFileSync(migrationLockOf(root), "utf8"), "", "and is not removed");
+    const old = new Date(Date.now() - 10_000);
+    utimesSync(migrationLockOf(root), old, old);
+    const taken = acquireMigrationLock(root);
+    assert.ok("release" in taken, "an abandoned unreadable lock is replaced");
+    taken.release();
+    assert.equal(existsSync(migrationLockOf(root)), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
