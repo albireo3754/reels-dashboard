@@ -484,8 +484,10 @@ test("ballots: private file, single use, expiry, format errors and stale cleanup
   expect(statSync(ballot).mode & 0o777).toBe(0o600);
   expect(readFileSync(ballot, "utf8")).toBe(`{"slot": "${iso(SLOT)}", "urls": ["${URL}"], "pending": ["${URL}"]}`);
   expect((await failure(w.vote(run, "XYZ", "55E"))).message).toBe("평가 번호 오류");
-  expect((await failure(w.vote(run, result.vote, "55E 00H"))).message).toBe("평가 누락 또는 형식 오류");
-  expect((await failure(w.vote(run, result.vote, "65E"))).message).toBe("평가 누락 또는 형식 오류");
+  // The counts are named, and the refused ballot stays for one corrected vote.
+  expect((await failure(w.vote(run, result.vote, "55E 00H"))).message).toBe("평가 누락 또는 형식 오류 (대기 1건, 입력 2건)");
+  expect((await failure(w.vote(run, result.vote, "65E"))).message).toBe("평가 누락 또는 형식 오류 (대기 1건, 입력 1건)");
+  expect(existsSync(ballot)).toBe(true);
   clock.now = () => SLOT + 2 * HOUR;
   expect((await failure(w.vote(run, result.vote, "55E"))).message).toBe("평가 회차 만료");
   clock.now = () => SLOT + 5 * MINUTE;
@@ -658,4 +660,14 @@ test("a 402 is retried only when nothing shows that a session may have started",
     proc(""),
   ])
     expect(w.creditExhausted(unsafe)).toBe(false);
+});
+
+test("--no-jitter collects at once, and the slot and cap rules still apply", async () => {
+  const slept: number[] = [];
+  execute = () => done("[]");
+  const quick = deps({ randrange: () => { throw new Error("jitter"); }, sleep: async (ms) => void slept.push(ms) });
+  expect(await w.run(quick, iso(SLOT), { jitter: false })).toBe("조건에 맞는 새 후보 없음");
+  expect(slept).toEqual([]);
+  expect(calls.map((call) => call.argv[0])).toEqual(["/fake/kakao"]);
+  expect(await w.run(quick, iso(SLOT - HOUR), { jitter: false })).toBe("예약 회차 밖이거나 테스트 입력으로 건너뜀");
 });
