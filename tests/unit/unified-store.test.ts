@@ -692,3 +692,84 @@ test("should 3: the backup manifest names WAL side files, and an unused --link i
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+test("round 2 A-1: a card save that started before a migration lands in the store, never in dashboard.json", async () => {
+  const f = await legacyProfile();
+  try {
+    const before = readFileSync(path.join(f.profile, "dashboard.json"), "utf8");
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    const saving = new LocalStore(f.profile).update(async (d) => {
+      calls++;
+      if (calls === 1) await gate; // still on dashboard.json when the change starts
+      return { ...d, projects: d.projects.map((c) => (c.id === "card-plain" ? { ...c, nextAction: "edited during migration" } : c)) };
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal((await migrate(f, "apply")).result, "created");
+    release();
+    const saved = await saving;
+    assert.equal(saved.projects.find((c) => c.id === "card-plain")?.nextAction, "edited during migration");
+    assert.equal(calls, 2, "the change is recomputed on the unified store");
+    assert.equal(readFileSync(path.join(f.profile, "dashboard.json"), "utf8"), before, "the retired file is untouched");
+    assert.equal(profileStore(f.profile)!.dashboard().projects.find((c) => c.id === "card-plain")?.nextAction, "edited during migration");
+    // A save pinned to the old revision is stale instead of silently re-applied.
+    const pinned = new LocalStore(f.profile).update((d) => d, "1999-01-01T00:00:00.000Z");
+    await assert.rejects(pinned, /STALE_DASHBOARD/);
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("round 2 A-1: dashboard.json saves wait for the migration lock and see the switch", async () => {
+  const f = await legacyProfile();
+  try {
+    const { acquireMigrationLock } = await import("../../src/shared/lib/store/unified-store");
+    const lock = acquireMigrationLock(f.profile);
+    assert.ok("release" in lock);
+    let done = false;
+    const saving = new LocalStore(f.profile)
+      .update((d) => ({ ...d, projects: d.projects.map((c) => (c.id === "card-plain" ? { ...c, nextAction: "after lock" } : c)) }))
+      .then((d) => ((done = true), d));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(done, false, "the save waits while the lock is held");
+    lock.release();
+    const saved = await saving;
+    assert.equal(saved.projects.find((c) => c.id === "card-plain")?.nextAction, "after lock");
+    assert.equal(card0(f).projects.find((c) => c.id === "card-plain")?.nextAction, "after lock");
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("round 2 A-2: after --accept-missing-run the workflow server opens and resumes the healthy runs", async () => {
+  const f = await legacyProfile();
+  try {
+    const runsDb = new (sqlite().DatabaseSync)(path.join(f.workflows, "runs.sqlite"));
+    runsDb.exec("INSERT INTO runs VALUES ('6f1d2c3b-0000-4000-8000-000000000001')");
+    runsDb.close();
+    const applied = await migrateStore({
+      mode: "apply", profile: f.profile, workflowRoot: f.workflows,
+      links: { [f.runs.ghost]: "card-plain", [f.runs.orphan]: "card-plain" },
+      acceptMissingRuns: ["6f1d2c3b-0000-4000-8000-000000000001"],
+    });
+    assert.equal(applied.result, "created");
+    const runtime = await WorkflowRuntime.open(f.workflows, { projects: new ProjectRegistry(f.profile) });
+    try {
+      const listed = (await runtime.list()).map((r) => r.runId).sort();
+      assert.deepEqual(listed, Object.values(f.runs).sort());
+      assert.equal((await runtime.get({ runId: f.runs.named })).status, "waiting");
+    } finally {
+      await runtime.close();
+    }
+    // The source keeps the accepted id (sources are never changed).
+    const check = new (sqlite().DatabaseSync)(path.join(f.workflows, "runs.sqlite"));
+    assert.ok(check.prepare("SELECT 1 FROM runs WHERE id=?").get("6f1d2c3b-0000-4000-8000-000000000001"));
+    check.close();
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});

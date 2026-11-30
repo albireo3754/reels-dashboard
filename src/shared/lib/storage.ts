@@ -6,11 +6,16 @@ import { readJsonFile, writeJsonAtomic } from "./fs";
 import { emptyDashboard, type Dashboard } from "../contracts";
 import { validateDashboard } from "../data";
 import {
+  acquireMigrationLock,
+  hasStore,
   profileStore,
   STALE_DASHBOARD,
   storeFileOf,
   type UnifiedStore,
 } from "./store/unified-store";
+
+/** How long a dashboard.json save waits for a running migration before it gives up. */
+const MIGRATION_WAIT_MS = 30_000;
 export function safeDocumentName(name: unknown): string {
   if (
     typeof name !== "string" ||
@@ -77,25 +82,67 @@ export class LocalStore {
     expectedUpdatedAt?: string,
   ): Promise<Dashboard> {
     const operation = this.queue.then(async () => {
-      const store = this.unified();
-      if (store) return this.updateStore(store, change, expectedUpdatedAt);
-      const current = await this.load();
-      if (
-        expectedUpdatedAt !== undefined &&
-        current.updatedAt !== expectedUpdatedAt
-      )
-        throw new Error(
-          "STALE_DASHBOARD: 현황이 변경됐어요. 다시 조회하고 수정해주세요.",
-        );
-      const valid = validateDashboard(await change(structuredClone(current)));
-      valid.updatedAt = new Date(
-        Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
-      ).toISOString();
-      await this.atomic(path.join(this.root, "dashboard.json"), valid);
-      return valid;
+      for (let attempt = 0; ; attempt++) {
+        const store = this.unified();
+        if (store) return this.updateStore(store, change, expectedUpdatedAt);
+        const current = await this.load();
+        if (
+          expectedUpdatedAt !== undefined &&
+          current.updatedAt !== expectedUpdatedAt
+        )
+          throw new Error(
+            "STALE_DASHBOARD: 현황이 변경됐어요. 다시 조회하고 수정해주세요.",
+          );
+        const valid = validateDashboard(await change(structuredClone(current)));
+        valid.updatedAt = new Date(
+          Math.max(Date.now(), Date.parse(current.updatedAt) + 1),
+        ).toISOString();
+        const outcome = await this.writeLegacy(current.updatedAt, valid);
+        if (outcome === "written") return valid;
+        // The profile moved to the unified store, or another process wrote dashboard.json, while
+        // `change` ran. A pinned revision is now stale; otherwise recompute on the current store.
+        if (expectedUpdatedAt !== undefined || attempt >= 3)
+          throw new Error(STALE_DASHBOARD);
+      }
     });
     this.queue = operation.catch(() => {});
     return operation;
+  }
+  /**
+   * Writes dashboard.json under the profile's migration lock, which `reels store migrate --apply`
+   * holds from its source read to the store rename. Under the lock the write goes ahead only if
+   * the profile still has no unified store and the file is still at `base`, so a save that
+   * started before a migration can never land in the retired file after it.
+   */
+  private async writeLegacy(
+    base: string,
+    value: Dashboard,
+  ): Promise<"written" | "switched" | "changed"> {
+    const deadline = Date.now() + MIGRATION_WAIT_MS;
+    await mkdir(this.root, { recursive: true, mode: 0o700 });
+    for (;;) {
+      const lock = acquireMigrationLock(this.root);
+      if ("release" in lock) {
+        try {
+          if (hasStore(this.root)) return "switched";
+          const file = path.join(this.root, "dashboard.json");
+          const now = await readJsonFile(file, validateDashboard, () => ({
+            ...emptyDashboard(),
+            updatedAt: "1970-01-01T00:00:00.000Z",
+          }));
+          if (now.updatedAt !== base) return "changed";
+          await this.atomic(file, value);
+          return "written";
+        } finally {
+          lock.release();
+        }
+      }
+      if (Date.now() > deadline)
+        throw new Error(
+          `MIGRATION_RUNNING: 저장소 전환(pid ${lock.heldBy})이 끝나지 않아 저장하지 못했어요. 잠시 뒤 다시 시도해주세요.`,
+        );
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
   }
   /**
    * Optimistic write: `change` runs outside the lock on a fresh read, and the write commits only

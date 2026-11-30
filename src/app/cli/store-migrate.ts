@@ -13,6 +13,7 @@ import { errorMessage } from "../../shared/lib/errors";
 import { processAlive } from "../../shared/lib/autopilot-store";
 import {
   acquireMigrationLock,
+  ACCEPTED_MISSING_RUNS_META,
   closeProfileStores,
   migrationHolder,
   storeFileOf,
@@ -109,7 +110,7 @@ const SQLITE_SUFFIXES = ["", "-wal", "-shm"];
 const SOURCE_JSON = ["dashboard.json", "blog-results.json", "blog-projects.json"] as const;
 const SOURCES_META = "migration_sources";
 const LINKS_META = "migration_links";
-const ACCEPTED_META = "migration_accepted_missing_runs";
+const ACCEPTED_META = ACCEPTED_MISSING_RUNS_META;
 
 const blogResultsSchema = z.array(z.strictObject({ id: z.string(), directory: z.string().startsWith("/") })).max(100);
 const legacyBlogProjectsSchema = z.object({ projects: z.array(z.object({ id: z.string() }).passthrough()) }).passthrough();
@@ -653,10 +654,10 @@ export async function migrateStore(options: MigrateOptions): Promise<MigrationRe
   const alive = options.isAlive ?? processAlive;
   const holder = migrationHolder(options.profile, alive);
   if (holder !== undefined)
-    throw new MigrationRefused("MIGRATION_RUNNING", `다른 마이그레이션(pid ${holder})이 진행 중이에요. 끝난 뒤 다시 실행해주세요.`);
+    throw new MigrationRefused("MIGRATION_RUNNING", `다른 마이그레이션이나 카드 저장(pid ${holder})이 진행 중이에요. 끝난 뒤 다시 실행해주세요.`);
   const lock = options.mode === "apply" ? acquireMigrationLock(options.profile, alive) : undefined;
   if (lock && "heldBy" in lock)
-    throw new MigrationRefused("MIGRATION_RUNNING", `다른 마이그레이션(pid ${lock.heldBy})이 진행 중이에요. 끝난 뒤 다시 실행해주세요.`);
+    throw new MigrationRefused("MIGRATION_RUNNING", `다른 마이그레이션이나 카드 저장(pid ${lock.heldBy})이 진행 중이에요. 끝난 뒤 다시 실행해주세요.`);
   const file = storeFileOf(options.profile);
   const scratch = await mkdtemp(path.join(os.tmpdir(), "reels-store-migrate-"));
   try {

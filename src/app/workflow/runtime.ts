@@ -892,7 +892,10 @@ export class WorkflowRuntime {
     const rows = this.db
       .prepare("SELECT id FROM runs ORDER BY rowid DESC")
       .all() as { id: string }[];
-    return Promise.all(rows.map(({ id }) => this.get({ runId: id })));
+    // A run the migration accepted as unreadable stays in runs.sqlite (sources are never
+    // changed) but has no engine state; listing it would fail every open and list.
+    const accepted = this.projects?.acceptedMissingRuns() ?? new Set<string>();
+    return Promise.all(rows.filter(({ id }) => !accepted.has(id)).map(({ id }) => this.get({ runId: id })));
   }
   async create(raw: unknown) {
     return this.serialize(async () => {

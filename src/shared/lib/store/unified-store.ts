@@ -23,6 +23,8 @@ export const hasStore = (profile: string) => existsSync(storeFileOf(profile));
  * check until reels.sqlite is in place, and the workflow server refuses to start while it is
  * held (each side writes its own mark first, then checks the other's).
  */
+/** Meta key: the run IDs a migration accepted as unreadable (see store-migrate --accept-missing-run). */
+export const ACCEPTED_MISSING_RUNS_META = "migration_accepted_missing_runs";
 export const migrationLockOf = (profile: string) => path.join(profile, `${STORE_FILE}.migrate-lock`);
 
 const pidAlive = (pid: number) => {
@@ -202,6 +204,11 @@ export class UnifiedStore {
     }
   }
 
+  /** Runs `reels store migrate --accept-missing-run` left out: listed in runs.sqlite, no engine state. */
+  acceptedMissingRuns(): Set<string> {
+    const value = this.meta(ACCEPTED_MISSING_RUNS_META);
+    return new Set(value === undefined ? [] : (JSON.parse(value) as string[]));
+  }
   meta(key: string): string | undefined {
     const row = this.db.prepare("SELECT value FROM meta WHERE key=?").get(key) as Row | undefined;
     return row ? String(row.value) : undefined;

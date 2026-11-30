@@ -33,6 +33,11 @@ export class ProjectRegistry {
     return this.store()?.runOwner(runId);
   }
 
+  /** Run IDs the migration accepted as unreadable; the server leaves them out instead of failing. */
+  acceptedMissingRuns(): Set<string> {
+    return this.store()?.acceptedMissingRuns() ?? new Set();
+  }
+
   /** Whether the profile already uses the unified store. */
   get unified() {
     return !!this.store();

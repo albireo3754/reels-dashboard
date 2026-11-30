@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { isMarkdownRecall, type WorkflowRun } from "../../../shared/workflow";
+import type { WorkflowRun } from "../../../shared/workflow";
+import type { ProgressSnapshot } from "../../../shared/project-progress";
+import { recallRunsByProject } from "../model/recall-runs";
 import { workflowCall } from "../../../shared/workflow-client";
 import { RecallWorkspace } from "../../../shared/ui/RecallWorkspace";
 import { Badge, Button, Notice } from "../../../shared/ui/primitives";
@@ -17,14 +19,12 @@ export function BlogRecallProjects({ active }: { active: boolean }) {
     function refresh() {
       if (reading) return;
       reading = true;
-      void workflowCall("list").then(({ runs }: { runs: WorkflowRun[] }) => {
+      // The card's progress names the run the card and the blog list show; use the same one.
+      const progress: Promise<ProgressSnapshot | null> =
+        window.reels?.projects?.progress?.().catch(() => null) ?? Promise.resolve(null);
+      void Promise.all([workflowCall("list") as Promise<{ runs: WorkflowRun[] }>, progress]).then(([{ runs }, snapshot]) => {
         if (!mounted) return;
-        const projects = new Map<string, WorkflowRun>();
-        for (const run of runs) {
-          const key = run.projectId ?? run.runId;
-          if (isMarkdownRecall(run) && !projects.has(key)) projects.set(key, run);
-        }
-        setRuns([...projects.values()]);
+        setRuns(recallRunsByProject(runs, new Map((snapshot?.progress ?? []).map((p) => [p.projectId, p]))));
         setUnavailable(false);
       }).catch(() => {
         if (mounted) setUnavailable(true);

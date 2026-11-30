@@ -2,6 +2,8 @@ import { expect, test } from "@playwright/test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { cleanProfile, closeApp, launchApp, makeProfile } from "./helpers";
+import { LocalStore } from "../../src/shared/lib/storage";
+import { migrateStore } from "../../src/app/cli/store-migrate";
 
 test("Blog projects show the actual draft photo and save freely written notes without a canonical article", async () => {
   const profile = await makeProfile();
@@ -29,6 +31,10 @@ steps:
     completion: [작성자가 완료를 확인]
     on: {done: $complete}
 `);
+    // A run needs an existing card. The card has no manuscript: recall comes before the article.
+    await new LocalStore(profile).update((d) => ({ ...d, projects: [{ id: "draft-without-canonical-article",
+      title: "Synthetic recall", date: "2026-11-01", stage: "idea", nextAction: "Read", publicURL: "", shared: false }] }));
+    await migrateStore({ mode: "apply", profile, workflowRoot: path.join(profile, "workflow-data") });
     app = await launchApp(profile, true);
     const page = await app.firstWindow();
     const run = await page.evaluate((input) => window.reels!.workflow!.request("create", input), {
@@ -36,6 +42,9 @@ steps:
       projectId: "draft-without-canonical-article",
       title: "Synthetic recall", trackedFiles: ["media-scenes.json", "drafts/long.markup.md"],
     });
+    // The card's progress and the workbench name the same run.
+    const progress = await page.evaluate(() => window.reels!.projects!.progress!());
+    expect(progress?.progress.find((p) => p.projectId === "draft-without-canonical-article")?.runId).toBe(run.runId);
     await page.getByRole("button", { name: "블로그", exact: true }).click();
     const waiting = page.getByRole("region", { name: "기억 메모 대기" });
     await expect(waiting.getByRole("article", { name: "Synthetic recall" })).toBeVisible();
