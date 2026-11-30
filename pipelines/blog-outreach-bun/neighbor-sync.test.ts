@@ -2,7 +2,7 @@
 // complete read lowers a status), dry run, the Aside call and its failures, and the CLI output.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { openDb } from "./bun-sqlite";
@@ -17,6 +17,8 @@ let dbFile: string;
 let db: Db;
 let calls: string[][];
 let answer: w.ExecResult;
+/** When set, each exec takes the next answer; the queue empties to `answer`. */
+let answers: w.ExecResult[];
 
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), "outreach-sync-"));
@@ -24,6 +26,7 @@ beforeEach(() => {
   db = openDb(dbFile);
   for (const [blog, status] of [["a_mutual", "mutual"], ["b_req", "requested"], ["c_req", "requested"], ["d_none", "none"]]) outreach.setNeighbor(db, blog, status);
   calls = [];
+  answers = [];
   answer = { code: 0, stdout: new Uint8Array(), stderr: new Uint8Array() };
 });
 afterEach(() => {
@@ -36,13 +39,13 @@ const deps = (config: Partial<w.WorkflowConfig> = {}): w.Deps => ({
   dbFile,
   commentsFile: path.join(root, "blog-comments.json"),
   open: openDb,
-  config: { file: "cfg", kakaoCli: "/fake/kakao", asideCli: "/fake/aside", naverBlogId: "example_owner", asideAccount: "acct", asideProfile: "profile", asideModelFile: "/m", model: "test-model", ...config },
+  config: { file: "cfg", kakaoCli: "/fake/kakao", asideCli: "/fake/aside", naverBlogId: "example_owner", asideProfile: "profile", asideModelFile: "/m", model: "test-model", fallbackModel: "fallback-model", ...config },
   now: () => Date.now(),
   randrange: () => 0,
   sleep: async () => {},
   exec: async (argv) => {
     calls.push(argv);
-    return answer;
+    return answers.length ? answers.shift()! : answer;
   },
   httpGet: async () => {
     throw new Error("live HTTP");
@@ -115,7 +118,8 @@ test("an incomplete read only raises; a dry run stores nothing", async () => {
 test("Aside reads the lists with the configured account, and its failures are reported", async () => {
   answer = { code: 0, stdout: new TextEncoder().encode(line({ mutual: ["a_mutual"], requested: ["b_req", "c_req"], complete: true })), stderr: new Uint8Array() };
   expect((await sync({})).out.changes).toEqual({ mutual: 0, requested: 0, none: 0 });
-  expect(calls).toEqual([["/fake/aside", "exec", "--account", "acct", "--profile", "profile", "-m", "test-model", neighborTask("example_owner")]]);
+  expect(calls).toEqual([["/fake/aside", "--permission", "full-access", "exec", "--profile", "profile", "-m", "test-model", neighborTask("example_owner")]]);
+  expect(calls[0].includes("--account")).toBe(false);
   expect(neighborTask("example_owner")).toStartWith("읽기 전용. example_owner로 로그인된 네이버 블로그의 이웃관리");
   answer = { code: 2, stdout: new Uint8Array(), stderr: new Uint8Array() };
   expect(await sync({})).toEqual({ code: 1, out: { ok: false, error: "ValueError: Aside 실행 실패" } });
@@ -123,6 +127,35 @@ test("Aside reads the lists with the configured account, and its failures are re
   expect(missing).toEqual({ code: 1, out: { ok: false, error: "ValueError: 설정 누락: asideProfile (/cfg.json)" } });
   const gone = await sync({ fromFile: path.join(root, "nope.txt") });
   expect(gone).toEqual({ code: 1, out: { ok: false, error: `FileNotFoundError: [Errno 2] No such file or directory: '${path.join(root, "nope.txt")}'` } });
+});
+
+test("a 402 on the read-only Aside call is retried once with the fallback model", async () => {
+  answers = [
+    { code: 1, stdout: new Uint8Array(), stderr: new TextEncoder().encode("Error: 402 Payment Required") },
+    { code: 0, stdout: new TextEncoder().encode(line({ mutual: ["a_mutual"], requested: [], complete: false, note: "" })), stderr: new Uint8Array() },
+  ];
+  expect((await sync({})).code).toBe(0);
+  expect(calls.map((argv) => argv[argv.indexOf("-m") + 1])).toEqual(["test-model", "fallback-model"]);
+  expect(calls.every((argv) => argv.slice(0, 5).join(" ") === "/fake/aside --permission full-access exec --profile")).toBe(true);
+  expect(calls.every((argv) => argv.includes("--account"))).toBe(false);
+});
+
+test("a real child process: the read-only sync falls back once on a 402, with no --account", async () => {
+  const fake = path.join(root, "fake-aside");
+  const argvFile = path.join(root, "argv");
+  const answerLine = line({ mutual: ["a_mutual"], requested: [], complete: false, note: "" }).split("\n").at(-1)!;
+  writeFileSync(path.join(root, "answer"), answerLine + "\n");
+  writeFileSync(fake, `#!/bin/sh\necho "$1 $2 $3 $4 $5 $6 $7" >> '${argvFile}'\nif [ "$7" = test-model ]; then echo 'Error: 402 Payment Required' >&2; exit 1; fi\ncat '${path.join(root, "answer")}'\n`, { mode: 0o755 });
+  const exec: w.Deps["exec"] = async (argv) => {
+    const run = spawnSync(argv[0], argv.slice(1));
+    return { code: run.status ?? 1, stdout: run.stdout, stderr: run.stderr };
+  };
+  let out = "";
+  const code = await neighborSyncMain({ dryRun: true }, { ...deps({ asideCli: fake }), exec }, (text) => (out += text));
+  expect([code, JSON.parse(out).ok]).toEqual([0, true]);
+  expect(readFileSync(argvFile, "utf8")).toBe(
+    "--permission full-access exec --profile profile -m test-model\n--permission full-access exec --profile profile -m fallback-model\n",
+  );
 });
 
 test("the CLI takes neighbor_sync.py's options and prints its JSON line", () => {
