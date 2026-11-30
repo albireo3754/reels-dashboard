@@ -148,6 +148,8 @@ export interface WorkflowHostOptions {
   /** The app's user-data folder; the embedded server ties runs to its cards. */
   profile?: string;
   openForm?: (formId: string) => Promise<unknown>;
+  /** API-credit path for inline suggestions; only an embedded server gets it. */
+  suggestApi?: Parameters<typeof startWorkflowServer>[0]["suggestApi"];
   /** Injected probes may answer a bare kind; a compatible one without `root` skips the data-dir check. */
   probe?: (url: string) => Promise<WorkflowProbe | WorkflowProbeResult>;
   start?: (options: {
@@ -158,6 +160,7 @@ export interface WorkflowHostOptions {
     sdkEnv: NodeJS.ProcessEnv;
     profile?: string;
     openForm?: (formId: string) => Promise<unknown>;
+    suggestApi?: Parameters<typeof startWorkflowServer>[0]["suggestApi"];
   }) => Promise<WorkflowServerHandle>;
   now?: () => number;
   /** Delays between re-probes after a lost startup race (tests pass zeros). */
@@ -311,6 +314,7 @@ export class DesktopWorkflowHost {
         sdkEnv: guiCodexEnvironment(this.env),
         ...(this.options.profile ? { profile: this.options.profile } : {}),
         ...(this.options.openForm ? { openForm: this.options.openForm } : {}),
+        ...(this.options.suggestApi ? { suggestApi: this.options.suggestApi } : {}),
       });
       if (this.disposed) {
         await handle.close();
