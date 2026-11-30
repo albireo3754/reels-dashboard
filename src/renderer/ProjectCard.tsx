@@ -21,6 +21,7 @@ import {
   publishReadinessLabels,
   type PublishReadiness,
 } from "../shared/publish-readiness";
+import type { ProjectProgress } from "../shared/project-progress";
 
 /** Booked publish time in this computer's time zone, e.g. 11/20 15:56. */
 const scheduledLabel = (iso: string) => {
@@ -55,14 +56,20 @@ export function ProjectCard({
   onEdit,
   onReveal,
   onTerminal,
+  progress,
+  onOpenRun,
 }: {
   project: Project;
+  /** The card's latest workflow run, derived from the unified store (never stored on the card). */
+  progress?: ProjectProgress;
   bridge: DashboardBridge;
   readOnly: boolean;
   busy: boolean;
   onEdit: () => void;
   onReveal?: (path: string) => void;
   onTerminal?: () => void;
+  /** Opens the card's run in the workflow tab (desktop). */
+  onOpenRun?: (runId: string) => void;
 }) {
   const resources = project.resources ?? [];
   const publications = project.publications ?? [];
@@ -141,6 +148,16 @@ export function ProjectCard({
           </ul>
         )}
         <StageProgress project={project} />
+        {progress && (
+          <p className="project-run" title={`${progress.runTitle} · ${progress.updatedAt}`}>
+            진행 · {progress.summary}
+            {onOpenRun && (
+              <button type="button" className="link-button" onClick={() => onOpenRun(progress.runId)}>
+                이어 하기
+              </button>
+            )}
+          </p>
+        )}
         {!readOnly && bridge.editsFinalShare && canShareInstagramFromEdits(project) && (
           <EditsFinalShare project={project} bridge={bridge.editsFinalShare} disabled={busy} />
         )}

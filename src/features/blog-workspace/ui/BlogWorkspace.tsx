@@ -5,6 +5,7 @@ import type {ContentMediaBridge,ContentMediaItem} from '../../../shared/content-
 import './blog.css';
 import {BlogReferences} from './BlogReferences';
 import {BlogProjects} from './BlogProjects';
+import {BlogRecallProjects} from './BlogRecallProjects';
 import {importSpec} from '../model/import-spec';
 import {blogTerminalContext} from '../model/terminal-context';
 import {BlogTerminal} from './BlogTerminal';
@@ -176,7 +177,10 @@ export function BlogWorkspace({api,media,projects,active=true,onStartTerminal}:{
     </div>
     {/* 상태·오류는 패널 위에 둔다. 편집기 탭은 창 높이를 채우므로 아래에 두면 보이지 않는다. */}
     {notice&&<p role="status" className="ui-meta blog-notice">{notice}</p>}{error&&<Notice tone="danger" className="blog-error">{error}</Notice>}
-    <div role="tabpanel" id="blog-panel-projects" aria-labelledby="blog-tab-projects" hidden={mode!=='projects'}><BlogProjects api={api} onOpen={openEditor} openIds={editors.map(e=>e.projectId)} active={active&&mode==='projects'} revision={projects}/></div>
+    <div role="tabpanel" id="blog-panel-projects" aria-labelledby="blog-tab-projects" hidden={mode!=='projects'}>
+      <BlogRecallProjects active={active&&mode==='projects'}/>
+      <BlogProjects api={api} onOpen={openEditor} openIds={editors.map(e=>e.projectId)} active={active&&mode==='projects'} revision={projects}/>
+    </div>
     <EmbeddedEditors editors={editors} mode={mode}/>
     <div role="tabpanel" id="blog-panel-reference" aria-labelledby="blog-tab-reference" hidden={mode!=='reference'}><BlogReferences api={api}/></div>
     <div role="tabpanel" id="blog-panel-draft" aria-labelledby="blog-tab-draft" className="blog-draft" hidden={mode!=='draft'}>

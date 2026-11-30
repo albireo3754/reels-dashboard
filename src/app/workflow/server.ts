@@ -14,6 +14,7 @@ import {
   WORKFLOW_PROTOCOL_VERSION,
 } from "../../shared/workflow";
 import { configureObservation } from "../observability/configure";
+import { ProjectRegistry } from "./project-registry";
 
 export async function startWorkflowServer(options: {
   root: string;
@@ -24,8 +25,15 @@ export async function startWorkflowServer(options: {
   openForm?: (formId: string) => Promise<unknown>;
   /** True when hosted inside the desktop app instead of `npm run start:server`. */
   embedded?: boolean;
+  /**
+   * The app profile (user-data folder) whose cards own the runs. Production servers always
+   * pass it; then a run needs an existing card and its record goes to the profile's store.
+   */
+  profile?: string;
 }) {
-  const runtime = await WorkflowRuntime.open(options.root);
+  const runtime = await WorkflowRuntime.open(options.root, {
+    projects: options.profile ? new ProjectRegistry(options.profile) : undefined,
+  });
   // Storage identity for the desktop handshake: a client shares this server only
   // when its own data dir resolves to the same path.
   const dataRoot = await realpath(options.root).catch(() =>
@@ -157,6 +165,12 @@ export async function startWorkflowServer(options: {
             return json(200, await runtime.create(input));
           case "/api/workflows/followups-open":
             return json(200, await runtime.openFollowups(input));
+          case "/api/workflows/recall-read":
+            return json(200, await runtime.readMarkdownRecall(input));
+          case "/api/workflows/recall-save":
+            return json(200, await runtime.saveMarkdownRecall(input));
+          case "/api/workflows/recall-image":
+            return json(200, await runtime.markdownRecallImage(input));
           case "/api/workflows/experience-save":
             return json(200, await runtime.saveExperience(input));
           case "/api/workflows/experience-media":

@@ -10,6 +10,7 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkS
 import { constants as osConstants, homedir } from "node:os";
 import path from "node:path";
 import { type Db, type Env, clock, isoSeconds as iso, now as dbNow, transaction } from "./db";
+import { tryAsideLock } from "./aside-lock";
 import { Preview } from "./html-preview";
 import {
   PyError,
@@ -701,6 +702,17 @@ export async function handle(deps: Deps, db: Db, action: string, url: string, re
 
 /** Up to RETRIES posts: a post Aside opened and left alone (sponsored, already a neighbor…) is filtered. */
 export async function decide(deps: Deps, db: Db, comments: string, slot: number, urls: string[]) {
+  // Nothing is reserved yet: a busy profile (neighbor-sync reading the lists) leaves the slot unused.
+  const lock = tryAsideLock(deps, "outreach");
+  if (!("release" in lock)) return `Aside 프로필 사용 중(${lock.holder})으로 이번 회차 건너뜀`;
+  try {
+    return await decideLocked(deps, db, comments, slot, urls);
+  } finally {
+    lock.release();
+  }
+}
+
+async function decideLocked(deps: Deps, db: Db, comments: string, slot: number, urls: string[]) {
   const skipped: string[] = [];
   let reason = "";
   for (let round = 0; round < RETRIES; round++) {

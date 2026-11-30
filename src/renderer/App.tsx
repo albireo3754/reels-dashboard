@@ -1,4 +1,5 @@
 import { ProductionOverview } from "../../packages/briefing/ui";
+import type { ProjectProgress } from "../shared/project-progress";
 import { PublicationCalendar } from "../features/publication-calendar";
 import { AutopilotToday } from "../features/after-work-autopilot";
 import { WeeklyGoals } from "../features/weekly-goals";
@@ -24,7 +25,7 @@ import type {
   Status,
 } from "../shared/contracts";
 import { emptyDashboard } from "../shared/contracts";
-import type { EditorProject } from "../shared/editor";
+import type { EditorProject, EditorSummary } from "../shared/editor";
 import type { EditRef } from "../shared/production-project";
 import { errorMessage } from "../shared/lib/errors";
 import { localDate } from "../shared/lib/format";
@@ -35,6 +36,8 @@ import { CardNews } from "../features/card-news";
 import {
   BoardToolbar,
   MediaExplorer,
+  NowMaking,
+  selectNowMaking,
   defaultBoardQuery,
   parseBoardQuery,
   selectBoardProjects,
@@ -72,10 +75,13 @@ import { TransfersScreen } from "./photo-export/TransfersScreen";
 import { photoExportActions, usePhotoExport } from "./photo-export/usePhotoExport";
 const UiInspector = lazy(() => import("../features/ui-inspector").then((m) => ({ default: m.UiInspector })));
 
+/** How often visible cards re-read workflow progress (runs do not touch the card revision). */
+const PROGRESS_REFRESH_MS = 10_000;
+
 export function App({ bridge }: { bridge: DashboardBridge }) {
   const navigation = useWorkspaceNavigation<Tab>(new URLSearchParams(location.search).has("workflow") ? "workflow" : "dashboard");
   const { current: tab, navigate: setTab } = navigation;
-  const notificationRun = useWorkflowNotifications(setTab);
+  const { request: notificationRun, open: openWorkflowRun } = useWorkflowNotifications(setTab);
   const [workflowVisited, setWorkflowVisited] = useState(tab === "workflow");
   useEffect(() => { if (tab === "workflow") setWorkflowVisited(true); }, [tab]);
   const [drawerMode, setDrawerMode] = useState<DrawerMode>("closed");
@@ -107,7 +113,39 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [dashboard, setDashboard] = useState<Dashboard>(emptyDashboard);
+  const [runProgress, setRunProgress] = useState<ReadonlyMap<string, ProjectProgress>>(() => new Map());
+  useEffect(() => {
+    // Derived from workflow runs in the unified store. A run does not change the card's revision,
+    // so besides card changes and the window returning, it is re-read every few seconds while
+    // the window is visible (one local read; nothing runs while hidden).
+    const load = () =>
+      void bridge.projects?.progress?.().then(
+        (snapshot) => setRunProgress(new Map((snapshot?.progress ?? []).map((p) => [p.projectId, p]))),
+        () => {},
+      );
+    load();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, PROGRESS_REFRESH_MS);
+    window.addEventListener("focus", load);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", load);
+    };
+  }, [bridge, dashboard.updatedAt]);
   const reelWork = dashboard.projects.find(p => p.id === reelWorkId);
+  const [editSummaries, setEditSummaries] = useState<readonly EditorSummary[]>([]);
+  useEffect(() => {
+    // Edit save times decide what is "being made now"; re-read with the cards and when the window returns.
+    const load = () => void bridge.editor?.list().then(setEditSummaries, () => {});
+    load();
+    window.addEventListener("focus", load);
+    return () => window.removeEventListener("focus", load);
+  }, [bridge, dashboard.updatedAt]);
+  const nowMaking = useMemo(
+    () => selectNowMaking({ projects: dashboard.projects, edits: editSummaries, progress: runProgress }),
+    [dashboard.projects, editSummaries, runProgress],
+  );
   const [planningRevision, setPlanningRevision] = useState(0);
   const [boardQuery, setBoardQuery] = useState<BoardQuery>(() => {
     try {
@@ -545,6 +583,22 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
             {busy} 중…
           </div>
         )}
+        {tab === "dashboard" && (
+          <NowMaking
+            items={nowMaking}
+            onOpen={!readOnly ? id => {
+              const project = dashboard.projects.find(p => p.id === id);
+              if (!project) return;
+              if (bridge.contentMedia && project.production?.edits.some(e => e.kind === "video")) {
+                reelWorkOpener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+                setReelWorkId(id);
+                return;
+              }
+              setEditingRevision(dashboard.updatedAt);
+              setEditingProject({ ...project });
+            } : undefined}
+          />
+        )}
         {!readOnly &&
           bridge.mobileBriefing &&
           (tab === "dashboard" || tab === "settings") && (
@@ -655,6 +709,8 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                   <ProjectCard
                     key={project.id}
                     project={project}
+                    progress={runProgress.get(project.id)}
+                    onOpenRun={bridge.mode === "desktop" ? openWorkflowRun : undefined}
                     bridge={bridge}
                     readOnly={readOnly}
                     busy={!!busy}

@@ -1,3 +1,4 @@
+import { assertRecall, readRecall, saveRecall, recallImage, recallImageInput, recallSaveInput } from "./markdown-recall";
 import {
   followupManifestSchema,
   openFollowupsInput,
@@ -18,6 +19,7 @@ import {
 import type { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
 import { openNodeSqliteSaver } from "./sqlite-checkpointer";
 import { DatabaseSync } from "node:sqlite";
+import type { ProjectRegistry } from "./project-registry";
 import { randomUUID } from "node:crypto";
 import { resolveFile, hashes, readWorkspaceJson } from "./files";
 import { InputFormService } from "./input-form-service";
@@ -88,11 +90,21 @@ export class WorkflowRuntime {
   private graph;
   private forms: InputFormService;
   private queue: Promise<unknown> = Promise.resolve();
+  /** Runs a serialized operation looked at; their public records are refreshed after it. */
+  private touched = new Set<string>();
+  /** Runs whose public record could not be written yet, with the last error; retried until saved. */
+  private unrecorded = new Map<string, { error: string; since: string }>();
+  private retryTimer?: NodeJS.Timeout;
+  private closed = false;
 
-  static async open(root: string) {
+  /** `projects`: the app profile; runs then need an existing card and are recorded in its store. */
+  static async open(root: string, options: { projects?: ProjectRegistry } = {}) {
     await mkdir(root, { recursive: true, mode: 0o700 });
-    const runtime = new WorkflowRuntime(root);
+    const runtime = new WorkflowRuntime(root, options.projects);
     try {
+      // The owner row is written first, so a migrator that takes its lock afterwards sees this
+      // server, and one that took it before is seen here (docs/unified-store.md, migration).
+      options.projects?.assertNotMigrating();
       // Finish adoptions interrupted by a stop between the request and the advance.
       // A failure stays with that run (restart it later); other runs still open.
       for (const run of await runtime.list())
@@ -103,13 +115,18 @@ export class WorkflowRuntime {
               error,
             ),
           );
+      // Rebuild every public record from engine state (also heals a crash between the two writes).
+      if (options.projects) for (const run of await runtime.list()) runtime.record(run);
       return runtime;
     } catch (e) {
       await runtime.close();
       throw e;
     }
   }
-  private constructor(root: string) {
+  private constructor(
+    root: string,
+    private readonly projects?: ProjectRegistry,
+  ) {
     this.db = new DatabaseSync(path.join(root, "runs.sqlite"));
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS owner (id INTEGER PRIMARY KEY, pid INTEGER NOT NULL)",
@@ -183,7 +200,17 @@ export class WorkflowRuntime {
       this.db.close();
       throw e;
     }
-    this.forms = new InputFormService(this.db);
+    // Once the profile is migrated, forms live in its unified store.
+    let formsDb: DatabaseSync | undefined;
+    try {
+      formsDb = projects?.formsDb();
+    } catch (e) {
+      this.saver.db.close();
+      this.db.prepare("DELETE FROM owner WHERE id=1 AND pid=?").run(process.pid);
+      this.db.close();
+      throw e;
+    }
+    this.forms = new InputFormService(formsDb ?? this.db);
     const work = async ({ run }: { run: WorkflowRun }) => {
       // No side effects before interrupt: a resumed node begins again here.
       const response = interrupt({
@@ -617,13 +644,13 @@ export class WorkflowRuntime {
     ];
     if (form) {
       const record =
-        this.getExperience(run.runId, run.workspace) ??
+        this.getExperience(run.runId, run.workspace, this.ownerOf(run)) ??
         (await this.forms.registerWorkflow(
           run.runId,
           run.workspace,
           form,
           [...trackedFiles, step.formFile!],
-          run.projectId,
+          this.ownerOf(run),
         ));
       trackedFiles = [
         ...new Set([...trackedFiles, ...Object.keys(record.sourceHashes)]),
@@ -746,6 +773,10 @@ export class WorkflowRuntime {
     return {
       runId: run.runId,
       projectId: run.projectId,
+      // Whether the card's progress already shows this state (false: a store write is retried).
+      storeRecord: this.unrecorded.has(run.runId)
+        ? { saved: false, ...this.unrecorded.get(run.runId)! }
+        : { saved: true },
       title: run.title,
       workspace: run.workspace,
       instructions: run.instructions,
@@ -779,10 +810,68 @@ export class WorkflowRuntime {
     };
   }
   private config(id: string) {
+    this.touched.add(id);
     return { configurable: { thread_id: id } };
   }
+  /**
+   * The card that owns a run. With the unified store its run record decides (a run moved by
+   * `link-run`, a card merge or the migration keeps its engine state), so the context, new
+   * workflow forms and the card's progress all name the same card.
+   */
+  private ownerOf(run: Pick<WorkflowRun, "runId" | "projectId">): string | undefined {
+    const owner = this.projects?.ownerOf(run.runId);
+    return owner === undefined ? run.projectId : (owner ?? undefined);
+  }
+  private record(run: WorkflowRun) {
+    try {
+      this.projects?.record(run);
+      this.unrecorded.delete(run.runId);
+    } catch (error) {
+      const previous = this.unrecorded.get(run.runId);
+      this.unrecorded.set(run.runId, {
+        error: error instanceof Error ? error.message : String(error),
+        since: previous?.since ?? new Date().toISOString(),
+      });
+      console.error(`Workflow ${run.runId}: the store record could not be written; it will be retried.`, error);
+      this.scheduleRecordRetry();
+    }
+  }
+  /** Retries unsaved records even when nothing else happens to their runs. */
+  private scheduleRecordRetry() {
+    if (this.retryTimer || this.closed) return;
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = undefined;
+      if (this.unrecorded.size && !this.closed) void this.serialize(async () => {}).catch(() => {});
+    }, WorkflowRuntime.recordRetryMs);
+    this.retryTimer.unref?.();
+  }
+  /** Delay before unsaved run records are retried (tests shorten it). */
+  static recordRetryMs = 15000;
+  /** Runs whose public record in the unified store is behind engine state. */
+  storeRecords() {
+    return {
+      pending: [...this.unrecorded].map(([runId, v]) => ({ runId, ...v })),
+    };
+  }
+  private async publishTouched() {
+    const ids = [...new Set([...this.touched, ...this.unrecorded.keys()])];
+    this.touched.clear();
+    if (!this.projects) return;
+    for (const id of ids) {
+      const snapshot = await this.graph
+        .getState({ configurable: { thread_id: id } })
+        .catch(() => undefined);
+      if (snapshot?.values.run) this.record(snapshot.values.run);
+    }
+  }
   private serialize<T>(fn: () => Promise<T>): Promise<T> {
-    const next = this.queue.then(fn);
+    const next = this.queue.then(async () => {
+      try {
+        return await fn();
+      } finally {
+        await this.publishTouched();
+      }
+    });
     this.queue = next.catch(() => {});
     return next;
   }
@@ -790,22 +879,28 @@ export class WorkflowRuntime {
     const { runId } = workflowIdInput.parse(raw);
     const snapshot = await this.graph.getState(this.config(runId));
     if (!snapshot.values.run) throw new Error("Unknown workflow run");
+    const projectId = this.ownerOf(snapshot.values.run);
     return {
       ...snapshot.values.run,
+      projectId,
       checkpoint: snapshot.config.configurable?.checkpoint_id ?? "",
       execution: this.latestJob(runId),
-      experience: this.getExperience(runId, snapshot.values.run.workspace),
+      experience: this.getExperience(runId, snapshot.values.run.workspace, projectId),
     };
   }
   async list() {
     const rows = this.db
       .prepare("SELECT id FROM runs ORDER BY rowid DESC")
       .all() as { id: string }[];
-    return Promise.all(rows.map(({ id }) => this.get({ runId: id })));
+    // A run the migration accepted as unreadable stays in runs.sqlite (sources are never
+    // changed) but has no engine state; listing it would fail every open and list.
+    const accepted = this.projects?.acceptedMissingRuns() ?? new Set<string>();
+    return Promise.all(rows.filter(({ id }) => !accepted.has(id)).map(({ id }) => this.get({ runId: id })));
   }
   async create(raw: unknown) {
     return this.serialize(async () => {
       const input = createWorkflowInput.parse(raw);
+      await this.projects?.assertRunProject(input.projectId);
       const workspace = await realpath(input.workspace);
       if (!(await stat(workspace)).isDirectory())
         throw new Error("Workspace must be a directory");
@@ -988,6 +1083,7 @@ export class WorkflowRuntime {
           run.workspace,
           form,
           [...new Set([...run.trackedFiles, ...input.evidence])],
+          this.ownerOf(run),
         );
         input.evidence = [
           ...new Set([
@@ -1145,10 +1241,31 @@ export class WorkflowRuntime {
   private getExperience(
     runId: string,
     workspace?: string,
+    projectId?: string,
   ): InputFormRecord | undefined {
     return workspace
-      ? this.forms.forWorkflow(runId, workspace)
+      ? this.forms.forWorkflow(runId, workspace, projectId)
       : this.forms.list({}).find((r) => r.workflowRunId === runId);
+  }
+  async readMarkdownRecall(raw: unknown) {
+    const input = executeWorkflowInput.parse(raw);
+    const run = await this.get({ runId: input.runId });
+    assertRecall(run, input.taskId);
+    return readRecall(run);
+  }
+  async saveMarkdownRecall(raw: unknown) {
+    return this.serialize(async () => {
+      const input = recallSaveInput.parse(raw);
+      const run = await this.get({ runId: input.runId });
+      assertRecall(run, input.taskId);
+      return saveRecall(run, input.text, input.revision);
+    });
+  }
+  async markdownRecallImage(raw: unknown) {
+    const input = recallImageInput.parse(raw);
+    const run = await this.get({ runId: input.runId });
+    assertRecall(run, input.taskId);
+    return recallImage(run, input.preview);
   }
   async saveExperience(raw: unknown) {
     return this.serialize(async () => {
@@ -1181,7 +1298,10 @@ export class WorkflowRuntime {
     });
   }
   async createForm(raw: unknown) {
-    return this.serialize(() => this.forms.create(raw));
+    return this.serialize(async () => {
+      await this.projects?.assertFormProject(raw);
+      return this.forms.create(raw);
+    });
   }
   listForms(raw: unknown) {
     return { forms: this.forms.list(raw) };
@@ -1264,6 +1384,8 @@ export class WorkflowRuntime {
   }
   async close() {
     await this.queue;
+    this.closed = true;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
     this.forms.closeWaits();
     this.saver.db.close();
     this.db.prepare("DELETE FROM owner WHERE id=1 AND pid=?").run(process.pid);

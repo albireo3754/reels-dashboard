@@ -220,6 +220,14 @@ test("arguments follow argparse, with global options also after the command", ()
     expect(() => parseArguments(bad)).toThrow();
 });
 
+test("start takes its slot as the argument, --at or --scheduled-at, but only once", () => {
+  const slot = "2026-11-30T09:30:00+09:00";
+  for (const argv of [["start", slot], ["start", "--at", slot], ["start", `--scheduled-at=${slot}`], ["--db", "x", "start", "--scheduled-at", slot]])
+    expect(parseArguments(argv).positionals).toEqual([slot]);
+  for (const bad of [["start"], ["start", slot, "--at", slot], ["start", "--at", slot, "--scheduled-at", slot]])
+    expect(() => parseArguments(bad)).toThrow();
+});
+
 test("embedded migrations are the Python files byte for byte", () => {
   if (!existsSync(path.join(pythonDir, "migrations"))) return;
   for (const migration of migrations)

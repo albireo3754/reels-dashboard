@@ -125,6 +125,8 @@ export interface DashboardBridge {
         }
       >
     >;
+    /** Run progress derived from the unified store; null before the profile is migrated. */
+    progress?(): Promise<import("./project-progress").ProgressSnapshot | null>;
   };
   readonly routeMap?: import("./route-map").RouteMapBridge;
   readonly cardNews?: import("./card-news").CardNewsBridge;

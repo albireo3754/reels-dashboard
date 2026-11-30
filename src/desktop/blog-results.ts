@@ -36,13 +36,25 @@ export class BlogResults {
   private get file() {
     return path.join(this.store.root, "blog-results.json");
   }
-  private async entries() {
+  /** Registered folders. With the unified store they are its blog_references rows; else blog-results.json. */
+  private async entries(): Promise<{ id: string; directory: string; projectId?: string | null }[]> {
+    const store = this.store.unified();
+    if (store) return store.blogReferences();
     return readJsonFile(this.file, (v) => registry.parse(v), () => []);
   }
-  private async describe(entry: {
+  private async write(entries: { id: string; directory: string; projectId?: string | null }[]) {
+    const store = this.store.unified();
+    if (store)
+      return store.transaction(() =>
+        store.writeBlogReferences(entries.map((e) => ({ id: e.id, directory: e.directory, projectId: e.projectId ?? null }))),
+      );
+    await this.store.atomic(this.file, registry.parse(entries.map(({ id, directory }) => ({ id, directory }))));
+  }
+  private async describe({ id, directory }: {
     id: string;
     directory: string;
   }): Promise<BlogResult> {
+    const entry = { id, directory };
     try {
       const text = await this.readStructures(entry.directory);
       const refs = parseReferences(text);
@@ -91,7 +103,8 @@ export class BlogResults {
       (await this.entries()).map((entry) => this.describe(entry)),
     );
   }
-  async register(directory: string) {
+  /** `projectId` ties the folder to a content card (unified store only; optional). */
+  async register(directory: string, projectId?: string) {
     const resolved = await realpath(
       z.string().startsWith("/").max(4096).parse(directory),
     );
@@ -101,9 +114,13 @@ export class BlogResults {
       id: sha256Hex(resolved),
       directory: resolved,
     };
-    if (!entries.some((e) => e.id === entry.id)) {
-      entries.push(entry);
-      await this.store.atomic(this.file, registry.parse(entries));
+    const known = entries.find((e) => e.id === entry.id);
+    if (!known) {
+      entries.push({ ...entry, projectId: projectId ?? null });
+      await this.write(entries);
+    } else if (projectId && known.projectId !== projectId) {
+      known.projectId = projectId;
+      await this.write(entries);
     }
     this.changed();
     return this.describe(entry);
@@ -113,7 +130,7 @@ export class BlogResults {
     const entries = await this.entries();
     const next = entries.filter((e) => e.id !== id);
     if (next.length === entries.length) throw new Error("등록된 분석 결과를 선택해주세요.");
-    await this.store.atomic(this.file, registry.parse(next));
+    await this.write(next);
     const running = this.servers.get(id);
     if (running) {
       running.server.closeAllConnections();

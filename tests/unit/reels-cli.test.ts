@@ -2773,7 +2773,7 @@ test("reels help agent prints the reels-cli skill for this version", async () =>
     assert.equal(result.code, 0);
     assert.equal(result.document.ok, true);
     const { data } = result.document;
-    assert.deepEqual(Object.keys(data), ["guide", "name", "version"]);
+    assert.deepEqual(Object.keys(data), ["guide", "name", "version", "topics"]);
     assert.equal(data.guide, await readFile("skills/reels-cli/SKILL.md", "utf8"));
     assert.equal(data.name, "reels-cli");
     assert.match(data.guide, /^---\nname: reels-cli\n/);
@@ -2781,6 +2781,34 @@ test("reels help agent prints the reels-cli skill for this version", async () =>
       data.version,
       JSON.parse(await readFile("package.json", "utf8")).version,
     );
+    assert.ok(data.topics.length > 0);
+    for (const topic of data.topics) {
+      assert.deepEqual(Object.keys(topic), ["id", "title", "summary", "command"]);
+      assert.equal(topic.command, `reels help agent ${topic.id}`);
+    }
+  });
+});
+
+test("reels help agent <topic> prints that job's guide; an unknown topic is a usage error", async () => {
+  await offlineRoot(async (root) => {
+    const result = await cli(root, ["help", "agent", "blog-outreach"]);
+    assert.equal(result.code, 0);
+    const { data } = result.document;
+    assert.deepEqual(Object.keys(data), ["topic", "title", "guide", "name", "version"]);
+    assert.equal(data.topic, "blog-outreach");
+    assert.equal(data.guide, await readFile("skills/reels-cli/topics/blog-outreach.md", "utf8"));
+
+    const text = await cliText(root, ["help", "--plain", "agent", "photos"]);
+    assert.equal(text.stdout, await readFile("skills/reels-cli/topics/photos.md", "utf8"));
+
+    for (const args of [["help", "agent", "blgo-outreach"], ["help", "agent", "photos", "extra"]]) {
+      const bad = await cli(root, args);
+      assert.equal(bad.code, 2);
+      assert.equal(bad.document.error.code, "USAGE");
+      assert.equal(bad.document.error.usage, "reels help agent [<topic>]");
+    }
+    const near = await cli(root, ["help", "agent", "blgo-outreach"]);
+    assert.ok(near.document.error.didYouMean.includes("blog-outreach"));
   });
 });
 
@@ -2848,6 +2876,7 @@ test("suggestions and tool lookups lead to the command an agent wanted", async (
         "reels autopilot",
         "reels blog-outreach",
         "reels report",
+        "reels store",
       ],
     );
   });

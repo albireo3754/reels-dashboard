@@ -28,6 +28,17 @@ export const toolAnnotations: Partial<Record<ToolName, { destructive?: boolean; 
   reels_start_icloud_download: { openWorld: true },
   reels_cleanup_icloud_download_copy: { destructive: true },
   reels_start_icloud_delivery: { destructive: true, openWorld: true },
+  // Replacing or removing records: an empty list or null deletes what was there.
+  reels_remove_blog_comment: { destructive: true },
+  reels_set_source_board: { destructive: true },
+  reels_set_pitches: { destructive: true },
+  // Calls outside this Mac: connected accounts, a fetched public page, a signed-in browser.
+  reels_refresh_youtube_metrics: { openWorld: true },
+  reels_refresh_instagram_insights: { openWorld: true },
+  reels_sync_planning: { openWorld: true },
+  reels_extract_blog_reference: { openWorld: true },
+  reels_run_schedule_now: { openWorld: true },
+  reels_publish_blog: { openWorld: true },
 };
 
 export const imageResultOf = (name: string): ImageResult | undefined =>

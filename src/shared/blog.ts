@@ -18,7 +18,11 @@ export interface CanonicalEditorTab {projectId:string;title:string;url:string}
  * A blog project row. `published` is the list's completion state; `blog` is the card's own blog
  * channel record, left out when the card has none, so the list can say why a row is in progress.
  */
-export interface CanonicalBlogProject {id:string;title:string;published:boolean;blog?:{status:PublicationStatus;publishedAt?:string;url?:string}}
+export interface CanonicalBlogProject {id:string;title:string;published:boolean;blog?:{status:PublicationStatus;publishedAt?:string;url?:string};
+  /** false: a blog project without a linked manuscript yet; the editor cannot open it. */
+  manuscript?:false;
+  /** The card's latest workflow run, derived from the unified store. */
+  progress?:{summary:string;runId:string;link:string}}
 export interface BlogBridge {
   canonicalProjects?():Promise<CanonicalBlogProject[]>;
   /** Cards with a blog-markup manuscript that are left out of the list, and why. */

@@ -40,7 +40,10 @@ export function WeeklyGoals({ api, projects, revision, onOpenProject, onPlanning
   const load = useCallback(async () => {
     if (!api) return;
     // A finished blog run makes its post bookable; without the workflow host the queue keeps the last answer.
-    void workflowCall("list").then(list => setFinishedBlogs(finishedBlogRuns(list)), () => {});
+    // With the unified store the app answers from its run records; otherwise ask the workflow server.
+    void (window.reels?.projects?.progress?.() ?? Promise.resolve(null)).catch(() => null).then(snapshot =>
+      snapshot ? setFinishedBlogs(new Set(snapshot.finishedBlogs))
+        : workflowCall("list").then(list => setFinishedBlogs(finishedBlogRuns(list)), () => {}));
     try { setPlanning(await api.get()); setError(""); } catch (e) { setError(errorMessage(e)); }
   }, [api]);
   useEffect(() => { void load(); }, [load, revision]);
