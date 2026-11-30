@@ -6,6 +6,7 @@ import "./now-making.css";
 /**
  * The few cards being made right now, above everything else on the dashboard: what it is,
  * where it stands, the one next thing to do and when it last moved. Hidden when nothing moved.
+ * Items are list items, not articles: the board below keeps the one article per card.
  */
 export function NowMaking({
   items,
@@ -26,8 +27,7 @@ export function NowMaking({
       />
       <ol className="now-making-list">
         {items.map(({ project, state, outputs, lastActivity, progress }) => (
-          <li key={project.id}>
-            <article className="now-making-card" aria-label={`제작 중: ${project.title}`} data-review={state.needsUserReview ? "" : undefined}>
+          <li key={project.id} className="now-making-card" aria-label={`제작 중: ${project.title}`} data-review={state.needsUserReview ? "" : undefined}>
               <header className="now-making-head">
                 {outputs.map((o) => <Badge key={o} tone="primary">{o}</Badge>)}
                 {state.needsUserReview && <Badge tone="warning">내 확인 필요</Badge>}
@@ -51,7 +51,6 @@ export function NowMaking({
               {progress && progress.openRuns > 0 && (
                 <p className="now-making-run ui-meta">{progress.summary}</p>
               )}
-            </article>
           </li>
         ))}
       </ol>
