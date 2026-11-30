@@ -94,6 +94,7 @@ const commands: Record<string, Spec> = {
     options: {
       "dry-run": { type: "boolean", help: "print the changes without storing them" },
       "from-file": { type: "string", metavar: "FROM_FILE", help: "saved Aside output instead of running Aside" },
+      only: { type: "string", metavar: "BLOG_IDS", help: "comma-separated blog ids: change only these" },
     },
   },
 };
@@ -278,7 +279,15 @@ export function main(argv: string[], io: Io, driver: Driver): number | Promise<n
     const commentsFile = expandUser(String(parsed.values.comments ?? profilePath(io.env) + "/blog-comments.json"), io.env);
     const deps = createDeps({ env: io.env, dbFile: file, commentsFile, open: driver.open });
     if (parsed.command === "neighbor-sync")
-      return neighborSyncMain({ dryRun: parsed.values["dry-run"] === true, fromFile: parsed.values["from-file"] as string | undefined }, deps, io.stdout);
+      return neighborSyncMain(
+        {
+          dryRun: parsed.values["dry-run"] === true,
+          fromFile: parsed.values["from-file"] as string | undefined,
+          only: parsed.values.only === undefined ? undefined : String(parsed.values.only).split(","),
+        },
+        deps,
+        io.stdout,
+      );
     return workflowMain(parsed.command as "start" | "vote", parsed.positionals, deps, io.stdout);
   }
   if (parsed.command === "export") {
