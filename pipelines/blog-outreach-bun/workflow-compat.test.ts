@@ -76,7 +76,7 @@ const env = (root: string) => {
   delete values.REELS_CLI;
   return values;
 };
-const settings = { room: ROOM, account: "acct", profile: "profile", model: "test-model" };
+const settings = { room: ROOM, profile: "profile", model: "test-model" };
 
 async function bun(f: Fakes, argv: string[]): Promise<Outcome> {
   const dbFile = path.join(f.root, "data/outreach.sqlite");
@@ -85,7 +85,7 @@ async function bun(f: Fakes, argv: string[]): Promise<Outcome> {
     dbFile,
     commentsFile: path.join(f.root, "blog-comments.json"),
     open: openDb,
-    config: { file: "-", kakaoCli: f.kakao, asideCli: f.aside, kakaoRoom: ROOM, naverBlogId: blog, asideAccount: settings.account, asideProfile: settings.profile, asideModelFile: "-", model: settings.model },
+    config: { file: "-", kakaoCli: f.kakao, asideCli: f.aside, kakaoRoom: ROOM, naverBlogId: blog, asideProfile: settings.profile, asideModelFile: "-", model: settings.model, fallbackModel: w.FALLBACK_MODEL },
     now: () => NOW,
     randrange: () => 0,
     sleep: async () => {},

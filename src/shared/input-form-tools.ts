@@ -49,7 +49,7 @@ export const inputFormTools = [
     "form-save",
     "reels_form_save",
     saveFormInput,
-    "Save user-provided answers or submit them together. Use current expectedRevision. Never answer on the user’s behalf.",
+    "Save user-provided answers or submit them together. For a conversational intake draft, set fillMissing:true and submit:false; keep answered and omitted items intact; only resolve unknown with newly supplied user text. Use current expectedRevision. Never answer on the user’s behalf.",
     false,
   ],
   [

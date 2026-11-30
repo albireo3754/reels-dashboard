@@ -23,6 +23,14 @@ function text(value: unknown, max: number): string {
     throw new Error("Invalid dashboard text");
   return value;
 }
+/**
+ * Card fields this build understands. `validateDashboard` keeps only these; storage that must
+ * not lose data (the unified store) keeps any other top-level field as written.
+ */
+export const knownProjectKeys: ReadonlySet<string> = new Set([
+  "id", "kind", "priority", "outbound", "production", "title", "date", "stage", "nextAction",
+  "publicURL", "shared", "resources", "localNotes", "publications", "sourceBoard", "pitches", "dateBasis",
+]);
 export function validateDashboard(value: unknown): Dashboard {
   if (
     !record(value) ||

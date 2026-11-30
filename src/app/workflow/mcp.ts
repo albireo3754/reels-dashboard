@@ -1,3 +1,4 @@
+import { recallAppendInput } from "./markdown-recall";
 import { definitionLocationInput } from "../../shared/workflow-definition";
 import { mcpResult, mcpError } from "../../shared/mcp-result";
 import { inputFormTools } from "../../shared/input-form-tools";
@@ -80,6 +81,16 @@ export function createWorkflowMcpServer(request: WorkflowCall) {
       "Reconcile submitted answers and explicitly supplied additional instructions before continuing an existing draft/review. Preserves history; refuses stale tasks.",
     ],
     [
+      "recall-read",
+      executeWorkflowInput,
+      "Read the current Blog V3 long draft and its right-hand recall note and revision. Use the author-selected run and current task.",
+    ],
+    [
+      "recall-append",
+      recallAppendInput,
+      "Append author-provided speech-to-text or notes to the current Blog V3 recall panel using revision and noteLength from recall-read. Preserves existing notes; never submits, advances or publishes. Retry an uncertain delivery with the same arguments. On STALE_RECALL stop and check the note before making a new request.",
+    ],
+    [
       "experience-save",
       saveExperienceInput,
       "Save user-provided answers together, or submit them to unlock drafting. Never invent answers. Use expectedRevision from get.",
@@ -139,7 +150,7 @@ export function createWorkflowMcpServer(request: WorkflowCall) {
         inputSchema,
         annotations: {
           readOnlyHint:
-            action === "validate-definition" ||
+            action === "validate-definition" || action === "recall-read" ||
             isReadOnlyWorkflowAction(action),
           destructiveHint: false,
           openWorldHint: false,

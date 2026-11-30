@@ -40,7 +40,7 @@ The default database is <profile>/blog-outreach/outreach.sqlite; REELS_USER_DATA
 Output is the records' own contract, as pipelines/blog-outreach/outreach.py printed it: one
 {"ok": true, "data": …} line, a rejection is ok false with exit 1, and an argument error exits 2 with
 usage on stderr. start and vote print one plain line, exit 0, or 1 after a stop or a failure (the stack
-goes to workflow-errors.log next to the database). Their KakaoTalk room, blog id and Aside account come
+goes to workflow-errors.log next to the database). Their KakaoTalk room, blog id and Aside profile come
 from workflow-config.json next to the database (see pipelines/blog-outreach-bun/README.md).
 Runs with bun: REELS_BUN, then PATH, then ~/.bun/bin/bun. Works without the app.
 Example: reels blog-outreach candidates --limit 1`;

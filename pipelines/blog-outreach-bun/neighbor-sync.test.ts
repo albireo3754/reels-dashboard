@@ -2,12 +2,13 @@
 // complete read lowers a status), dry run, the Aside call and its failures, and the CLI output.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { openDb } from "./bun-sqlite";
 import type { Db } from "./db";
-import { neighborSyncMain, neighborTask, parseSync, plan } from "./neighbor-sync";
+import { lockFile, tryAsideLock } from "./aside-lock";
+import { LOCK_WAIT_MS, neighborSyncMain, neighborTask, parseSync, plan } from "./neighbor-sync";
 import * as outreach from "./outreach";
 import * as w from "./workflow";
 
@@ -17,6 +18,8 @@ let dbFile: string;
 let db: Db;
 let calls: string[][];
 let answer: w.ExecResult;
+/** When set, each exec takes the next answer; the queue empties to `answer`. */
+let answers: w.ExecResult[];
 
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), "outreach-sync-"));
@@ -24,6 +27,7 @@ beforeEach(() => {
   db = openDb(dbFile);
   for (const [blog, status] of [["a_mutual", "mutual"], ["b_req", "requested"], ["c_req", "requested"], ["d_none", "none"]]) outreach.setNeighbor(db, blog, status);
   calls = [];
+  answers = [];
   answer = { code: 0, stdout: new Uint8Array(), stderr: new Uint8Array() };
 });
 afterEach(() => {
@@ -36,13 +40,13 @@ const deps = (config: Partial<w.WorkflowConfig> = {}): w.Deps => ({
   dbFile,
   commentsFile: path.join(root, "blog-comments.json"),
   open: openDb,
-  config: { file: "cfg", kakaoCli: "/fake/kakao", asideCli: "/fake/aside", naverBlogId: "example_owner", asideAccount: "acct", asideProfile: "profile", asideModelFile: "/m", model: "test-model", ...config },
+  config: { file: "cfg", kakaoCli: "/fake/kakao", asideCli: "/fake/aside", naverBlogId: "example_owner", asideProfile: "profile", asideModelFile: "/m", model: "test-model", fallbackModel: "fallback-model", ...config },
   now: () => Date.now(),
   randrange: () => 0,
   sleep: async () => {},
   exec: async (argv) => {
     calls.push(argv);
-    return answer;
+    return answers.length ? answers.shift()! : answer;
   },
   httpGet: async () => {
     throw new Error("live HTTP");
@@ -67,12 +71,11 @@ test("the last {\"mutual\" line is read; requested drops mutual ids; a count mis
   const output = [
     "도구 로그 {\"mutual\": [\"ignored\"]}",
     "  " + line({ mutual: ["x"], requested: [], complete: true }),
-    line({ mutual: ["a", "b"], requested: ["b", "c"], mutual_total_shown: 2, complete: true, note: "메모" }) + "\x1b[0m",
+    line({ mutual: ["a", "b"], requested: ["b", "c"], account: "me", mutual_total_shown: 2, requested_total_shown: 2, complete: true, note: "메모" }) + "\x1b[0m",
     "",
   ].join("\n");
-  const [mutual, requested, complete, note] = parseSync(output);
-  expect([[...mutual], [...requested], complete, note]).toEqual([["a", "b"], ["c"], true, "메모"]);
-  expect(parseSync(line({ mutual: ["a"], requested: [], mutual_total_shown: 3, complete: true }))[2]).toBe(false);
+  const [mutual, requested, complete, note, unverified] = parseSync(output, "me");
+  expect([[...mutual], [...requested], complete, note, unverified]).toEqual([["a", "b"], ["c"], true, "메모", []]);
   expect(parseSync(line({ mutual: ["a"], requested: [], complete: "true" }))[2]).toBe(false);
   expect(parseSync(line({ mutual: [], requested: [], complete: true, note: null }))[3]).toBe("None");
   expect(parseSync(line({ mutual: [], requested: [], complete: true, note: "가".repeat(300) }))[3]).toBe("가".repeat(200));
@@ -91,13 +94,80 @@ test("the last {\"mutual\" line is read; requested drops mutual ids; a count mis
   }
 });
 
+test("complete needs Aside's flag, the logged-in account and both totals shown", () => {
+  const full = { mutual: ["a"], requested: ["b", "c"], account: "me", mutual_total_shown: 1, requested_total_shown: 2, complete: true };
+  expect(parseSync(line(full), "me").slice(2)).toEqual([true, "", []]);
+  const cases: [Record<string, unknown>, string | undefined, string[]][] = [
+    [{ ...full, complete: false }, "me", ["complete"]],
+    [{ ...full, account: "someone_else" }, "me", ["account"]],
+    [{ ...full, account: undefined }, "me", ["account"]],
+    [full, undefined, ["account"]],
+    [{ ...full, mutual_total_shown: null }, "me", ["mutual_total"]],
+    [{ ...full, mutual_total_shown: 3 }, "me", ["mutual_total"]],
+    [{ ...full, mutual_total_shown: true }, "me", ["mutual_total"]],
+    [{ ...full, requested_total_shown: undefined }, "me", ["requested_total"]],
+    [{ ...full, requested_total_shown: 1 }, "me", ["requested_total"]],
+  ];
+  for (const [data, account, unverified] of cases) expect(parseSync(line(data), account).slice(2)).toEqual([false, "", unverified]);
+  // The total counts the requested list as shown, before ids that are also mutual are dropped.
+  expect(parseSync(line({ ...full, requested: ["a", "b"], requested_total_shown: 2 }), "me")[2]).toBe(true);
+});
+
+test("--only changes no other blog; a row updated after the read started is not lowered", () => {
+  db.run("UPDATE blogs SET updated_at = '2026-12-01T00:10:00Z' WHERE blog_id = 'c_req'");
+  const only = new Set(["b_req", "c_req"]);
+  expect(plan(db, new Set(["b_req", "x_new"]), new Set(["y_new"]), true, { only })).toEqual(new Map([["b_req", "mutual"], ["c_req", "none"]]));
+  expect(plan(db, new Set(), new Set(), true, { only: new Set(["c_req"]), since: "2026-12-01T00:10:00Z" })).toEqual(new Map());
+  expect(plan(db, new Set(), new Set(), true, { since: "2026-12-01T00:10:01Z" })).toEqual(new Map([["a_mutual", "none"], ["b_req", "none"], ["c_req", "none"]]));
+});
+
+test("a daily --only read lowers a target missing from both complete lists and touches nothing else", async () => {
+  const file = saved(line({ mutual: ["a_mutual", "b_req"], requested: ["z_other"], account: "example_owner", mutual_total_shown: 2, requested_total_shown: 1, complete: true, note: "" }));
+  const result = await neighborSyncMain({ dryRun: false, fromFile: file, only: ["b_req", "c_req"] }, deps(), () => {});
+  expect(result).toBe(0);
+  expect(statuses()).toEqual({ a_mutual: "mutual", b_req: "mutual", c_req: "none", d_none: "none" });
+  let out = "";
+  expect(await neighborSyncMain({ dryRun: true, fromFile: file, only: ["bad id"] }, deps(), (text) => (out += text))).toBe(1);
+  expect(JSON.parse(out)).toEqual({ ok: false, error: "ValueError: bad --only" });
+});
+
+test("the read waits for an outreach run holding the Aside profile, then gives up without calling Aside", async () => {
+  let clock = Date.parse("2026-12-01T00:00:00Z");
+  const timed = (): w.Deps => ({ ...deps(), now: () => clock, sleep: async (ms) => void (clock += ms) });
+  const held = tryAsideLock(timed(), "outreach");
+  if (!("release" in held)) throw new Error("lock");
+  let out = "";
+  expect(await neighborSyncMain({ dryRun: false }, timed(), (text) => (out += text))).toBe(1);
+  expect(JSON.parse(out)).toEqual({ ok: false, error: "ValueError: Aside 프로필 사용 중(outreach)" });
+  expect(clock >= Date.parse("2026-12-01T00:00:00Z") + LOCK_WAIT_MS).toBe(true);
+  expect(calls).toEqual([]);
+  held.release();
+  answer = { code: 0, stdout: new TextEncoder().encode(line({ mutual: [], requested: [], complete: false })), stderr: new Uint8Array() };
+  expect(await neighborSyncMain({ dryRun: true }, timed(), () => {})).toBe(0);
+  expect(calls.length).toBe(1);
+  expect(existsSync(lockFile(timed()))).toBe(false);
+});
+
+test("outreach leaves its slot unused while neighbor-sync holds the profile; a dead holder's lock is taken over", async () => {
+  const held = tryAsideLock(deps(), "neighbor-sync");
+  if (!("release" in held)) throw new Error("lock");
+  expect(await w.decide(deps(), db, path.join(root, "blog-comments.json"), Date.parse("2026-12-01T00:00:00Z"), [])).toBe("Aside 프로필 사용 중(neighbor-sync)으로 이번 회차 건너뜀");
+  expect(db.get<{ n: number }>("SELECT count(*) AS n FROM actions")!.n).toBe(0);
+  held.release();
+  writeFileSync(lockFile(deps()), JSON.stringify({ owner: "neighbor-sync", pid: 2 ** 22 + 12345, at: new Date().toISOString() }));
+  const taken = tryAsideLock(deps(), "outreach");
+  expect("release" in taken).toBe(true);
+  if ("release" in taken) taken.release();
+  expect(existsSync(lockFile(deps()))).toBe(false);
+});
+
 test("a complete read from a file updates statuses, and lowers those no longer listed", async () => {
-  const file = saved("Aside 결과\n" + line({ mutual: ["a_mutual", "b_req"], requested: ["e_new"], mutual_total_shown: 2, complete: true, note: "끝까지 읽음" }));
+  const file = saved("Aside 결과\n" + line({ mutual: ["a_mutual", "b_req"], requested: ["e_new"], account: "example_owner", mutual_total_shown: 2, requested_total_shown: 1, complete: true, note: "끝까지 읽음" }));
   expect(plan(db, new Set(["a_mutual", "b_req"]), new Set(["e_new"]), true)).toEqual(new Map([["b_req", "mutual"], ["e_new", "requested"], ["c_req", "none"]]));
   const result = await sync({ fromFile: file });
   expect(result).toEqual({
     code: 0,
-    out: { ok: true, dry_run: false, complete: true, seen: { mutual: 2, requested: 1 }, changes: { mutual: 1, requested: 1, none: 1 }, to_none: ["c_req"], to_requested: ["e_new"], note: "끝까지 읽음" },
+    out: { ok: true, dry_run: false, complete: true, seen: { mutual: 2, requested: 1 }, changes: { mutual: 1, requested: 1, none: 1 }, to_none: ["c_req"], to_requested: ["e_new"], note: "끝까지 읽음", unverified: [], to_mutual: ["b_req"] },
   });
   expect(statuses()).toEqual({ a_mutual: "mutual", b_req: "mutual", c_req: "none", d_none: "none", e_new: "requested" });
   expect(calls).toEqual([]);
@@ -106,7 +176,7 @@ test("a complete read from a file updates statuses, and lowers those no longer l
 test("an incomplete read only raises; a dry run stores nothing", async () => {
   const file = saved(line({ mutual: ["b_req"], requested: [], complete: false, note: "2페이지에서 멈춤" }));
   const dry = await sync({ fromFile: file, dryRun: true });
-  expect(dry.out).toEqual({ ok: true, dry_run: true, complete: false, seen: { mutual: 1, requested: 0 }, changes: { mutual: 1, requested: 0, none: 0 }, to_none: [], to_requested: [], note: "2페이지에서 멈춤" });
+  expect(dry.out).toEqual({ ok: true, dry_run: true, complete: false, seen: { mutual: 1, requested: 0 }, changes: { mutual: 1, requested: 0, none: 0 }, to_none: [], to_requested: [], note: "2페이지에서 멈춤", unverified: ["complete", "account", "mutual_total", "requested_total"], to_mutual: ["b_req"] });
   expect(statuses().b_req).toBe("requested");
   await sync({ fromFile: file });
   expect(statuses()).toEqual({ a_mutual: "mutual", b_req: "mutual", c_req: "requested", d_none: "none" });
@@ -115,7 +185,8 @@ test("an incomplete read only raises; a dry run stores nothing", async () => {
 test("Aside reads the lists with the configured account, and its failures are reported", async () => {
   answer = { code: 0, stdout: new TextEncoder().encode(line({ mutual: ["a_mutual"], requested: ["b_req", "c_req"], complete: true })), stderr: new Uint8Array() };
   expect((await sync({})).out.changes).toEqual({ mutual: 0, requested: 0, none: 0 });
-  expect(calls).toEqual([["/fake/aside", "exec", "--account", "acct", "--profile", "profile", "-m", "test-model", neighborTask("example_owner")]]);
+  expect(calls).toEqual([["/fake/aside", "--permission", "full-access", "exec", "--profile", "profile", "-m", "test-model", neighborTask("example_owner")]]);
+  expect(calls[0].includes("--account")).toBe(false);
   expect(neighborTask("example_owner")).toStartWith("읽기 전용. example_owner로 로그인된 네이버 블로그의 이웃관리");
   answer = { code: 2, stdout: new Uint8Array(), stderr: new Uint8Array() };
   expect(await sync({})).toEqual({ code: 1, out: { ok: false, error: "ValueError: Aside 실행 실패" } });
@@ -125,11 +196,40 @@ test("Aside reads the lists with the configured account, and its failures are re
   expect(gone).toEqual({ code: 1, out: { ok: false, error: `FileNotFoundError: [Errno 2] No such file or directory: '${path.join(root, "nope.txt")}'` } });
 });
 
+test("a 402 on the read-only Aside call is retried once with the fallback model", async () => {
+  answers = [
+    { code: 1, stdout: new Uint8Array(), stderr: new TextEncoder().encode("Error: 402 Payment Required") },
+    { code: 0, stdout: new TextEncoder().encode(line({ mutual: ["a_mutual"], requested: [], complete: false, note: "" })), stderr: new Uint8Array() },
+  ];
+  expect((await sync({})).code).toBe(0);
+  expect(calls.map((argv) => argv[argv.indexOf("-m") + 1])).toEqual(["test-model", "fallback-model"]);
+  expect(calls.every((argv) => argv.slice(0, 5).join(" ") === "/fake/aside --permission full-access exec --profile")).toBe(true);
+  expect(calls.every((argv) => argv.includes("--account"))).toBe(false);
+});
+
+test("a real child process: the read-only sync falls back once on a 402, with no --account", async () => {
+  const fake = path.join(root, "fake-aside");
+  const argvFile = path.join(root, "argv");
+  const answerLine = line({ mutual: ["a_mutual"], requested: [], complete: false, note: "" }).split("\n").at(-1)!;
+  writeFileSync(path.join(root, "answer"), answerLine + "\n");
+  writeFileSync(fake, `#!/bin/sh\necho "$1 $2 $3 $4 $5 $6 $7" >> '${argvFile}'\nif [ "$7" = test-model ]; then echo 'Error: 402 Payment Required' >&2; exit 1; fi\ncat '${path.join(root, "answer")}'\n`, { mode: 0o755 });
+  const exec: w.Deps["exec"] = async (argv) => {
+    const run = spawnSync(argv[0], argv.slice(1));
+    return { code: run.status ?? 1, stdout: run.stdout, stderr: run.stderr };
+  };
+  let out = "";
+  const code = await neighborSyncMain({ dryRun: true }, { ...deps({ asideCli: fake }), exec }, (text) => (out += text));
+  expect([code, JSON.parse(out).ok]).toEqual([0, true]);
+  expect(readFileSync(argvFile, "utf8")).toBe(
+    "--permission full-access exec --profile profile -m test-model\n--permission full-access exec --profile profile -m fallback-model\n",
+  );
+});
+
 test("the CLI takes neighbor_sync.py's options and prints its JSON line", () => {
   const file = saved(line({ mutual: ["z_new"], requested: [], complete: false, note: "" }));
   const run = (...args: string[]) => spawnSync(process.execPath, [path.join(here, "cli.ts"), "--db", dbFile, "neighbor-sync", ...args], { encoding: "utf8", env: { ...process.env, REELS_USER_DATA: root } });
   const dry = run("--dry", "--from-file", file);
-  expect([dry.status, dry.stdout, dry.stderr]).toEqual([0, '{"ok": true, "dry_run": true, "complete": false, "seen": {"mutual": 1, "requested": 0}, "changes": {"mutual": 1, "requested": 0, "none": 0}, "to_none": [], "to_requested": [], "note": ""}\n', ""]);
+  expect([dry.status, dry.stdout, dry.stderr]).toEqual([0, '{"ok": true, "dry_run": true, "complete": false, "seen": {"mutual": 1, "requested": 0}, "changes": {"mutual": 1, "requested": 0, "none": 0}, "to_none": [], "to_requested": [], "note": "", "unverified": ["complete", "account", "mutual_total", "requested_total"], "to_mutual": ["z_new"]}\n', ""]);
   const wrong = run("--from-file");
   expect([wrong.status, wrong.stderr.split("\n")[1]]).toEqual([2, "blog-outreach: error: argument --from-file: expected one argument"]);
 });

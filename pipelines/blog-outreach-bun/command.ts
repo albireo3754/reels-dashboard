@@ -82,7 +82,10 @@ const commands: Record<string, Spec> = {
   },
   start: {
     help: "Scheduled run (run.py start): collect, preview new posts, print a ballot or the pick's report.",
-    options: {},
+    options: {
+      at: { type: "string", metavar: "SLOT", help: "the slot as an option (also --scheduled-at), instead of the argument" },
+      "scheduled-at": { type: "string", metavar: "SLOT", help: "the same as --at" },
+    },
     positionals: [{ name: "slot", help: "OpenBot scheduled ISO 8601 time, manual, or dry-run" }],
   },
   grade: {
@@ -100,6 +103,7 @@ const commands: Record<string, Spec> = {
     options: {
       "dry-run": { type: "boolean", help: "print the changes without storing them" },
       "from-file": { type: "string", metavar: "FROM_FILE", help: "saved Aside output instead of running Aside" },
+      only: { type: "string", metavar: "BLOG_IDS", help: "comma-separated blog ids: change only these" },
     },
   },
 };
@@ -222,6 +226,12 @@ export function parseArguments(argv: string[]): Parsed {
     throw new UsageError(`unrecognized arguments: ${argv.slice(index).join(" ")}`);
   }
   if (!command) throw new UsageError("the following arguments are required: command");
+  if (command === "start") {
+    // Scheduled callers write the slot as an option; it stays one slot, never two.
+    const given = [values.at, values["scheduled-at"]].filter((value): value is string => typeof value === "string");
+    if (given.length + positionals.length > 1) throw new UsageError("give the slot once: as the argument, --at or --scheduled-at");
+    if (given.length) positionals.push(given[0]);
+  }
   const missing = Object.entries(commands[command].options).filter(([name, option]) => option.required && values[name] === undefined).map(([name]) => "--" + name);
   missing.push(...(commands[command].positionals ?? []).slice(positionals.length).map((positional) => positional.name));
   if (missing.length) throw new UsageError(`the following arguments are required: ${missing.join(", ")}`);
@@ -284,7 +294,15 @@ export function main(argv: string[], io: Io, driver: Driver): number | Promise<n
     const commentsFile = expandUser(String(parsed.values.comments ?? profilePath(io.env) + "/blog-comments.json"), io.env);
     const deps = createDeps({ env: io.env, dbFile: file, commentsFile, open: driver.open });
     if (parsed.command === "neighbor-sync")
-      return neighborSyncMain({ dryRun: parsed.values["dry-run"] === true, fromFile: parsed.values["from-file"] as string | undefined }, deps, io.stdout);
+      return neighborSyncMain(
+        {
+          dryRun: parsed.values["dry-run"] === true,
+          fromFile: parsed.values["from-file"] as string | undefined,
+          only: parsed.values.only === undefined ? undefined : String(parsed.values.only).split(","),
+        },
+        deps,
+        io.stdout,
+      );
     if (parsed.command === "grade") return gradeMain(parsed.positionals[0], deps, io.stdout);
     return workflowMain(parsed.command as "start" | "vote", parsed.positionals, deps, io.stdout);
   }

@@ -1,0 +1,52 @@
+.workflow-recall-panes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.workflow-recall-draft,
+.workflow-recall-note {
+  min-width: 0;
+  height: min(72vh, 900px);
+  padding: 16px;
+  border: 1px solid var(--border, #838da0);
+  border-radius: 8px;
+}
+
+.workflow-recall-draft {
+  overflow: auto;
+}
+
+.workflow-recall-draft img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-block: 12px;
+}
+
+.workflow-recall-note {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-weight: 600;
+}
+
+.workflow-recall-note textarea {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  resize: none;
+  font: inherit;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.workflow-recall-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+@media (max-width: 680px) {
+  .workflow-recall-panes { grid-template-columns: minmax(0, 1fr); }
+}

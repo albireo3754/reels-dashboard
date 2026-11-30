@@ -45,7 +45,10 @@ export class DesktopCanonicalEditor{
   constructor(private root:string,private webRoot:string,private background:boolean){
     this.publish=createBlogPublisher(root);
   }
-  async projects(){return (await readBlogProjects(this.root)).map(({config:_config,...row})=>row);}
+  async projects(){
+    const {projects,pending}=await scanBlogProjects(this.root);
+    return [...projects.map(({config:_config,...row})=>row),...pending];
+  }
   /** Content cards that point at a manuscript but cannot be listed, with the reason. */
   async issues(){return (await scanBlogProjects(this.root)).issues;}
   publishSaved({projectId,mode,scheduledAt}:BlogPublishCliInput){

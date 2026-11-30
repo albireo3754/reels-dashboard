@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
@@ -5,12 +6,18 @@ import { safeMarkdownUrl } from "../lib/conversation";
 import "./markdown.css";
 
 /** Reports are Markdown, never trusted HTML; remote images are not fetched. */
-export function MarkdownView({ children }: { children: string }) {
+export function MarkdownView({
+  children, renderLocalImage,
+}: { children: string; renderLocalImage?: (key: string, alt: string) => ReactNode }) {
   return (
     <div className="report-markdown">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkBreaks]}
-        urlTransform={safeMarkdownUrl}
+        urlTransform={(value, key) =>
+          key === "src" && renderLocalImage && value.startsWith("/recall-image/")
+            ? value
+            : safeMarkdownUrl(value)
+        }
         components={{
           a: ({ href, children }) =>
             href ? (
@@ -20,7 +27,9 @@ export function MarkdownView({ children }: { children: string }) {
             ) : (
               <span>{children}</span>
             ),
-          img: ({ alt }) => (
+          img: ({ alt, src }) => renderLocalImage && src?.startsWith("/recall-image/")
+            ? renderLocalImage(src.slice("/recall-image/".length), alt ?? "")
+            : (
             <span className="report-image-label">
               [이미지: {alt || "설명 없음"}]
             </span>

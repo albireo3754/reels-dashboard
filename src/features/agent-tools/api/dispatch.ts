@@ -21,6 +21,7 @@ import { toolDefinitions, type ToolName } from "../model/tools";
 import { projectState } from "../../../shared/project-state";
 import { topicBoard, topicGaps } from "../../../shared/topic-pitch";
 import { finishedBlogRuns, weeklyGoalsView } from "../../../shared/weekly-goals";
+import { finishedBlogProjects, projectProgress, type RunRecord } from "../../../shared/project-progress";
 
 export interface AgentEditorPort extends EditorBridge {
   busy: boolean;
@@ -44,9 +45,18 @@ export interface AgentEditorPort extends EditorBridge {
     target: "video" | "cover" | "both",
   ): Promise<RenderJob | null>;
 }
-/** Finished built-in blog runs for the posting queue; without the workflow server the queue uses its older rule. */
-async function queueSignals(ports: Pick<AgentPorts, "forms">) {
+/**
+ * Finished built-in blog runs for the posting queue: from the unified store's run records, or
+ * before the profile is migrated from the workflow server (without it the queue uses its older rule).
+ */
+async function queueSignals(ports: Pick<AgentPorts, "forms" | "runRecords">) {
+  const records = await ports.runRecords?.();
+  if (records) return { finishedBlogs: finishedBlogProjects(records) };
   return { finishedBlogs: finishedBlogRuns(await ports.forms?.request("list").catch(() => null)) };
+}
+/** Each card's derived run progress (empty before the profile is migrated). */
+async function progressList(ports: Pick<AgentPorts, "runRecords">) {
+  return [...projectProgress((await ports.runRecords?.()) ?? []).values()];
 }
 export interface AgentPorts {
   edits?: EditsBridge;
@@ -85,6 +95,8 @@ export interface AgentPorts {
   editor: AgentEditorPort;
   session: AgentSession;
   dashboard(): Promise<Dashboard>;
+  /** Workflow run records from the unified store; undefined before the profile is migrated. */
+  runRecords?(): Promise<RunRecord[] | undefined>;
   content: {
     merge?(input: MergeProjectsInput): Promise<unknown>;
     linkEdit?(input: LinkEditInput): Promise<unknown>;
@@ -269,8 +281,11 @@ export function createAgentDispatch(ports: AgentPorts) {
       case "reels_list_project_edits":
         if (!ports.content.listEdits) throw new Error("UNSUPPORTED");
         return ports.content.listEdits();
-      case "reels_get_content":
-        return ports.content.get(input.projectId);
+      case "reels_get_content": {
+        const content = await ports.content.get(input.projectId);
+        const progress = (await progressList(ports)).find((p) => p.projectId === input.projectId);
+        return progress && content && typeof content === "object" ? { ...content, progress } : content;
+      }
       case "reels_upsert_content":
         session.assertWritable();
         return ports.content.upsert(input.content, input.expectedUpdatedAt);
@@ -324,6 +339,8 @@ export function createAgentDispatch(ports: AgentPorts) {
           dashboard,
           projectStates: dashboard.projects.map((p) => projectState(p, now)),
           projectStatesAt: now.toISOString(),
+          // Derived from workflow runs; never stored on the card.
+          projectProgress: await progressList(ports),
         };
       }
       case "reels_get_project":

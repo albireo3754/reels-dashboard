@@ -25,6 +25,7 @@ export const saveFormInput = z.strictObject({
   expectedRevision: formRevision,
   answers: z.array(experienceAnswerSchema).max(30),
   submit: z.boolean().default(false),
+  fillMissing: z.boolean().optional(),
 });
 export const formMediaInput = z.strictObject({
   formId: z.string().uuid(),

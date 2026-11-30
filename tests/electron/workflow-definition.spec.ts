@@ -25,6 +25,15 @@ steps:
     on: {done: $complete}
 `,
     );
+    // A run belongs to an existing content card (the embedded server checks the profile).
+    await writeFile(
+      path.join(profile, "dashboard.json"),
+      JSON.stringify({
+        schemaVersion: 1,
+        updatedAt: "2026-11-01T00:00:00.000Z",
+        projects: [{ id: "fixture", title: "Synthetic fixture", date: "2026-11-01", stage: "idea", nextAction: "", publicURL: "", shared: false }],
+      }),
+    );
     app = await launchApp(profile, true);
     const page = await app.firstWindow();
     const validation = await page.evaluate(

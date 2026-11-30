@@ -145,6 +145,8 @@ export interface WorkflowHostOptions {
   env?: NodeJS.ProcessEnv;
   root?: string;
   webRoot: string;
+  /** The app's user-data folder; the embedded server ties runs to its cards. */
+  profile?: string;
   openForm?: (formId: string) => Promise<unknown>;
   /** API-credit path for inline suggestions; only an embedded server gets it. */
   suggestApi?: Parameters<typeof startWorkflowServer>[0]["suggestApi"];
@@ -156,6 +158,7 @@ export interface WorkflowHostOptions {
     webRoot: string;
     embedded: true;
     sdkEnv: NodeJS.ProcessEnv;
+    profile?: string;
     openForm?: (formId: string) => Promise<unknown>;
     suggestApi?: Parameters<typeof startWorkflowServer>[0]["suggestApi"];
   }) => Promise<WorkflowServerHandle>;
@@ -309,6 +312,7 @@ export class DesktopWorkflowHost {
         webRoot: this.options.webRoot,
         embedded: true,
         sdkEnv: guiCodexEnvironment(this.env),
+        ...(this.options.profile ? { profile: this.options.profile } : {}),
         ...(this.options.openForm ? { openForm: this.options.openForm } : {}),
         ...(this.options.suggestApi ? { suggestApi: this.options.suggestApi } : {}),
       });

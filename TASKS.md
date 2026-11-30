@@ -1,5 +1,11 @@
 # Reels Dashboard 진행 상태
 
+## 대시보드 "지금 제작 중" — 2026-11-30
+
+- [x] 대시보드 맨 위에 최근 3일 안에 편집 저장·내보내기·워크플로 단계가 움직인 콘텐츠를 최대 4개 카드로 보여 준다. 운영 카드, `capture:` 날짜별 촬영 카드, 완료·예약 대기 카드는 뺀다. 카드마다 산출물(릴스·블로그·네이버클립·유튜브), 내 확인 필요 표시, 마지막 작업 시각, 진행 단계, 다음 할 일. 제목을 누르면 영상 편집이 연결된 카드는 미디어 탐색, 나머지는 콘텐츠 기록을 연다.
+- [x] 단위 4개(`tests/unit/now-making.test.ts`), 웹 1개(`tests/web/now-making.spec.ts`). 라이브 데이터로 돌려 보면 릴스 2개(마츠리·숙성도)와 블로그·클립 각 1개가 잡힌다.
+- [ ] 설치 앱에서 확인(develop→main 반영 뒤).
+
 ## 블로그 이웃 소통 Bun 이식(`reels blog-outreach`) — 2026-11-29
 
 - [x] Python `outreach.py`·`export.py`·`run.py`·`neighbor_sync.py`를 Bun(`bun:sqlite`)으로 옮겨 `reels blog-outreach <init|ingest|candidates|score|select|result|neighbor|export|start|vote|neighbor-sync>`로 실행. 같은 SQLite 파일·스키마(`schema_migrations` 1·2), 같은 출력 바이트(`, `·`: ` 구분자, REAL은 `9.0`), 같은 종료 코드(거절 1, 인자 오류 2). bun은 `REELS_BUN` → `PATH` → `~/.bun/bin/bun` 순으로 찾고, 없으면 `BUN_NOT_FOUND` exit 11. [파이프라인](pipelines/blog-outreach-bun/README.md) · [CLI 계약](docs/cli-usage.md)
