@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { LocalStore } from "../../shared/lib/storage";
-import { profileStore } from "../../shared/lib/store/unified-store";
+import { migrationHolder, profileStore } from "../../shared/lib/store/unified-store";
 import { outputChannelOfRun, runFactsOf } from "../../shared/project-progress";
 import type { WorkflowRun } from "../../shared/workflow";
 
@@ -14,6 +14,23 @@ export class ProjectRegistry {
 
   private store() {
     return profileStore(this.profile);
+  }
+
+  /**
+   * Refuses while `reels store migrate --apply` is creating this profile's store: a server
+   * started meanwhile would keep forms in the old runs.sqlite after the switch.
+   */
+  assertNotMigrating() {
+    const pid = migrationHolder(this.profile);
+    if (pid !== undefined)
+      throw new Error(
+        `STORE_MIGRATING: 통합 저장소 마이그레이션(pid ${pid})이 진행 중이에요. 끝난 뒤 워크플로 서버를 다시 시작해주세요.`,
+      );
+  }
+
+  /** The run's card as the store records it; undefined before the store or for an unrecorded run. */
+  ownerOf(runId: string): string | null | undefined {
+    return this.store()?.runOwner(runId);
   }
 
   /** Whether the profile already uses the unified store. */

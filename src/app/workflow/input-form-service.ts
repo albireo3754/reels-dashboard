@@ -87,7 +87,8 @@ export class InputFormService {
     if (!r || !("formId" in r)) throw new Error("Unknown input form");
     return r;
   }
-  forWorkflow(runId: string, workspace: string): InputFormRecord | undefined {
+  /** `projectId`: the run's card, given to a legacy answer record adopted here. */
+  forWorkflow(runId: string, workspace: string, projectId = ""): InputFormRecord | undefined {
     const old = this.raw(runId);
     // Existing workflow answers keep their ID, revision, bytes and export paths. Only common metadata is added.
     if (old && !("formId" in old)) {
@@ -96,7 +97,7 @@ export class InputFormService {
         schemaVersion: 1,
         formId: runId,
         workspace,
-        projectId: "",
+        projectId,
         workflowRunId: runId,
         registeredAt: new Date().toISOString(),
         submissionRevision:

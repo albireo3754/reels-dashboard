@@ -11,7 +11,14 @@ import { emptyDashboard } from "../../shared/contracts";
 import { validateDashboard } from "../../shared/data";
 import { errorMessage } from "../../shared/lib/errors";
 import { processAlive } from "../../shared/lib/autopilot-store";
-import { closeProfileStores, storeFileOf, UnifiedStore } from "../../shared/lib/store/unified-store";
+import {
+  acquireMigrationLock,
+  closeProfileStores,
+  migrationHolder,
+  storeFileOf,
+  UnifiedStore,
+  unknownProjectFields,
+} from "../../shared/lib/store/unified-store";
 import { STORE_FILE } from "../../shared/lib/store/schema";
 import { outputChannelOfRun, runFactsOf, type RunRecord } from "../../shared/project-progress";
 import type { WorkflowRun } from "../../shared/workflow";
@@ -44,6 +51,7 @@ export interface MigrationReport {
     runsInferred: number;
     runsLinkedByFlag: number;
     runsUnlinked: number;
+    runsMissing: number;
     forms: number;
     blogReferences: number;
     legacyBlogProjects: number;
@@ -51,6 +59,13 @@ export interface MigrationReport {
   linkFailures: LinkFailure[];
   /** Runs tied to a card by their workspace instead of their own projectId. */
   inferredLinks: { runId: string; projectId: string }[];
+  /**
+   * Runs listed in runs.sqlite whose engine state (checkpoint) cannot be read. Apply and verify
+   * fail while one is not accepted with `--accept-missing-run`.
+   */
+  missingRuns: { runId: string; reason: string; accepted: boolean }[];
+  /** Source fields the store could not keep as written (apply refuses while any is listed). */
+  unpreservable: string[];
   /** verify only: differences between the sources and the store. */
   mismatches: string[];
 }
@@ -61,8 +76,13 @@ export interface MigrateOptions {
   profile: string;
   /** Workflow data folder (runs.sqlite, checkpoints.sqlite). */
   workflowRoot: string;
-  /** `--link runId=projectId`: explicit owners for runs that name no existing card. */
+  /**
+   * `--link runId=projectId`: explicit owners for runs that name no existing card. Apply keeps
+   * them in the store, and verify reuses them when none are given.
+   */
   links?: Record<string, string>;
+  /** `--accept-missing-run <runId>`: runs listed without readable engine state that may be left out. */
+  acceptMissingRuns?: string[];
   /** Test seams. */
   isAlive?: (pid: number) => boolean;
   now?: () => Date;
@@ -70,7 +90,15 @@ export interface MigrateOptions {
 
 export class MigrationRefused extends Error {
   constructor(
-    readonly code: "APP_RUNNING" | "STORE_DIVERGED" | "STORE_MISSING" | "UNKNOWN_LINK",
+    readonly code:
+      | "APP_RUNNING"
+      | "MIGRATION_RUNNING"
+      | "STORE_DIVERGED"
+      | "STORE_MISSING"
+      | "UNKNOWN_LINK"
+      | "RUNS_MISSING"
+      | "UNPRESERVABLE_FIELDS"
+      | "SOURCES_CHANGED",
     message: string,
   ) {
     super(message);
@@ -80,6 +108,8 @@ export class MigrationRefused extends Error {
 const SQLITE_SUFFIXES = ["", "-wal", "-shm"];
 const SOURCE_JSON = ["dashboard.json", "blog-results.json", "blog-projects.json"] as const;
 const SOURCES_META = "migration_sources";
+const LINKS_META = "migration_links";
+const ACCEPTED_META = "migration_accepted_missing_runs";
 
 const blogResultsSchema = z.array(z.strictObject({ id: z.string(), directory: z.string().startsWith("/") })).max(100);
 const legacyBlogProjectsSchema = z.object({ projects: z.array(z.object({ id: z.string() }).passthrough()) }).passthrough();
@@ -93,8 +123,12 @@ const readJson = async (file: string) => {
   }
 };
 
-/** Running processes that write this profile or its workflow data. */
-async function liveWriters(options: MigrateOptions) {
+/**
+ * Running processes that write this profile or its workflow data: the app (its single-instance
+ * lock and its MCP socket record) and any workflow server, standalone or embedded (the owner row
+ * of runs.sqlite, read from a copy). Stopping the app alone does not stop a standalone server.
+ */
+async function liveWriters(options: MigrateOptions, scratch: string) {
   const alive = options.isAlive ?? processAlive;
   const found: string[] = [];
   // Electron's single-instance lock: a symlink whose target ends in "-<pid>".
@@ -106,7 +140,27 @@ async function liveWriters(options: MigrateOptions) {
     | undefined;
   if (typeof connection?.pid === "number" && alive(connection.pid) && connection.pid !== lockPid)
     found.push(`앱 MCP(pid ${connection.pid})`);
+  const runs = await copySqlite(path.join(options.workflowRoot, "runs.sqlite"), await mkdtemp(path.join(scratch, "owner-")));
+  if (runs) {
+    const db = new (sqlite().DatabaseSync)(runs);
+    try {
+      const table = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='owner'").get();
+      const owner = table ? (db.prepare("SELECT pid FROM owner WHERE id=1").get() as { pid?: unknown } | undefined) : undefined;
+      if (typeof owner?.pid === "number" && alive(owner.pid) && !found.some((f) => f.includes(`pid ${owner.pid})`)))
+        found.push(`워크플로 서버(pid ${owner.pid})`);
+    } finally {
+      db.close();
+    }
+  }
   return found;
+}
+
+function refuseWriters(writers: string[]) {
+  if (writers.length)
+    throw new MigrationRefused(
+      "APP_RUNNING",
+      `실행 중인 ${writers.join(", ")}가 이 프로필이나 워크플로 데이터를 쓰고 있어요. 앱과 워크플로 서버(npm run start:server 포함)를 종료한 뒤 다시 실행해주세요.`,
+    );
 }
 
 /** Copies a SQLite file with its WAL side files, so the original is never opened. */
@@ -121,6 +175,10 @@ async function copySqlite(file: string, into: string) {
 
 interface Sources {
   dashboard: Dashboard;
+  /** dashboard.json as read, before validation (undefined when the file is missing). */
+  rawDashboard: unknown;
+  /** Run ids listed in runs.sqlite without readable engine state, and why. */
+  missingRuns: { runId: string; reason: string }[];
   blogResults: z.infer<typeof blogResultsSchema>;
   legacyBlogProjects: string[];
   runs: { run: WorkflowRun; at: string }[];
@@ -153,6 +211,7 @@ async function readSources(options: MigrateOptions, scratch: string): Promise<So
 
   const runs: Sources["runs"] = [];
   const forms: Sources["forms"] = [];
+  const missingRuns: Sources["missingRuns"] = [];
   const runsFile = await copySqlite(path.join(options.workflowRoot, "runs.sqlite"), scratch);
   const checkpointsFile = await copySqlite(path.join(options.workflowRoot, "checkpoints.sqlite"), scratch);
   status["workflows/runs.sqlite"] = runsFile ? "read" : "missing";
@@ -171,6 +230,8 @@ async function readSources(options: MigrateOptions, scratch: string): Promise<So
           data: string;
         }[])
           forms.push({ runId: row.run_id, data: row.data });
+      if (ids.length && !checkpointsFile)
+        for (const id of ids) missingRuns.push({ runId: id, reason: "checkpoints.sqlite가 없어요." });
       if (ids.length && checkpointsFile) {
         const { openNodeSqliteSaver } = await import("../workflow/sqlite-checkpointer");
         const saver = openNodeSqliteSaver(checkpointsFile);
@@ -178,7 +239,16 @@ async function readSources(options: MigrateOptions, scratch: string): Promise<So
           for (const id of ids) {
             const tuple = await saver.getTuple({ configurable: { thread_id: id, checkpoint_ns: "" } });
             const run = (tuple?.checkpoint.channel_values as { run?: WorkflowRun } | undefined)?.run;
-            if (run) runs.push({ run, at: tuple!.checkpoint.ts });
+            if (run && run.runId === id) runs.push({ run, at: tuple!.checkpoint.ts });
+            else
+              missingRuns.push({
+                runId: id,
+                reason: !tuple
+                  ? "checkpoints.sqlite에 이 run의 checkpoint가 없어요."
+                  : !run
+                    ? "checkpoint에 run 상태가 없어요."
+                    : `checkpoint의 run ID가 달라요(${run.runId}).`,
+              });
           }
         } finally {
           (saver as unknown as { db: { close(): void } }).db.close();
@@ -188,8 +258,18 @@ async function readSources(options: MigrateOptions, scratch: string): Promise<So
       db.close();
     }
   }
-  hash.update(JSON.stringify(runs)).update(JSON.stringify(forms));
-  return { dashboard, blogResults, legacyBlogProjects, runs, forms, status, digest: hash.digest("hex") };
+  hash.update(JSON.stringify(runs)).update(JSON.stringify(forms)).update(JSON.stringify(missingRuns));
+  return {
+    dashboard,
+    rawDashboard: json["dashboard.json"],
+    missingRuns,
+    blogResults,
+    legacyBlogProjects,
+    runs,
+    forms,
+    status,
+    digest: hash.digest("hex"),
+  };
 }
 
 /**
@@ -238,20 +318,71 @@ function workspaceOwners(cards: readonly CardPaths[], workspace: string) {
     .map(({ card }) => card);
 }
 
+/**
+ * Paths of `source` that `kept` does not hold with the same value (`kept` may add fields).
+ * Used to prove that every field of a source card survives in the store as written.
+ */
+export function lostPaths(source: unknown, kept: unknown, at = ""): string[] {
+  if (source === null || typeof source !== "object")
+    return isDeepStrictEqual(source, kept) ? [] : [at || "(value)"];
+  if (Array.isArray(source)) {
+    if (!Array.isArray(kept) || kept.length !== source.length) return [at || "(array)"];
+    return source.flatMap((v, i) => lostPaths(v, kept[i], `${at}[${i}]`));
+  }
+  if (kept === null || typeof kept !== "object" || Array.isArray(kept)) return [at || "(object)"];
+  return Object.entries(source).flatMap(([key, value]) =>
+    key in kept ? lostPaths(value, (kept as Record<string, unknown>)[key], at ? `${at}.${key}` : key) : [at ? `${at}.${key}` : key],
+  );
+}
+
+const DASHBOARD_KEYS = new Set(["schemaVersion", "projects", "updatedAt"]);
+
+/** The cards as the store will hold them: validated known fields plus every unknown top-level field. */
+function preservedDashboard(sources: Sources) {
+  const raw = sources.rawDashboard as { projects?: unknown[] } | undefined;
+  const projects = sources.dashboard.projects.map((card, i) => ({ ...card, ...unknownProjectFields(raw?.projects?.[i]) }));
+  const unpreservable: string[] = [];
+  if (raw && typeof raw === "object")
+    for (const key of Object.keys(raw)) if (!DASHBOARD_KEYS.has(key)) unpreservable.push(`dashboard.${key}`);
+  (raw?.projects ?? []).forEach((card, i) => {
+    for (const lost of lostPaths(card, projects[i])) unpreservable.push(`project ${projects[i].id}: ${lost}`);
+  });
+  return { dashboard: { ...sources.dashboard, projects: projects as Project[] }, unpreservable };
+}
+
 interface Plan {
   sources: Sources;
   report: MigrationReport;
   runs: RunRecord[];
+  /** Every card with a blog output (registered, posting record or blog run). */
   blogOutputs: string[];
+  /** Cards registered as blog projects (a markup manuscript, the old blog-projects.json). */
+  registeredBlog: string[];
+  dashboard: Dashboard;
+  links: Record<string, string>;
+  acceptedMissing: string[];
 }
 
 async function plan(options: MigrateOptions, scratch: string): Promise<Plan> {
   const sources = await readSources(options, scratch);
   const cards = sources.dashboard.projects;
   const ids = new Set(cards.map((c) => c.id));
-  for (const [runId, projectId] of Object.entries(options.links ?? {}))
+  const runIds = new Set(sources.runs.map(({ run }) => run.runId));
+  const missingIds = new Set(sources.missingRuns.map((m) => m.runId));
+  const links = options.links ?? {};
+  for (const [runId, projectId] of Object.entries(links)) {
+    if (!runIds.has(runId))
+      throw new MigrationRefused(
+        "UNKNOWN_LINK",
+        `--link ${runId}=${projectId}: run ${runId}이 ${missingIds.has(runId) ? "읽을 수 없는 run이에요" : "원본에 없어요"}. run ID를 확인해주세요.`,
+      );
     if (!ids.has(projectId))
       throw new MigrationRefused("UNKNOWN_LINK", `--link ${runId}=${projectId}: 콘텐츠 카드 ${projectId}가 없어요.`);
+  }
+  const acceptedMissing = [...new Set(options.acceptMissingRuns ?? [])].sort();
+  for (const runId of acceptedMissing)
+    if (!missingIds.has(runId))
+      throw new MigrationRefused("UNKNOWN_LINK", `--accept-missing-run ${runId}: 읽을 수 없는 run 목록에 없는 ID예요.`);
   const linkFailures: LinkFailure[] = [];
   const inferredLinks: MigrationReport["inferredLinks"] = [];
   let linked = 0, inferred = 0, byFlag = 0;
@@ -262,7 +393,7 @@ async function plan(options: MigrateOptions, scratch: string): Promise<Plan> {
   const runs = sources.runs.map(({ run, at }): RunRecord => {
     const named = run.projectId?.trim() || null;
     let projectId: string | null = null;
-    const flag = options.links?.[run.runId];
+    const flag = links[run.runId];
     if (flag) (projectId = flag), byFlag++;
     else if (named && ids.has(named)) (projectId = named), linked++;
     else {
@@ -306,15 +437,16 @@ async function plan(options: MigrateOptions, scratch: string): Promise<Plan> {
         projectId: id,
         reason: "이전 blog-projects.json의 프로젝트와 같은 ID의 카드가 없어요(읽지 않는 파일이라 옮기지 않아요).",
       });
-  // Cards that are blog projects today (a manuscript, a blog run, the old registry) keep a blog output.
+  // Cards that are blog projects today (a manuscript, a blog run, the old registry) keep a blog
+  // output. A manuscript or the old registry registers it, so it outlives publications and runs.
+  const registered = new Set<string>(sources.legacyBlogProjects.filter((id) => ids.has(id)));
+  for (const card of cards) if (await linksManuscript(card)) registered.add(card.id);
   const blog = new Set<string>([
-    ...sources.legacyBlogProjects.filter((id) => ids.has(id)),
+    ...registered,
     ...runs.flatMap((r) => (r.projectId && r.channel === "blog" ? [r.projectId] : [])),
+    ...cards.filter((c) => c.publications?.some((p) => p.channel === "blog")).map((c) => c.id),
   ]);
-  for (const card of cards) {
-    if (card.publications?.some((p) => p.channel === "blog")) blog.add(card.id);
-    else if (await linksManuscript(card)) blog.add(card.id);
-  }
+  const preserved = preservedDashboard(sources);
   const publications = cards.reduce((n, c) => n + (c.publications?.length ?? 0), 0);
   const outputKeys = new Set([
     ...cards.flatMap((c) => (c.publications ?? []).map((p) => `${c.id}\u0000${p.channel}`)),
@@ -337,15 +469,45 @@ async function plan(options: MigrateOptions, scratch: string): Promise<Plan> {
       runsInferred: inferred,
       runsLinkedByFlag: byFlag,
       runsUnlinked: runs.filter((r) => !r.projectId).length,
+      runsMissing: sources.missingRuns.length,
       forms: sources.forms.length,
       blogReferences: sources.blogResults.length,
       legacyBlogProjects: sources.legacyBlogProjects.length,
     },
     linkFailures,
     inferredLinks,
+    missingRuns: sources.missingRuns.map((m) => ({ ...m, accepted: acceptedMissing.includes(m.runId) })),
+    unpreservable: preserved.unpreservable,
     mismatches: [],
   };
-  return { sources, report, runs, blogOutputs: [...blog].sort() };
+  return {
+    sources,
+    report,
+    runs,
+    blogOutputs: [...blog].sort(),
+    registeredBlog: [...registered].sort(),
+    dashboard: preserved.dashboard,
+    links,
+    acceptedMissing,
+  };
+}
+
+/** What blocks writing (apply) or accepting (verify) a store from this plan. */
+function blockers(p: Plan): MigrationRefused | undefined {
+  const missing = p.report.missingRuns.filter((m) => !m.accepted);
+  if (missing.length)
+    return new MigrationRefused(
+      "RUNS_MISSING",
+      `runs.sqlite에 있는 run ${missing.length}건의 상태를 읽을 수 없어요: ${missing
+        .map((m) => `${m.runId}(${m.reason})`)
+        .join(", ")}. 원본을 복구하거나, 빼도 되는 run이면 --accept-missing-run <runId>로 명시해주세요.`,
+    );
+  if (p.report.unpreservable.length)
+    return new MigrationRefused(
+      "UNPRESERVABLE_FIELDS",
+      `저장소가 원문 그대로 보존할 수 없는 필드가 있어요: ${p.report.unpreservable.slice(0, 20).join(", ")}. 이 빌드가 아는 형식으로 고친 뒤 다시 실행해주세요.`,
+    );
+  return undefined;
 }
 
 /** Writes the planned state into a new store file. Deterministic: same sources, same bytes. */
@@ -354,13 +516,17 @@ function build(file: string, p: Plan) {
   try {
     const at = p.sources.dashboard.updatedAt;
     store.transaction(() => {
-      store.writeDashboard(p.sources.dashboard, undefined, { at });
-      for (const id of p.blogOutputs) store.ensureOutput(id, "blog", at);
+      store.writeDashboard(p.dashboard, undefined, { at });
+      for (const id of p.registeredBlog) store.ensureOutput(id, "blog", at, { register: true });
       for (const run of p.runs) store.writeRun(run);
       const form = store.db.prepare("INSERT INTO experience_records(run_id,data) VALUES(?,?)");
       for (const f of p.sources.forms) form.run(f.runId, f.data);
+      // A run's workflow forms follow the card the run was tied to (its own, inferred or --link).
+      for (const run of p.runs) if (run.projectId) store.alignRunForms(run.runId, run.projectId);
       store.writeBlogReferences(p.sources.blogResults.map((r) => ({ ...r, projectId: null })));
       store.setMeta(SOURCES_META, p.sources.digest);
+      if (Object.keys(p.links).length) store.setMeta(LINKS_META, JSON.stringify(sortedRecord(p.links)));
+      if (p.acceptedMissing.length) store.setMeta(ACCEPTED_META, JSON.stringify(p.acceptedMissing));
     });
     // Fold the WAL into the main file so the finished store is one self-contained file.
     store.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
@@ -370,9 +536,52 @@ function build(file: string, p: Plan) {
   }
 }
 
-/** What differs between the sources and an existing store. */
-function compare(store: UnifiedStore, p: Plan) {
+const sortedRecord = (r: Record<string, string>) => Object.fromEntries(Object.entries(r).sort(([a], [b]) => a.localeCompare(b)));
+
+const TABLE_KEYS: Record<string, string[]> = {
+  meta: ["key"],
+  projects: ["id"],
+  outputs: ["project_id", "channel"],
+  workflow_runs: ["id"],
+  experience_records: ["run_id"],
+  blog_references: ["id"],
+};
+
+/** Row-by-row differences between two stores, in both directions, naming the differing columns. */
+function tableDiff(actual: UnifiedStore, expected: UnifiedStore) {
   const out: string[] = [];
+  for (const [table, keys] of Object.entries(TABLE_KEYS)) {
+    const rows = (store: UnifiedStore) =>
+      new Map(
+        (store.db.prepare(`SELECT * FROM ${table}`).all() as Record<string, unknown>[]).map((row) => [
+          keys.map((k) => String(row[k])).join("/"),
+          row,
+        ]),
+      );
+    const a = rows(actual), e = rows(expected);
+    for (const [key, row] of e) {
+      const other = a.get(key);
+      if (!other) out.push(`${table} ${key}: missing in store`);
+      else {
+        const columns = Object.keys(row).filter((c) => !isDeepStrictEqual(row[c], other[c]));
+        if (columns.length) out.push(`${table} ${key}: differs (${columns.join(", ")})`);
+      }
+    }
+    for (const key of a.keys()) if (!e.has(key)) out.push(`${table} ${key}: only in store`);
+  }
+  return out;
+}
+
+/** What differs between the sources and an existing store. */
+function compare(store: UnifiedStore, p: Plan, expected: UnifiedStore) {
+  const out: string[] = [];
+  // Every source field, unknown ones included, must be in the stored card as written.
+  const raw = (p.sources.rawDashboard as { projects?: { id?: unknown }[] } | undefined)?.projects ?? [];
+  const storedRaw = new Map(store.storedDashboard().projects.map((c) => [String(c.id), c]));
+  for (const card of raw) {
+    const kept = storedRaw.get(String(card.id));
+    if (kept) for (const lost of lostPaths(card, kept)) out.push(`project ${String(card.id)}: source field ${lost} not kept`);
+  }
   const dashboard = store.dashboard();
   const legacy = p.sources.dashboard;
   if (dashboard.updatedAt !== legacy.updatedAt)
@@ -389,22 +598,18 @@ function compare(store: UnifiedStore, p: Plan) {
     out.push("project order differs");
   const blog = store.blogProjectIds();
   for (const id of p.blogOutputs) if (!blog.has(id)) out.push(`blog output ${id}: missing in store`);
+  for (const id of blog) if (!p.blogOutputs.includes(id)) out.push(`blog output ${id}: only in store`);
   for (const run of p.runs) {
     const other = store.run(run.runId);
     if (!other) out.push(`run ${run.runId}: missing in store`);
     else if (other.projectId !== run.projectId) out.push(`run ${run.runId}: card ${other.projectId ?? "-"} in store, ${run.projectId ?? "-"} planned`);
   }
-  const forms = new Map(
-    (store.db.prepare("SELECT run_id, data FROM experience_records").all() as { run_id: string; data: string }[]).map(
-      (r) => [r.run_id, r.data],
-    ),
-  );
-  for (const f of p.sources.forms) {
-    if (!forms.has(f.runId)) out.push(`form ${f.runId}: missing in store`);
-    else if (forms.get(f.runId) !== f.data) out.push(`form ${f.runId}: differs`);
-  }
   const refs = store.blogReferences().map(({ id, directory }) => ({ id, directory }));
   if (!isDeepStrictEqual(refs, p.sources.blogResults)) out.push("blog references differ");
+  // Then every stored row and field, both ways, against a store built from the sources now.
+  // (The source hash in migration_sources is checked separately by the caller.)
+  for (const diff of tableDiff(store, expected))
+    if (!diff.startsWith(`meta ${SOURCES_META}:`) && !out.includes(diff)) out.push(diff);
   return out;
 }
 
@@ -420,9 +625,12 @@ async function backup(options: MigrateOptions, now: Date) {
     await copyFile(file, path.join(dir, name));
     files[name] = await sha(file);
   }
+  // A SQLite file is restored with its WAL side files, so the manifest names those too.
   for (const name of ["runs.sqlite", "checkpoints.sqlite"]) {
     const copied = await copySqlite(path.join(options.workflowRoot, name), path.join(dir, "workflows"));
-    if (copied) files[`workflows/${name}`] = await sha(copied);
+    if (!copied) continue;
+    for (const suffix of SQLITE_SUFFIXES)
+      if (existsSync(copied + suffix)) files[`workflows/${name}${suffix}`] = await sha(copied + suffix);
   }
   await writeFile(
     path.join(dir, "manifest.json"),
@@ -436,33 +644,63 @@ async function backup(options: MigrateOptions, now: Date) {
  * `reels store migrate`. dry-run reads and reports (it writes nothing in the profile or the
  * workflow folder); apply backs the sources up, then creates reels.sqlite from them; verify
  * compares an existing store with the sources. The sources are never changed or removed.
+ *
+ * Every mode refuses while the app or a workflow server writes the profile. Apply holds the
+ * profile's migration lock (the workflow server refuses to start under it) and checks the
+ * writers and the sources again right before the store is put in place.
  */
 export async function migrateStore(options: MigrateOptions): Promise<MigrationReport> {
-  const writers = await liveWriters(options);
-  if (writers.length)
-    throw new MigrationRefused(
-      "APP_RUNNING",
-      `실행 중인 ${writers.join(", ")}가 이 프로필을 쓰고 있어요. 앱(과 워크플로 서버)을 종료한 뒤 다시 실행해주세요.`,
-    );
+  const alive = options.isAlive ?? processAlive;
+  const holder = migrationHolder(options.profile, alive);
+  if (holder !== undefined)
+    throw new MigrationRefused("MIGRATION_RUNNING", `다른 마이그레이션(pid ${holder})이 진행 중이에요. 끝난 뒤 다시 실행해주세요.`);
+  const lock = options.mode === "apply" ? acquireMigrationLock(options.profile, alive) : undefined;
+  if (lock && "heldBy" in lock)
+    throw new MigrationRefused("MIGRATION_RUNNING", `다른 마이그레이션(pid ${lock.heldBy})이 진행 중이에요. 끝난 뒤 다시 실행해주세요.`);
   const file = storeFileOf(options.profile);
   const scratch = await mkdtemp(path.join(os.tmpdir(), "reels-store-migrate-"));
   try {
-    const p = await plan(options, scratch);
-    if (options.mode === "dry-run") return p.report;
+    refuseWriters(await liveWriters(options, scratch));
     if (options.mode === "verify") {
       if (!existsSync(file))
         throw new MigrationRefused("STORE_MISSING", `${file}이 없어요. 먼저 --apply를 실행해주세요.`);
       const store = UnifiedStore.open(file);
       try {
-        p.report.mismatches = compare(store, p);
+        // Verify reproduces apply's choices: its --link owners and accepted missing runs.
+        const stored = <T>(key: string, fallback: T): T => {
+          const value = store.meta(key);
+          return value === undefined ? fallback : (JSON.parse(value) as T);
+        };
+        const p = await plan(
+          {
+            ...options,
+            links: Object.keys(options.links ?? {}).length ? options.links : stored(LINKS_META, {}),
+            acceptMissingRuns: options.acceptMissingRuns?.length ? options.acceptMissingRuns : stored(ACCEPTED_META, []),
+          },
+          path.join(scratch, "sources"),
+        );
+        const blocked = blockers(p);
+        if (blocked) p.report.mismatches.push(blocked.message);
+        const expectedFile = path.join(scratch, `expected-${STORE_FILE}`);
+        build(expectedFile, p);
+        const expected = UnifiedStore.open(expectedFile);
+        try {
+          p.report.mismatches.push(...compare(store, p, expected));
+        } finally {
+          expected.close();
+        }
         if (store.meta(SOURCES_META) !== p.sources.digest)
           p.report.mismatches.push("sources changed since the store was created (migration_sources differs)");
+        p.report.result = p.report.mismatches.length ? "mismatch" : "verified";
+        return p.report;
       } finally {
         store.close();
       }
-      p.report.result = p.report.mismatches.length ? "mismatch" : "verified";
-      return p.report;
     }
+    const p = await plan(options, path.join(scratch, "sources"));
+    if (options.mode === "dry-run") return p.report;
+    const blocked = blockers(p);
+    if (blocked) throw blocked;
     // apply: build into the scratch folder, then either install it or compare with the existing store.
     const built = path.join(scratch, STORE_FILE);
     const digest = build(built, p);
@@ -484,6 +722,11 @@ export async function migrateStore(options: MigrateOptions): Promise<MigrationRe
       return p.report;
     }
     p.report.backup = await backup(options, (options.now ?? (() => new Date()))());
+    // Last check before the switch: nobody started writing, and the sources are what was built.
+    refuseWriters(await liveWriters(options, scratch));
+    const again = await readSources(options, await mkdtemp(path.join(scratch, "recheck-")));
+    if (again.digest !== p.sources.digest)
+      throw new MigrationRefused("SOURCES_CHANGED", "마이그레이션 중에 원본이 바뀌었어요. 쓰는 프로세스를 모두 종료한 뒤 다시 실행해주세요.");
     const staged = `${file}.migrating`;
     await rm(staged, { force: true });
     await copyFile(built, staged);
@@ -492,6 +735,7 @@ export async function migrateStore(options: MigrateOptions): Promise<MigrationRe
     await stat(file);
     return p.report;
   } finally {
+    if (lock && "release" in lock) lock.release();
     await rm(scratch, { recursive: true, force: true });
   }
 }

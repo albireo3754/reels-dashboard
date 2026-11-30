@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { sqlite } from "./sqlite";
-import type { Dashboard, Project } from "../../contracts";
-import { validateDashboard } from "../../data";
+import type { Dashboard } from "../../contracts";
+import { knownProjectKeys, validateDashboard } from "../../data";
 import type { Publication } from "../../publications";
 import {
   outputChannels,
@@ -18,11 +18,71 @@ export const storeFileOf = (profile: string) => path.join(profile, STORE_FILE);
 /** True once `reels store migrate --apply` (or a fresh install) created the store. */
 export const hasStore = (profile: string) => existsSync(storeFileOf(profile));
 
+/**
+ * The profile's migration lock: `reels store migrate --apply` holds it from before its writer
+ * check until reels.sqlite is in place, and the workflow server refuses to start while it is
+ * held (each side writes its own mark first, then checks the other's).
+ */
+export const migrationLockOf = (profile: string) => path.join(profile, `${STORE_FILE}.migrate-lock`);
+
+const pidAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+};
+
+/** The pid of a live process holding the migration lock, if any. */
+export function migrationHolder(profile: string, alive: (pid: number) => boolean = pidAlive): number | undefined {
+  let pid: number;
+  try {
+    pid = Number((JSON.parse(readFileSync(migrationLockOf(profile), "utf8")) as { pid?: unknown }).pid);
+  } catch {
+    return undefined;
+  }
+  return Number.isInteger(pid) && pid > 0 && alive(pid) ? pid : undefined;
+}
+
+/**
+ * Takes the migration lock for this process. Returns the live holder's pid instead when another
+ * process has it; a lock left by a dead process is replaced.
+ */
+export function acquireMigrationLock(
+  profile: string,
+  alive: (pid: number) => boolean = pidAlive,
+): { release(): void } | { heldBy: number } {
+  const file = migrationLockOf(profile);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      writeFileSync(file, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }) + "\n", {
+        flag: "wx",
+        mode: 0o600,
+      });
+      return {
+        release: () => {
+          if (migrationHolder(profile, () => true) === process.pid) rmSync(file, { force: true });
+        },
+      };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      const holder = migrationHolder(profile, alive);
+      if (holder !== undefined) return { heldBy: holder };
+      rmSync(file, { force: true });
+    }
+  }
+  const holder = migrationHolder(profile, alive);
+  return { heldBy: holder ?? -1 };
+}
+
 export interface OutputRecord {
   projectId: string;
   channel: OutputChannel;
   /** The card's posting record for this channel; null while only work (a run) exists. */
   publication: Publication | null;
+  /** The card is registered for this channel (a manuscript, the old blog registry); see schema v2. */
+  registered: boolean;
   createdAt: string;
 }
 export interface BlogReferenceRecord {
@@ -39,6 +99,11 @@ const DASHBOARD_UPDATED_AT = "dashboard_updated_at";
 const EPOCH = "1970-01-01T00:00:00.000Z";
 
 type Row = Record<string, unknown>;
+/** Top-level card fields this build does not know; the store keeps them as written. */
+export function unknownProjectFields(card: unknown): Record<string, unknown> {
+  if (!card || typeof card !== "object" || Array.isArray(card)) return {};
+  return Object.fromEntries(Object.entries(card).filter(([key]) => !knownProjectKeys.has(key)));
+}
 const str = (v: unknown) => (v === null || v === undefined ? null : String(v));
 
 function runOf(row: Row): RunRecord {
@@ -101,15 +166,38 @@ export class UnifiedStore {
     if (this.db.isOpen) this.db.close();
   }
 
-  /** Runs `fn` in one write transaction. `fn` must be synchronous. */
+  /** Open transactions on this connection (a nested call joins the outer one). */
+  private depth = 0;
+
+  /**
+   * Runs `fn` in one write transaction. `fn` must be synchronous. Called inside another
+   * transaction (read or write) it joins that one; a read transaction cannot be upgraded, so
+   * writes must start from the outermost call.
+   */
   transaction<T>(fn: () => T): T {
-    this.db.exec("BEGIN IMMEDIATE");
+    return this.within("BEGIN IMMEDIATE", fn);
+  }
+
+  /**
+   * Runs `fn` as one read transaction: every SELECT inside sees the same committed snapshot,
+   * so values read by several queries (cards, their outputs, the revision) belong together.
+   */
+  read<T>(fn: () => T): T {
+    return this.within("BEGIN DEFERRED", fn);
+  }
+
+  private within<T>(begin: string, fn: () => T): T {
+    if (this.depth > 0) return fn();
+    this.db.exec(begin);
+    this.depth++;
     try {
       const result = fn();
+      this.depth--;
       this.db.exec("COMMIT");
       return result;
     } catch (error) {
-      this.db.exec("ROLLBACK");
+      this.depth = 0;
+      if (this.db.isOpen) this.db.exec("ROLLBACK");
       throw error;
     }
   }
@@ -130,21 +218,33 @@ export class UnifiedStore {
     return this.meta(DASHBOARD_UPDATED_AT) ?? EPOCH;
   }
 
-  /** The cards in board order, with each card's publications rebuilt from its outputs. */
-  dashboard(): Dashboard {
-    const publications = new Map<string, Publication[]>();
-    for (const row of this.db
-      .prepare("SELECT project_id, publication FROM outputs WHERE publication IS NOT NULL ORDER BY project_id, position")
-      .all() as Row[]) {
-      const id = String(row.project_id);
-      publications.set(id, [...(publications.get(id) ?? []), JSON.parse(String(row.publication))]);
-    }
-    const projects = (this.db.prepare("SELECT id, data FROM projects ORDER BY position").all() as Row[]).map((row) => {
-      const project = JSON.parse(String(row.data)) as Project;
-      if ("publications" in project) project.publications = publications.get(String(row.id)) ?? [];
-      return project;
+  /**
+   * The cards in board order as stored, each card's publications rebuilt from its outputs.
+   * Unknown fields (written by a newer build, or kept from dashboard.json) are included.
+   * One read transaction, so the cards, their outputs and the revision are one snapshot.
+   */
+  storedDashboard(): { projects: Record<string, unknown>[]; updatedAt: string } {
+    return this.read(() => {
+      const publications = new Map<string, Publication[]>();
+      for (const row of this.db
+        .prepare("SELECT project_id, publication FROM outputs WHERE publication IS NOT NULL ORDER BY project_id, position")
+        .all() as Row[]) {
+        const id = String(row.project_id);
+        publications.set(id, [...(publications.get(id) ?? []), JSON.parse(String(row.publication))]);
+      }
+      const projects = (this.db.prepare("SELECT id, data FROM projects ORDER BY position").all() as Row[]).map((row) => {
+        const project = JSON.parse(String(row.data)) as Record<string, unknown>;
+        if ("publications" in project) project.publications = publications.get(String(row.id)) ?? [];
+        return project;
+      });
+      return { projects, updatedAt: this.dashboardUpdatedAt() };
     });
-    return validateDashboard({ schemaVersion: 1, projects, updatedAt: this.dashboardUpdatedAt() });
+  }
+
+  /** The cards in board order, in the app's strict shape (unknown fields left out). */
+  dashboard(): Dashboard {
+    const { projects, updatedAt } = this.storedDashboard();
+    return validateDashboard({ schemaVersion: 1, projects, updatedAt });
   }
 
   projectExists(id: string) {
@@ -154,7 +254,8 @@ export class UnifiedStore {
   /**
    * Replaces the cards with `next` inside the caller's transaction and returns what was stored.
    * Rows that did not change are not rewritten. A removed card takes its outputs with it; its
-   * runs stay, unlinked.
+   * runs stay, unlinked. Top-level fields this build does not know are kept: those given in
+   * `next` (the migration passes the source cards as read) and those already stored for the card.
    */
   writeDashboard(
     next: Dashboard,
@@ -168,12 +269,9 @@ export class UnifiedStore {
     if (options.at === undefined)
       valid.updatedAt = new Date(Math.max(Date.now(), Date.parse(current) + 1)).toISOString();
     const now = options.at ?? new Date().toISOString();
-    const existing = new Map(
-      (this.db.prepare("SELECT id, position, data FROM projects").all() as Row[]).map((r) => [
-        String(r.id),
-        `${r.position}\u0000${r.data}`,
-      ]),
-    );
+    const rows = this.db.prepare("SELECT id, position, data FROM projects").all() as Row[];
+    const existing = new Map(rows.map((r) => [String(r.id), `${r.position}\u0000${r.data}`]));
+    const storedExtras = new Map(rows.map((r) => [String(r.id), unknownProjectFields(JSON.parse(String(r.data)))]));
     const upsert = this.db.prepare(
       `INSERT INTO projects(id,position,kind,title,stage,date,data) VALUES(?,?,?,?,?,?,?)
        ON CONFLICT(id) DO UPDATE SET position=excluded.position, kind=excluded.kind, title=excluded.title,
@@ -182,9 +280,11 @@ export class UnifiedStore {
     const keep = new Set<string>();
     valid.projects.forEach((project, position) => {
       keep.add(project.id);
-      const data = JSON.stringify(
-        "publications" in project ? { ...project, publications: null } : project,
-      );
+      const extras = { ...storedExtras.get(project.id), ...unknownProjectFields(next.projects[position]) };
+      const data = JSON.stringify({
+        ...("publications" in project ? { ...project, publications: null } : project),
+        ...extras,
+      });
       if (existing.get(project.id) !== `${position}\u0000${data}`)
         upsert.run(project.id, position, project.kind ?? "content", project.title, project.stage, project.date, data);
     });
@@ -198,10 +298,9 @@ export class UnifiedStore {
       if (keep.has(id)) continue;
       const to = survivor.get(id);
       if (to && to !== id) {
-        for (const run of this.runs({ projectId: id })) {
-          this.ensureOutput(to, run.channel ?? "blog", now);
-          this.db.prepare("UPDATE workflow_runs SET project_id=?, channel=? WHERE id=?").run(to, run.channel ?? "blog", run.runId);
-        }
+        for (const run of this.runs({ projectId: id })) this.moveRun(run, to, now);
+        for (const output of this.outputs(id))
+          if (output.registered) this.ensureOutput(to, output.channel, now, { register: true });
         this.db.prepare("UPDATE blog_references SET project_id=? WHERE project_id=?").run(to, id);
       }
       remove.run(id);
@@ -232,10 +331,14 @@ export class UnifiedStore {
     );
     for (const [channel, value] of current)
       if (!listed.has(channel) && !value.endsWith("\u0000null")) clear.run(projectId, channel);
-    // An output with neither a posting record nor work is gone with its publication.
+    this.pruneOutputs(projectId);
+  }
+
+  /** An unregistered output with neither a posting record nor work is gone with its publication. */
+  private pruneOutputs(projectId: string) {
     this.db
       .prepare(
-        `DELETE FROM outputs WHERE project_id=? AND publication IS NULL AND NOT EXISTS
+        `DELETE FROM outputs WHERE project_id=? AND publication IS NULL AND registered=0 AND NOT EXISTS
            (SELECT 1 FROM workflow_runs r WHERE r.project_id=outputs.project_id AND r.channel=outputs.channel)`,
       )
       .run(projectId);
@@ -249,18 +352,48 @@ export class UnifiedStore {
       projectId: String(r.project_id),
       channel: r.channel as OutputChannel,
       publication: r.publication === null ? null : JSON.parse(String(r.publication)),
+      registered: Number(r.registered) === 1,
       createdAt: String(r.created_at),
     }));
   }
 
-  /** Makes sure the card has an output for `channel`; the card must exist. */
-  ensureOutput(projectId: string, channel: OutputChannel, at = new Date().toISOString()) {
+  /**
+   * Makes sure the card has an output for `channel`; the card must exist. `register` marks it
+   * as registered (schema v2): it then outlives its publication and runs until released.
+   */
+  ensureOutput(
+    projectId: string,
+    channel: OutputChannel,
+    at = new Date().toISOString(),
+    options: { register?: boolean } = {},
+  ) {
     if (!outputChannels.includes(channel)) throw new Error(`Unknown output channel: ${channel}`);
     if (!this.projectExists(projectId))
       throw new Error(`PROJECT_NOT_FOUND: 콘텐츠 카드 ${projectId}가 없어요.`);
-    this.db
-      .prepare("INSERT OR IGNORE INTO outputs(project_id,channel,created_at) VALUES(?,?,?)")
-      .run(projectId, channel, at);
+    if (options.register)
+      this.db
+        .prepare(
+          `INSERT INTO outputs(project_id,channel,created_at,registered) VALUES(?,?,?,1)
+           ON CONFLICT(project_id,channel) DO UPDATE SET registered=1 WHERE registered=0`,
+        )
+        .run(projectId, channel, at);
+    else
+      this.db
+        .prepare("INSERT OR IGNORE INTO outputs(project_id,channel,created_at) VALUES(?,?,?)")
+        .run(projectId, channel, at);
+  }
+
+  /** Registers the card for `channel` (for example a newly linked blog manuscript). */
+  registerOutput(projectId: string, channel: OutputChannel, at = new Date().toISOString()) {
+    this.transaction(() => this.ensureOutput(projectId, channel, at, { register: true }));
+  }
+
+  /** The explicit end of a registration; the output stays while a posting record or run needs it. */
+  releaseOutput(projectId: string, channel: OutputChannel) {
+    this.transaction(() => {
+      this.db.prepare("UPDATE outputs SET registered=0 WHERE project_id=? AND channel=?").run(projectId, channel);
+      this.pruneOutputs(projectId);
+    });
   }
 
   /** Cards that are blog projects: a blog output (posting record or blog run) exists. */
@@ -334,16 +467,45 @@ export class UnifiedStore {
       );
   }
 
+  /** The card that owns a run, as recorded here (null: unlinked; undefined: not recorded). */
+  runOwner(runId: string): string | null | undefined {
+    const row = this.db.prepare("SELECT project_id FROM workflow_runs WHERE id=?").get(runId) as Row | undefined;
+    return row ? str(row.project_id) : undefined;
+  }
+
   /** Ties a run to a card (fixing a migrated run without one, or moving it). */
   linkRun(runId: string, projectId: string) {
     return this.transaction(() => {
       const run = this.run(runId);
       if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
-      const channel = run.channel ?? "blog";
-      this.ensureOutput(projectId, channel);
-      this.db.prepare("UPDATE workflow_runs SET project_id=?, channel=? WHERE id=?").run(projectId, channel, runId);
+      this.moveRun(run, projectId, new Date().toISOString());
       return this.run(runId)!;
     });
+  }
+
+  /**
+   * Moves a run to another card together with its workflow forms, so the card's form search
+   * and the runtime's context agree with the run's owner. Only the form's `projectId` changes;
+   * answers, revision and the form snapshot are kept. Call inside a transaction.
+   */
+  private moveRun(run: RunRecord, projectId: string, now: string) {
+    const channel = run.channel ?? "blog";
+    this.ensureOutput(projectId, channel, now);
+    this.db.prepare("UPDATE workflow_runs SET project_id=?, channel=? WHERE id=?").run(projectId, channel, run.runId);
+    this.alignRunForms(run.runId, projectId);
+    if (run.projectId && run.projectId !== projectId) this.pruneOutputs(run.projectId);
+  }
+
+  /** Gives the forms of a run (its own record and any form bound to it) the run's card. */
+  alignRunForms(runId: string, projectId: string) {
+    this.db
+      .prepare(
+        `UPDATE experience_records SET data=json_set(data,'$.projectId',?)
+         WHERE (run_id=? OR json_extract(data,'$.workflowRunId')=?)
+           AND json_type(data,'$.formId') IS NOT NULL
+           AND coalesce(json_extract(data,'$.projectId'),'') IS NOT ?`,
+      )
+      .run(projectId, runId, runId, projectId);
   }
 
     /** Every row of every table in a fixed order: two stores with equal digests hold the same data. */
