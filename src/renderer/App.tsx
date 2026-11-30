@@ -75,10 +75,13 @@ import { TransfersScreen } from "./photo-export/TransfersScreen";
 import { photoExportActions, usePhotoExport } from "./photo-export/usePhotoExport";
 const UiInspector = lazy(() => import("../features/ui-inspector").then((m) => ({ default: m.UiInspector })));
 
+/** How often visible cards re-read workflow progress (runs do not touch the card revision). */
+const PROGRESS_REFRESH_MS = 10_000;
+
 export function App({ bridge }: { bridge: DashboardBridge }) {
   const navigation = useWorkspaceNavigation<Tab>(new URLSearchParams(location.search).has("workflow") ? "workflow" : "dashboard");
   const { current: tab, navigate: setTab } = navigation;
-  const notificationRun = useWorkflowNotifications(setTab);
+  const { request: notificationRun, open: openWorkflowRun } = useWorkflowNotifications(setTab);
   const [workflowVisited, setWorkflowVisited] = useState(tab === "workflow");
   useEffect(() => { if (tab === "workflow") setWorkflowVisited(true); }, [tab]);
   const [drawerMode, setDrawerMode] = useState<DrawerMode>("closed");
@@ -112,15 +115,23 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
   const [dashboard, setDashboard] = useState<Dashboard>(emptyDashboard);
   const [runProgress, setRunProgress] = useState<ReadonlyMap<string, ProjectProgress>>(() => new Map());
   useEffect(() => {
-    // Derived from workflow runs in the unified store; re-read whenever the cards change or the window returns.
+    // Derived from workflow runs in the unified store. A run does not change the card's revision,
+    // so besides card changes and the window returning, it is re-read every few seconds while
+    // the window is visible (one local read; nothing runs while hidden).
     const load = () =>
       void bridge.projects?.progress?.().then(
         (snapshot) => setRunProgress(new Map((snapshot?.progress ?? []).map((p) => [p.projectId, p]))),
         () => {},
       );
     load();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, PROGRESS_REFRESH_MS);
     window.addEventListener("focus", load);
-    return () => window.removeEventListener("focus", load);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", load);
+    };
   }, [bridge, dashboard.updatedAt]);
   const reelWork = dashboard.projects.find(p => p.id === reelWorkId);
   const [editSummaries, setEditSummaries] = useState<readonly EditorSummary[]>([]);
@@ -699,6 +710,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                     key={project.id}
                     project={project}
                     progress={runProgress.get(project.id)}
+                    onOpenRun={bridge.mode === "desktop" ? openWorkflowRun : undefined}
                     bridge={bridge}
                     readOnly={readOnly}
                     busy={!!busy}

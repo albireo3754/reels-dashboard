@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 export const STORE_FILE = "reels.sqlite";
 
 /** `PRAGMA user_version` this build writes. Each entry of `steps` moves the file up one version. */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /**
  * Schema steps, oldest first. Never edit a released step: append a new one and bump
@@ -22,6 +22,13 @@ export const SCHEMA_VERSION = 1;
  * - experience_records: input forms and answers (same layout the runtime used in runs.sqlite).
  * - blog_references: reference extraction folders (former blog-results.json), optionally
  *   tied to a card.
+ *
+ * v2
+ * - outputs.registered: 1 when the output exists because the card was registered for that
+ *   channel (a linked blog manuscript, the former blog-projects.json, an explicit registration),
+ *   not only because of a posting record or a run. Such an output survives losing its
+ *   publication and its runs; only an explicit release (UnifiedStore.releaseOutput) or deleting
+ *   the card removes it.
  */
 const steps: readonly string[] = [
   `
@@ -79,6 +86,9 @@ const steps: readonly string[] = [
     position INTEGER NOT NULL,
     project_id TEXT REFERENCES projects(id) ON DELETE SET NULL ON UPDATE CASCADE
   ) STRICT;
+  `,
+  `
+  ALTER TABLE outputs ADD COLUMN registered INTEGER NOT NULL DEFAULT 0 CHECK (registered IN (0, 1));
   `,
 ];
 

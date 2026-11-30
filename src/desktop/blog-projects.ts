@@ -173,7 +173,12 @@ export async function linkedManuscripts(card:Pick<Project,"resources">,issue:(re
 
 type BlogCard=Pick<Project,"id"|"title"|"resources"|"stage"|"publications">;
 /** Store facts for the blog list: which cards are blog projects, and their run progress. */
-export interface BlogQuery{ids:ReadonlySet<string>;progress?:ReadonlyMap<string,{summary:string;runId:string;link:string}>}
+export interface BlogQuery{
+  ids:ReadonlySet<string>;
+  progress?:ReadonlyMap<string,{summary:string;runId:string;link:string}>;
+  /** Registers a card that newly links a blog-markup manuscript (same rule as the migration). */
+  register?:(id:string)=>void;
+}
 
 const blogState=(card:BlogCard)=>{
   // Channel records own blog completion; cards without them still use the project stage.
@@ -190,7 +195,9 @@ const blogState=(card:BlogCard)=>{
 export async function blogProjectsFrom(cards:readonly BlogCard[],query?:BlogQuery){
   const projects:BlogProject[]=[],pending:PendingBlogProject[]=[],issues:BlogProjectIssue[]=[],owners=new Map<string,string>();
   for(const card of cards){
-    if(query&&!query.ids.has(card.id))continue;
+    const listed=!query||query.ids.has(card.id);
+    // Outside the store's list only a card with a manuscript resource can become a blog project.
+    if(!listed&&!card.resources?.some(r=>r.role==="document"&&/\.md$/i.test(r.path)))continue;
     const issue=(reason:string)=>issues.push({id:card.id,title:card.title,reason});
     const p=query?.progress?.get(card.id);
     const progress=p?{progress:{summary:p.summary,runId:p.runId,link:p.link}}:{};
@@ -198,9 +205,12 @@ export async function blogProjectsFrom(cards:readonly BlogCard[],query?:BlogQuer
     try{
       const manuscripts=(await linkedManuscripts(card,issue)).map(m=>m.file);
       if(!manuscripts.length){
-        if(query)pending.push({id:card.id,title:card.title,...blogState(card),...progress,manuscript:false});
+        if(query&&listed)pending.push({id:card.id,title:card.title,...blogState(card),...progress,manuscript:false});
         continue;
       }
+      // A newly linked manuscript registers the card's blog output, so the card stays listed
+      // after unrelated saves even without a posting record or run.
+      if(!listed)query?.register?.(card.id);
       if(manuscripts.length>1){issue("blog-markup 원고가 여러 개 연결돼 있어요: "+manuscripts.join(", "));continue;}
       const [file]=manuscripts;
       const owner=owners.get(file);
@@ -215,7 +225,11 @@ export async function blogProjectsFrom(cards:readonly BlogCard[],query?:BlogQuer
 /** The unified store's blog query for a profile; undefined before the profile is migrated. */
 export function blogQuery(root:string):BlogQuery|undefined{
   const store=profileStore(root);
-  return store&&{ids:store.blogProjectIds(),progress:projectProgress(store.runs())};
+  return store&&{
+    ids:store.blogProjectIds(),
+    progress:projectProgress(store.runs()),
+    register:id=>{try{store.registerOutput(id,"blog");}catch(e){console.error(`Blog project ${id} could not be registered.`,e);}},
+  };
 }
 
 /** Reads the dashboard in the given user-data folder and returns its blog projects. */

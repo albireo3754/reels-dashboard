@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -205,7 +205,7 @@ test("migration: dry-run writes nothing, apply copies everything, a rerun is unc
     assert.equal(dry.result, "planned");
     assert.deepEqual(dry.counts, {
       projects: 4, publications: 2, outputs: 4, blogProjects: 3, runs: 4, runsLinked: 1, runsInferred: 1,
-      runsLinkedByFlag: 0, runsUnlinked: 2, forms: 1, blogReferences: 1, legacyBlogProjects: 2,
+      runsLinkedByFlag: 0, runsUnlinked: 2, runsMissing: 0, forms: 1, blogReferences: 1, legacyBlogProjects: 2,
     });
     assert.deepEqual(dry.inferredLinks, [{ runId: f.runs.inferred, projectId: "card-recall" }]);
     const failures = (r: MigrationReport) => r.linkFailures.map((x) => `${x.kind}:${x.id}`).sort();
@@ -345,5 +345,350 @@ test("merging cards hands the merged card's runs to the surviving card", async (
   } finally {
     store.close();
     await rm(root, { recursive: true, force: true });
+  }
+});
+
+// ── Review fixes (Astra, PR #73): each test reproduces one finding ─────────────────────────
+
+const card0 = (f: { profile: string }) => JSON.parse(readFileSync(path.join(f.profile, "dashboard.json"), "utf8")) as Dashboard;
+async function writeDashboardJson(f: { profile: string }, change: (d: Dashboard & Record<string, unknown>) => void) {
+  const d = card0(f) as Dashboard & Record<string, unknown>;
+  change(d);
+  await writeFile(path.join(f.profile, "dashboard.json"), JSON.stringify(d, null, 2) + "\n");
+}
+
+test("must 1: a running workflow server (app closed) blocks every migration mode", async () => {
+  const f = await legacyProfile();
+  // Standalone server: no Electron lock, no app connection.json, but a live runs.sqlite owner.
+  const runtime = await WorkflowRuntime.open(f.workflows, { projects: new ProjectRegistry(f.profile) });
+  try {
+    for (const mode of ["dry-run", "apply", "verify"] as const)
+      await assert.rejects(migrate(f, mode), (e) => e instanceof MigrationRefused && e.code === "APP_RUNNING" && /워크플로 서버/.test(e.message), mode);
+    assert.equal(existsSync(storeFileOf(f.profile)), false);
+  } finally {
+    await runtime.close();
+  }
+  try {
+    // Once it stops the migration goes through.
+    assert.equal((await migrate(f, "apply")).result, "created");
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("must 1: the migration lock keeps a second migrator and a starting workflow server out", async () => {
+  const f = await legacyProfile();
+  try {
+    // Two applies at once in one process: the second finds the lock.
+    const results = await Promise.allSettled([migrate(f, "apply"), migrate(f, "apply")]);
+    assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+    const refused = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+    assert.ok(refused.reason instanceof MigrationRefused && refused.reason.code === "MIGRATION_RUNNING");
+    assert.equal(existsSync(path.join(f.profile, "reels.sqlite.migrate-lock")), false, "lock released");
+    // A lock held by another live process (the parent stands in for it).
+    await writeFile(path.join(f.profile, "reels.sqlite.migrate-lock"), JSON.stringify({ pid: process.ppid }));
+    await assert.rejects(migrate(f, "verify"), (e) => e instanceof MigrationRefused && e.code === "MIGRATION_RUNNING");
+    await assert.rejects(WorkflowRuntime.open(f.workflows, { projects: new ProjectRegistry(f.profile) }), /STORE_MIGRATING/);
+    // The refused server left no owner row behind.
+    await rm(path.join(f.profile, "reels.sqlite.migrate-lock"));
+    assert.equal((await migrate(f, "verify")).result, "verified");
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("must 2: a card read is one snapshot, so a concurrent publish is not overwritten", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
+  const seed = UnifiedStore.open(storeFileOf(root), { create: true });
+  seed.transaction(() =>
+    seed.writeDashboard({ schemaVersion: 1, updatedAt: "2026-11-20T00:00:00.000Z", projects: [card("post", { publications: [{ channel: "blog", status: "planned", url: "" }] })] }),
+  );
+  seed.close();
+  const other = UnifiedStore.open(storeFileOf(root));
+  try {
+    const reader = profileStore(root)!;
+    // Right after the reader's first SELECT (the outputs), another connection publishes the post.
+    const prepare = reader.db.prepare.bind(reader.db);
+    let fired = false;
+    reader.db.prepare = ((sql: string) => {
+      const statement = prepare(sql);
+      if (fired || !sql.includes("FROM outputs WHERE publication IS NOT NULL")) return statement;
+      const all = statement.all.bind(statement);
+      statement.all = ((...args: never[]) => {
+        const rows = all(...args);
+        if (!fired) {
+          fired = true;
+          const d = other.dashboard();
+          d.projects[0].publications = [{ channel: "blog", status: "published", url: "https://example.com/post", publishedAt: "2026-11-21" }];
+          other.transaction(() => other.writeDashboard(d, d.updatedAt));
+        }
+        return rows;
+      }) as typeof statement.all;
+      return statement;
+    }) as typeof reader.db.prepare;
+    await new LocalStore(root).update((d) => ({ ...d, projects: d.projects.map((p) => ({ ...p, nextAction: "다음 단계" })) }));
+    reader.db.prepare = prepare as typeof reader.db.prepare;
+    assert.ok(fired);
+    const final = other.dashboard().projects[0];
+    assert.equal(final.nextAction, "다음 단계");
+    assert.deepEqual(final.publications, [{ channel: "blog", status: "published", url: "https://example.com/post", publishedAt: "2026-11-21" }]);
+  } finally {
+    other.close();
+    closeProfileStores();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("must 3: unknown card fields survive apply and later saves, and verify checks them", async () => {
+  const f = await legacyProfile();
+  try {
+    await writeDashboardJson(f, (d) => {
+      (d.projects[3] as unknown as Record<string, unknown>).futureMetadata = { keep: "important" };
+    });
+    assert.deepEqual((await migrate(f, "dry-run")).unpreservable, []);
+    assert.equal((await migrate(f, "apply")).result, "created");
+    const store = profileStore(f.profile)!;
+    const row = () => JSON.parse(String((store.db.prepare("SELECT data FROM projects WHERE id='card-plain'").get() as { data: string }).data));
+    assert.deepEqual(row().futureMetadata, { keep: "important" });
+    assert.equal((await migrate(f, "verify")).result, "verified");
+    // The app's strict view leaves it out, but a save through it does not drop it.
+    assert.equal("futureMetadata" in store.dashboard().projects[3], false);
+    await new LocalStore(f.profile).update((d) => ({ ...d, projects: d.projects.map((p) => (p.id === "card-plain" ? { ...p, nextAction: "바뀜" } : p)) }));
+    assert.deepEqual(row().futureMetadata, { keep: "important" });
+    assert.equal(row().nextAction, "바뀜");
+    // Verify compares the stored card with the raw source, not two normalized copies.
+    const fresh = await legacyProfile();
+    try {
+      await writeDashboardJson(fresh, (d) => {
+        (d.projects[3] as unknown as Record<string, unknown>).futureMetadata = { keep: "important" };
+      });
+      await migrate(fresh, "apply");
+      const s2 = profileStore(fresh.profile)!;
+      s2.db.prepare("UPDATE projects SET data=json_remove(data,'$.futureMetadata') WHERE id='card-plain'").run();
+      const drift = await migrate(fresh, "verify");
+      assert.equal(drift.result, "mismatch");
+      assert.ok(drift.mismatches.some((m) => m.includes("card-plain") && m.includes("futureMetadata")), drift.mismatches.join("\n"));
+    } finally {
+      await rm(fresh.root, { recursive: true, force: true });
+    }
+    // A field the store cannot keep is refused before anything is written.
+    const top = await legacyProfile();
+    try {
+      await writeDashboardJson(top, (d) => {
+        d.futureDashboardField = 1;
+      });
+      assert.deepEqual((await migrate(top, "dry-run")).unpreservable, ["dashboard.futureDashboardField"]);
+      await assert.rejects(migrate(top, "apply"), (e) => e instanceof MigrationRefused && e.code === "UNPRESERVABLE_FIELDS");
+      assert.equal(existsSync(storeFileOf(top.profile)), false);
+    } finally {
+      await rm(top.root, { recursive: true, force: true });
+    }
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("must 4: a migrated blog project stays listed after an unrelated card is saved", async () => {
+  const f = await legacyProfile();
+  try {
+    await migrate(f, "apply");
+    const store = profileStore(f.profile)!;
+    // card-markup: a manuscript (and the old registry), no publication, no run.
+    assert.ok(store.blogProjectIds().has("card-markup"));
+    await new LocalStore(f.profile).update((d) => ({ ...d, projects: d.projects.map((p) => (p.id === "card-plain" ? { ...p, nextAction: "다른 카드" } : p)) }));
+    assert.ok(store.blogProjectIds().has("card-markup"));
+    assert.deepEqual((await scanBlogProjects(f.profile)).projects.map((p) => p.id), ["card-markup"]);
+    // A manuscript linked after the migration registers the same way.
+    const manuscript = path.join(f.markupFolder, "second.md");
+    await writeFile(manuscript, "---\nmarkup: 1\ntitle: Second\nmedia: media\n---\n\n본문\n");
+    await new LocalStore(f.profile).update((d) => ({
+      ...d,
+      projects: d.projects.map((p) => (p.id === "card-plain" ? { ...p, resources: [{ role: "document", path: manuscript, label: "원고" }] } : p)),
+    }));
+    assert.deepEqual((await scanBlogProjects(f.profile)).projects.map((p) => p.id).sort(), ["card-markup", "card-plain"]);
+    await new LocalStore(f.profile).update((d) => ({ ...d, projects: d.projects.map((p) => (p.id === "card-recall" ? { ...p, nextAction: "또 다른 카드" } : p)) }));
+    assert.ok(store.blogProjectIds().has("card-plain"));
+    // Only an explicit release ends a registration.
+    store.releaseOutput("card-markup", "blog");
+    assert.equal(store.blogProjectIds().has("card-markup"), false);
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("must 5: a run listed without a checkpoint fails apply and verify instead of counting as 0", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
+  const profile = path.join(root, "profile"), workflows = path.join(root, "workflows");
+  await mkdir(profile, { recursive: true });
+  await mkdir(workflows, { recursive: true });
+  await writeFile(path.join(profile, "dashboard.json"), JSON.stringify({ schemaVersion: 1, updatedAt: "2026-11-20T00:00:00.000Z", projects: [card("a")] }));
+  const db = new (sqlite().DatabaseSync)(path.join(workflows, "runs.sqlite"));
+  db.exec("CREATE TABLE runs (id TEXT PRIMARY KEY); INSERT INTO runs VALUES ('lost-run')");
+  db.close();
+  const f = { profile, workflows };
+  try {
+    const dry = await migrate(f, "dry-run");
+    assert.equal(dry.counts.runsMissing, 1);
+    assert.deepEqual(dry.missingRuns.map((m) => [m.runId, m.accepted]), [["lost-run", false]]);
+    await assert.rejects(migrate(f, "apply"), (e) => e instanceof MigrationRefused && e.code === "RUNS_MISSING");
+    assert.equal(existsSync(storeFileOf(profile)), false);
+    // Leaving it out has to be said explicitly, and verify remembers that choice.
+    await assert.rejects(
+      migrateStore({ mode: "apply", profile, workflowRoot: workflows, acceptMissingRuns: ["typo"] }),
+      (e) => e instanceof MigrationRefused && e.code === "UNKNOWN_LINK",
+    );
+    const applied = await migrateStore({ mode: "apply", profile, workflowRoot: workflows, acceptMissingRuns: ["lost-run"] });
+    assert.equal(applied.result, "created");
+    assert.equal((await migrate(f, "verify")).result, "verified");
+  } finally {
+    closeProfileStores();
+    await rm(root, { recursive: true, force: true });
+  }
+  // A run id whose checkpoint is missing next to readable runs.
+  const g = await legacyProfile();
+  try {
+    const runsDb = new (sqlite().DatabaseSync)(path.join(g.workflows, "runs.sqlite"));
+    runsDb.exec("INSERT INTO runs VALUES ('lost-run')");
+    runsDb.close();
+    const dry = await migrate(g, "dry-run");
+    assert.deepEqual(dry.missingRuns.map((m) => m.runId), ["lost-run"]);
+    assert.match(dry.missingRuns[0].reason, /checkpoint가 없어요/);
+    assert.equal(dry.counts.runs, 4);
+    await assert.rejects(migrate(g, "apply"), (e) => e instanceof MigrationRefused && e.code === "RUNS_MISSING");
+  } finally {
+    closeProfileStores();
+    await rm(g.root, { recursive: true, force: true });
+  }
+});
+
+test("must 6: verify compares every run field and every row in both directions", async () => {
+  const f = await legacyProfile();
+  try {
+    // --link given at apply is reused by verify.
+    await migrate(f, "apply", { [f.runs.orphan]: "card-plain" });
+    assert.equal((await migrate(f, "verify")).result, "verified");
+    const store = profileStore(f.profile)!;
+    store.db.prepare("UPDATE workflow_runs SET title='CORRUPTED', status='ready', stage='final' WHERE id=?").run(f.runs.named);
+    let drift = await migrate(f, "verify");
+    assert.equal(drift.result, "mismatch");
+    assert.ok(drift.mismatches.includes(`workflow_runs ${f.runs.named}: differs (title, status, stage)`), drift.mismatches.join("\n"));
+    store.db.prepare("UPDATE workflow_runs SET title='named', status='waiting', stage='prepare' WHERE id=?").run(f.runs.named);
+    assert.equal((await migrate(f, "verify")).result, "verified");
+    // Extra rows only in the store.
+    store.recordRun({ ...runFactsOf(syntheticRun("extra-run")) }, { projectId: "card-plain", channel: "instagram" });
+    store.db.prepare("INSERT INTO experience_records(run_id,data) VALUES('extra-form','{}')").run();
+    drift = await migrate(f, "verify");
+    for (const expected of ["workflow_runs extra-run: only in store", "experience_records extra-form: only in store", "outputs card-plain/instagram: only in store"])
+      assert.ok(drift.mismatches.includes(expected), `${expected}\n${drift.mismatches.join("\n")}`);
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("must 7: after link-run, the runtime context and the run's forms follow the new card", async () => {
+  const f = await legacyProfile();
+  // A run of card-blog with a workflow form, as the runtime registers it.
+  const db = new (sqlite().DatabaseSync)(path.join(f.workflows, "runs.sqlite"));
+  const form = { schemaVersion: 1, formId: f.runs.named, workflowRunId: f.runs.named, projectId: "card-blog", workspace: f.recallFolder, revision: 3, status: "draft", answers: [{ questionId: "q", text: "원문" }], form: { title: "t", questions: [] } };
+  db.prepare("INSERT INTO experience_records(run_id,data) VALUES(?,?)").run(f.runs.named, JSON.stringify(form));
+  // The orphan run's form names no card; --link gives both the same owner.
+  db.prepare("INSERT INTO experience_records(run_id,data) VALUES(?,?)").run(f.runs.orphan, JSON.stringify({ ...form, formId: f.runs.orphan, workflowRunId: f.runs.orphan, projectId: "" }));
+  db.close();
+  try {
+    await migrate(f, "apply", { [f.runs.orphan]: "card-plain" });
+    let runtime = await WorkflowRuntime.open(f.workflows, { projects: new ProjectRegistry(f.profile) });
+    try {
+      assert.equal(runtime.listForms({ projectId: "card-plain" }).forms.length, 1);
+      assert.equal((await runtime.context({ runId: f.runs.orphan })).projectId, "card-plain");
+    } finally {
+      await runtime.close();
+    }
+    profileStore(f.profile)!.linkRun(f.runs.named, "card-recall");
+    runtime = await WorkflowRuntime.open(f.workflows, { projects: new ProjectRegistry(f.profile) });
+    try {
+      const state = {
+        storeOwner: profileStore(f.profile)!.run(f.runs.named)!.projectId,
+        contextOwner: (await runtime.context({ runId: f.runs.named })).projectId,
+        runOwner: (await runtime.get({ runId: f.runs.named })).projectId,
+        formsForNewOwner: runtime.listForms({ projectId: "card-recall" }).forms.length,
+        formsForOldOwner: runtime.listForms({ projectId: "card-blog" }).forms.length,
+      };
+      assert.deepEqual(state, { storeOwner: "card-recall", contextOwner: "card-recall", runOwner: "card-recall", formsForNewOwner: 1, formsForOldOwner: 0 });
+      // Answers, revision and the form snapshot are kept.
+      const moved = runtime.listForms({ projectId: "card-recall" }).forms[0] as unknown as typeof form;
+      assert.deepEqual({ ...moved, projectId: "card-blog" }, form);
+    } finally {
+      await runtime.close();
+    }
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("should 1: a failed run record is retried and reported until it is saved", async () => {
+  const f = await legacyProfile();
+  await migrate(f, "apply");
+  class Flaky extends ProjectRegistry {
+    failures = 2;
+    override record(run: WorkflowRun) {
+      if (run.title === "flaky" && this.failures > 0) {
+        this.failures--;
+        throw new Error("SQLITE_BUSY: synthetic");
+      }
+      super.record(run);
+    }
+  }
+  const retry = WorkflowRuntime.recordRetryMs;
+  WorkflowRuntime.recordRetryMs = 20;
+  const registry = new Flaky(f.profile);
+  registry.failures = 0;
+  const runtime = await WorkflowRuntime.open(f.workflows, { projects: registry });
+  const error = console.error;
+  console.error = () => {};
+  try {
+    registry.failures = 2;
+    const run = await runtime.create({ title: "flaky", workspace: f.recallFolder, instructions: "Synthetic", trackedFiles: ["source.md"], maxRevisions: 1, projectId: "card-plain" });
+    assert.deepEqual(runtime.storeRecords().pending.map((p) => p.runId), [run.runId]);
+    assert.equal((await runtime.context({ runId: run.runId })).storeRecord.saved, false);
+    assert.equal(profileStore(f.profile)!.run(run.runId), undefined);
+    // No further action on the run: the retry timer saves it.
+    for (let i = 0; i < 100 && runtime.storeRecords().pending.length; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(runtime.storeRecords().pending, []);
+    assert.equal(profileStore(f.profile)!.run(run.runId)!.projectId, "card-plain");
+    assert.equal((await runtime.context({ runId: run.runId })).storeRecord.saved, true);
+  } finally {
+    console.error = error;
+    WorkflowRuntime.recordRetryMs = retry;
+    await runtime.close();
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("should 3: the backup manifest names WAL side files, and an unused --link is an error", async () => {
+  const f = await legacyProfile();
+  // Keep a WAL open on checkpoints.sqlite so the side file exists while the backup is taken.
+  const wal = new (sqlite().DatabaseSync)(path.join(f.workflows, "checkpoints.sqlite"));
+  try {
+    wal.exec("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE IF NOT EXISTS synthetic_wal(x); INSERT INTO synthetic_wal VALUES (1)");
+    await assert.rejects(migrate(f, "apply", { "no-such-run": "card-plain" }), (e) => e instanceof MigrationRefused && e.code === "UNKNOWN_LINK" && /no-such-run/.test(e.message));
+    const applied = await migrate(f, "apply");
+    const manifest = JSON.parse(await readFile(path.join(applied.backup!, "manifest.json"), "utf8"));
+    assert.ok(existsSync(path.join(f.workflows, "checkpoints.sqlite-wal")));
+    assert.match(manifest.files["workflows/checkpoints.sqlite-wal"], /^[0-9a-f]{64}$/);
+    assert.equal(
+      manifest.files["workflows/checkpoints.sqlite-wal"],
+      createHash("sha256").update(await readFile(path.join(applied.backup!, "workflows", "checkpoints.sqlite-wal"))).digest("hex"),
+    );
+  } finally {
+    wal.close();
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
   }
 });
