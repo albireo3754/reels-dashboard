@@ -77,6 +77,33 @@ const recentlyWritten = (file: string) => {
 
 type Lock = { release(): void } | { heldBy: number };
 
+/** A reclaim guard older than this is left by a reclaimer that died; a reclaim takes milliseconds. */
+const RECLAIM_GUARD_STALE_MS = 10_000;
+/**
+ * Removes an abandoned lock file under `<file>.reclaim`, if the file still has the content that
+ * was judged abandoned. Without the guard (another reclaimer has it) it does nothing; the caller
+ * judges the lock again.
+ */
+function reclaim(file: string, judged: string, read: (file: string) => string | undefined) {
+  const guard = `${file}.reclaim`;
+  try {
+    writeFileSync(guard, `${process.pid}\n`, { flag: "wx", mode: 0o600 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    try {
+      if (Date.now() - statSync(guard).mtimeMs > RECLAIM_GUARD_STALE_MS) rmSync(guard, { force: true });
+    } catch {
+      // Gone already.
+    }
+    return;
+  }
+  try {
+    if (read(file) === judged) rmSync(file, { force: true });
+  } finally {
+    rmSync(guard, { force: true });
+  }
+}
+
 /** Takes the profile's migration lock (see migrationLockOf and acquireLockFile). */
 export function acquireMigrationLock(
   profile: string,
@@ -95,9 +122,11 @@ export function acquireDashboardWriteLock(profile: string, alive: (pid: number) 
  * Takes a pid lock file for this process. Returns the live holder's pid instead when another
  * process has it; a lock left by a dead process is replaced.
  *
- * The holder and the "still being written" state are judged from one read of the file, and an
- * abandoned lock is removed only if the file still has exactly that content; otherwise it is
- * judged again. `read` exists for tests that change the file between the two reads.
+ * The holder and the "still being written" state are judged from one read of the file. An
+ * abandoned lock is removed only by a reclaimer holding `<file>.reclaim` (created with wx), and
+ * only if the file still has the content judged abandoned. Nobody can replace the lock file
+ * while it exists except through that guard, so a second reclaimer cannot slip a fresh lock in
+ * between the check and the removal. `read` exists for tests that interleave other acquirers.
  */
 function acquireLockFile(
   file: string,
@@ -128,9 +157,8 @@ function acquireLockFile(
       if (Number.isInteger(pid) && pid > 0) {
         if (alive(pid)) return { heldBy: pid };
       } else if (recentlyWritten(file)) return { heldBy: -1 };
-      // Abandoned (dead holder, or unreadable for longer than a write takes). Remove it only if
-      // it is still the file judged above; a holder that finished writing meanwhile keeps it.
-      if (read(file) === text) rmSync(file, { force: true });
+      // Abandoned (dead holder, or unreadable for longer than a write takes).
+      reclaim(file, text, read);
     }
   }
   return { heldBy: lockHolder(file, alive) ?? -1 };

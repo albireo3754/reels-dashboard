@@ -687,8 +687,9 @@ export async function migrateStore(options: MigrateOptions): Promise<MigrationRe
     }
   }
   const file = storeFileOf(options.profile);
-  const scratch = await mkdtemp(path.join(os.tmpdir(), "reels-store-migrate-"));
+  let scratch: string | undefined;
   try {
+    scratch = await mkdtemp(path.join(os.tmpdir(), "reels-store-migrate-"));
     refuseWriters(await liveWriters(options, scratch));
     if (options.mode === "verify") {
       if (!existsSync(file))
@@ -766,6 +767,6 @@ export async function migrateStore(options: MigrateOptions): Promise<MigrationRe
   } finally {
     writeLock?.release();
     if (lock && "release" in lock) lock.release();
-    await rm(scratch, { recursive: true, force: true });
+    if (scratch) await rm(scratch, { recursive: true, force: true });
   }
 }

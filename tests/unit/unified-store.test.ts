@@ -860,3 +860,50 @@ test("apply waits for a dashboard.json save that is writing, then migrates", asy
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+test("two acquirers reclaiming a dead holder's lock never both get it", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
+  try {
+    const { acquireMigrationLock, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const file = migrationLockOf(root);
+    const deadPid = 999_999;
+    await writeFile(file, JSON.stringify({ pid: deadPid }) + "\n");
+    const alive = (pid: number) => pid !== deadPid;
+    let b: ReturnType<typeof acquireMigrationLock> | undefined;
+    let reads = 0;
+    const read = (f: string) => {
+      reads++;
+      const text = readFileSync(f, "utf8");
+      // Right after A's last check before removing, B tries to reclaim and acquire.
+      if (reads === 2) b = acquireMigrationLock(root, alive);
+      return text;
+    };
+    const a = acquireMigrationLock(root, alive, read);
+    assert.ok(b, "B ran inside A's reclaim");
+    const holders = [a, b!].filter((l) => "release" in l);
+    assert.equal(holders.length, 1, "exactly one acquirer holds the lock");
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).pid, process.pid);
+    for (const l of holders) (l as { release(): void }).release();
+    assert.equal(existsSync(file), false);
+    assert.equal(existsSync(`${file}.reclaim`), false, "the reclaim guard is gone");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("apply releases both locks when it cannot create its scratch folder", async () => {
+  const f = await legacyProfile();
+  const saved = process.env.TMPDIR;
+  try {
+    const { dashboardWriteLockOf, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    process.env.TMPDIR = path.join(f.root, "missing-tmp");
+    await assert.rejects(migrate(f, "apply"), /ENOENT/);
+    assert.equal(existsSync(migrationLockOf(f.profile)), false);
+    assert.equal(existsSync(dashboardWriteLockOf(f.profile)), false);
+  } finally {
+    if (saved === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = saved;
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
