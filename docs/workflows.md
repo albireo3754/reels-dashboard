@@ -92,6 +92,8 @@ Protocol 7 adds `builtinDefinition` (an app-owned definition by name, currently 
 
 작업판은 장면 목록이 가리키는 이 글의 미리보기만 표시하며 현재 task ID와 메모 리비전을 확인한다. 메모 파일은 작성자의 완료 확인 후 제작 세션에서 동결해 다음 단계로 넘긴다.
 
+Dot에서 받아쓴 경험이나 수정 의견을 옮길 때는 작성자가 지정한 **글과 활성 기억 메모 작업**을 확인하고 `reels_workflow_recall-read`로 초안·메모·리비전을 읽은 뒤 `reels_workflow_recall-append`에 `{runId, taskId, revision, noteLength, text}`를 보낸다. 오른쪽 패널과 같은 파일에 문단을 추가하고, 기존 메모·초안·진행 상태를 바꾸지 않는다. 응답을 놓치면 동일 인자로 재전송한다. 같은 위치에 같은 문단이 확인되거나 마지막 문단이 동일하면 다시 쓰지 않는다. Obsidian 등 외부 편집기에서 같은 파일을 동시에 직접 편집하지 않는다. 다른 변경으로 재전송을 확인할 수 없으면 읽어서 확인하고 자동으로 다시 추가하지 않는다. 열린 작업판에서 **저장된 메모 새로고침**을 누르면 저장한 내용이 보인다. 입력 중에는 먼저 입력을 보존한다. 소스 CLI는 `npm run workflow -- recall-read -`, `npm run workflow -- recall-append -` (JSON stdin). 로컬 MCP 연결이 필요하며 외부 사이트에 글이나 메모를 공개하거나 녹음을 자동 전달하지 않는다.
+
 ## MCP
 
 The running desktop app serves the workflow MCP at `http://127.0.0.1:4319/workflow/mcp` (same port and server as the Reels tools, see [MCP usage](mcp-usage.md)). It forwards each call to the workflow HTTP server above through the app's own client, so a shared or external workflow server keeps working. There is no standalone stdio entry point. It provides:

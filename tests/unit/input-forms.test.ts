@@ -253,13 +253,24 @@ test("real HTTP MCP and forms CLI share create/save/results/apply/open with HTTP
       arguments: {
         formId: f.formId,
         expectedRevision: 1,
-        answers: [...answers, { questionId: "extra", status: "answered", text: " " }],
-        submit: true,
+        answers: [answers[1]],
+        fillMissing: true,
+        submit: false,
       },
     });
     assert(!saved.isError);
-    assert.equal(((await awaiting).structuredContent as any).reason,"change");
-    assert.equal((await cli("sync",f.formId)).revision,2);
+    assert.equal(((await awaiting).structuredContent as any).reason, "change");
+    const preview = await cli("get", f.formId);
+    assert.equal(preview.status, "draft");
+    assert.deepEqual(preview.answers, answers);
+    await writeFile(path.join(root, "submit.json"), JSON.stringify({
+      formId: f.formId,
+      expectedRevision: preview.revision,
+      answers: [...preview.answers, { questionId: "extra", status: "answered", text: " " }],
+      submit: true,
+    }));
+    await cli("save", path.join(root, "submit.json"));
+    assert.equal((await cli("sync", f.formId)).revision, 3);
     const out = await cli("results", f.formId);
     assert.equal(out.responses[0].text, answers[0].text);
     assert.equal(out.responses[2].status, "unanswered");
@@ -274,7 +285,7 @@ test("real HTTP MCP and forms CLI share create/save/results/apply/open with HTTP
       path.join(root, "apply.json"),
       JSON.stringify({
         formId: f.formId,
-        expectedRevision: 2,
+        expectedRevision: 3,
         summary: "Done",
         evidence: ["result.md"],
       }),
@@ -298,6 +309,85 @@ test("real HTTP MCP and forms CLI share create/save/results/apply/open with HTTP
     await client.close();
     await mcp.close();
     await h.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("conversation intake stages missing answers only; no submit, stale overwrite or duplicate", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "voice-intake-"));
+  const rt = await WorkflowRuntime.open(path.join(root, "db"));
+  try {
+    const f = await rt.createForm({
+      workspace: root,
+      projectId: "content:fixture",
+      form: {
+        ...form,
+        questions: [...form.questions, { id: "omit", section: "Privacy", prompt: "Publish?", images: [] }],
+      },
+    });
+    const omitted = { questionId: "omit", status: "omit", text: "" };
+    const prior = await rt.saveForm({
+      formId: f.formId,
+      expectedRevision: f.revision,
+      answers: [answers[0], omitted],
+    });
+    const input = {
+      formId: f.formId,
+      expectedRevision: prior.revision,
+      answers: [answers[1]],
+      fillMissing: true,
+    };
+    await assert.rejects(rt.saveForm({ ...input, submit: true }), /DRAFT_ONLY/);
+    await assert.rejects(
+      rt.saveForm({ ...input, expectedRevision: f.revision }),
+      /STALE_FORM/,
+    );
+    await assert.rejects(
+      rt.saveForm({
+        ...input,
+        answers: [answers[1], { ...answers[0], text: "conflicting" }],
+      }),
+      /ANSWER_CONFLICT/,
+    );
+    await assert.rejects(
+      rt.saveForm({ ...input, answers: [answers[1], { ...omitted, status: "answered", text: "keep private" }] }),
+      /ANSWER_CONFLICT/,
+    );
+    assert.deepEqual(rt.getForm({ formId: f.formId }).answers, [answers[0], omitted]);
+    const staged = await rt.saveForm(input);
+    assert.equal(staged.status, "draft");
+    assert.deepEqual(staged.exports, []);
+    assert.deepEqual(staged.answers, [answers[0], omitted, answers[1]]);
+    const replay = await rt.saveForm({
+      ...input,
+      expectedRevision: staged.revision,
+    });
+    assert.equal(replay.revision, staged.revision);
+    const resolvedText = "아 맞다, 바삭했어!\n사진도 다시 확인해줘.";
+    const resolution = {
+      ...input,
+      expectedRevision: staged.revision,
+      answers: [{ ...answers[1], status: "answered", text: resolvedText }],
+    };
+    const results = await Promise.allSettled([rt.saveForm(resolution), rt.saveForm(resolution)]);
+    assert.equal(results[0].status, "fulfilled");
+    assert.equal(results[1].status, "rejected");
+    assert.match(String((results[1] as PromiseRejectedResult).reason), /STALE_FORM/);
+    const resolved = rt.getForm({ formId: f.formId });
+    assert.deepEqual(resolved.answers, [answers[0], omitted, resolution.answers[0]]);
+    const submitted = await rt.saveForm({
+      formId: f.formId,
+      expectedRevision: resolved.revision,
+      answers: resolved.answers,
+      submit: true,
+    });
+    assert.equal(submitted.status, "submitted");
+    const output = rt.formResults({ formId: f.formId });
+    assert.equal(output.responses[0].text, answers[0].text);
+    assert.equal(output.responses[1].text, resolvedText);
+    assert.equal(output.responses[2].status, "omit");
+  } finally {
+    await rt.close();
     await rm(root, { recursive: true, force: true });
   }
 });

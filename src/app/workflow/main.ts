@@ -43,6 +43,8 @@ try {
     command === "execute" ||
     command === "review-bundles" ||
     command === "review-markup" ||
+    command === "recall-read" ||
+    command === "recall-append" ||
     command === "experience-save" ||
     command === "experience-media" ||
     command === "followups-open"
@@ -61,7 +63,7 @@ try {
     );
   } else
     throw new Error(
-      "Usage: workflow serve | list | capabilities | get <id> | context <id> | restart <id> | job <id> | stop <id> | validate-definition/create/submit/execute/review-bundles <json-file|->",
+      "Usage: workflow serve | list | capabilities | get <id> | context <id> | restart <id> | job <id> | stop <id> | validate-definition/create/submit/execute/review-bundles/recall-read/recall-append <json-file|->",
     );
 } catch (e) {
   console.error(errorMessage(e));

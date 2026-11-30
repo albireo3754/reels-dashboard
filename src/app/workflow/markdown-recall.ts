@@ -14,6 +14,11 @@ export const recallSaveInput = executeWorkflowInput.extend({
   text: z.string().max(maxBytes),
   revision: z.string().regex(/^[a-f0-9]{64}$/),
 });
+export const recallAppendInput = executeWorkflowInput.extend({
+  noteLength: z.number().int().min(0).max(maxBytes),
+  text: z.string().min(1).max(maxBytes).refine((text) => text.trim().length > 0),
+  revision: z.string().regex(/^[a-f0-9]{64}$/),
+});
 export const recallImageInput = executeWorkflowInput.extend({
   preview: z.string().min(1).max(2000),
 });
@@ -28,16 +33,24 @@ async function readText(file: string) {
   return readFile(file, "utf8");
 }
 
+const revisionOf = (text: string) => createHash("sha256").update(text).digest("hex");
+const snapshot = (text: string) => ({ text, revision: revisionOf(text), noteLength: Buffer.byteLength(text) });
+
 async function readNote(workspace: string) {
   const file = path.join(workspace, notePath);
   let text = "";
   try {
     if (!(await lstat(file)).isFile()) throw new Error("일반 Markdown 파일이 필요해요.");
-    text = await readText(await resolveFile(workspace, notePath));
+    const resolved = await resolveFile(workspace, notePath);
+    if ((await stat(resolved)).size > maxBytes) throw new Error("문서가 너무 커요.");
+    const bytes = await readFile(resolved);
+    if (bytes.length > maxBytes) throw new Error("문서가 너무 커요.");
+    text = bytes.toString("utf8");
+    if (!Buffer.from(text).equals(bytes)) throw new Error("UTF-8 Markdown 메모가 필요해요.");
   } catch (error) {
     if (!isMissing(error)) throw error;
   }
-  return { text, revision: createHash("sha256").update(text).digest("hex") };
+  return snapshot(text);
 }
 
 async function previews(run: WorkflowRun) {
@@ -75,7 +88,30 @@ export async function saveRecall(run: WorkflowRun, text: string, revision: strin
   });
   if ((await realpath(directory)) !== directory) throw new Error("작업 폴더 안의 메모가 필요해요.");
   if (current.text !== text) await writeFileAtomic(file, text, { mode: 0o600 });
-  return { text, revision: createHash("sha256").update(text).digest("hex") };
+  return snapshot(text);
+}
+
+function entrySeparator(note: string) {
+  return !note || note.endsWith("\n\n") ? "" : note.endsWith("\n") ? "\n" : "\n\n";
+}
+
+export async function appendRecall(run: WorkflowRun, input: z.infer<typeof recallAppendInput>) {
+  const { text, revision, noteLength } = input;
+  const current = await readNote(run.workspace);
+  // The original UTF-8 prefix identifies the append position without putting IDs in user Markdown.
+  const original = Buffer.from(current.text).subarray(0, noteLength).toString("utf8");
+  if (Buffer.byteLength(original) !== noteLength || revisionOf(original) !== revision)
+    throw new Error("STALE_RECALL: 메모가 다른 곳에서 바뀌었어요. 다시 읽고 확인해주세요.");
+  const next = original + entrySeparator(original) + text;
+  if (current.revision !== revision) {
+    if (current.text === next || current.text.startsWith(next + entrySeparator(next)))
+      return { ...current, alreadySaved: true };
+    throw new Error("STALE_RECALL: 메모가 다른 곳에서 바뀌었어요. 다시 읽고 확인해주세요.");
+  }
+  // A client that reread after a lost response cannot re-add the same final paragraph.
+  if (original === text || original.endsWith("\n\n" + text))
+    return { ...current, alreadySaved: true };
+  return { ...(await saveRecall(run, next, revision)), alreadySaved: false };
 }
 
 export async function recallImage(run: WorkflowRun, preview: string) {
