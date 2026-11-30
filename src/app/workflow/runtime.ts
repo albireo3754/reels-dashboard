@@ -18,6 +18,7 @@ import {
 } from "@langchain/langgraph";
 import type { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
 import { openNodeSqliteSaver } from "./sqlite-checkpointer";
+import { privateSqliteFile } from "../../shared/lib/store/sqlite";
 import { DatabaseSync } from "node:sqlite";
 import type { ProjectRegistry } from "./project-registry";
 import { randomUUID } from "node:crypto";
@@ -128,6 +129,7 @@ export class WorkflowRuntime {
     private readonly projects?: ProjectRegistry,
   ) {
     this.db = new DatabaseSync(path.join(root, "runs.sqlite"));
+    privateSqliteFile(path.join(root, "runs.sqlite"));
     this.db.exec(
       "CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS owner (id INTEGER PRIMARY KEY, pid INTEGER NOT NULL)",
     );

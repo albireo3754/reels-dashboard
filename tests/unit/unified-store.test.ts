@@ -910,6 +910,7 @@ test("apply releases both locks when it cannot create its scratch folder", async
 
 test("the store and its WAL side files are private, also when an older build left them open", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
+  const workflows = await mkdtemp(path.join(tmpdir(), "reels-workflows-"));
   const file = storeFileOf(root);
   const mode = (name: string) => stat(name).then((s) => s.mode & 0o777);
   try {
@@ -931,9 +932,18 @@ test("the store and its WAL side files are private, also when an older build lef
     } finally {
       reopened.close();
     }
+    // The workflow engine's own files hold the same drafts and answers.
+    const runtime = await WorkflowRuntime.open(workflows);
+    try {
+      assert.equal(await mode(path.join(workflows, "runs.sqlite")), 0o600);
+      assert.equal(await mode(path.join(workflows, "checkpoints.sqlite")), 0o600);
+    } finally {
+      await runtime.close();
+    }
   } finally {
     closeProfileStores();
     await rm(root, { recursive: true, force: true });
+    await rm(workflows, { recursive: true, force: true });
   }
 });
 
