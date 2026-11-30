@@ -22,7 +22,11 @@ export async function buildCli(outfile) {
     format: "esm",
     target: "node22",
     sourcemap: true,
-    banner: { js: "#!/usr/bin/env node" },
+    // Bundled CommonJS dependencies call require() (better-sqlite3, pulled in by LangGraph's
+    // SqliteSaver when `store migrate` reads workflow checkpoints); an ESM bundle has none.
+    banner: {
+      js: '#!/usr/bin/env node\nimport { createRequire as __reelsCreateRequire } from "node:module";\nconst require = __reelsCreateRequire(import.meta.url);',
+    },
     define: {
       __REELS_AGENT_GUIDE__: JSON.stringify(agentGuide),
       __REELS_AGENT_TOPICS__: JSON.stringify(agentTopics),

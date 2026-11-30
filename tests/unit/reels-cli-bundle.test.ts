@@ -402,3 +402,43 @@ test(
     }
   },
 );
+
+test(
+  "store migrate reads workflow checkpoints from the bundle (CommonJS require inside ESM)",
+  { skip: !built },
+  async () => {
+    const cwd = await realpath(await mkdtemp(path.join(tmpdir(), "reels-bundle-")));
+    const root = path.join(cwd, "user-data");
+    const workflows = path.join(cwd, "workflows");
+    const workspace = path.join(cwd, "post");
+    const bundle = path.join(cwd, "reels.mjs");
+    try {
+      await copyFile(built, bundle);
+      await chmod(bundle, 0o755);
+      await mkdir(root, { recursive: true });
+      await mkdir(workspace, { recursive: true });
+      await writeFile(path.join(workspace, "source.md"), "Synthetic facts\n");
+      await writeFile(
+        path.join(root, "dashboard.json"),
+        JSON.stringify({ schemaVersion: 1, updatedAt: "2026-11-20T00:00:00.000Z", projects: [
+          { id: "card-a", title: "A", date: "2026-11-01", stage: "idea", nextAction: "", publicURL: "", shared: false },
+        ] }),
+      );
+      // A real run, so the migrator has to open checkpoints.sqlite through LangGraph's saver.
+      const { WorkflowRuntime } = await import("../../src/app/workflow/runtime");
+      const runtime = await WorkflowRuntime.open(workflows);
+      try {
+        await runtime.create({ instructions: "Synthetic", trackedFiles: ["source.md"], maxRevisions: 1,
+          title: "run", workspace, projectId: "card-a" });
+      } finally {
+        await runtime.close();
+      }
+      const dry = await runBundle(bundle, cwd, root, ["store", "migrate", "--dry-run", "--workflow-data", workflows]);
+      assert.equal(dry.code, 0, JSON.stringify(dry.document));
+      assert.equal(dry.document.ok, true);
+      assert.equal(dry.document.data.counts.runs, 1);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  },
+);
