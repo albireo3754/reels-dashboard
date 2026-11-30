@@ -228,6 +228,15 @@ test("start takes its slot as the argument, --at or --scheduled-at, but only onc
     expect(() => parseArguments(bad)).toThrow();
 });
 
+test("start takes --no-jitter beside the slot; other commands do not", () => {
+  const slot = "2026-11-30T09:30:00+09:00";
+  for (const argv of [["start", slot, "--no-jitter"], ["start", "--no-jitter", "--scheduled-at", slot]]) {
+    const parsed = parseArguments(argv);
+    expect([parsed.positionals, parsed.values["no-jitter"]]).toEqual([[slot], true]);
+  }
+  expect(() => parseArguments(["vote", "t", "54E", "--no-jitter"])).toThrow();
+});
+
 test("embedded migrations are the Python files byte for byte", () => {
   if (!existsSync(path.join(pythonDir, "migrations"))) return;
   for (const migration of migrations)

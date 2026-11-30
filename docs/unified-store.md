@@ -73,7 +73,7 @@ projects ─┬─< outputs (project_id, channel) ─┬─< workflow_runs (proj
 
 `src/shared/project-progress.ts`의 순수 함수가 run 기록에서 계산한다. 카드의 `stage`·`nextAction`은 사용자가 정한 값으로 남는다.
 
-- **카드 진행** `projectProgress(runs)`: 열린 run(waiting·blocked) 중 최근 갱신 → 없으면 최근 완료(ready) → 없으면 최근 취소 run 하나. 요약은 `정의 · 단계 · 대기 사유`(예: `블로그 v3 · 기억 되살리기 · 입력 대기`), `runId`, 워크플로 화면 링크 `/?workflow=1&run=<id>`, 열린 run 수. 앱 카드(`ProjectCard`의 "진행 · …" 줄), 블로그 탭 행, MCP `reels_list_projects.projectProgress`·`reels_get_content.progress`, `reels store status`가 이 값을 보여준다. 앱은 IPC `projects:progress`로 받는다.
+- **카드 진행** `projectProgress(runs)`: 열린 run(waiting·blocked) 중 최근 갱신 → 없으면 최근 완료(ready) → 없으면 최근 취소 run 하나. 요약은 `정의 · 단계 · 대기 사유`(예: `블로그 v3 · 기억 되살리기 · 입력 대기`), `runId`, 워크플로 화면 링크 `/?workflow=1&run=<id>`, 열린 run 수. 앱 카드(`ProjectCard`의 "진행 · …" 줄), 블로그 탭 행, MCP `reels_list_projects.projectProgress`·`reels_get_content.progress`, `reels store status`가 이 값을 보여준다. 앱은 IPC `projects:progress`로 받는다. 대시보드의 지금 제작 중·콘텐츠 카드·자료 상세는 같은 진행 요약을 표시한다. 최종 검토가 끝난 run도 표시하며, 사용자가 정한 카드 단계와 채널별 게시 상태는 따로 읽을 수 있다.
 - **블로그 프로젝트 목록**: 블로그 output이 있는 카드(블로그 게시 기록, 블로그 run, 또는 등록). 전환 뒤 카드에 blog-markup 원고를 새로 연결하면 블로그 목록을 읽을 때 그 카드의 블로그 output을 **등록**한다(마이그레이션과 같은 규칙). 원고(frontmatter `markup: 1`)는 목록에 넣을지가 아니라 **편집기를 열 수 있는지**만 정한다. 원고가 없으면 `manuscript: false`로 목록에 있고 "원고 없음"으로 열기가 막힌다. 마이그레이션 전에는 이전 규칙(원고가 있는 카드) 그대로다.
 - **weekly goals의 블로그 final 판정**: 저장소가 있으면 `finishedBlogProjects(runs)`(내장 blog·blog-v3 run이 ready인 카드). 없으면 이전처럼 워크플로 서버 `list`.
 

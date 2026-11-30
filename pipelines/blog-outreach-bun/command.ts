@@ -4,6 +4,7 @@
  * The driver is passed in, so this file stays free of runtime-specific modules.
  */
 import { type Db, type Env, dbPath, expandUser, profilePath } from "./db";
+import { gradeMain } from "./grade";
 import {
   Rejected,
   actionResults,
@@ -84,8 +85,14 @@ const commands: Record<string, Spec> = {
     options: {
       at: { type: "string", metavar: "SLOT", help: "the slot as an option (also --scheduled-at), instead of the argument" },
       "scheduled-at": { type: "string", metavar: "SLOT", help: "the same as --at" },
+      "no-jitter": { type: "boolean", help: "skip the random 0-5 (after 200 neighbors 0-30) minute wait" },
     },
     positionals: [{ name: "slot", help: "OpenBot scheduled ISO 8601 time, manual, or dry-run" }],
+  },
+  grade: {
+    help: "Optional API-credit grading of a ballot: prints the grades, or why to grade yourself. Never votes.",
+    options: {},
+    positionals: [{ name: "token" }],
   },
   vote: {
     help: "Grade a ballot from start (run.py vote) and hand the best post to Aside.",
@@ -102,7 +109,7 @@ const commands: Record<string, Spec> = {
   },
 };
 /** Commands with run.py's plain-text output instead of the {"ok": …} line. */
-const workflowCommands = new Set(["start", "vote", "neighbor-sync"]);
+const workflowCommands = new Set(["start", "grade", "vote", "neighbor-sync"]);
 const aliases: Record<string, string> = { finish: "result" };
 export const commandNames = [...Object.keys(commands), ...Object.keys(aliases)];
 
@@ -297,7 +304,8 @@ export function main(argv: string[], io: Io, driver: Driver): number | Promise<n
         deps,
         io.stdout,
       );
-    return workflowMain(parsed.command as "start" | "vote", parsed.positionals, deps, io.stdout);
+    if (parsed.command === "grade") return gradeMain(parsed.positionals[0], deps, io.stdout);
+    return workflowMain(parsed.command as "start" | "vote", parsed.positionals, deps, io.stdout, { jitter: parsed.values["no-jitter"] !== true });
   }
   if (parsed.command === "export") {
     // export.py: JSON lines of one view, nothing else on stdout; a failure goes to stderr.

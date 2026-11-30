@@ -84,7 +84,7 @@ async function summarizeWithSession(input: SummaryInput): Promise<string> {
 
 // Costs are deliberately conservative reservations, not billing receipt values.
 // Constants are pinned to these specific model IDs and cannot be set by IPC.
-const summaryProviders = {
+export const summaryProviders = {
   openai: { endpoint: "https://api.openai.com/v1/responses", model: "gpt-4.1-mini-2025-04-14", input: 0.4, output: 1.6 },
   claude: { endpoint: "https://api.anthropic.com/v1/messages", model: "claude-haiku-4-5-20251001", input: 1, output: 5 },
 } as const;

@@ -25,7 +25,7 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 | `result`(별칭 `finish`) `--action-id ID --result R [--comment-file F] [--neighbor-status S] [--note T]` | `outreach.py result` | `{"action_id", "action_result"}` |
 | `neighbor --blog-id ID --status S` | `outreach.py neighbor` | `{"blog_id", "neighbor_status"}` |
 | `export posts\|actions\|blacklist` | 분석·이웃 블랙리스트 뷰 | 뷰 한 행당 JSON 한 줄(읽기 전용 연결) |
-| `start <예약 시각\|manual\|dry-run>` (또는 `--at`·`--scheduled-at <값>`, 둘 이상 주면 exit 2) | `run.py start` | 평문 한 줄(평가표면 JSON 한 줄) |
+| `start <예약 시각\|manual\|dry-run>` (또는 `--at`·`--scheduled-at <값>`, 둘 이상 주면 exit 2; `--no-jitter`는 분산 대기 생략) | `run.py start` | 평문 한 줄(평가표면 JSON 한 줄) |
 | `vote <토큰> <점수들...>` | `run.py vote` | 평문 한 줄 |
 | `neighbor-sync [--dry-run] [--from-file F]` | `neighbor_sync.py` | `{"ok": true, "dry_run", "complete", "seen", "changes", "to_none", "to_requested", "note"}` 한 줄, 실패는 `{"ok": false, "error"}` + exit 1 |
 
@@ -39,6 +39,7 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 
 2026-11-30부터 이 Bun 실행기가 정본이다. Python `run.py`·`neighbor_sync.py`는 더 갱신하지 않고 비교 기준에서도 뺐다. 아래에서 run.py를 언급하는 곳은 이식 당시의 출처다.
 
+- `start … --no-jitter`: 분산 대기 없이 바로 수집·평가표를 낸다. 회차·한도·블랙리스트 규칙은 같다. 대기를 없애는 만큼 실행 시각이 정각·30분에 고정되고, 공개 글 미리보기가 느리면 30초를 넘길 수 있다.
 - `start <예약 시각>`: 회차(KST 정각·30분, 30분 안)가 아니면 `예약 회차 밖이거나 테스트 입력으로 건너뜀`을 출력하고 DB·외부 서비스에 접근하지 않는다(`start dry-run`이 이 경로). 회차면 게이트 확인 → 0~5분(서로이웃 200명 이후 0~30분) 분산 대기 → 지정 방 최근 2시간 수집(`agent-kakaotalk message list -n N <방>`, N은 100부터 두 배씩 최대 6400) → 적재 → 점수 없는 공개 글 미리보기(6개 동시, 한 번 재시도, 404·410·리다이렉트는 건너뜀) → 평가표 JSON 또는 바로 선정. `manual`은 분산 없이 지금 기준으로 같은 일을 한다.
 - `vote <토큰> <점수들>`: `workflow-pending/vote-<24hex>.json`(slot·urls·pending, 0600, 2시간 유효, 하루 지난 파일 정리)을 한 번만 쓴다. 점수는 `[0-5][0-5][EHA]`, `00E`는 `00H`로 바꾼다. 기존 점수는 덮지 않는다.
 - 게이트(같은 `BEGIN IMMEDIATE` 안에서 다시 확인): 서로이웃 200명 전에는 30분 회차마다 1건, 보낸 신청 대기 20명 이상이면 대기. 200명 이후에는 KST 12·14·16·18·20·22시, 하루 5건, 2시간에 1건. `skipped`(네이버에서 아무것도 안 함)는 횟수에 넣지 않는다.
@@ -49,6 +50,19 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 - Aside가 실패하면(0이 아닌 종료, 마지막 줄 JSON 해석 실패, 재확인 예외) `workflow-errors.log`에 한 블록을 남긴다: `stage=실행|해석|확인 exit=<코드> error=<예외>: <메시지>`, 이어서 `stdout 끝:`·`stderr 끝:`에 각 500자까지만. 명령줄(지시문 전문)은 남기지 않고, Aside 프로필·블로그 ID와 알고 있는 댓글 문구는 `[…]`로 가린다. 기록에 실패해도 실행 결과는 바뀌지 않는다.
 - 글에 쓰는 호출(`handle()`의 본 실행)은 402여도 **다시 실행하지 않는다**: 제출한 뒤 출력이 사라진 실행과 시작 전 거절을 구별할 수 없고, Aside에는 시작 전 거절을 알리는 구조화 신호가 없다. 결과는 `unknown`, 원인은 `workflow-errors.log`에 남는다. 읽기만 하는 `neighbor-sync`만, stdout이 비어 있고 stderr의 비어 있지 않은 줄이 모두 CLI 오류 줄이며 그중에 402 표시가 있을 때 `fallbackModel`로 한 번 다시 부른다.
 - 모델 전환 파일(`asideModelFile`)은 토큰 관리자가 다른 도구와 함께 쓰므로 이식본이 고쳐 쓰지 않는다. `neighbor-sync`의 402 뒤 대체 모델은 **그 실행에만** 적용되고, 다음 실행은 다시 파일의 `current`로 시작한다.
+
+## 채점의 API 크레딧 경로 (grade, 선택 · 기본 꺼짐)
+
+`grade <토큰>`은 평가표 한 장의 채점을 API 1회로 대신한다. **vote는 하지 않는다.** 항상 exit 0으로 JSON 한 줄을 낸다: `{"ok": true, "grades": "54E 00H"}` 또는 `{"ok": false, "fallback": "<off|no-ballot|expired|already-tried|credit|http NNN|network|bad-response|error>"}`. `ok`가 아니면 지금처럼 에이전트가 직접 채점한다.
+
+- 켜는 조건(모두): `workflow-config.json`의 `"gradeApi": "openai"` 또는 `"claude"`(환경변수 `REELS_OUTREACH_GRADE_API`가 우선), 앱과 같은 크레딧 보호(공식 키, 8일 안의 잔액 관측, `exclusiveSpend: true`, 10% 예비분, [회의록 문서](../../docs/meeting-notes.md)). 켜져 있을 때 만든 평가표만 채점할 수 있다(글 카드를 평가표 파일에 함께 저장).
+- 평가표 하나당 제공자 하나에 한 번만 보낸다(`graded-<토큰>` 표시). 재시도 없음. 전송 내용은 공개 글 카드(번호·제목·발췌·영상 수)와 채점 지시뿐이고 카톡 원문·계정 설정은 보내지 않는다.
+- 잔액 장부는 앱과 같은 파일이며 `meeting-credit.lock`으로 두 프로세스의 예약을 직렬화한다. 설치된 앱도 이 변경을 담은 빌드여야 양쪽이 잠금을 지킨다.
+- 에이전트 단계는 그대로 필요하다. 줄어드는 것은 에이전트의 채점 판단이고, 에이전트 실행 비용 자체가 없어지지는 않는다.
+
+워크플로우 노드 지시에 넣을 문구(채점 부분만 교체):
+
+> 이번 start의 실제 출력이 vote JSON일 때만, 먼저 CLI grade <vote 토큰>을 1회 실행한다. 출력이 ok=true면 그 grades를 그대로 써서 CLI vote <토큰> <grades>를 1회 실행하고 다시 채점하지 않는다. ok=false이거나 출력을 읽을 수 없거나 명령이 실패하면 grade를 다시 실행하지 말고, 공개 글을 직접 평가해 CLI vote <토큰> <점수들>을 1회 실행한다(맛집·릴스 두 점수가 모두 0점인 글은 00E 금지, 반드시 00H 또는 00A).
 
 ## 이웃 동기화 (neighbor-sync, neighbor_sync.py와 대응)
 

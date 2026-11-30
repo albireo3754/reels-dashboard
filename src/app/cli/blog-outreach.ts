@@ -11,8 +11,8 @@ import { constants as osConstants, homedir } from "node:os";
 import path from "node:path";
 import { CliError, type ErrorDetails } from "./outcome";
 
-export const blogOutreachCommands = ["init", "ingest", "candidates", "score", "select", "result", "finish", "neighbor", "export", "start", "vote", "neighbor-sync"] as const;
-export const blogOutreachUsage = "reels blog-outreach <init|ingest|candidates|score|select|result|neighbor|export|start|vote|neighbor-sync> [options]";
+export const blogOutreachCommands = ["init", "ingest", "candidates", "score", "select", "result", "finish", "neighbor", "export", "start", "grade", "vote", "neighbor-sync"] as const;
+export const blogOutreachUsage = "reels blog-outreach <init|ingest|candidates|score|select|result|neighbor|export|start|grade|vote|neighbor-sync> [options]";
 export const blogOutreachHelp = `Usage: ${blogOutreachUsage}
 Blog neighbor outreach in one SQLite file. The record commands only store; start and vote run the
 scheduled outreach (KakaoTalk room, public posts, Aside) with run.py's plain-text report.
@@ -29,6 +29,9 @@ scheduled outreach (KakaoTalk room, public posts, Aside) with run.py's plain-tex
   export <posts|actions>                    JSON lines of an analytics view; no senders, messages or comments.
   start <ISO time|manual|dry-run>           Scheduled run: waits 0-30 min, collects the room, previews new posts,
                                             prints a ballot (JSON) or the pick's report. dry-run touches nothing.
+                                            The slot may also be --scheduled-at <ISO> (or --at); --no-jitter skips the wait.
+  grade <token>                             Optional API-credit grading (off unless "gradeApi" is set): one JSON
+                                            line with the grades for vote, or why to grade yourself. Never votes.
   vote <token> <grades...>                  Grade a ballot (e.g. 54E 00H), then Aside handles the best post.
   neighbor-sync [--dry-run] [--from-file <path>]
                                             Weekly full read of the neighbor lists by Aside (or a saved output);

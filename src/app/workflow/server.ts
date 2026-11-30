@@ -23,6 +23,8 @@ export async function startWorkflowServer(options: {
   sdkFactory?: SdkFactory;
   sdkEnv?: NodeJS.ProcessEnv;
   openForm?: (formId: string) => Promise<unknown>;
+  /** Optional API-credit path for inline suggestions (desktop host only). */
+  suggestApi?: CodexExecutor["suggestApi"];
   /** True when hosted inside the desktop app instead of `npm run start:server`. */
   embedded?: boolean;
   /**
@@ -52,6 +54,7 @@ export async function startWorkflowServer(options: {
     options.sdkEnv,
     telemetry.observer,
   );
+  executor.suggestApi = options.suggestApi;
   const webRoot = path.resolve(options.webRoot ?? "dist");
   const server = createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");

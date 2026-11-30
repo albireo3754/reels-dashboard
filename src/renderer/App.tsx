@@ -856,6 +856,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
         <MediaExplorer
           key={reelWork.id}
           project={reelWork}
+          progress={runProgress.get(reelWork.id)}
           bridge={bridge}
           onClose={() => {
             setReelWorkId(undefined);
