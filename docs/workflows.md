@@ -86,6 +86,12 @@ YAML runs are documented in [workflow-dsl.md](workflow-dsl.md). Since protocol 5
 
 Protocol 7 adds `builtinDefinition` (an app-owned definition by name, currently `blog` and `blog-v3`) and `guideFile` (a local per-step guide: documents to read, extra instructions, skills/tools) to `create` and `validate-definition`. The flow is owned by the app; a guide cannot change steps, transitions, kinds or outputs. See [built-in definitions and local guides](workflow-dsl.md#built-in-definitions-and-local-guides--2026-11-13). The fixed editorial stages (non-DSL runs) are unrelated and unchanged.
 
+## 블로그 기억 작업판
+
+**블로그 작업 → 프로젝트**의 **기억 메모 대기**에서 해당 글의 **기억 메모 열기**를 누른다. 기억 단계에 도착한 작업은 정식 원고가 만들어지기 전에도 콘텐츠별로 한 번 표시된다. 왼쪽에서 긴 초안과 실제 사진을 읽고 오른쪽에 기억을 적어 **메모 저장**을 누르면 해당 글의 `context/recall.md`에 저장된다. 워크플로 탭에서도 같은 작업판을 열 수 있다.
+
+작업판은 장면 목록이 가리키는 이 글의 미리보기만 표시하며 현재 task ID와 메모 리비전을 확인한다. 메모 파일은 작성자의 완료 확인 후 제작 세션에서 동결해 다음 단계로 넘긴다.
+
 ## MCP
 
 The running desktop app serves the workflow MCP at `http://127.0.0.1:4319/workflow/mcp` (same port and server as the Reels tools, see [MCP usage](mcp-usage.md)). It forwards each call to the workflow HTTP server above through the app's own client, so a shared or external workflow server keeps working. There is no standalone stdio entry point. It provides:

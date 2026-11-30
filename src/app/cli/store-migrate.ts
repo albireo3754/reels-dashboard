@@ -12,7 +12,9 @@ import { validateDashboard } from "../../shared/data";
 import { errorMessage } from "../../shared/lib/errors";
 import { processAlive } from "../../shared/lib/autopilot-store";
 import {
+  acquireDashboardWriteLock,
   acquireMigrationLock,
+  ACCEPTED_MISSING_RUNS_META,
   closeProfileStores,
   migrationHolder,
   storeFileOf,
@@ -109,7 +111,7 @@ const SQLITE_SUFFIXES = ["", "-wal", "-shm"];
 const SOURCE_JSON = ["dashboard.json", "blog-results.json", "blog-projects.json"] as const;
 const SOURCES_META = "migration_sources";
 const LINKS_META = "migration_links";
-const ACCEPTED_META = "migration_accepted_missing_runs";
+const ACCEPTED_META = ACCEPTED_MISSING_RUNS_META;
 
 const blogResultsSchema = z.array(z.strictObject({ id: z.string(), directory: z.string().startsWith("/") })).max(100);
 const legacyBlogProjectsSchema = z.object({ projects: z.array(z.object({ id: z.string() }).passthrough()) }).passthrough();
@@ -492,6 +494,22 @@ async function plan(options: MigrateOptions, scratch: string): Promise<Plan> {
   };
 }
 
+/** How long apply waits for a dashboard.json save that is writing right now. */
+const WRITE_LOCK_WAIT_MS = 30_000;
+async function waitForDashboardWriteLock(profile: string, alive: (pid: number) => boolean) {
+  const deadline = Date.now() + WRITE_LOCK_WAIT_MS;
+  for (;;) {
+    const lock = acquireDashboardWriteLock(profile, alive);
+    if ("release" in lock) return lock;
+    if (Date.now() > deadline)
+      throw new MigrationRefused(
+        "MIGRATION_RUNNING",
+        `dashboard.json 저장(pid ${lock.heldBy})이 끝나지 않아요. 쓰는 프로세스를 종료한 뒤 다시 실행해주세요.`,
+      );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 /** What blocks writing (apply) or accepting (verify) a store from this plan. */
 function blockers(p: Plan): MigrationRefused | undefined {
   const missing = p.report.missingRuns.filter((m) => !m.accepted);
@@ -657,9 +675,21 @@ export async function migrateStore(options: MigrateOptions): Promise<MigrationRe
   const lock = options.mode === "apply" ? acquireMigrationLock(options.profile, alive) : undefined;
   if (lock && "heldBy" in lock)
     throw new MigrationRefused("MIGRATION_RUNNING", `다른 마이그레이션(pid ${lock.heldBy})이 진행 중이에요. 끝난 뒤 다시 실행해주세요.`);
+  // With the migration lock held no new dashboard.json save starts; one already writing finishes
+  // and lets go. Holding the write lock too keeps dashboard.json still until the store is in place.
+  let writeLock: { release(): void } | undefined;
+  if (lock) {
+    try {
+      writeLock = await waitForDashboardWriteLock(options.profile, alive);
+    } catch (error) {
+      lock.release();
+      throw error;
+    }
+  }
   const file = storeFileOf(options.profile);
-  const scratch = await mkdtemp(path.join(os.tmpdir(), "reels-store-migrate-"));
+  let scratch: string | undefined;
   try {
+    scratch = await mkdtemp(path.join(os.tmpdir(), "reels-store-migrate-"));
     refuseWriters(await liveWriters(options, scratch));
     if (options.mode === "verify") {
       if (!existsSync(file))
@@ -735,7 +765,8 @@ export async function migrateStore(options: MigrateOptions): Promise<MigrationRe
     await stat(file);
     return p.report;
   } finally {
+    writeLock?.release();
     if (lock && "release" in lock) lock.release();
-    await rm(scratch, { recursive: true, force: true });
+    if (scratch) await rm(scratch, { recursive: true, force: true });
   }
 }

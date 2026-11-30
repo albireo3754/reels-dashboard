@@ -1,3 +1,4 @@
+import { assertRecall, readRecall, saveRecall, recallImage, recallImageInput, recallSaveInput } from "./markdown-recall";
 import {
   followupManifestSchema,
   openFollowupsInput,
@@ -891,7 +892,10 @@ export class WorkflowRuntime {
     const rows = this.db
       .prepare("SELECT id FROM runs ORDER BY rowid DESC")
       .all() as { id: string }[];
-    return Promise.all(rows.map(({ id }) => this.get({ runId: id })));
+    // A run the migration accepted as unreadable stays in runs.sqlite (sources are never
+    // changed) but has no engine state; listing it would fail every open and list.
+    const accepted = this.projects?.acceptedMissingRuns() ?? new Set<string>();
+    return Promise.all(rows.filter(({ id }) => !accepted.has(id)).map(({ id }) => this.get({ runId: id })));
   }
   async create(raw: unknown) {
     return this.serialize(async () => {
@@ -1242,6 +1246,26 @@ export class WorkflowRuntime {
     return workspace
       ? this.forms.forWorkflow(runId, workspace, projectId)
       : this.forms.list({}).find((r) => r.workflowRunId === runId);
+  }
+  async readMarkdownRecall(raw: unknown) {
+    const input = executeWorkflowInput.parse(raw);
+    const run = await this.get({ runId: input.runId });
+    assertRecall(run, input.taskId);
+    return readRecall(run);
+  }
+  async saveMarkdownRecall(raw: unknown) {
+    return this.serialize(async () => {
+      const input = recallSaveInput.parse(raw);
+      const run = await this.get({ runId: input.runId });
+      assertRecall(run, input.taskId);
+      return saveRecall(run, input.text, input.revision);
+    });
+  }
+  async markdownRecallImage(raw: unknown) {
+    const input = recallImageInput.parse(raw);
+    const run = await this.get({ runId: input.runId });
+    assertRecall(run, input.taskId);
+    return recallImage(run, input.preview);
   }
   async saveExperience(raw: unknown) {
     return this.serialize(async () => {

@@ -692,3 +692,242 @@ test("should 3: the backup manifest names WAL side files, and an unused --link i
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+test("round 2 A-1: a card save that started before a migration lands in the store, never in dashboard.json", async () => {
+  const f = await legacyProfile();
+  try {
+    const before = readFileSync(path.join(f.profile, "dashboard.json"), "utf8");
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    const saving = new LocalStore(f.profile).update(async (d) => {
+      calls++;
+      if (calls === 1) await gate; // still on dashboard.json when the change starts
+      return { ...d, projects: d.projects.map((c) => (c.id === "card-plain" ? { ...c, nextAction: "edited during migration" } : c)) };
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal((await migrate(f, "apply")).result, "created");
+    release();
+    const saved = await saving;
+    assert.equal(saved.projects.find((c) => c.id === "card-plain")?.nextAction, "edited during migration");
+    assert.equal(calls, 2, "the change is recomputed on the unified store");
+    assert.equal(readFileSync(path.join(f.profile, "dashboard.json"), "utf8"), before, "the retired file is untouched");
+    assert.equal(profileStore(f.profile)!.dashboard().projects.find((c) => c.id === "card-plain")?.nextAction, "edited during migration");
+    // A save pinned to the old revision is stale instead of silently re-applied.
+    const pinned = new LocalStore(f.profile).update((d) => d, "1999-01-01T00:00:00.000Z");
+    await assert.rejects(pinned, /STALE_DASHBOARD/);
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("round 2 A-1: dashboard.json saves wait for the migration lock and see the switch", async () => {
+  const f = await legacyProfile();
+  try {
+    const { acquireMigrationLock } = await import("../../src/shared/lib/store/unified-store");
+    const lock = acquireMigrationLock(f.profile);
+    assert.ok("release" in lock);
+    let done = false;
+    const saving = new LocalStore(f.profile)
+      .update((d) => ({ ...d, projects: d.projects.map((c) => (c.id === "card-plain" ? { ...c, nextAction: "after lock" } : c)) }))
+      .then((d) => ((done = true), d));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(done, false, "the save waits while the lock is held");
+    lock.release();
+    const saved = await saving;
+    assert.equal(saved.projects.find((c) => c.id === "card-plain")?.nextAction, "after lock");
+    assert.equal(card0(f).projects.find((c) => c.id === "card-plain")?.nextAction, "after lock");
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("round 2 A-2: after --accept-missing-run the workflow server opens and resumes the healthy runs", async () => {
+  const f = await legacyProfile();
+  try {
+    const runsDb = new (sqlite().DatabaseSync)(path.join(f.workflows, "runs.sqlite"));
+    runsDb.exec("INSERT INTO runs VALUES ('6f1d2c3b-0000-4000-8000-000000000001')");
+    runsDb.close();
+    const applied = await migrateStore({
+      mode: "apply", profile: f.profile, workflowRoot: f.workflows,
+      links: { [f.runs.ghost]: "card-plain", [f.runs.orphan]: "card-plain" },
+      acceptMissingRuns: ["6f1d2c3b-0000-4000-8000-000000000001"],
+    });
+    assert.equal(applied.result, "created");
+    const runtime = await WorkflowRuntime.open(f.workflows, { projects: new ProjectRegistry(f.profile) });
+    try {
+      const listed = (await runtime.list()).map((r) => r.runId).sort();
+      assert.deepEqual(listed, Object.values(f.runs).sort());
+      assert.equal((await runtime.get({ runId: f.runs.named })).status, "waiting");
+    } finally {
+      await runtime.close();
+    }
+    // The source keeps the accepted id (sources are never changed).
+    const check = new (sqlite().DatabaseSync)(path.join(f.workflows, "runs.sqlite"));
+    assert.ok(check.prepare("SELECT 1 FROM runs WHERE id=?").get("6f1d2c3b-0000-4000-8000-000000000001"));
+    check.close();
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a lock file whose pid is not written yet is not taken over; an old unreadable one is", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
+  try {
+    const { acquireMigrationLock, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const { utimesSync } = await import("node:fs");
+    await writeFile(migrationLockOf(root), ""); // another holder between create and write
+    const busy = acquireMigrationLock(root);
+    assert.ok("heldBy" in busy, "a fresh lock without a pid stays with its creator");
+    assert.equal(readFileSync(migrationLockOf(root), "utf8"), "", "and is not removed");
+    const old = new Date(Date.now() - 10_000);
+    utimesSync(migrationLockOf(root), old, old);
+    const taken = acquireMigrationLock(root);
+    assert.ok("release" in taken, "an abandoned unreadable lock is replaced");
+    taken.release();
+    assert.equal(existsSync(migrationLockOf(root)), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a lock whose holder finishes writing its pid between the two reads is kept", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
+  try {
+    const { acquireMigrationLock, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const { utimesSync, writeFileSync: write } = await import("node:fs");
+    const file = migrationLockOf(root);
+    await writeFile(file, "");
+    const old = new Date(Date.now() - 10_000);
+    utimesSync(file, old, old); // looks abandoned on the first read
+    const holderPid = process.pid; // a live holder
+    let reads = 0;
+    const read = (f: string) => {
+      reads++;
+      // The holder completes its write after the lock was judged abandoned, before the
+      // re-read that guards the removal.
+      if (reads === 2) write(f, JSON.stringify({ pid: holderPid }) + "\n");
+      return readFileSync(f, "utf8");
+    };
+    const result = acquireMigrationLock(root, (pid) => pid === holderPid, read);
+    assert.ok("heldBy" in result && result.heldBy === holderPid, "the finished holder keeps its lock");
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).pid, holderPid);
+    assert.ok(reads >= 3, "the lock was judged again instead of removed");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a dashboard.json save in progress never looks like a migration to the workflow server", async () => {
+  const f = await legacyProfile();
+  try {
+    const { acquireDashboardWriteLock, migrationHolder } = await import("../../src/shared/lib/store/unified-store");
+    const writing = acquireDashboardWriteLock(f.profile);
+    assert.ok("release" in writing);
+    try {
+      assert.equal(migrationHolder(f.profile), undefined);
+      assert.doesNotThrow(() => new ProjectRegistry(f.profile).assertNotMigrating());
+      const runtime = await WorkflowRuntime.open(f.workflows, { projects: new ProjectRegistry(f.profile) });
+      await runtime.close();
+    } finally {
+      writing.release();
+    }
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("apply waits for a dashboard.json save that is writing, then migrates", async () => {
+  const f = await legacyProfile();
+  try {
+    const { acquireDashboardWriteLock, dashboardWriteLockOf, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const writing = acquireDashboardWriteLock(f.profile);
+    assert.ok("release" in writing);
+    let finished = false;
+    const applying = migrate(f, "apply").then((r) => ((finished = true), r));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(finished, false, "apply waits while the save holds the write lock");
+    writing.release();
+    assert.equal((await applying).result, "created");
+    assert.equal(existsSync(dashboardWriteLockOf(f.profile)), false);
+    assert.equal(existsSync(migrationLockOf(f.profile)), false);
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("two acquirers reclaiming a dead holder's lock never both get it", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
+  try {
+    const { acquireMigrationLock, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const file = migrationLockOf(root);
+    const deadPid = 999_999;
+    await writeFile(file, JSON.stringify({ pid: deadPid }) + "\n");
+    const alive = (pid: number) => pid !== deadPid;
+    let b: ReturnType<typeof acquireMigrationLock> | undefined;
+    let reads = 0;
+    const read = (f: string) => {
+      reads++;
+      const text = readFileSync(f, "utf8");
+      // Right after A's last check before removing, B tries to reclaim and acquire.
+      if (reads === 2) b = acquireMigrationLock(root, alive);
+      return text;
+    };
+    const a = acquireMigrationLock(root, alive, read);
+    assert.ok(b, "B ran inside A's reclaim");
+    const holders = [a, b!].filter((l) => "release" in l);
+    assert.equal(holders.length, 1, "exactly one acquirer holds the lock");
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).pid, process.pid);
+    for (const l of holders) (l as { release(): void }).release();
+    assert.equal(existsSync(file), false);
+    assert.equal(existsSync(`${file}.reclaim`), false, "the reclaim guard is gone");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("apply releases both locks when it cannot create its scratch folder", async () => {
+  const f = await legacyProfile();
+  const saved = process.env.TMPDIR;
+  try {
+    const { dashboardWriteLockOf, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    process.env.TMPDIR = path.join(f.root, "missing-tmp");
+    await assert.rejects(migrate(f, "apply"), /ENOENT/);
+    assert.equal(existsSync(migrationLockOf(f.profile)), false);
+    assert.equal(existsSync(dashboardWriteLockOf(f.profile)), false);
+  } finally {
+    if (saved === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = saved;
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a reclaim guard left behind is reported, never removed automatically", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
+  try {
+    const { acquireMigrationLock, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const { utimesSync } = await import("node:fs");
+    const file = migrationLockOf(root);
+    const deadPid = 999_999;
+    const alive = (pid: number) => pid !== deadPid;
+    await writeFile(file, JSON.stringify({ pid: deadPid }) + "\n");
+    // A fresh guard: another reclaimer is working; this acquirer waits and removes nothing.
+    await writeFile(`${file}.reclaim`, "123\n");
+    const waiting = acquireMigrationLock(root, alive);
+    assert.ok("heldBy" in waiting);
+    assert.ok(existsSync(`${file}.reclaim`) && existsSync(file));
+    // An old guard: reported with its path, and still nothing is removed.
+    const old = new Date(Date.now() - 20_000);
+    utimesSync(`${file}.reclaim`, old, old);
+    assert.throws(() => acquireMigrationLock(root, alive), /LOCK_GUARD_STALE/);
+    assert.ok(existsSync(`${file}.reclaim`) && existsSync(file));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

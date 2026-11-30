@@ -1,0 +1,82 @@
+import { expect, test } from "@playwright/test";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { cleanProfile, closeApp, launchApp, makeProfile } from "./helpers";
+import { LocalStore } from "../../src/shared/lib/storage";
+import { migrateStore } from "../../src/app/cli/store-migrate";
+
+test("Blog projects show the actual draft photo and save freely written notes without a canonical article", async () => {
+  const profile = await makeProfile();
+  let app;
+  try {
+    for (const directory of ["drafts", "previews"]) await mkdir(path.join(profile, directory));
+    const draft = `## Actual draft\n\n![[vault/${path.basename(profile)}/previews/lunch.png]]\n`;
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/3VQAAAAASUVORK5CYII=", "base64");
+    await writeFile(path.join(profile, "previews/lunch.png"), png);
+    await writeFile(path.join(profile, "drafts/long.markup.md"), draft);
+    await writeFile(path.join(profile, "media-scenes.json"), JSON.stringify({ version: 1, scenes: [
+      { id: "lunch", source: "IMG_1000.JPG", preview: "previews/lunch.png", observed: "Lunch photo" },
+    ] }));
+    await writeFile(path.join(profile, "workflow.yaml"), `version: 1
+id: markdown-recall-fixture
+title: Markdown recall
+entry: recall
+steps:
+  - id: recall
+    title: 기억 메모
+    kind: task
+    instruction: 사진과 초안을 보며 메모한다.
+    inputs: [drafts/long.markup.md]
+    outputs: [context/recall-submitted.md]
+    completion: [작성자가 완료를 확인]
+    on: {done: $complete}
+`);
+    // A run needs an existing card. The card has no manuscript: recall comes before the article.
+    await new LocalStore(profile).update((d) => ({ ...d, projects: [{ id: "draft-without-canonical-article",
+      title: "Synthetic recall", date: "2026-11-01", stage: "idea", nextAction: "Read", publicURL: "", shared: false }] }));
+    await migrateStore({ mode: "apply", profile, workflowRoot: path.join(profile, "workflow-data") });
+    app = await launchApp(profile, true);
+    const page = await app.firstWindow();
+    const run = await page.evaluate((input) => window.reels!.workflow!.request("create", input), {
+      workspace: profile, definitionFile: "workflow.yaml", instructions: "Synthetic only",
+      projectId: "draft-without-canonical-article",
+      title: "Synthetic recall", trackedFiles: ["media-scenes.json", "drafts/long.markup.md"],
+    });
+    // The card's progress and the workbench name the same run.
+    const progress = await page.evaluate(() => window.reels!.projects!.progress!());
+    expect(progress?.progress.find((p) => p.projectId === "draft-without-canonical-article")?.runId).toBe(run.runId);
+    await page.getByRole("button", { name: "블로그", exact: true }).click();
+    const waiting = page.getByRole("region", { name: "기억 메모 대기" });
+    await expect(waiting.getByRole("article", { name: "Synthetic recall" })).toBeVisible();
+    await waiting.getByRole("button", { name: "기억 메모 열기" }).click();
+    const board = page.getByRole("region", { name: "블로그 기억 작업판" });
+    await expect(board.getByRole("heading", { name: "Actual draft" })).toBeVisible();
+    const photo = board.getByRole("img", { name: "lunch.png" });
+    await expect.poll(() => photo.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(1);
+
+    const note = "기억 메모\n\n- 줄바꿈 유지 🌹\n";
+    await board.getByRole("textbox", { name: "기억 메모" }).fill(note);
+    await board.getByRole("button", { name: "메모 저장" }).click();
+    await expect(board.getByText("저장된 메모")).toBeVisible();
+    expect(await readFile(path.join(profile, "context/recall.md"), "utf8")).toBe(note);
+    await expect(readFile(path.join(profile, "context/recall-submitted.md"))).rejects.toMatchObject({ code: "ENOENT" });
+    const current = await page.evaluate((runId) => window.reels!.workflow!.request("get", { runId }), run.runId);
+    expect(current.task.taskId).toBe(run.task.taskId);
+    expect(current.stepId).toBe("recall");
+    await page.getByRole("button", { name: "워크플로", exact: true }).click();
+    await expect(page.getByRole("textbox", { name: "기억 메모" })).toHaveValue(note);
+    await page.getByRole("button", { name: "블로그", exact: true }).click();
+
+    await writeFile(path.join(profile, "context/recall.md"), "parallel edit");
+    await board.getByRole("textbox", { name: "기억 메모" }).fill("new note");
+    await board.getByRole("button", { name: "메모 저장" }).click();
+    await expect(board.getByRole("alert")).toContainText("메모가 다른 곳에서 바뀌었어요");
+    expect(await readFile(path.join(profile, "context/recall.md"), "utf8")).toBe("parallel edit");
+    expect(await readFile(path.join(profile, "drafts/long.markup.md"), "utf8")).toBe(draft);
+    await board.getByRole("textbox", { name: "기억 메모" }).fill(note);
+    await expect(board.getByRole("button", { name: "메모 저장" })).toBeDisabled();
+  } finally {
+    await closeApp(app);
+    await cleanProfile(profile);
+  }
+});

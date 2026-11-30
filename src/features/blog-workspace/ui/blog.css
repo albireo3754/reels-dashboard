@@ -675,3 +675,19 @@
   margin: var(--space-1) 0 0;
   padding-left: 1.2em;
 }
+
+.blog-recall-projects {
+  margin-bottom: 24px;
+}
+
+.blog-recall-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.blog-recall-heading h3 {
+  margin: 0;
+}

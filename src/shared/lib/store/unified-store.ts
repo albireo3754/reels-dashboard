@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { sqlite } from "./sqlite";
@@ -18,12 +18,21 @@ export const storeFileOf = (profile: string) => path.join(profile, STORE_FILE);
 /** True once `reels store migrate --apply` (or a fresh install) created the store. */
 export const hasStore = (profile: string) => existsSync(storeFileOf(profile));
 
+/** Meta key: the run IDs a migration accepted as unreadable (see store-migrate --accept-missing-run). */
+export const ACCEPTED_MISSING_RUNS_META = "migration_accepted_missing_runs";
 /**
  * The profile's migration lock: `reels store migrate --apply` holds it from before its writer
  * check until reels.sqlite is in place, and the workflow server refuses to start while it is
- * held (each side writes its own mark first, then checks the other's).
+ * held (each side writes its own mark first, then checks the other's). Only the migrator takes it.
  */
 export const migrationLockOf = (profile: string) => path.join(profile, `${STORE_FILE}.migrate-lock`);
+/**
+ * The dashboard.json write lock: a LocalStore save holds it for its final check and write, and
+ * `reels store migrate --apply` holds it (after the migration lock) until reels.sqlite is in
+ * place. A save that finds the migration lock held lets go and waits, so the two never wait on
+ * each other, and an ordinary save never looks like a migration to the workflow server.
+ */
+export const dashboardWriteLockOf = (profile: string) => path.join(profile, "dashboard.json.write-lock");
 
 const pidAlive = (pid: number) => {
   try {
@@ -34,27 +43,103 @@ const pidAlive = (pid: number) => {
   }
 };
 
-/** The pid of a live process holding the migration lock, if any. */
-export function migrationHolder(profile: string, alive: (pid: number) => boolean = pidAlive): number | undefined {
+function lockHolder(file: string, alive: (pid: number) => boolean): number | undefined {
   let pid: number;
   try {
-    pid = Number((JSON.parse(readFileSync(migrationLockOf(profile), "utf8")) as { pid?: unknown }).pid);
+    pid = Number((JSON.parse(readFileSync(file, "utf8")) as { pid?: unknown }).pid);
   } catch {
     return undefined;
   }
   return Number.isInteger(pid) && pid > 0 && alive(pid) ? pid : undefined;
 }
 
+/** The pid of a live process holding the migration lock, if any. */
+export function migrationHolder(profile: string, alive: (pid: number) => boolean = pidAlive): number | undefined {
+  return lockHolder(migrationLockOf(profile), alive);
+}
+
+/** How long a lock file without a readable pid is taken to be still being written. */
+const LOCK_WRITE_WINDOW_MS = 2_000;
+const readLockText = (file: string): string | undefined => {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return undefined;
+  }
+};
+const recentlyWritten = (file: string) => {
+  try {
+    return Date.now() - statSync(file).mtimeMs < LOCK_WRITE_WINDOW_MS;
+  } catch {
+    return false;
+  }
+};
+
+type Lock = { release(): void } | { heldBy: number };
+
+/** A reclaim guard older than this was left by a reclaimer that died; a reclaim takes milliseconds. */
+const RECLAIM_GUARD_STALE_MS = 10_000;
 /**
- * Takes the migration lock for this process. Returns the live holder's pid instead when another
- * process has it; a lock left by a dead process is replaced.
+ * Removes an abandoned lock file under `<file>.reclaim`, if the file still has the content that
+ * was judged abandoned. Without the guard (another reclaimer has it) it does nothing; the caller
+ * judges the lock again. A guard left behind is never removed automatically: deleting it cannot
+ * be told apart from deleting a reclaimer's fresh guard, so it is reported instead.
  */
+function reclaim(file: string, judged: string, read: (file: string) => string | undefined) {
+  const guard = `${file}.reclaim`;
+  try {
+    writeFileSync(guard, `${process.pid}\n`, { flag: "wx", mode: 0o600 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    let age = 0;
+    try {
+      age = Date.now() - statSync(guard).mtimeMs;
+    } catch {
+      return; // gone already: judge again
+    }
+    if (age > RECLAIM_GUARD_STALE_MS)
+      throw new Error(
+        `LOCK_GUARD_STALE: ${guard}가 남아 있어요. 실행 중인 reels·앱 프로세스가 없는지 확인한 뒤 이 파일을 지우고 다시 시도해주세요.`,
+      );
+    return;
+  }
+  try {
+    if (read(file) === judged) rmSync(file, { force: true });
+  } finally {
+    rmSync(guard, { force: true });
+  }
+}
+
+/** Takes the profile's migration lock (see migrationLockOf and acquireLockFile). */
 export function acquireMigrationLock(
   profile: string,
   alive: (pid: number) => boolean = pidAlive,
-): { release(): void } | { heldBy: number } {
-  const file = migrationLockOf(profile);
-  for (let attempt = 0; attempt < 2; attempt++) {
+  read: (file: string) => string | undefined = readLockText,
+): Lock {
+  return acquireLockFile(migrationLockOf(profile), alive, read);
+}
+
+/** Takes the profile's dashboard.json write lock (see dashboardWriteLockOf and acquireLockFile). */
+export function acquireDashboardWriteLock(profile: string, alive: (pid: number) => boolean = pidAlive): Lock {
+  return acquireLockFile(dashboardWriteLockOf(profile), alive, readLockText);
+}
+
+/**
+ * Takes a pid lock file for this process. Returns the live holder's pid instead when another
+ * process has it; a lock left by a dead process is replaced.
+ *
+ * The holder and the "still being written" state are judged from one read of the file. An
+ * abandoned lock is removed only by a reclaimer holding `<file>.reclaim` (created with wx), and
+ * only if the file still has the content judged abandoned. Nobody can replace the lock file
+ * while it exists except through that guard, so a second reclaimer cannot slip a fresh lock in
+ * between the check and the removal. `read` exists for tests that interleave other acquirers.
+ */
+function acquireLockFile(
+  file: string,
+  alive: (pid: number) => boolean,
+  read: (file: string) => string | undefined,
+): Lock {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       writeFileSync(file, JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString() }) + "\n", {
         flag: "wx",
@@ -62,18 +147,27 @@ export function acquireMigrationLock(
       });
       return {
         release: () => {
-          if (migrationHolder(profile, () => true) === process.pid) rmSync(file, { force: true });
+          if (lockHolder(file, () => true) === process.pid) rmSync(file, { force: true });
         },
       };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const holder = migrationHolder(profile, alive);
-      if (holder !== undefined) return { heldBy: holder };
-      rmSync(file, { force: true });
+      const text = read(file);
+      if (text === undefined) continue; // released meanwhile: try to create it again
+      let pid = Number.NaN;
+      try {
+        pid = Number((JSON.parse(text) as { pid?: unknown }).pid);
+      } catch {
+        // No pid yet: the holder may be between creating the file and writing it.
+      }
+      if (Number.isInteger(pid) && pid > 0) {
+        if (alive(pid)) return { heldBy: pid };
+      } else if (recentlyWritten(file)) return { heldBy: -1 };
+      // Abandoned (dead holder, or unreadable for longer than a write takes).
+      reclaim(file, text, read);
     }
   }
-  const holder = migrationHolder(profile, alive);
-  return { heldBy: holder ?? -1 };
+  return { heldBy: lockHolder(file, alive) ?? -1 };
 }
 
 export interface OutputRecord {
@@ -202,6 +296,11 @@ export class UnifiedStore {
     }
   }
 
+  /** Runs `reels store migrate --accept-missing-run` left out: listed in runs.sqlite, no engine state. */
+  acceptedMissingRuns(): Set<string> {
+    const value = this.meta(ACCEPTED_MISSING_RUNS_META);
+    return new Set(value === undefined ? [] : (JSON.parse(value) as string[]));
+  }
   meta(key: string): string | undefined {
     const row = this.db.prepare("SELECT value FROM meta WHERE key=?").get(key) as Row | undefined;
     return row ? String(row.value) : undefined;
