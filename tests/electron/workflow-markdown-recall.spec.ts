@@ -1,13 +1,15 @@
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { expect, test } from "@playwright/test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { cleanProfile, closeApp, launchApp, makeProfile } from "./helpers";
+import { cleanProfile, closeApp, launchApp, makeProfile, mcpUrl } from "./helpers";
 import { LocalStore } from "../../src/shared/lib/storage";
 import { migrateStore } from "../../src/app/cli/store-migrate";
 
 test("Blog projects show the actual draft photo and save freely written notes without a canonical article", async () => {
   const profile = await makeProfile();
   let app;
+  let client: Client | undefined;
   try {
     for (const directory of ["drafts", "previews"]) await mkdir(path.join(profile, directory));
     const draft = `## Actual draft\n\n![[vault/${path.basename(profile)}/previews/lunch.png]]\n`;
@@ -35,7 +37,7 @@ steps:
     await new LocalStore(profile).update((d) => ({ ...d, projects: [{ id: "draft-without-canonical-article",
       title: "Synthetic recall", date: "2026-11-01", stage: "idea", nextAction: "Read", publicURL: "", shared: false }] }));
     await migrateStore({ mode: "apply", profile, workflowRoot: path.join(profile, "workflow-data") });
-    app = await launchApp(profile, true);
+    app = await launchApp(profile, false, { REELS_PHOTOS_DEMO_QA: "1" });
     const page = await app.firstWindow();
     const run = await page.evaluate((input) => window.reels!.workflow!.request("create", input), {
       workspace: profile, definitionFile: "workflow.yaml", instructions: "Synthetic only",
@@ -57,7 +59,7 @@ steps:
     const note = "기억 메모\n\n- 줄바꿈 유지 🌹\n";
     await board.getByRole("textbox", { name: "기억 메모" }).fill(note);
     await board.getByRole("button", { name: "메모 저장" }).click();
-    await expect(board.getByText("저장된 메모")).toBeVisible();
+    await expect(board.getByText("저장된 메모", { exact: true })).toBeVisible();
     expect(await readFile(path.join(profile, "context/recall.md"), "utf8")).toBe(note);
     await expect(readFile(path.join(profile, "context/recall-submitted.md"))).rejects.toMatchObject({ code: "ENOENT" });
     const current = await page.evaluate((runId) => window.reels!.workflow!.request("get", { runId }), run.runId);
@@ -67,15 +69,40 @@ steps:
     await expect(page.getByRole("textbox", { name: "기억 메모" })).toHaveValue(note);
     await page.getByRole("button", { name: "블로그", exact: true }).click();
 
+    client = new Client({ name: "blog-v3-recall-qa", version: "1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL("/workflow/mcp", mcpUrl(profile))));
+    const args = { runId: run.runId, taskId: run.task.taskId };
+    const read = await client.callTool({ name: "reels_workflow_recall-read", arguments: args });
+    expect(read.isError, JSON.stringify(read.content)).not.toBe(true);
+    const { revision, noteLength } = read.structuredContent as { revision: string; noteLength: number };
+    const append = (value: Record<string, unknown>) =>
+      client!.callTool({ name: "reels_workflow_recall-append", arguments: { ...args, revision, noteLength, ...value } });
+    const speech = "맛은 달았고, 사진 순서는 바꿔줘.";
+    const appended = note + "\n" + speech;
+    expect((await append({ text: speech, submit: true })).isError).toBe(true);
+    expect((await append({ text: speech, taskId: "old-task" })).isError).toBe(true);
+    const first = await Promise.all([append({ text: speech }), append({ text: speech })]);
+    expect(first.every((result) => result.isError !== true)).toBe(true);
+    expect(first.filter((result) => (result.structuredContent as { alreadySaved?: boolean } | undefined)?.alreadySaved === true)).toHaveLength(1);
+    expect((await append({ text: "서로 다른 동시 메모" })).isError).toBe(true);
+    expect(await readFile(path.join(profile, "context/recall.md"), "utf8")).toBe(appended);
+    await board.getByRole("button", { name: "저장된 메모 새로고침" }).click();
+    await expect(board.getByRole("textbox", { name: "기억 메모" })).toHaveValue(appended);
+    await expect(readFile(path.join(profile, "context/recall-submitted.md"))).rejects.toMatchObject({ code: "ENOENT" });
+    const afterAppend = await page.evaluate((runId) => window.reels!.workflow!.request("get", { runId }), run.runId);
+    expect(afterAppend.task?.taskId).toBe(run.task.taskId);
+
     await writeFile(path.join(profile, "context/recall.md"), "parallel edit");
     await board.getByRole("textbox", { name: "기억 메모" }).fill("new note");
+    await expect(board.getByRole("button", { name: "저장된 메모 새로고침" })).toBeDisabled();
     await board.getByRole("button", { name: "메모 저장" }).click();
     await expect(board.getByRole("alert")).toContainText("메모가 다른 곳에서 바뀌었어요");
     expect(await readFile(path.join(profile, "context/recall.md"), "utf8")).toBe("parallel edit");
     expect(await readFile(path.join(profile, "drafts/long.markup.md"), "utf8")).toBe(draft);
-    await board.getByRole("textbox", { name: "기억 메모" }).fill(note);
+    await board.getByRole("textbox", { name: "기억 메모" }).fill(appended);
     await expect(board.getByRole("button", { name: "메모 저장" })).toBeDisabled();
   } finally {
+    await client?.close();
     await closeApp(app);
     await cleanProfile(profile);
   }

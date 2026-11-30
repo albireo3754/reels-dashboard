@@ -67,6 +67,21 @@ export function RecallWorkspace({ runId, taskId, onDirtyChange }: Task & {
     };
   }, [dirty, onDirtyChange]);
 
+  async function refresh() {
+    if (dirty || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const result: Workspace = await workflowCall("recall-read", { runId, taskId });
+      setWorkspace(result);
+      setText(result.text);
+    } catch (error) {
+      setError(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function save() {
     if (!workspace || saving || !dirty) return;
     setSaving(true);
@@ -94,10 +109,11 @@ export function RecallWorkspace({ runId, taskId, onDirtyChange }: Task & {
           </section>
           <section className="workflow-recall-note">
             <label htmlFor={noteId}>기억 메모</label>
-            <textarea id={noteId} value={text} maxLength={200_000}
+            <textarea id={noteId} value={text} maxLength={200_000} disabled={saving}
               onChange={(event) => setText(event.target.value)} />
             <div className="workflow-recall-actions">
               <button type="button" onClick={() => void save()} disabled={!dirty || saving}>메모 저장</button>
+              <button type="button" onClick={() => void refresh()} disabled={dirty || saving}>저장된 메모 새로고침</button>
               <span role="status">{saving ? "저장 중…" : dirty ? "저장할 변경이 있어요" : "저장된 메모"}</span>
             </div>
           </section>
