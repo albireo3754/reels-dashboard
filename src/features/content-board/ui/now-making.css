@@ -54,4 +54,4 @@
   overflow-wrap: anywhere;
 }
 .now-making-label { color: var(--color-text-subtle); font-size: var(--text-xs); font-weight: var(--weight-semibold); }
-.now-making-run { margin: 0; overflow-wrap: anywhere; }
+.now-making-card .project-run { margin: 0; }
