@@ -26,7 +26,7 @@ import { errorMessage } from "../../shared/lib/errors";
 import { localPathSchema } from "../../shared/local-resources";
 import { LocalStore, StoreUnreadable } from "../../shared/lib/storage";
 import { engines, version } from "../../../package.json";
-import { agentGuide } from "./agent-guide";
+import { agentGuide, agentTopics } from "./agent-guide";
 import {
   autopilotCommand,
   autopilotHelp,
@@ -907,7 +907,8 @@ type Builtin = {
   run(args: string[], context: BuiltinContext): Promise<Success> | Success;
 };
 /** `reels help <topic>`: help that belongs to no command. `plain` asks for text. */
-type HelpTopic = { name: string; run(plain: boolean): Success };
+/** `args` are the words after the topic name, such as the id in `reels help agent <topic>`. */
+type HelpTopic = { name: string; run(plain: boolean, args: string[]): Success };
 
 /** The help text of a result, as text for people when asked for. */
 function asText(result: Success, plain: boolean): Success {
@@ -930,10 +931,10 @@ Render:  reels start-render --project-id <id> --expected-updated-at <rev> --targ
 Resume:  reels get-render-job --job-id <id> --wait
 Any:     reels call <tool> --input - < input.json
 Copy:    reels prepare-media --list | reels prepare-media --help
-No app:  reels report (progress as one HTML file) | reels collect-instagram-insights --source manual | reels blog-outreach --help
+No app:  reels report | autopilot | blog-outreach | store | collect-instagram-insights   (each: --help)
 Env:     REELS_USER_DATA selects the app profile.
 Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first.
-Agents: reels help agent prints the usage guide for this version.`;
+Agents: reels help agent (core guide and topic list), then reels help agent <topic> for your job.`;
 const helpFlag = {
   name: "--help",
   aliases: ["-h"],
@@ -1118,16 +1119,52 @@ const storeBuiltin = {
 } satisfies Builtin;
 export const helpTopics: readonly HelpTopic[] = [
   { name: "exit-codes", run: exitCodeHelp },
-  {
-    name: "agent",
-    run: (plain) => {
-      const { guide, name } = agentGuide();
-      // The Markdown guide as it is: it already reads as text.
-      if (plain) return { data: null, raw: guide };
-      return { data: { guide, name, version } };
-    },
-  },
+  { name: "agent", run: agentHelp },
 ];
+const agentHelpUsage = "reels help agent [<topic>]";
+
+/**
+ * `reels help agent`: the core guide and the list of topic guides; `reels help agent
+ * <topic>`: the guide for one job. Both are the Markdown text as it is under --plain.
+ */
+function agentHelp(plain: boolean, args: string[]): Success {
+  const { guide, name } = agentGuide();
+  const topics = agentTopics();
+  if (args.length > 1)
+    throw new CliError("USAGE", "reels help agent takes at most one topic.", {
+      usage: agentHelpUsage,
+    });
+  if (args.length === 0) {
+    if (plain) return { data: null, raw: guide };
+    return {
+      data: {
+        guide,
+        name,
+        version,
+        topics: topics.map(({ id, title, summary }) => ({
+          id,
+          title,
+          summary,
+          command: `reels help agent ${id}`,
+        })),
+      },
+    };
+  }
+  const topic = topics.find(({ id }) => id === args[0]);
+  if (!topic)
+    throw new CliError(
+      "USAGE",
+      `Unknown agent guide topic: ${args[0]}. Topics: ${topics.map(({ id }) => id).join(", ")}.`,
+      {
+        didYouMean: closest(args[0], topics.map(({ id }) => id)),
+        usage: agentHelpUsage,
+      },
+    );
+  if (plain) return { data: null, raw: topic.guide };
+  return {
+    data: { topic: topic.id, title: topic.title, guide: topic.guide, name, version },
+  };
+}
 const helpUsage = "reels help [--plain] [<topic|command|tool>]";
 const helpCommand = {
   name: "help",
@@ -1141,7 +1178,7 @@ const helpCommand = {
   run: async (argv, { route }) => {
     const { plain, rest: args } = takePlain(argv, helpUsage);
     const topic = helpTopics.find(({ name }) => name === args[0]);
-    if (topic) return topic.run(plain);
+    if (topic) return topic.run(plain, args.slice(1));
     // People asking about one tool get the full detail of `reels tools --plain <tool>`.
     const tool = plain && args.length === 1 ? resolveTool(args[0]) : undefined;
     if (tool) return { data: null, raw: plainToolDetail(tool) };
