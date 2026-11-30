@@ -27,7 +27,7 @@ test("the reels being edited right now sit above the board with their next step"
 
   const section = page.getByTestId("now-making");
   await expect(section.getByRole("heading", { name: /지금 제작 중/ })).toBeVisible();
-  const cards = section.getByRole("article");
+  const cards = section.getByRole("listitem");
   await expect(cards).toHaveCount(2);
   await expect(cards.nth(0)).toContainText("축제 아이스크림 가게");
   await expect(cards.nth(0)).toContainText("릴스");
