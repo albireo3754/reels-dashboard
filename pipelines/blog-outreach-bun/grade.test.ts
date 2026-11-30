@@ -37,7 +37,7 @@ function deps(gradeApi: string | undefined = "openai", env: Record<string, strin
     dbFile,
     commentsFile: path.join(root, "blog-comments.json"),
     open: openDb,
-    config: { file: "-", kakaoCli: "/fake/kakao", asideCli: "/fake/aside", naverBlogId: "example_owner", asideAccount: "a", asideProfile: "p", asideModelFile: "/m", model: "m", gradeApi },
+    config: { file: "-", kakaoCli: "/fake/kakao", asideCli: "/fake/aside", naverBlogId: "example_owner", asideProfile: "p", asideModelFile: "/m", model: "m", fallbackModel: "m", gradeApi },
     now: () => NOW,
     randrange: () => 0,
     sleep: async () => {},
