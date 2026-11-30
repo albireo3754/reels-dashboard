@@ -1,6 +1,6 @@
 import { constants } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, open } from "node:fs/promises";
+import { lstat, mkdir, open, unlink } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { parseEnv } from "node:util";
@@ -9,6 +9,8 @@ import type { MeetingCredit, MeetingProvider } from "../shared/meeting-notes";
 // Weekly console sync + 1-day buffer; local reservations & usage settlements track interim spend.
 const MAX_AGE = 8 * 24 * 60 * 60 * 1000;
 const MICRO_USD = 1_000_000;
+/** macOS open(2) flag: take an exclusive flock atomically with the open. Not in node:fs constants. */
+const O_EXLOCK = 0x20;
 const providerList = ["openai", "claude"] as const;
 const keyName = { openai: "OPENAI_API_KEY", claude: "ANTHROPIC_API_KEY" } as const;
 const scopeName = { openai: "OPENAI_BASE_URL", claude: "ANTHROPIC_BASE_URL" } as const;
@@ -81,7 +83,8 @@ export class MeetingCreditGuard {
       journal: path.join(this.root, "meeting-credit-reservations.jsonl"),
     };
   }
-  private async inspect(provider: MeetingProvider) {
+  /** `optIn` lets another feature with its own switch share this ledger and its checks. */
+  private async inspect(provider: MeetingProvider, optIn = this.env.REELS_MEETING_API_ENABLED === "1") {
     const now = this.now();
     const { observations, journal } = this.files();
     const data = await readPrivateFile(observations, 16_384).then(s => JSON.parse(s)).catch(() => null);
@@ -123,7 +126,7 @@ export class MeetingCreditGuard {
     const usable = Math.max(0, Math.floor(observation.remainingUsd * MICRO_USD) - spend);
     const reserve = Math.ceil(observation.totalUsd * MICRO_USD / 10);
     const key = await meetingApiKey(provider, this.env);
-    const enabled = Boolean(this.env.REELS_MEETING_API_ENABLED === "1" &&
+    const enabled = Boolean(optIn &&
       observation.exclusiveSpend && key && usable > reserve);
     const credit: MeetingCredit = {
       provider, status: spend > 0 ? "estimated" : "snapshot", enabled,
@@ -152,10 +155,36 @@ export class MeetingCreditGuard {
       return true;
     } finally { await handle.close(); }
   }
-  reserveLease(provider: MeetingProvider, upperUsd: number): Promise<{ key: string; id: string } | undefined> {
-    const operation = this.queue.then(async () => {
+  /**
+   * Check and append under a lock: the blog CLI is a second process on the same ledger. On macOS the
+   * kernel holds it (O_EXLOCK) and drops it when the process dies, so nothing is ever removed by hand.
+   * Elsewhere an exclusive file is used and a leftover one keeps the API off (fails closed).
+   */
+  private async locked<T>(work: () => Promise<T>): Promise<T | undefined> {
+    const file = path.join(this.root, "meeting-credit.lock");
+    await mkdir(this.root, { recursive: true, mode: 0o700 });
+    const kernel = process.platform === "darwin";
+    const flags = kernel
+      ? constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW | constants.O_NONBLOCK | O_EXLOCK
+      : "wx";
+    for (let attempt = 0; attempt < 100; attempt++) {
+      const handle = await open(file, flags, 0o600).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "EAGAIN" || error.code === "EEXIST") return undefined;
+        throw error;
+      });
+      if (handle) {
+        try { return await work(); } finally {
+          await handle.close();
+          if (!kernel) await unlink(file).catch(() => {});
+        }
+      }
+      await new Promise(done => setTimeout(done, 50));
+    }
+  }
+  reserveLease(provider: MeetingProvider, upperUsd: number, optIn?: boolean): Promise<{ key: string; id: string } | undefined> {
+    const operation = this.queue.then(() => this.locked(async () => {
       if (!validUsd(upperUsd) || upperUsd <= 0) return;
-      const { credit, key, usable, reserve } = await this.inspect(provider);
+      const { credit, key, usable, reserve } = await this.inspect(provider, optIn);
       const microUsd = Math.ceil(upperUsd * MICRO_USD);
       if (!credit.enabled || !key || usable === undefined || reserve === undefined ||
         usable - microUsd <= reserve) return;
@@ -163,7 +192,7 @@ export class MeetingCreditGuard {
       const wrote = await this.appendJournal({ type: "reserve", id, provider, microUsd, at: this.now() });
       if (!wrote) return;
       return { key, id };
-    });
+    }));
     this.queue = operation.then(() => {}, () => {});
     return operation.catch(() => undefined);
   }

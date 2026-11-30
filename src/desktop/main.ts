@@ -56,6 +56,7 @@ import {
 import os from "node:os";
 import { syncSnapshot } from "./sync";
 import { MeetingCreditGuard } from "./meeting-credit";
+import { createSuggestApi } from "./suggest-api";
 import { callShortsSource } from "./call-shorts";
 import { MeetingNotes, meetingContext } from "./meeting-notes";
 import { callNotesPrefixSchema, recentNotesRecordings, withImportedCallNotes } from "./notes-recordings";
@@ -222,10 +223,13 @@ async function awaitReady() {
   const demo = createDemoBridge();
   const agentSession = new AgentSession();
   const inputForms = new InputFormWindows(backgroundQA);
+  // One credit ledger for meeting notes and inline suggestions, so reservations stay serialized.
+  const creditGuard = new MeetingCreditGuard(root);
   // Embedded workflow server: started before anything reads REELS_WORKFLOW_URL.
   const workflowHost = new DesktopWorkflowHost({
     webRoot: path.join(app.getAppPath(), "dist"),
     openForm: (formId) => inputForms.open({ formId }),
+    suggestApi: createSuggestApi(creditGuard),
   });
   const workflowStatus = await workflowHost.start();
   if (workflowStatus.message)
@@ -842,7 +846,7 @@ async function awaitReady() {
         throw new Error("Untrusted IPC sender");
       return fn(...args);
     });
-  const meeting = new MeetingNotes(new MeetingCreditGuard(root));
+  const meeting = new MeetingNotes(creditGuard);
   if (!fixture && process.platform === "darwin") {
     let transcribingEpisode = false;
     // QA only (`tests/electron/episode-api-transcript.spec.ts`): the file holds what OpenAI

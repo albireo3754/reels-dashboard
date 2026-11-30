@@ -140,6 +140,8 @@ export class CodexExecutor {
     string,
     { controller: AbortController; promise: Promise<void> }
   >();
+  /** Desktop only: API-credit path for inline suggestions; an undefined result means "use Codex". */
+  suggestApi?: (input: z.infer<typeof inlineSuggestInput>, signal: AbortSignal) => Promise<unknown>;
   /** In-flight synchronous inline suggestions; aborted on close. */
   private suggesting = new Set<AbortController>();
   constructor(
@@ -252,6 +254,8 @@ export class CodexExecutor {
       reasoningEnv: string;
       defaultReasoning: z.infer<typeof reasoningEffort>;
       finish: (output: unknown) => P;
+      /** Tried once before Codex, inside the same budget, timeout and abort signal. */
+      first?: (signal: AbortSignal) => Promise<unknown>;
     },
   ) {
     if (this.suggesting.size >= 4) throw new Error(call.busyMessage);
@@ -277,9 +281,11 @@ export class CodexExecutor {
     this.suggesting.add(controller);
     const job: SdkJob = { ...this.job(call.kind), id: input.id, role: call.kind };
     try {
+      let output = await call.first?.(controller.signal);
+      if (output !== undefined) job.authModes.push("api-key");
       const workspace = path.join(this.root, call.kind);
-      await mkdir(workspace, { recursive: true, mode: 0o700 });
-      const output = await this.generate(
+      if (output === undefined) await mkdir(workspace, { recursive: true, mode: 0o700 });
+      output ??= await this.generate(
         job,
         call.prompt(),
         call.schema(),
@@ -331,6 +337,7 @@ export class CodexExecutor {
       reasoningEnv: "REELS_SUGGEST_REASONING_EFFORT",
       defaultReasoning: "low",
       finish: (output) => ({ suggestions: cleanSuggestions(output, input) }),
+      first: this.suggestApi && ((signal) => this.suggestApi!(input, signal)),
     });
   }
   /**

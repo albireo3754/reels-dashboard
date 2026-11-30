@@ -47,6 +47,19 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 - 선정 뒤 Aside(`aside exec --account … --profile … -m <모델> <지시>`)가 글 하나를 처리하고, 마지막 JSON 줄만 결과로 읽는다. 댓글은 재열기·작성자·전문 일치가 모두 확인될 때만 완료로 보고, 확인이 안 되면 읽기 전용 재확인을 한 번 더 한다. 확인된 댓글만 `reels create-blog-comment --input -`로 앱에 기록한다(`REELS_CLI` → `~/.local/bin/reels`). Aside가 손대지 않고 끝낸 글은 제외(`filtered`)하고 다음 후보로, 한 회차에 최대 3건.
 - 출력은 run.py와 같다. 멈춤(`Stop`)은 그 문구 + exit 1, 예상 밖 오류는 DB 폴더 `workflow-errors.log`에 스택을 남기고 `처리 중단 (<예외>: <메시지 120자>). 상세: <로그>. 자동 재시도 금지.` + exit 1.
 
+## 채점의 API 크레딧 경로 (grade, 선택 · 기본 꺼짐)
+
+`grade <토큰>`은 평가표 한 장의 채점을 API 1회로 대신한다. **vote는 하지 않는다.** 항상 exit 0으로 JSON 한 줄을 낸다: `{"ok": true, "grades": "54E 00H"}` 또는 `{"ok": false, "fallback": "<off|no-ballot|expired|already-tried|credit|http NNN|network|bad-response|error>"}`. `ok`가 아니면 지금처럼 에이전트가 직접 채점한다.
+
+- 켜는 조건(모두): `workflow-config.json`의 `"gradeApi": "openai"` 또는 `"claude"`(환경변수 `REELS_OUTREACH_GRADE_API`가 우선), 앱과 같은 크레딧 보호(공식 키, 8일 안의 잔액 관측, `exclusiveSpend: true`, 10% 예비분, [회의록 문서](../../docs/meeting-notes.md)). 켜져 있을 때 만든 평가표만 채점할 수 있다(글 카드를 평가표 파일에 함께 저장).
+- 평가표 하나당 제공자 하나에 한 번만 보낸다(`graded-<토큰>` 표시). 재시도 없음. 전송 내용은 공개 글 카드(번호·제목·발췌·영상 수)와 채점 지시뿐이고 카톡 원문·계정 설정은 보내지 않는다.
+- 잔액 장부는 앱과 같은 파일이며 `meeting-credit.lock`으로 두 프로세스의 예약을 직렬화한다. 설치된 앱도 이 변경을 담은 빌드여야 양쪽이 잠금을 지킨다.
+- 에이전트 단계는 그대로 필요하다. 줄어드는 것은 에이전트의 채점 판단이고, 에이전트 실행 비용 자체가 없어지지는 않는다.
+
+워크플로우 노드 지시에 넣을 문구(채점 부분만 교체):
+
+> 이번 start의 실제 출력이 vote JSON일 때만, 먼저 CLI grade <vote 토큰>을 1회 실행한다. 출력이 ok=true면 그 grades를 그대로 써서 CLI vote <토큰> <grades>를 1회 실행하고 다시 채점하지 않는다. ok=false이거나 출력을 읽을 수 없거나 명령이 실패하면 grade를 다시 실행하지 말고, 공개 글을 직접 평가해 CLI vote <토큰> <점수들>을 1회 실행한다(맛집·릴스 두 점수가 모두 0점인 글은 00E 금지, 반드시 00H 또는 00A).
+
 ## 주간 이웃 동기화 (neighbor-sync, neighbor_sync.py와 대응)
 
 - Aside가 이웃관리의 서로이웃 목록과 보낸 신청 목록을 읽기 전용으로 끝까지 읽고 마지막 `{"mutual"…` JSON 줄을 남긴다. `--from-file`이면 저장된 출력을 쓰고 Aside를 부르지 않는다.
