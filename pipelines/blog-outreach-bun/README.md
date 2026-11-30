@@ -25,7 +25,7 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 | `result`(별칭 `finish`) `--action-id ID --result R [--comment-file F] [--neighbor-status S] [--note T]` | `outreach.py result` | `{"action_id", "action_result"}` |
 | `neighbor --blog-id ID --status S` | `outreach.py neighbor` | `{"blog_id", "neighbor_status"}` |
 | `export posts\|actions\|blacklist` | 분석·이웃 블랙리스트 뷰 | 뷰 한 행당 JSON 한 줄(읽기 전용 연결) |
-| `start <예약 시각\|manual\|dry-run>` | `run.py start` | 평문 한 줄(평가표면 JSON 한 줄) |
+| `start <예약 시각\|manual\|dry-run>` (또는 `--at`·`--scheduled-at <값>`, 둘 이상 주면 exit 2) | `run.py start` | 평문 한 줄(평가표면 JSON 한 줄) |
 | `vote <토큰> <점수들...>` | `run.py vote` | 평문 한 줄 |
 | `neighbor-sync [--dry-run] [--from-file F]` | `neighbor_sync.py` | `{"ok": true, "dry_run", "complete", "seen", "changes", "to_none", "to_requested", "note"}` 한 줄, 실패는 `{"ok": false, "error"}` + exit 1 |
 

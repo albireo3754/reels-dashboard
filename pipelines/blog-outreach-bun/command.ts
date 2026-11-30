@@ -81,7 +81,10 @@ const commands: Record<string, Spec> = {
   },
   start: {
     help: "Scheduled run (run.py start): collect, preview new posts, print a ballot or the pick's report.",
-    options: {},
+    options: {
+      at: { type: "string", metavar: "SLOT", help: "the slot as an option (also --scheduled-at), instead of the argument" },
+      "scheduled-at": { type: "string", metavar: "SLOT", help: "the same as --at" },
+    },
     positionals: [{ name: "slot", help: "OpenBot scheduled ISO 8601 time, manual, or dry-run" }],
   },
   vote: {
@@ -217,6 +220,12 @@ export function parseArguments(argv: string[]): Parsed {
     throw new UsageError(`unrecognized arguments: ${argv.slice(index).join(" ")}`);
   }
   if (!command) throw new UsageError("the following arguments are required: command");
+  if (command === "start") {
+    // Scheduled callers write the slot as an option; it stays one slot, never two.
+    const given = [values.at, values["scheduled-at"]].filter((value): value is string => typeof value === "string");
+    if (given.length + positionals.length > 1) throw new UsageError("give the slot once: as the argument, --at or --scheduled-at");
+    if (given.length) positionals.push(given[0]);
+  }
   const missing = Object.entries(commands[command].options).filter(([name, option]) => option.required && values[name] === undefined).map(([name]) => "--" + name);
   missing.push(...(commands[command].positionals ?? []).slice(positionals.length).map((positional) => positional.name));
   if (missing.length) throw new UsageError(`the following arguments are required: ${missing.join(", ")}`);

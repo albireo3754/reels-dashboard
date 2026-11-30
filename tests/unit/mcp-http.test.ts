@@ -101,6 +101,10 @@ test("tool annotations and image results come from the tool metadata, not the to
           ["reels_get_icloud_download_job", true, false, false],
           ["reels_cancel_icloud_download", false, false, false],
           ["reels_cleanup_icloud_download_copy", false, true, false],
+          ["reels_remove_blog_comment", false, true, false],
+          ["reels_set_pitches", false, true, false],
+          ["reels_run_schedule_now", false, false, true],
+          ["reels_refresh_instagram_insights", false, false, true],
         ] as const) {
           const a = tools.find(t => t.name === name)?.annotations;
           assert.deepEqual([a?.readOnlyHint, a?.destructiveHint, a?.openWorldHint], [read, destructive, openWorld]);
