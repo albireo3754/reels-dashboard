@@ -77,12 +77,13 @@ const recentlyWritten = (file: string) => {
 
 type Lock = { release(): void } | { heldBy: number };
 
-/** A reclaim guard older than this is left by a reclaimer that died; a reclaim takes milliseconds. */
+/** A reclaim guard older than this was left by a reclaimer that died; a reclaim takes milliseconds. */
 const RECLAIM_GUARD_STALE_MS = 10_000;
 /**
  * Removes an abandoned lock file under `<file>.reclaim`, if the file still has the content that
  * was judged abandoned. Without the guard (another reclaimer has it) it does nothing; the caller
- * judges the lock again.
+ * judges the lock again. A guard left behind is never removed automatically: deleting it cannot
+ * be told apart from deleting a reclaimer's fresh guard, so it is reported instead.
  */
 function reclaim(file: string, judged: string, read: (file: string) => string | undefined) {
   const guard = `${file}.reclaim`;
@@ -90,11 +91,16 @@ function reclaim(file: string, judged: string, read: (file: string) => string | 
     writeFileSync(guard, `${process.pid}\n`, { flag: "wx", mode: 0o600 });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    let age = 0;
     try {
-      if (Date.now() - statSync(guard).mtimeMs > RECLAIM_GUARD_STALE_MS) rmSync(guard, { force: true });
+      age = Date.now() - statSync(guard).mtimeMs;
     } catch {
-      // Gone already.
+      return; // gone already: judge again
     }
+    if (age > RECLAIM_GUARD_STALE_MS)
+      throw new Error(
+        `LOCK_GUARD_STALE: ${guard}가 남아 있어요. 실행 중인 reels·앱 프로세스가 없는지 확인한 뒤 이 파일을 지우고 다시 시도해주세요.`,
+      );
     return;
   }
   try {

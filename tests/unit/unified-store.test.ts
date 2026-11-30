@@ -907,3 +907,27 @@ test("apply releases both locks when it cannot create its scratch folder", async
     await rm(f.root, { recursive: true, force: true });
   }
 });
+
+test("a reclaim guard left behind is reported, never removed automatically", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
+  try {
+    const { acquireMigrationLock, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const { utimesSync } = await import("node:fs");
+    const file = migrationLockOf(root);
+    const deadPid = 999_999;
+    const alive = (pid: number) => pid !== deadPid;
+    await writeFile(file, JSON.stringify({ pid: deadPid }) + "\n");
+    // A fresh guard: another reclaimer is working; this acquirer waits and removes nothing.
+    await writeFile(`${file}.reclaim`, "123\n");
+    const waiting = acquireMigrationLock(root, alive);
+    assert.ok("heldBy" in waiting);
+    assert.ok(existsSync(`${file}.reclaim`) && existsSync(file));
+    // An old guard: reported with its path, and still nothing is removed.
+    const old = new Date(Date.now() - 20_000);
+    utimesSync(`${file}.reclaim`, old, old);
+    assert.throws(() => acquireMigrationLock(root, alive), /LOCK_GUARD_STALE/);
+    assert.ok(existsSync(`${file}.reclaim`) && existsSync(file));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
