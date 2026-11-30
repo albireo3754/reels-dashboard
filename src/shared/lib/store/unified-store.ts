@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { sqlite } from "./sqlite";
@@ -228,6 +228,24 @@ const factsKey = (r: RunFacts) =>
   ]);
 
 /**
+ * Card text, drafts, workflow instructions and form answers live in this file, so it is as private as
+ * the rest of the profile (0600) instead of the umask default. The WAL side files take their mode
+ * from the database when SQLite creates them, so this runs before the first write; a store an older
+ * build created at 0644 is tightened the first time it is opened.
+ */
+function privateStoreFile(file: string) {
+  for (const name of [file, `${file}-wal`, `${file}-shm`]) {
+    try {
+      const info = lstatSync(name);
+      // Never follow a link out of the profile, and leave a directory to the open below.
+      if (info.isFile() && (info.mode & 0o777) !== 0o600) chmodSync(name, 0o600);
+    } catch {
+      // Not there yet: the side files appear on the first write.
+    }
+  }
+}
+
+/**
  * The single source of truth shared by the app, MCP, CLI, mobile bridge, autopilot and the
  * workflow runtime: one SQLite file in WAL mode. Every write is one short `BEGIN IMMEDIATE`
  * transaction; each table has one writer role (see docs/unified-store.md).
@@ -236,6 +254,7 @@ export class UnifiedStore {
   readonly db: DatabaseSync;
   private constructor(readonly file: string) {
     this.db = new (sqlite().DatabaseSync)(file);
+    privateStoreFile(file);
     try {
       this.db.exec("PRAGMA busy_timeout = 5000");
       this.db.exec("PRAGMA journal_mode = WAL");

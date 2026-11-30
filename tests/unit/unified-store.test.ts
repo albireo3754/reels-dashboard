@@ -908,6 +908,35 @@ test("apply releases both locks when it cannot create its scratch folder", async
   }
 });
 
+test("the store and its WAL side files are private, also when an older build left them open", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
+  const file = storeFileOf(root);
+  const mode = (name: string) => stat(name).then((s) => s.mode & 0o777);
+  try {
+    const store = UnifiedStore.open(file, { create: true });
+    try {
+      // A write keeps -wal/-shm open, so their mode is the one the app leaves behind.
+      store.transaction(() => store.writeDashboard({ ...store.dashboard(), projects: [card("a")] }));
+      assert.equal(await mode(file), 0o600);
+      assert.equal(await mode(`${file}-wal`), 0o600);
+      assert.equal(await mode(`${file}-shm`), 0o600);
+    } finally {
+      store.close();
+    }
+    // A store an earlier build created with the umask default is tightened on the next open.
+    await import("node:fs/promises").then((fs) => fs.chmod(file, 0o644));
+    const reopened = UnifiedStore.open(file);
+    try {
+      assert.equal(await mode(file), 0o600);
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    closeProfileStores();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("a reclaim guard left behind is reported, never removed automatically", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
   try {

@@ -15,6 +15,7 @@
 | 형식 | SQLite 파일 하나 | 카드·output·run·폼을 외래 키로 묶고(존재 검사, 삭제 시 처리), 여러 프로세스가 트랜잭션으로 같이 쓴다. JSON 파일 여러 개로는 "run은 있는 카드에만"을 원자적으로 지킬 수 없다. |
 | 드라이버 | Node 내장 `node:sqlite`(`DatabaseSync`) | 워크플로 런타임(`runs.sqlite`, `sqlite-checkpointer.ts`)과 scheduler·notes가 이미 쓴다. Electron main과 일반 Node가 같은 코드로 열고, better-sqlite3 같은 ABI 묶인 네이티브 모듈이 없다. `src/shared/lib/store/sqlite.ts`가 처음 쓸 때 불러오며 Node 22의 SQLite ExperimentalWarning 한 줄만 감춘다(CLI·브리지 stderr 오염 방지). outreach는 bun 파이프라인이라 `bun:sqlite`를 그대로 둔다. |
 | 위치 | `<앱 프로필>/reels.sqlite` (앱 userData, 기본 `~/Library/Application Support/Reels Dashboard`, `REELS_USER_DATA`로 바꿈) | CLI(`profileRoot`), autopilot, report, 모바일 브리지(`mobile-bridge/`의 상위), MCP(앱 안)가 이미 이 폴더를 프로필로 쓴다. 워크플로 서버만 `~/.local/share/reels-dashboard/workflows`를 썼으므로 서버에 `profile`을 넘긴다(앱 내장: `app.getPath("userData")`, 단독 `npm run workflow serve`: `REELS_USER_DATA` 또는 기본 프로필). 워크플로 엔진 상태(checkpoint)는 그 폴더에 남는다(아래). |
+| 파일 권한 | `reels.sqlite`와 그 `-wal`/`-shm`을 **0600**으로 둔다. 여는 쪽이 WAL을 만들기 전에 맞추고, 예전 빌드가 0644로 만든 파일도 처음 열 때 조인다. 링크는 따라가지 않는다 | 카드 본문·원고·워크플로 지시·폼 답변이 들어간다. 프로필의 다른 파일(`dashboard.json`·자격 파일·`store-backups`)과 같은 수준으로 둔다 |
 | 동시 접근 | WAL, `busy_timeout=5000`, `foreign_keys=ON`, 쓰기는 짧은 `BEGIN IMMEDIATE` 하나 | 읽기는 막히지 않고, 쓰기는 파일 단위로 직렬화된다. 트랜잭션 안에서 await하지 않는다(콜백은 동기). |
 | 쓰기 규칙 | 테이블마다 writer 역할 하나(아래 표) | 같은 사실을 두 곳에서 고치지 않는다. |
 | 카드 쓰기 경합 | 낙관적: 새로 읽기 → 변경 계산(락 밖) → `BEGIN IMMEDIATE`에서 revision이 같을 때만 커밋. 기대 revision 없이 부른 쓰기는 최대 3번 다시 계산, 있으면 `STALE_DASHBOARD` | 기존 `LocalStore.update` 계약(`expectedUpdatedAt`, `STALE_DASHBOARD`)을 그대로 지킨다. |
