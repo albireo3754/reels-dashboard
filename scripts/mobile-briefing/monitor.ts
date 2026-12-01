@@ -12,10 +12,13 @@ export async function readMonitor(dashboard: Dashboard, root: string, goals: Wee
 
 
 import { publicWorkflowProgress, workflowProgressLabel } from "../../packages/briefing/model";
-import type { ProjectProgress } from "../../src/shared/project-progress";
+import { currentRunProgress, type ProjectProgress } from "../../src/shared/project-progress";
 
-export function mobileWorkflows(rows: readonly ProjectProgress[] | undefined) {
+export function mobileWorkflows(rows: readonly ProjectProgress[] | undefined, projects: Dashboard["projects"]) {
+  const cards = new Map(projects.map(project => [project.id, project]));
   return new Map((rows ?? []).flatMap((entry) => {
+    const card = cards.get(entry.projectId);
+    if (!card || !currentRunProgress(card, entry)) return [];
     const progress = publicWorkflowProgress(entry);
     return progress ? [[entry.projectId, { progress, label: workflowProgressLabel(progress) }]] as const : [];
   }));

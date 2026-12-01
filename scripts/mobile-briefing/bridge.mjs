@@ -125,7 +125,7 @@ async function refresh(){
   const weeklyGoals=await mcp('reels_get_weekly_goals');
   const progress=await readMonitor(state.dashboard,path.dirname(root),weeklyGoals);
   candidate=await projectSnapshot(state.dashboard,'로컬 Mac',{
-   ...progress,workflows:mobileWorkflows(state.projectProgress),
+   ...progress,workflows:mobileWorkflows(state.projectProgress, state.dashboard.projects),
    workflowVersion:beat.snapshotVersion===workflowSnapshotVersion?workflowSnapshotVersion:undefined,
    countFolders:false,knownCounts:Object.fromEntries((snapshot?.assets??[]).filter(a=>a.isDirectory).map(a=>[a.objectKey,a.itemCount])),
   });

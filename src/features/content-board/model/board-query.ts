@@ -80,6 +80,7 @@ export function selectBoardProjects(
     // "active" is the shared reading (project-state.ts), with or without a channel filter.
     const state = projectState(project, now).state;
     const active = isActiveState(state);
+    if (query.stage === "review" && state !== "review") return false;
     if (query.stage === "complete" && state !== "complete") return false;
     if (channel !== "all") {
       if (!publicationOn(project, channel)) return false;

@@ -83,7 +83,7 @@ export function finishedBlogRuns(list: unknown): Set<string> {
  * stays `production` until its blog run has finished (`final`) or it is saved as a draft on the blog.
  */
 const phaseOf = (project: Project, status: "planned" | "draft", channel: PublicationChannel, signals: QueueSignals): GoalPhase =>
-  project.stage === "review" ? "review"
+  projectState(project).state === "review" ? "review"
     : status === "draft" ? "draft"
       : (channel === "blog" ? signals.finishedBlogs?.has(project.id) : isReadyToBook(project)) ? "final"
         : "production";

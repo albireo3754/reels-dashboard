@@ -1,13 +1,8 @@
-import { compareProductionPriority, isActiveState } from "@briefing/model";
+import { compareProductionPriority, isActiveState, resolveProjectState } from "@briefing/model";
 import type { Content } from "./briefing-data";
 
 export const stateOf = (c: Content) =>
-  c.state ??
-  (c.stage === "done" || c.stage === "published"
-    ? "complete"
-    : c.stage === "review"
-      ? "review"
-      : "in_progress");
+  c.publications?.length ? resolveProjectState(c) : c.state ?? resolveProjectState(c);
 export const active = (c: Content) => isActiveState(stateOf(c));
 
 export function byPriority(a: Content, b: Content) {
@@ -34,6 +29,8 @@ function matchesStage(c: Content, filter: string, liveOnChannel: boolean) {
       return true;
     case "active":
       return active(c) && !liveOnChannel;
+    case "review":
+      return stateOf(c) === "review" && !liveOnChannel;
     case "complete":
       return stateOf(c) === "complete";
     case "scheduled":
