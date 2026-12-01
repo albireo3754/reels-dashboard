@@ -31,6 +31,8 @@ export type BriefingData = {
   online: boolean;
   mediaEnabled: boolean;
   previewsEnabled?: boolean;
+  revisionState?: "unknown" | "current" | "pending";
+  sourceRevision?: string | null;
   syncedAt: string | null;
   contents: Content[];
   assets: Asset[];
