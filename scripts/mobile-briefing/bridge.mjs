@@ -94,7 +94,22 @@ async function instructionLoop(){
  }
  await instructions.release().catch(()=>{});
 }
-async function mcp(name){if(!client){const next=new Client({name:'reels-mobile-bridge',version:'1'});await next.connect(new StreamableHTTPClientTransport(mcpUrl));client=next;}const r=await client.callTool({name,arguments:{}},{timeout:20000});if(r.isError)throw new Error('Local app unavailable');return r.structuredContent;}
+async function mcp(name){
+ try{
+  if(!client){
+   client=new Client({name:'reels-mobile-bridge',version:'1'});
+   await client.connect(new StreamableHTTPClientTransport(mcpUrl));
+  }
+  const r=await client.callTool({name,arguments:{}},{timeout:20000});
+  if(r.isError)throw new Error('Local app unavailable');
+  return r.structuredContent;
+ }catch(error){
+  // A desktop restart retires the old MCP session. Reopen on the next tick.
+  const previous=client;client=null;
+  await previous?.close().catch(()=>{});
+  throw error;
+ }
+}
 async function refresh(){
  let beat;
  try{beat=await (await heartbeat()).json();}catch(error){
@@ -147,10 +162,10 @@ async function refresh(){
   summary.acceptedRevision=receipt.sourceRevision??null;
   if(receipt.sourceRevision!==candidate.snapshot.sourceRevision&&rejectedRevision!==candidate.snapshot.sourceRevision)throw new Error('SNAPSHOT_NOT_CURRENT');
   if(receipt.sourceRevision===candidate.snapshot.sourceRevision){
-  const temp=path.join(root,'registry.json.tmp');
-  await writeFile(temp,JSON.stringify({objects:candidate.objects.exportRegistry(),snapshot:candidate.snapshot}),{mode:0o600});
-  await rename(temp,registry);
-  snapshot=candidate.snapshot;
+   const temp=path.join(root,'registry.json.tmp');
+   await writeFile(temp,JSON.stringify({objects:candidate.objects.exportRegistry(),snapshot:candidate.snapshot}),{mode:0o600});
+   await rename(temp,registry);
+   snapshot=candidate.snapshot;
   }
  }
  if(!candidate&&beat.snapshotVersion===workflowSnapshotVersion)await heartbeat();

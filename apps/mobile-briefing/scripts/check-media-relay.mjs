@@ -246,12 +246,27 @@ try{
  // ---- the viewer leaving, a late upload, and the reaper
  {
   await withBridge(t,async bridge=>{
+   // Allow the first bytes through but keep the next request pending. Without this
+   // gate a fast worker can finish the entire stream before the test checks it.
+   bridge.hold=job=>job.range_start>0;
    const response=await t.call('GET','/api/media/'+videoId,{user:VIEWER});
    const reader=response.body.getReader();
-   const first=await reader.read();
-   assert.equal(first.done,false);
-   assert.ok((await rows(t)).length>=1,'a range is pending while the viewer reads');
+   let firstBytes=0;
+   while(firstBytes<2*1024*1024){
+    const first=await reader.read();
+    assert.equal(first.done,false);
+    firstBytes+=first.value.byteLength;
+   }
+   const waitingRead=reader.read().catch(()=>null);
+   const pendingBy=Date.now()+2_500;
+   let pending;
+   do {
+    pending=(await rows(t)).find(row=>row.range_start>0&&row.status==='pending');
+    if(!pending)await sleep(30);
+   }while(!pending&&Date.now()<pendingBy);
+   assert.ok(pending,'a later range is pending while the viewer reads');
    await reader.cancel();
+   await waitingRead;
    bridge.hold=()=>true;
    // No cancel API exists: a viewer that goes away leaves its lease, and the next authenticated
    // poll removes the row and its relay object.
