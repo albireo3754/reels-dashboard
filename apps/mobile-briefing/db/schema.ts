@@ -1,4 +1,5 @@
-import { sqliteTable, text, integer, primaryKey, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import { type AnySQLiteColumn, check, sqliteTable, text, integer, primaryKey, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
 export const sources = sqliteTable('sources', {
  id:text('id').primaryKey(), label:text('label').notNull(), latestRunId:text('latest_run_id'),
  heartbeatAt:text('heartbeat_at').notNull(), sourceUpdatedAt:text('source_updated_at'), status:text('status').notNull(),
@@ -47,10 +48,11 @@ export const previewRanges=sqliteTable('preview_ranges',{
 // API responses never include owner_id or idempotency_key.
 export const instructions=sqliteTable('instructions',{
  id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),idempotencyKey:text('idempotency_key').notNull(),
+ parentId:text('parent_id').references(():AnySQLiteColumn=>instructions.id),agent:text('agent'),
  text:text('text').notNull(),target:text('target'),endLevel:text('end_level'),status:text('status').notNull(),
  createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),claimedAt:text('claimed_at'),startedAt:text('started_at'),finishedAt:text('finished_at'),expiresAt:text('expires_at').notNull(),
  sessionName:text('session_name'),summary:text('summary'),question:text('question'),errorCode:text('error_code'),
-},t=>[uniqueIndex('instructions_owner_key').on(t.ownerId,t.idempotencyKey),index('instructions_status').on(t.status,t.createdAt),index('instructions_owner_created').on(t.ownerId,t.createdAt)]);
+},t=>[index('instructions_parent').on(t.parentId),check('instructions_agent',sql`${t.agent} IS NULL OR ${t.agent} IN ('makima','reze')`),uniqueIndex('instructions_owner_key').on(t.ownerId,t.idempotencyKey),index('instructions_status').on(t.status,t.createdAt),index('instructions_owner_created').on(t.ownerId,t.createdAt)]);
 // One row per state change (created, claimed, every status change, cancel, expiry). Notes are fixed codes only.
 export const instructionEvents=sqliteTable('instruction_events',{
  id:text('id').primaryKey(),instructionId:text('instruction_id').notNull().references(()=>instructions.id),at:text('at').notNull(),
