@@ -58,6 +58,7 @@ export function ProjectCard({
   onTerminal,
   progress,
   onOpenRun,
+  onOpenManuscript,
 }: {
   project: Project;
   /** The card's latest workflow run, derived from the unified store (never stored on the card). */
@@ -69,6 +70,7 @@ export function ProjectCard({
   onReveal?: (path: string) => void;
   onTerminal?: () => void;
   /** Opens the card's run in the workflow tab (desktop). */
+  onOpenManuscript?: () => void;
   onOpenRun?: (runId: string) => void;
 }) {
   const resources = project.resources ?? [];
@@ -138,7 +140,7 @@ export function ProjectCard({
                 >
                   {p.url ? (
                     <a href={p.url} target="_blank" rel="noreferrer">
-                      {label} ↗
+                      {label}{p.channel === "blog" && p.status === "published" ? " · 공개 글 보기" : ""} ↗
                     </a>
                   ) : (
                     label
@@ -147,6 +149,9 @@ export function ProjectCard({
               );
             })}
           </ul>
+        )}
+        {onOpenManuscript && (
+          <button type="button" className="small" onClick={onOpenManuscript} disabled={busy}>블로그 원고 열기</button>
         )}
         <StageProgress project={project} progress={progress} onOpenRun={onOpenRun} />
         {!readOnly && bridge.editsFinalShare && canShareInstagramFromEdits(project) && (
