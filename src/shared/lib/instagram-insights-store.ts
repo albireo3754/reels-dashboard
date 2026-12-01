@@ -17,6 +17,7 @@ import {
   type InstagramInsightsState,
 } from "../instagram-insights";
 import { readJsonFile, writeJsonAtomic } from "./fs";
+import { isPrivateFile } from "./private-file";
 
 const settingsSchema = instagramConnectionInput.extend({
   tokenFile: z.string().min(1),
@@ -131,8 +132,7 @@ export class InstagramInsightsStore {
   private async token(file: string) {
     try {
       const info = await stat(file);
-      if (!info.isFile() || info.mode & 0o077 || info.size > 65536)
-        throw new Error();
+      if (!isPrivateFile(info, 65_536)) throw new Error();
       const value = (await readFile(file, "utf8")).trim();
       if (value.length < 40 || /[^\x21-\x7e]|\*/.test(value)) throw new Error();
       return value;
