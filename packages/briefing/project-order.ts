@@ -14,6 +14,21 @@ export const projectStateLabels: Record<ProjectState, string> = {
   in_progress: "진행 중",
 };
 
+/** Confirmed channel records take precedence over the manually maintained production stage. */
+export function resolveProjectState(project: {
+  stage: string;
+  publications?: readonly { status: string }[];
+}): ProjectState {
+  if (project.stage === "done") return "complete";
+  const channels = project.publications ?? [];
+  const pending = channels.filter((entry) => entry.status !== "published");
+  if (pending.length && pending.every((entry) => entry.status === "scheduled")) return "scheduled";
+  if (pending.length < channels.length || project.stage === "published") {
+    return pending.length ? "channel_pending" : "complete";
+  }
+  return project.stage === "review" ? "review" : "in_progress";
+}
+
 /** Active means a person or a production step still owes work: not complete, not only waiting on a booked time. */
 export const isActiveState = (state: ProjectState) =>
   state === "review" || state === "channel_pending" || state === "in_progress";

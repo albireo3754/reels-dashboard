@@ -55,6 +55,9 @@ try{
   await page.getByRole('navigation',{name:'제작 현황 탐색'}).getByRole('button',{name:'콘텐츠'}).click();
   const cards=page.locator('.board-cards .content-card');assert.equal(await cards.count(),3);
   assert.deepEqual(await cards.locator('h3').allTextContents(),['검증 pending순서 1','검증 review순서 2','검증 operation운영순서 5']);
+  await page.getByRole('button',{name:'검토 대기',exact:true}).click();
+  assert.deepEqual(await cards.locator('h3').allTextContents(),['검증 review순서 2']);
+  await page.getByRole('button',{name:'진행 중',exact:true}).click();
   await page.getByLabel('채널 필터').selectOption('naver-clip');assert.equal(await cards.count(),2);
   await page.getByLabel('채널 필터').selectOption('all');await page.getByLabel('작업 종류').selectOption('operation');assert.equal(await cards.count(),1);
   await page.getByLabel('작업 종류').selectOption('all');await page.getByRole('button',{name:'공개 예약 대기',exact:true}).click();assert.equal(await cards.count(),1);await cards.first().click();await page.getByRole('dialog',{name:'검증 scheduled',exact:true}).waitFor();assert.ok(await page.getByText('네이버클립 · 11. 19.',{exact:false}).count());await page.getByRole('button',{name:'상세 닫기'}).click();

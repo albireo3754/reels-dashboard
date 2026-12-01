@@ -257,7 +257,7 @@ function sourceEntries(planning: Planning, projects: Project[], now: Date): { en
     }
     entries.push({ ref, item: {
       key: project.id, kind: view.needsUserReview ? "review" : "active", source: "dashboard",
-      title: project.title, projectId: project.id, stage: project.stage, nextAction: project.nextAction, blockedBy: [],
+      title: project.title, projectId: project.id, stage: view.state === "channel_pending" ? "published" : project.stage, nextAction: project.nextAction, blockedBy: [],
       ...(project.priority !== undefined ? { order: project.priority } : {}),
       ...(view.pendingChannels.some((c) => c.status !== "scheduled")
         ? { waiting: view.pendingChannels.filter((c) => c.status !== "scheduled")
@@ -456,7 +456,7 @@ export function fingerprint({ planning, projects, ledger, config, order }: Finge
       id: i.id, title: i.title, state: i.state, stateName: i.stateName, priority: i.priority, dueDate: i.dueDate,
       blockedBy: i.blockedBy, subIssues: i.subIssues, projectId: i.projectId,
     })),
-    projects: projects.map(p => ({ id: p.id, stage: p.stage, nextAction: p.nextAction })).sort((a, b) => (a.id < b.id ? -1 : 1)),
+    projects: projects.map(p => ({ id: p.id, stage: p.stage, publications: p.publications?.map(({ channel, status }) => ({ channel, status })), nextAction: p.nextAction })).sort((a, b) => (a.id < b.id ? -1 : 1)),
     // `starting` becomes `running` without any change in meaning.
     ledger: ledger.map(r => ({ key: r.key, status: r.status === "starting" ? "running" : r.status, mode: r.mode, evidence: r.evidenceFingerprint }))
       .sort((a, b) => (a.key + a.status < b.key + b.status ? -1 : 1)),
