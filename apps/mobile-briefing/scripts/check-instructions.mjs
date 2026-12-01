@@ -264,7 +264,7 @@ try{
   const it2=(await e.create({text:TEXT+2})).data.item;await e.db.prepare('UPDATE instructions SET expires_at=? WHERE id=?').bind('2000-01-01T00:00:00.000Z',it2.id).run();
   assert.equal((await e.list()).data.items.find(x=>x.id===it2.id).status,'expired','expired on read');
   const {source_revision:sourceRevision}=await e.db.prepare('SELECT source_revision FROM sync_runs').first();
-  const expectedBeat={ok:true,mediaEnabled:true,previewsEnabled:true,instructionsEnabled:true,sourceRevision};
+  const expectedBeat={ok:true,mediaEnabled:true,previewsEnabled:true,instructionsEnabled:true,sourceRevision,snapshotVersion:2};
   let r=await e.call('POST','/api/bridge/heartbeat',{bridge:true,origin:null,site:null,type:null});assert.equal(r.status,200);assert.deepEqual(r.data,expectedBeat);
   assert.equal((await e.list()).data.macReady,null,'legacy heartbeat: no readiness');
   r=await e.call('POST','/api/bridge/heartbeat',{bridge:true,origin:null,site:null,body:{instructions:{ready:false,reason:'locked'}}});assert.equal(r.status,200);assert.deepEqual(r.data,expectedBeat);
