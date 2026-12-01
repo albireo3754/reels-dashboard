@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from "react";
 import {
   phaseLabels,
   saveAgentPermission,
@@ -14,6 +21,13 @@ import {
 } from "../../../shared/workbench";
 import { TerminalPane } from "./TerminalPane";
 import { reconcileSelection, toggleDrawer, type DrawerMode } from "../model/drawer";
+import {
+  clampPanelHeight,
+  PANEL_KEY_STEP,
+  PANEL_MIN_HEIGHT,
+  savedPanelHeight,
+  savePanelHeight,
+} from "../model/panel-height";
 import { workbenchShortcutTarget } from "../model/shortcut-target";
 import {
   agentStartIntent,
@@ -112,6 +126,16 @@ export function DevWorkspace({
   // Arrow-key tab moves keep focus on the tab strip; every other selection hands focus to the terminal.
   const [terminalTakesFocus, setTerminalTakesFocus] = useState(true);
   const panel = useRef<HTMLElement>(null);
+  // Height the user dragged the top edge to; null keeps the stylesheet default.
+  const [panelHeight, setPanelHeight] = useState<number | null>(savedPanelHeight);
+  const resizeDrag = useRef<{ pointer: number; startY: number; startHeight: number } | null>(null);
+  const resizeTo = (height: number) => {
+    const next = clampPanelHeight(height, window.innerHeight);
+    setPanelHeight(next);
+    return next;
+  };
+  const currentPanelHeight = () =>
+    panel.current?.getBoundingClientRect().height ?? panelHeight ?? PANEL_MIN_HEIGHT;
   // Layout contract: the shell reads --terminal-height (main padding, blog editor reserve).
   useLayoutEffect(() => {
     const element = panel.current;
@@ -362,8 +386,65 @@ export function DevWorkspace({
       aria-label="터미널"
       data-drawer-state={mode}
       data-settings={open && settingsOpen ? "open" : undefined}
+      data-user-height={panelHeight === null ? undefined : ""}
+      style={
+        panelHeight === null
+          ? undefined
+          : ({ "--dev-user-height": `${panelHeight}px` } as CSSProperties)
+      }
       hidden={mode === "closed"}
     >
+      {open && (
+        <div
+          className="dev-resizer"
+          data-testid="dev-resizer"
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="터미널 높이 조절"
+          aria-valuenow={panelHeight ?? undefined}
+          title="드래그해서 높이 조절 · 두 번 클릭하면 기본 높이"
+          tabIndex={0}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+            resizeDrag.current = {
+              pointer: event.pointerId,
+              startY: event.clientY,
+              startHeight: currentPanelHeight(),
+            };
+          }}
+          onPointerMove={(event) => {
+            const drag = resizeDrag.current;
+            if (!drag || drag.pointer !== event.pointerId) return;
+            resizeTo(drag.startHeight + drag.startY - event.clientY);
+          }}
+          onPointerUp={(event) => {
+            const drag = resizeDrag.current;
+            if (!drag || drag.pointer !== event.pointerId) return;
+            resizeDrag.current = null;
+            savePanelHeight(resizeTo(drag.startHeight + drag.startY - event.clientY));
+          }}
+          onPointerCancel={() => {
+            resizeDrag.current = null;
+          }}
+          onDoubleClick={() => {
+            setPanelHeight(null);
+            savePanelHeight(null);
+          }}
+          onKeyDown={(event) => {
+            const step =
+              event.key === "ArrowUp"
+                ? PANEL_KEY_STEP
+                : event.key === "ArrowDown"
+                  ? -PANEL_KEY_STEP
+                  : 0;
+            if (!step) return;
+            event.preventDefault();
+            savePanelHeight(resizeTo(currentPanelHeight() + step));
+          }}
+        />
+      )}
       <header className="dev-tabbar" data-testid="dev-tabbar">
         <strong className="dev-tabbar-title" hidden={open}>
           터미널
