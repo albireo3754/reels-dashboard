@@ -1,6 +1,13 @@
+import {
+  creditAnswerJson,
+  creditHeaders,
+  creditProviders,
+  creditRequestBody,
+  creditReserveUsd,
+  creditUsageUsd,
+} from "../shared/lib/credit-provider";
 import { buildSuggestPrompt, SUGGEST_LIMITS, type InlineSuggestInput } from "../shared/inline-suggest";
 import type { MeetingCreditGuard } from "./meeting-credit";
-import { summaryProviders } from "./meeting-notes";
 
 /**
  * Optional API-credit path for "✦ 추천 받기". It answers with the same `{suggestions:[{text}]}` shape as
@@ -54,10 +61,9 @@ export function createSuggestApi(
     billed.add(input.id);
     if (billed.size > REMEMBERED_IDS) billed.delete(billed.values().next().value!);
 
-    const prices = summaryProviders[provider];
+    const prices = creditProviders[provider];
     const prompt = buildSuggestPrompt(input);
-    // Deliberately high upper bound: two tokens per byte plus overhead.
-    const upperUsd = ((Buffer.byteLength(prompt, "utf8") * 2 + 2048) * prices.input + MAX_OUTPUT_TOKENS * prices.output) / 1_000_000;
+    const upperUsd = creditReserveUsd(prompt, MAX_OUTPUT_TOKENS, prices);
     const lease = await guard.reserveLease(provider, upperUsd, true).catch(() => undefined);
     if (!lease) return;
     if (signal.aborted) {
@@ -73,40 +79,21 @@ export function createSuggestApi(
         method: "POST",
         redirect: "error",
         signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
-        headers: provider === "openai"
-          ? { Authorization: `Bearer ${lease.key}`, "Content-Type": "application/json" }
-          : { "x-api-key": lease.key, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
-        body: JSON.stringify(provider === "openai"
-          ? {
-            model: prices.model, input: prompt, max_output_tokens: MAX_OUTPUT_TOKENS, store: false,
-            text: { format: { type: "json_schema", name: "inline_suggestions", strict: true, schema } },
-          }
-          : {
-            model: prices.model, max_tokens: MAX_OUTPUT_TOKENS, messages: [{ role: "user", content: prompt }],
-            tools: [{ name: "inline_suggestions", description: "Return the suggestions.", input_schema: schema }],
-            tool_choice: { type: "tool", name: "inline_suggestions" },
-          }),
+        headers: creditHeaders(provider, lease.key),
+        body: JSON.stringify(creditRequestBody(provider, {
+          prompt, maxOutputTokens: MAX_OUTPUT_TOKENS, schema,
+          name: "inline_suggestions", description: "Return the suggestions.",
+        }, prices)),
       });
       reason = `HTTP ${response.status}`;
       if (response.ok) {
         reason = "unreadable response";
         const data: any = await response.json();
-        const usage = data?.usage;
-        const tokens = [usage?.input_tokens, usage?.output_tokens];
-        if (tokens.every((count) => Number.isFinite(count) && count >= 0)) {
-          const cached = (Number(usage.cache_creation_input_tokens) || 0) + (Number(usage.cache_read_input_tokens) || 0);
-          // Billed whether or not the answer is usable, so settle before reading it.
-          await guard.settle(provider, lease.id, ((tokens[0] + cached) * prices.input + tokens[1] * prices.output) / 1_000_000)
-            .catch(() => false);
-        }
-        const output = provider === "openai"
-          ? data?.status === "completed"
-            ? readOutput(JSON.parse(data.output.flatMap((item: any) => item.type === "message" ? item.content ?? [] : [])
-              .filter((block: any) => block.type === "output_text").map((block: any) => block.text).join("")))
-            : undefined
-          : data?.stop_reason === "tool_use"
-            ? readOutput(data.content.find((block: any) => block.type === "tool_use")?.input)
-            : undefined;
+        const actualUsd = creditUsageUsd(data?.usage, prices);
+        // Billed whether or not the answer is usable, so settle before reading it.
+        if (actualUsd !== undefined)
+          await guard.settle(provider, lease.id, actualUsd).catch(() => false);
+        const output = readOutput(creditAnswerJson(provider, data));
         if (output) return output;
       }
     } catch { /* Provider details can carry credential-dependent text: only the reason below is logged. */ }

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { sqlite } from "./sqlite";
+import { privateSqliteFile, sqlite } from "./sqlite";
 import type { Dashboard } from "../../contracts";
 import { knownProjectKeys, validateDashboard } from "../../data";
 import type { Publication } from "../../publications";
@@ -236,6 +236,7 @@ export class UnifiedStore {
   readonly db: DatabaseSync;
   private constructor(readonly file: string) {
     this.db = new (sqlite().DatabaseSync)(file);
+    privateSqliteFile(file);
     try {
       this.db.exec("PRAGMA busy_timeout = 5000");
       this.db.exec("PRAGMA journal_mode = WAL");

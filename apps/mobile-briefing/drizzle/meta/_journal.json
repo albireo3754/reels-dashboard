@@ -50,6 +50,13 @@
       "when": 1796090467461,
       "tag": "0006_shared_sync_projection",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796138468526,
+      "tag": "0007_instruction_threads",
+      "breakpoints": true
     }
   ]
 }
