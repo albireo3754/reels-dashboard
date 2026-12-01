@@ -1,3 +1,4 @@
+import { workflowProgressStatuses, workflowWaitReasons } from "@briefing/model";
 import { projectStates } from "@briefing/model";
 export { projectStateLabels as stateLabels } from "@briefing/model";
 import {z} from 'zod';
@@ -12,8 +13,12 @@ export const statusLabels={planned:'예정',draft:'임시저장',scheduled:'공�
 export const phaseLabels={draft:'임시저장',final:'완성본',review:'검토 대기',production:'제작 중',reuse:'재업 후보'} as const;
 const state=z.enum(projectStates);
 const url=text(2048).refine(v=>!v||/^https?:\/\//.test(v));
+const workflowProgressSchema=z.object({
+ status:z.enum(workflowProgressStatuses),waitingOn:z.enum(workflowWaitReasons).nullable(),updatedAt:z.string().datetime(),
+}).strict().refine(value=>value.status==='waiting'||value.waitingOn===null);
 export const progressShape={
  kind:z.enum(['content','operation']).optional(),priority:count.nullable().optional(),state:state.nullable().optional(),
+ workflow:workflowProgressSchema.optional(),
  publications:z.array(z.object({channel,status:z.enum(['planned','draft','scheduled','published']),url,publishedAt:day.optional(),scheduledAt:z.string().datetime({offset:true}).optional(),format:z.enum(['long','shorts']).optional()}).strict()).max(4).optional(),
 };
 const candidate=z.object({projectId:text(160),title:text(500),status:z.enum(['planned','draft','reuse']),ready:z.boolean()}).strict();

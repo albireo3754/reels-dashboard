@@ -53,6 +53,8 @@ export function MobileBriefing({
             : "연결 상태 확인 중";
   const facts = (
     <>
+      {state === "connected" && status?.revisionState === "pending" && "새 상태 전송 대기 · "}
+      {state === "connected" && status?.revisionState === "current" && "서버 반영 확인 · "}
       마지막 서버 저장 · {time(status?.syncedAt ?? null)}
       {status?.contentCount != null && (
         <>

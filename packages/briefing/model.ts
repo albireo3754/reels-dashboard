@@ -8,3 +8,13 @@ export {
   compareProductionPriority,
   type ProjectState,
 } from "./project-order";
+export {
+  bridgeConnected,
+  publicWorkflowProgress,
+  revisionState,
+  workflowProgressLabel,
+  workflowProgressStatuses,
+  workflowSnapshotVersion,
+  workflowWaitReasons,
+  type WorkflowProgress,
+} from "./sync";
