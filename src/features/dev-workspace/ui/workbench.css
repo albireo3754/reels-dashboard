@@ -26,6 +26,41 @@
 .dev-workspace[data-drawer-state="open"][data-settings="open"] {
   height: clamp(360px, 64vh, 720px);
 }
+/*
+ * 사용자가 위 가장자리(.dev-resizer)를 끌어 정한 높이. 창이 줄어도 상단 바(96px)는 가리지 않는다.
+ * 작성기를 펼쳤을 때는 위 기본 규칙처럼 360px 아래로 내려가지 않는다.
+ */
+.dev-workspace[data-drawer-state="open"][data-user-height] {
+  height: max(160px, min(var(--dev-user-height), calc(100vh - 96px)));
+}
+.dev-workspace[data-drawer-state="open"][data-settings="open"][data-user-height] {
+  height: max(
+    min(360px, calc(100vh - 96px)),
+    min(var(--dev-user-height), calc(100vh - 96px))
+  );
+}
+/* 위 hairline 위에 걸친 6px 손잡이. 보이는 선은 그대로 두고 커서·포커스로만 드러낸다. */
+.dev-resizer {
+  position: absolute;
+  z-index: 1;
+  top: -4px;
+  left: 0;
+  right: 0;
+  height: 7px;
+  cursor: row-resize;
+  touch-action: none;
+}
+.dev-resizer:hover,
+.dev-resizer:focus-visible {
+  outline: none;
+  background: linear-gradient(
+    to bottom,
+    transparent 3px,
+    var(--color-border-strong) 3px,
+    var(--color-border-strong) 5px,
+    transparent 5px
+  );
+}
 .dev-workspace[hidden],
 .dev-workspace [hidden] {
   display: none !important;
