@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { openDb } from "./bun-sqlite";
+import { isoSeconds } from "./db";
 import type { Db } from "./db";
 import { lockFile, tryAsideLock } from "./aside-lock";
 import { LOCK_WAIT_MS, neighborSyncMain, neighborTask, parseSync, plan } from "./neighbor-sync";
@@ -114,11 +115,15 @@ test("complete needs Aside's flag, the logged-in account and both totals shown",
 });
 
 test("--only changes no other blog; a row updated after the read started is not lowered", () => {
-  db.run("UPDATE blogs SET updated_at = '2026-12-01T00:10:00Z' WHERE blog_id = 'c_req'");
+  // The other rows carry the clock's instant from beforeEach, so the read's start comes from them:
+  // a literal date here turns red for good once that instant is in the past.
+  const updatedAt = "2026-12-01T00:10:00Z";
+  db.run("UPDATE blogs SET updated_at = ? WHERE blog_id = 'c_req'", updatedAt);
   const only = new Set(["b_req", "c_req"]);
   expect(plan(db, new Set(["b_req", "x_new"]), new Set(["y_new"]), true, { only })).toEqual(new Map([["b_req", "mutual"], ["c_req", "none"]]));
-  expect(plan(db, new Set(), new Set(), true, { only: new Set(["c_req"]), since: "2026-12-01T00:10:00Z" })).toEqual(new Map());
-  expect(plan(db, new Set(), new Set(), true, { since: "2026-12-01T00:10:01Z" })).toEqual(new Map([["a_mutual", "none"], ["b_req", "none"], ["c_req", "none"]]));
+  expect(plan(db, new Set(), new Set(), true, { only: new Set(["c_req"]), since: updatedAt })).toEqual(new Map());
+  const lastWrite = Math.max(...db.all<{ updated_at: string }>("SELECT updated_at FROM blogs").map((row) => Date.parse(row.updated_at)));
+  expect(plan(db, new Set(), new Set(), true, { since: isoSeconds(lastWrite + 1000) })).toEqual(new Map([["a_mutual", "none"], ["b_req", "none"], ["c_req", "none"]]));
 });
 
 test("a daily --only read lowers a target missing from both complete lists and touches nothing else", async () => {
