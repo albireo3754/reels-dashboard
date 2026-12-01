@@ -62,37 +62,20 @@ export class LocalObjectStore{
  }
  async countMedia(key){const e=this.entries.get(key);await this.headObject(key);return (await readdir(e.path,{withFileTypes:true})).filter(x=>!x.name.startsWith('.')&&!x.isSymbolicLink()&&x.isFile()&&media.has(path.extname(x.name).toLowerCase())).length;}
 }
-// Publish only bounded labels on the existing snapshot contract. Run IDs, local
-// links, summaries, blocked reasons and author notes never leave the Mac here.
-function workflowActions(progress) {
- const actions=new Map();
- for(const entry of Array.isArray(progress)?progress:[]){
-  if(entry?.channel!=='blog'||typeof entry.projectId!=='string')continue;
-  let label;
-  if(entry.status==='ready')label='블로그 워크플로: 최종 검수 완료';
-  else if(entry.status==='blocked')label='블로그 워크플로: 보류';
-  else if(entry.status==='waiting'){
-   if(entry.waitingOn==='input')label='블로그 워크플로: 입력 대기';
-   else if(entry.waitingOn==='review')label='블로그 워크플로: 검토 대기';
-   else label='블로그 워크플로: 작업 대기';
-  }
-  if(label)actions.set(entry.projectId,label);
- }
- return actions;
-}
 function mobileNextAction(text,label) {
  if(!label)return text;
  const note=typeof text==='string'?text.trim():'';
- // Keep the manually planned next action (which can be for another channel).
  return note?(label+' · 카드 메모: '+note).slice(0,2000):label;
 }
 
 export async function projectSnapshot(dashboard,sourceLabel='로컬 Mac',options={countFolders:true,knownCounts:{}}){
  const objects=new LocalObjectStore();const contents=[],assets=[];
- const workflow=workflowActions(options.projectProgress);
+ const workflows=options.workflows??new Map();
+ const workflowVersion=options.workflowVersion;
  let routeUpdatedAt=dashboard.updatedAt;
  for(const p of dashboard.projects){
-  const content={id:p.id,title:p.title,date:p.date,dateBasis:p.dateBasis??'record',stage:p.stage,nextAction:mobileNextAction(p.nextAction,workflow.get(p.id)),publicURL:p.publicURL,kind:p.kind??'content',priority:p.priority??null,publications:(p.publications??[]).map(({channel,status,url,publishedAt,scheduledAt,format})=>({channel,status,url,...(publishedAt?{publishedAt}:{}),...(scheduledAt?{scheduledAt}:{}),...(format?{format}:{})})),state:options.states?.[p.id]??null,publishingCopy:null,routeMap:null,routeMapStatus:null};
+  const workflow=workflows.get(p.id);
+  const content={id:p.id,title:p.title,date:p.date,dateBasis:p.dateBasis??'record',stage:p.stage,nextAction:mobileNextAction(p.nextAction,workflowVersion?null:workflow?.label),...(workflowVersion&&workflow?{workflow:workflow.progress}:{}),publicURL:p.publicURL,kind:p.kind??'content',priority:p.priority??null,publications:(p.publications??[]).map(({channel,status,url,publishedAt,scheduledAt,format})=>({channel,status,url,...(publishedAt?{publishedAt}:{}),...(scheduledAt?{scheduledAt}:{}),...(format?{format}:{})})),state:options.states?.[p.id]??null,publishingCopy:null,routeMap:null,routeMapStatus:null};
   const routeResources=(p.resources??[]).filter(r=>r.role==='document'&&path.basename(r.path)===ROUTE_MAP_FILENAME);
   if(routeResources.length)content.routeMapStatus='unavailable';
   contents.push(content);
@@ -126,13 +109,13 @@ export async function projectSnapshot(dashboard,sourceLabel='로컬 Mac',options
    }
   }
  }
- const sourceUpdatedAt=contents.reduce((latest,c)=>c.publishingCopy?.updatedAt>latest?c.publishingCopy.updatedAt:latest,routeUpdatedAt);
- const snapshot={sourceId:'primary-mac',sourceLabel,sourceRevision:'0'.repeat(64),sourceUpdatedAt,contents,assets,monitor:options.monitor??null};
+ const sourceUpdatedAt=contents.reduce((latest,c)=>[c.publishingCopy?.updatedAt,c.workflow?.updatedAt].reduce((at,t)=>t>at?t:at,latest),routeUpdatedAt);
+ const snapshot={...(workflowVersion?{schemaVersion:workflowVersion}:{}),sourceId:'primary-mac',sourceLabel,sourceRevision:'0'.repeat(64),sourceUpdatedAt,contents,assets,monitor:options.monitor??null};
  const routeCandidates=contents.filter(c=>c.routeMap).map(content=>({content,bytes:Buffer.byteLength(JSON.stringify(content.routeMap),'utf8')})).sort((a,b)=>b.bytes-a.bytes);
  for(const {content} of routeCandidates){
   if(Buffer.byteLength(JSON.stringify(snapshot),'utf8')<=SNAPSHOT_MAX_BYTES)break;
   content.routeMap=null;content.routeMapStatus='unavailable';
  }
- snapshot.sourceRevision=hash(JSON.stringify({updatedAt:dashboard.updatedAt,contents,assets,monitor:snapshot.monitor?{...snapshot.monitor,generatedAt:undefined}:null}));
+ snapshot.sourceRevision=hash(JSON.stringify({schemaVersion:workflowVersion,updatedAt:dashboard.updatedAt,contents,assets,monitor:snapshot.monitor?{...snapshot.monitor,generatedAt:undefined}:null}));
  return {objects,snapshot};
 }

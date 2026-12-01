@@ -9,3 +9,14 @@ export async function readMonitor(dashboard: Dashboard, root: string, goals: Wee
   const [planning, state, config, finishedBlogs] = await Promise.all([new PlanningStore(root).get(), store.readState(), store.readConfig(), finishedBlogsFromServer(undefined, root)]);
   return mobileMonitor(dashboard, planning, state, config, new Date(goals.queue.now), { isAlive: processAlive, startedAt: processStartTime }, { finishedBlogs }, goals);
 }
+
+
+import { publicWorkflowProgress, workflowProgressLabel } from "../../packages/briefing/model";
+import type { ProjectProgress } from "../../src/shared/project-progress";
+
+export function mobileWorkflows(rows: readonly ProjectProgress[] | undefined) {
+  return new Map((rows ?? []).flatMap((entry) => {
+    const progress = publicWorkflowProgress(entry);
+    return progress ? [[entry.projectId, { progress, label: workflowProgressLabel(progress) }]] as const : [];
+  }));
+}

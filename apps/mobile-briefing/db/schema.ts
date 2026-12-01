@@ -3,6 +3,7 @@ export const sources = sqliteTable('sources', {
  id:text('id').primaryKey(), label:text('label').notNull(), latestRunId:text('latest_run_id'),
  heartbeatAt:text('heartbeat_at').notNull(), sourceUpdatedAt:text('source_updated_at'), status:text('status').notNull(),
  // Bridge readiness for mobile instructions, reported with the heartbeat (null when an older bridge never reported it).
+ projectedRevision:text('projected_revision'), projectionReportedAt:text('projection_reported_at'),
  instructionsReady:integer('instructions_ready'), instructionsReason:text('instructions_reason'), instructionsAt:text('instructions_at'),
 });
 export const syncRuns=sqliteTable('sync_runs', {
