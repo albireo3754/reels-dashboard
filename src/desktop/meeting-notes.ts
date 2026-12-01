@@ -14,6 +14,7 @@ import type { MeetingProvider, MeetingResult } from "../shared/meeting-notes";
 import { analysisCodexEnvironment, analysisCodexSettings } from "./analysis-codex-isolation";
 import { runFile } from "./analysis-provider";
 import { MeetingCreditGuard } from "./meeting-credit";
+import { resolveExecutable, searchDirs } from "../shared/lib/executable-path";
 
 const exec = promisify(execFile);
 export const meetingContext = z.string().trim().max(4_000);
@@ -38,8 +39,23 @@ type Options = {
   session?: (input: SummaryInput) => Promise<string>;
 };
 
+/**
+ * ffmpeg/ffprobe and the PATH to run them with. Finder launches the app with launchd's
+ * PATH, and the user's install (Homebrew, /usr/local, ~/.local) is not in it, so the
+ * folders are composed the same way every other user tool in the app gets them.
+ */
+function mediaTools() {
+  const dirs = searchDirs();
+  return {
+    env: { PATH: dirs.join(path.delimiter) },
+    ffmpeg: resolveExecutable("ffmpeg", dirs) ?? "ffmpeg",
+    ffprobe: resolveExecutable("ffprobe", dirs) ?? "ffprobe",
+  };
+}
+
 async function prepareAudio(file: string): Promise<Audio> {
-  const env = { PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" };
+  const tools = mediaTools();
+  const { env } = tools;
   const dir = await mkdtemp(path.join(os.tmpdir(), "reels-meeting-"));
   const output = path.join(dir, "meeting.m4a");
   try {
@@ -53,16 +69,16 @@ async function prepareAudio(file: string): Promise<Audio> {
     const format = formats[extension];
     if (!path.isAbsolute(file) || !format) throw new Error("지원되는 음성·영상 파일을 선택하세요.");
     const demux = ["-protocol_whitelist", "file", "-f", format, ...(format === "mov" ? ["-enable_drefs", "0"] : [])];
-    const inputProbe = await exec("ffprobe", ["-v", "error", ...demux, "-show_entries", "format=duration", "-of", "csv=p=0", file],
+    const inputProbe = await exec(tools.ffprobe, ["-v", "error", ...demux, "-show_entries", "format=duration", "-of", "csv=p=0", file],
       { env, timeout: 15_000, maxBuffer: 4_096 }).catch(() => null);
     const duration = Number(inputProbe?.stdout.trim());
     if (!Number.isFinite(duration) || duration <= 0 || duration > maxAudioSeconds)
       throw new Error("길이를 확인할 수 있는 2시간 이내 파일만 처리할 수 있어요.");
-    await exec("ffmpeg", ["-v", "error", "-nostdin", ...demux, "-i", file, "-map", "0:a:0",
+    await exec(tools.ffmpeg, ["-v", "error", "-nostdin", ...demux, "-i", file, "-map", "0:a:0",
       "-map_metadata", "-1", "-map_chapters", "-1", "-ac", "1", "-ar", "16000", "-c:a", "aac",
       "-b:a", "24k", "-t", String(maxAudioSeconds + 1), "-fs", String(maxAudioBytes), output],
       { env, timeout: 180_000, maxBuffer: 8_192 }).catch(() => { throw new Error("음성 추출에 실패했어요. FFmpeg 설치와 음성 트랙을 확인하세요."); });
-    const probe = await exec("ffprobe", ["-v", "error", "-protocol_whitelist", "file", "-show_entries",
+    const probe = await exec(tools.ffprobe, ["-v", "error", "-protocol_whitelist", "file", "-show_entries",
       "format=duration", "-of", "csv=p=0", output], { env, timeout: 10_000, maxBuffer: 4_096 });
     const seconds = Number(probe.stdout.trim());
     const buffer = await readFile(output);

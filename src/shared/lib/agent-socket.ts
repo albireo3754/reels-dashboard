@@ -1,4 +1,5 @@
 import { errorMessage } from "./errors";
+import { isPrivateFile, ownedByCurrentUser } from "./private-file";
 import { editsErrorDetails } from "../edits";
 import { createConnection, createServer, type Socket } from "node:net";
 import { randomBytes } from "node:crypto";
@@ -135,11 +136,7 @@ export async function startAgentSocket(
     const folder = path.dirname(connectionFile(root));
     await mkdir(folder, { recursive: true, mode: 0o700 });
     const info = await lstat(folder);
-    if (
-      !info.isDirectory() ||
-      info.isSymbolicLink() ||
-      info.uid !== process.getuid?.()
-    )
+    if (!info.isDirectory() || !ownedByCurrentUser(info))
       throw new Error("Unsafe agent directory");
     await chmod(folder, 0o700);
     const temp = connectionFile(root) + `.${record.token.slice(0, 12)}.tmp`;
@@ -178,13 +175,7 @@ async function readConnection(root: string): Promise<Connection> {
         : "unsafe_connection_file",
     );
   });
-  if (
-    !info.isFile() ||
-    info.isSymbolicLink() ||
-    info.mode & 0o077 ||
-    info.uid !== process.getuid?.()
-  )
-    throw offline("unsafe_connection_file");
+  if (!isPrivateFile(info)) throw offline("unsafe_connection_file");
   try {
     const record: Connection = JSON.parse(await readFile(file, "utf8"));
     if (

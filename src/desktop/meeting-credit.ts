@@ -5,9 +5,12 @@ import path from "node:path";
 import os from "node:os";
 import { parseEnv } from "node:util";
 import type { MeetingCredit, MeetingProvider } from "../shared/meeting-notes";
+import { isPrivateFile, readPrivateFile } from "../shared/lib/private-file";
 
 // Weekly console sync + 1-day buffer; local reservations & usage settlements track interim spend.
 const MAX_AGE = 8 * 24 * 60 * 60 * 1000;
+/** The credit journal is one small JSON line per reservation; anything larger is not ours. */
+const JOURNAL_LIMIT = 4 * 1024 * 1024;
 const MICRO_USD = 1_000_000;
 /** macOS open(2) flag: take an exclusive flock atomically with the open. Not in node:fs constants. */
 const O_EXLOCK = 0x20;
@@ -18,18 +21,6 @@ const baseUrl = { openai: "https://api.openai.com/v1", claude: "https://api.anth
 const claudeConsoleKey = /^sk-ant-(?:api[A-Za-z0-9_-]+|(?!admin|oat|ort|oauth|svc|workload)[A-Za-z0-9_-]{99})$/;
 const validUsd = (usd: unknown): usd is number => typeof usd === "number" &&
   Number.isFinite(usd) && usd >= 0 && usd <= 10_000;
-
-async function readPrivateFile(file: string, max: number): Promise<string> {
-  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-  try {
-    const s = await handle.stat();
-    if (!s.isFile() || (s.mode & 0o077) || s.size > max ||
-      (process.getuid && s.uid !== process.getuid())) throw new Error("설정 파일 권한 확인 필요");
-    return (await handle.readFile("utf8")).slice(0, max + 1);
-  } finally {
-    await handle.close();
-  }
-}
 
 export async function meetingApiKey(provider: MeetingProvider, env = process.env): Promise<string | undefined> {
   const file = env.REELS_MEETING_CREDENTIALS_FILE ?? (!env[keyName[provider]]
@@ -93,7 +84,7 @@ export class MeetingCreditGuard {
     if (!observation) return { credit: unknown };
     let spend = 0;
     try {
-      const lines = await readPrivateFile(journal, 4 * 1024 * 1024)
+      const lines = await readPrivateFile(journal, JOURNAL_LIMIT)
         .catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return ""; throw error; });
       const observedMs = Date.parse(observation.observedAt);
       const reservedById = new Map<string, number>();
@@ -148,8 +139,7 @@ export class MeetingCreditGuard {
       constants.O_APPEND | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o600);
     try {
       const stats = await handle.stat();
-      if (!stats.isFile() || (stats.mode & 0o077) || stats.size >= 4 * 1024 * 1024 ||
-        (process.getuid && stats.uid !== process.getuid())) return false;
+      if (!isPrivateFile(stats) || stats.size >= JOURNAL_LIMIT) return false;
       await handle.appendFile(JSON.stringify(entry) + "\n");
       await handle.sync();
       return true;

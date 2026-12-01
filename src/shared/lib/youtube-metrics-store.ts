@@ -12,6 +12,7 @@ import {
   type YoutubeVideo,
 } from "../youtube-metrics";
 import { readJsonFile, writeJsonAtomic } from "./fs";
+import { isPrivateFile } from "./private-file";
 
 const settingsSchema = z.strictObject({
   tokenFile: z.string(),
@@ -69,7 +70,7 @@ export class YoutubeMetricsStore {
   private async credential(file: string) {
     try {
       const info = await stat(file);
-      if (!info.isFile() || info.mode & 0o077 || info.size > 65536) throw new Error();
+      if (!isPrivateFile(info, 65_536)) throw new Error();
       return credentialSchema.parse(JSON.parse(await readFile(file, "utf8")));
     } catch {
       throw new Error("YOUTUBE_TOKEN: 조회용 인증 파일(authorized user JSON)과 파일 권한(600)을 확인해주세요.");

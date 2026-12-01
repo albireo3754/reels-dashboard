@@ -5,6 +5,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { callNotesPrefix, type CallNoteRecording } from "../shared/call-shorts";
+import { isPrivateDirectory } from "../shared/lib/private-file";
 
 // This is a narrow read-only adapter to the local copy of Notes. Do not pull
 // bodies, account names, other attachments, or undownloaded cloud files.
@@ -108,7 +109,7 @@ export async function withImportedCallNotes<T>(
   await mkdir(localRoot, { recursive: true, mode: 0o700 });
   const dir = await lstat(localRoot);
   const resolved = await realpath(localRoot);
-  if (!dir.isDirectory() || (dir.mode & 0o077) || (process.getuid && dir.uid !== process.getuid()))
+  if (!isPrivateDirectory(dir))
     throw new Error("로컬 전사 저장 폴더는 소유자만 접근할 수 있어야 해요.");
   const staging = await mkdtemp(path.join(resolved, ".import-"));
   try {
