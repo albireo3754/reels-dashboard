@@ -13,7 +13,8 @@ import type {
 import { mediaKind, resourceLabels } from "../../../shared/content-media";
 import { PreviewImage } from "../../../shared/ui/PreviewImage";
 import type { EditRef } from "../../../shared/production-project";
-import type { ProjectProgress } from "../../../shared/project-progress";
+import { projectState, projectStateLabels } from "../../../shared/project-state";
+import { currentRunProgress, type ProjectProgress } from "../../../shared/project-progress";
 import type { SlowmoResult } from "../../../shared/slowmo";
 import {
   openingVideoStatus,
@@ -34,12 +35,17 @@ const errorText = (e: unknown) =>
   e instanceof Error
     ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "")
     : "자료를 불러오지 못했어요.";
-export function StageProgress({ project, progress, onOpenRun }: {
+export function StageProgress({ project, progress: latestRun, onOpenRun }: {
   project: Project;
   progress?: ProjectProgress;
   onOpenRun?: (runId: string) => void;
 }) {
-  const stage = stages[project.stage];
+  const { state } = projectState(project);
+  const publicationStatus = state === "scheduled" || state === "channel_pending" || (state === "complete" && project.stage !== "done");
+  const progress = currentRunProgress(project, latestRun);
+  const stage = publicationStatus
+    ? state === "complete" ? stages.published : projectStateLabels[state]
+    : stages[project.stage];
   const position = projectStages.indexOf(project.stage);
   return (
     <>
@@ -54,7 +60,7 @@ export function StageProgress({ project, progress, onOpenRun }: {
         </p>
       )}
       <div className="board-stage-progress" aria-label={progress ? `카드 단계: ${stage}` : `현재 진행: ${stage}`}>
-        {projectStages.map((key, index) => (
+        {!publicationStatus && projectStages.map((key, index) => (
           <span
             key={key}
             title={stages[key]}

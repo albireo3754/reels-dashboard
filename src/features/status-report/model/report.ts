@@ -136,10 +136,10 @@ function withoutCalendarLinks(goals: WeeklyGoalsView): WeeklyGoalsView {
 export function buildStatusReport({ dashboard, planning, autopilot, now, signals }: StatusReportInput): StatusReport {
   const today = seoulDate(now);
   const projects = dashboard.projects;
-  const rows = projects.map((p) => ({ p, state: projectState(p, now).state }));
+  const rows = projects.map((p) => ({ p, ...projectState(p, now) }));
   const counts = { complete: 0, scheduled: 0, channel_pending: 0, review: 0, in_progress: 0, total: projects.length, needsUser: 0 };
   for (const { state } of rows) counts[state] += 1;
-  counts.needsUser = counts.review + counts.channel_pending;
+  counts.needsUser = rows.filter(row => row.needsUserReview).length;
 
   const open = rows.filter(({ state }) => state !== "complete");
   const ordered = open

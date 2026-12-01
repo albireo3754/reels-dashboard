@@ -96,7 +96,7 @@ function summarySection(report: StatusReport) {
   const tile = (label: string, value: number, hint: string, href: string) =>
     `<a class="tile" href="${href}"><span class="value">${value}</span><span class="label">${escapeHtml(label)}</span><span class="hint">${escapeHtml(hint)}</span></a>`;
   return `<section id="summary" class="tiles">
-${tile("사람이 볼 것", c.needsUser, `검토 대기 ${c.review} · 채널 남음 ${c.channel_pending}`, "#group-ordered")}
+${tile("사람이 볼 것", c.needsUser, "검토 대기 또는 남은 채널 임시저장", "#group-ordered")}
 ${tile("진행 중", c.in_progress, "아이디어~편집", "#group-in_progress")}
 ${tile("공개 예약 대기", c.scheduled, "채널 예약 완료", "#group-scheduled")}
 ${tile("완료", c.complete, `전체 ${c.total}개 중`, "#recent")}

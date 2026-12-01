@@ -1,6 +1,6 @@
 import type { Project } from "../../../shared/contracts";
 import type { EditorSummary } from "../../../shared/editor";
-import type { ProjectProgress } from "../../../shared/project-progress";
+import { currentRunProgress, type ProjectProgress } from "../../../shared/project-progress";
 import { projectState, type ProjectStateView } from "../../../shared/project-state";
 
 /** How far back an edit, export or workflow step still counts as "being made now". */
@@ -61,7 +61,7 @@ export function selectNowMaking({
     if (project.kind === "operation" || project.id.startsWith("capture:")) continue;
     const state = projectState(project, now);
     if (state.state === "complete" || state.state === "scheduled") continue;
-    const run = progress?.get(project.id);
+    const run = currentRunProgress(project, progress?.get(project.id));
     const times = [
       editTimes.get(project.id),
       ...(project.production?.mergedIds ?? []).map((id) => editTimes.get(id)),
