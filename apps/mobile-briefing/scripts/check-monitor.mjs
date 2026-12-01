@@ -64,8 +64,11 @@ try{
   await page.screenshot({path:`artifacts/monitor/board-${width}.png`,fullPage:true});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   // The open detail must update as the server snapshot changes, without reloading the page.
   await cards.first().click();await page.getByRole('dialog',{name:'검증 pending',exact:true}).waitFor();
+  fixture.schemaVersion=2;
+  fixture.contents[0].workflow=width===390?{status:'ready',waitingOn:null,updatedAt:at}:{status:'waiting',waitingOn:'input',updatedAt:at};
   fixture.contents[0].nextAction='동기화 후 다음 행동';fixture.sourceRevision='monitor-updated-'+Date.now();assert.equal((await api('/api/bridge/snapshot',{method:'PUT',body:JSON.stringify(fixture)})).status,200);
   await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));await page.getByRole('dialog').getByText('동기화 후 다음 행동',{exact:true}).waitFor();
+  await page.getByRole('dialog').getByText(width===390?'블로그 워크플로: 최종 검수 완료':'블로그 워크플로: 입력 대기',{exact:true}).waitFor();
   if (width === 1280) {
    const capture = {id:'capture:old', title:'지난 촬영 묶음', date:'2026-11-15', dateBasis:'capture', stage:'done', nextAction:'', publicURL:''};
    const legacy = {...fixture, sourceRevision:'legacy-capture', contents:[...fixture.contents, capture]};

@@ -1,3 +1,4 @@
+import { bridgeConnected, revisionState } from "../../packages/briefing/model";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -20,6 +21,9 @@ const statusSchema = z.object({
       );
     }),
   connected: z.boolean(),
+  localRevision: z.string().max(100).nullable().optional(),
+  acceptedRevision: z.string().max(100).nullable().optional(),
+  projectedAt: z.string().datetime().nullable().optional(),
   checkedAt: z.string().datetime(),
   syncedAt: z.string().datetime().nullable(),
   contentCount: z.number().int().nonnegative().nullable(),
@@ -44,12 +48,10 @@ export async function readMobileBriefingStatus(
     );
     if (raw.length > 8192) throw new Error("Invalid status");
     const status = statusSchema.parse(JSON.parse(raw));
-    const age = now - Date.parse(status.checkedAt);
+    const connected = status.connected && bridgeConnected(status.checkedAt, now);
     return {
-      state:
-        status.connected && age >= -5000 && age < 45000
-          ? "connected"
-          : "offline",
+      state: connected ? "connected" : "offline",
+      ...(status.projectedAt !== undefined ? {revisionState: connected ? revisionState(status.localRevision,status.acceptedRevision,status.projectedAt) : "unknown" as const} : {}),
       siteUrl: status.siteUrl,
       checkedAt: status.checkedAt,
       syncedAt: status.syncedAt,

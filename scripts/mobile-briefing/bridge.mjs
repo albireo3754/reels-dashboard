@@ -4,11 +4,12 @@ import {execFileSync} from 'node:child_process';
 import {readFile,writeFile,mkdir,rename,lstat} from 'node:fs/promises';
 import path from 'node:path';
 import {tsImport} from 'tsx/esm/api';
-const {readMonitor}=await tsImport('./monitor.ts',import.meta.url);
+const {readMonitor,mobileWorkflows}=await tsImport('./monitor.ts',import.meta.url);
+const {bridgeConnected,workflowSnapshotVersion}=await tsImport('../../packages/briefing/model.ts',import.meta.url);
 const {InstructionRunner,PaseoLauncher,createInstructionApi}=await tsImport('./instructions.ts',import.meta.url);
 import os from 'node:os';
 import {fileURLToPath} from 'node:url';
-import {LocalObjectStore,projectSnapshot} from '../../packages/icloud-object-sdk/index.mjs';
+import {projectSnapshot} from '../../packages/icloud-object-sdk/index.mjs';
 import {createMediaJobPoller,createPreviewRunner} from './media-preview.mjs';
 import {createOriginalReader,originalReadError} from './media-original.mjs';
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
@@ -33,8 +34,8 @@ async function readCredential(){
 const credential=await readCredential();
 const origin=new URL(credential.url);
 const root=process.env.REELS_BRIDGE_DATA_DIR??path.join(os.homedir(),'Library/Application Support/Reels Dashboard/mobile-bridge');await mkdir(root,{recursive:true,mode:0o700});
-let objects=new LocalObjectStore(),snapshot=null;
-try{const cached=JSON.parse(await readFile(path.join(root,'registry.json'),'utf8'));objects=new LocalObjectStore(cached.objects);snapshot=cached.snapshot;}catch{}
+let snapshot=null;
+try{const cached=JSON.parse(await readFile(path.join(root,'registry.json'),'utf8'));snapshot=cached.snapshot;}catch{}
 // The app serves MCP over local HTTP; connect lazily so an app that is not running yet is only "unavailable".
 const mcpUrl=new URL(process.env.REELS_MCP_URL??'http://127.0.0.1:4319/mcp');let client=null;
 const shutdown=new AbortController();
@@ -56,6 +57,7 @@ process.on('SIGTERM',stop);process.on('SIGINT',stop);
 let codeRevision=null;try{codeRevision=execFileSync('git',['rev-parse','HEAD'],{cwd:repo,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();}catch{}
 // localRevision: the snapshot this process last built or reused; acceptedRevision: the last one the site
 // confirmed holding; projectedAt: when this process last built one from the running app (null = cache only).
+let rejectedRevision=null;
 let summary={syncedAt:null,contentCount:null,assetCount:null,localRevision:null,acceptedRevision:null,projectedAt:null};
 try{const saved=JSON.parse(await readFile(path.join(root,'status.json'),'utf8'));summary={syncedAt:saved.syncedAt,contentCount:saved.contentCount,assetCount:saved.assetCount,localRevision:null,acceptedRevision:null,projectedAt:null};}catch{}
 async function reportStatus(connected){
@@ -71,12 +73,20 @@ async function request(route,options={}){
  const signals=[shutdown.signal,AbortSignal.timeout(30000)];
  if(signal)signals.push(signal);
  const r=await fetch(new URL(route,origin),{...init,headers:{'OAI-Sites-Authorization':'Bearer '+credential.token,'X-Reels-Bridge-Key':credential.token,...init.headers},redirect:'manual',signal:AbortSignal.any(signals)});
- if(!r.ok)throw new Error(`Remote request failed (${r.status})`);return r;
+ if(!r.ok)throw Object.assign(new Error(`Remote request failed (${r.status})`),{status:r.status});return r;
 }
 // Sites instructions: off unless <root>/instructions.json enables them. Runs in its own
 // loop so media polling, heartbeats and metadata sync never wait on Paseo.
 const instructions=new InstructionRunner({root,api:createInstructionApi(rawRequest),launcher:new PaseoLauncher(),log});
-const heartbeat=()=>request('/api/bridge/heartbeat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(instructions.heartbeat())});
+let lastReachable=null;
+const heartbeat=async()=>{
+ const response=await request('/api/bridge/heartbeat',{method:'POST',headers:{
+  'Content-Type':'application/json',
+  'X-Reels-Projected-Revision':summary.projectedAt?summary.localRevision??'':'',
+ },body:JSON.stringify(instructions.heartbeat())});
+ lastReachable=new Date().toISOString();
+ return response;
+};
 async function instructionLoop(){
  while(!shutdown.signal.aborted){
   try{await instructions.tick();}catch{log('Instruction tick failed.');}
@@ -84,15 +94,83 @@ async function instructionLoop(){
  }
  await instructions.release().catch(()=>{});
 }
-async function mcp(name){if(!client){const next=new Client({name:'reels-mobile-bridge',version:'1'});await next.connect(new StreamableHTTPClientTransport(mcpUrl));client=next;}const r=await client.callTool({name,arguments:{}},{timeout:20000});if(r.isError)throw new Error('Local app unavailable');return r.structuredContent;}
+async function mcp(name){
+ try{
+  if(!client){
+   client=new Client({name:'reels-mobile-bridge',version:'1'});
+   await client.connect(new StreamableHTTPClientTransport(mcpUrl));
+  }
+  const r=await client.callTool({name,arguments:{}},{timeout:20000});
+  if(r.isError)throw new Error('Local app unavailable');
+  return r.structuredContent;
+ }catch(error){
+  // A desktop restart retires the old MCP session. Reopen on the next tick.
+  const previous=client;client=null;
+  await previous?.close().catch(()=>{});
+  throw error;
+ }
+}
 async function refresh(){
- try{log('Reading local metadata.');await mcp('reels_get_app_state');const state=await mcp('reels_list_projects');log(`Projecting ${state.dashboard.projects.length} entries.`);const weeklyGoals=await mcp('reels_get_weekly_goals');const progress=await readMonitor(state.dashboard,path.dirname(root),weeklyGoals);const projection=await projectSnapshot(state.dashboard,'로컬 Mac',{...progress,countFolders:false,knownCounts:Object.fromEntries((snapshot?.assets??[]).filter(a=>a.isDirectory).map(a=>[a.objectKey,a.itemCount]))});log('Metadata projection ready.');objects=projection.objects;snapshot=projection.snapshot;summary.localRevision=snapshot.sourceRevision;summary.projectedAt=new Date().toISOString();
- const temp=path.join(root,'registry.json.tmp');await writeFile(temp,JSON.stringify({objects:objects.exportRegistry(),snapshot}),{mode:0o600});await rename(temp,registry);
- }catch{log('Local app is unavailable; preserving last registered metadata.');}
- if(snapshot){summary.localRevision=snapshot.sourceRevision;const remote=await (await heartbeat()).json();if(!shutdown.signal.aborted)jobs.updateHeartbeat(remote);if(remote.sourceRevision!==snapshot.sourceRevision){const result=await (await request('/api/bridge/snapshot',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(snapshot)})).json();log(`Synced ${result.contents} content entries and ${result.assets} resource records.`);}
-  summary.acceptedRevision=snapshot.sourceRevision;}
+ let beat;
+ try{beat=await (await heartbeat()).json();}catch(error){
+  summary.localRevision=null;summary.projectedAt=null;
+  throw error;
+ }
+ if(!shutdown.signal.aborted)jobs.updateHeartbeat(beat);
+ summary.acceptedRevision=beat.sourceRevision??null;
+ let candidate=null;
+ try{
+  await mcp('reels_get_app_state');
+  const state=await mcp('reels_list_projects');
+  const weeklyGoals=await mcp('reels_get_weekly_goals');
+  const progress=await readMonitor(state.dashboard,path.dirname(root),weeklyGoals);
+  candidate=await projectSnapshot(state.dashboard,'로컬 Mac',{
+   ...progress,workflows:mobileWorkflows(state.projectProgress),
+   workflowVersion:beat.snapshotVersion===workflowSnapshotVersion?workflowSnapshotVersion:undefined,
+   countFolders:false,knownCounts:Object.fromEntries((snapshot?.assets??[]).filter(a=>a.isDirectory).map(a=>[a.objectKey,a.itemCount])),
+  });
+  summary.localRevision=candidate.snapshot.sourceRevision;
+  summary.projectedAt=new Date().toISOString();
+ }catch{
+  summary.localRevision=null;
+  summary.projectedAt=null;
+  log('Local projection unavailable; retaining the last accepted snapshot.');
+ }
+ // Never republish an old cached snapshot when the source cannot be read.
+ if(candidate){
+  if(beat.sourceRevision!==candidate.snapshot.sourceRevision){
+   if(beat.snapshotVersion===workflowSnapshotVersion)await heartbeat();
+   const headers={'Content-Type':'application/json'};
+   if(beat.snapshotVersion===workflowSnapshotVersion)headers['X-Reels-Base-Revision']=beat.sourceRevision??'';
+   const revision=candidate.snapshot.sourceRevision;
+   if(rejectedRevision!==revision){
+    try{
+     const result=await (await request('/api/bridge/snapshot',{
+      method:'PUT',headers,body:JSON.stringify(candidate.snapshot),
+     })).json();
+     log(`Synced ${result.contents} content entries and ${result.assets} resource records.`);
+     rejectedRevision=null;
+    }catch(error){
+     if(error.status===400||error.status===413){
+      rejectedRevision=revision;
+      log(`Snapshot rejected by the site (${error.status}); waiting for a new projection or bridge restart.`);
+     }else throw error;
+    }
+   }
+  }
+  const receipt=await (await heartbeat()).json();
+  summary.acceptedRevision=receipt.sourceRevision??null;
+  if(receipt.sourceRevision!==candidate.snapshot.sourceRevision&&rejectedRevision!==candidate.snapshot.sourceRevision)throw new Error('SNAPSHOT_NOT_CURRENT');
+  if(receipt.sourceRevision===candidate.snapshot.sourceRevision){
+   const temp=path.join(root,'registry.json.tmp');
+   await writeFile(temp,JSON.stringify({objects:candidate.objects.exportRegistry(),snapshot:candidate.snapshot}),{mode:0o600});
+   await rename(temp,registry);
+   snapshot=candidate.snapshot;
+  }
+ }
+ if(!candidate&&beat.snapshotVersion===workflowSnapshotVersion)await heartbeat();
  const remote=await (await request('/api/briefing')).json();
- summary={...summary,syncedAt:remote.syncedAt??null,contentCount:remote.contents.length,assetCount:remote.assets.length};
+ summary={...summary,acceptedRevision:remote.sourceRevision===undefined?summary.acceptedRevision:remote.sourceRevision,syncedAt:remote.syncedAt??null,contentCount:remote.contents.length,assetCount:remote.assets.length};
  await reportStatus(true);
 }
 async function pollOriginal(){
@@ -109,9 +187,9 @@ try{
  while(!shutdown.signal.aborted){
   try{
    if(Date.now()>=nextSync){nextSync=Date.now()+60000;await refresh();}
-   if(Date.now()>=nextHeartbeat){const beat=await (await heartbeat()).json();if(shutdown.signal.aborted)break;jobs.updateHeartbeat(beat);nextHeartbeat=Date.now()+10000;await reportStatus(true);}
+   if(Date.now()>=nextHeartbeat){const beat=await (await heartbeat()).json();if(shutdown.signal.aborted)break;jobs.updateHeartbeat(beat);summary.acceptedRevision=beat.sourceRevision??null;nextHeartbeat=Date.now()+10000;await reportStatus(true);}
    await jobs.poll();
-  }catch{if(shutdown.signal.aborted)break;await reportStatus(false).catch(()=>{});if(Date.now()>nextFailureLog){log('Connection unavailable; metadata retained. Retrying.');nextFailureLog=Date.now()+60000;}}
+  }catch{if(shutdown.signal.aborted)break;await reportStatus(bridgeConnected(lastReachable,Date.now())).catch(()=>{});if(Date.now()>nextFailureLog){log('Remote update unavailable; last accepted metadata retained. Retrying.');nextFailureLog=Date.now()+60000;}}
   await new Promise(r=>setTimeout(r,1000));
  }
 }finally{await jobs.stop();await instructionTask.catch(()=>{});await client?.close();}
