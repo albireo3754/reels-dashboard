@@ -119,6 +119,8 @@ whisperx norm.wav --model large-v3 --language ko \
   `map-speakers`를 안내합니다. 한 번 정하면 이후 자동입니다.
 - `transcript/transcript.edited.md`를 만들면 기획·대본·검증기가 모두 그 편집본을 같은 원본으로 씁니다
   (원본 `diarized.json` 은 그대로 두고 발화만 편집본으로 바꿔 읽습니다 — 사람 검수 지점).
+- whisperx/whisper 는 새 프로세스 그룹으로 띄웁니다(`src/process-group.ts`). 타임아웃이면 그룹째 SIGTERM,
+  2초 유예 뒤 SIGKILL, 그 뒤 1초 안에 close 가 오지 않으면 호출을 확정합니다.
 
 ### 4-3. 기획·대본 (`src/scriptwriter.ts`, `src/cli-sessions.ts`)
 
@@ -129,7 +131,7 @@ whisperx norm.wav --model large-v3 --language ko \
   - CLI 에는 `ANTHROPIC_API_KEY`·`OPENAI_API_KEY`·`CODEX_API_KEY`·`CLAUDE_CODE_*` 를 넘기지 않습니다(부모 키로 과금되는 일 방지). `CODEX_HOME`·`CLAUDE_CONFIG_DIR`(로그인 위치)과 PATH 만 넘깁니다.
   - 프롬프트는 argv 가 아니라 **stdin** 으로 넣습니다 — 통화 전사문이 프로세스 목록에 남지 않습니다.
   - `CLAUDE_CLI_MODEL`/`CODEX_CLI_MODEL` 을 넣지 않으면 CLI 로그인 세션의 기본 모델을 씁니다.
-  - `LLM_CLI_TIMEOUT_SEC`(기본 300초)를 넘기면 CLI 를 **프로세스 그룹째** 끝냅니다 — `codex` 가 띄운 손자 프로세스까지 SIGTERM, 2초 유예 뒤 SIGKILL. 출력이 8MB 를 넘으면 같은 방식으로 끊고 `ProviderError` 로 알립니다.
+  - `LLM_CLI_TIMEOUT_SEC`(기본 300초)를 넘기면 CLI 를 **프로세스 그룹째** 끝냅니다 — `codex` 가 띄운 손자 프로세스까지 SIGTERM, 2초 유예 뒤 SIGKILL. 출력이 8MB 를 넘으면 같은 방식으로 끊고 `ProviderError` 로 알립니다. 전사 CLI 와 같은 그룹 정리·에스컬레이션을 `src/process-group.ts` 에서 함께 씁니다.
 - Claude: 감정선·코믹 포인트, **서로 다른 심리축의 훅 5개**(충격/공감/의문/숫자/배신), 회수 타임스탬프.
 - GPT/codex: `plan/episode.json`으로 강제 변환 (codex 는 `--output-schema`, API 는 JSON schema strict).
 - 검증기(`src/episode.ts`)가 다음을 확인하고, 실패하면 **1회만** 재생성합니다.
@@ -272,6 +274,8 @@ FFMPEG_BIN="$(brew --prefix ffmpeg-full)/bin/ffmpeg" npm run test:call-shorts
 claude/codex CLI 어댑터(JSON 파싱·종료 코드·EPIPE 처리·env 스크럽·임시 파일 정리), `LLM_BACKEND` 라우팅,
 키 없이 CLI 세션으로 기획·대본 완주, CLI 호출의 예산 0 기록, CLI 실행 파일 탐색(디렉터리 제외·PATH 폴백),
 타임아웃 시 손자 프로세스까지 정리·SIGTERM 무시 CLI 의 SIGKILL 에스컬레이션·8MB 출력 상한.
+`src/process-group.ts` 단위 검사는 부모 종료 리스너가 그룹마다 하나만 붙고 마지막 그룹에서 떨어지는지,
+그룹째 `stopChild` 가 손자까지 끝내는지, 타임아웃 사다리(SIGTERM→SIGKILL→포기)와 그 취소를 확인합니다.
 
 ## 이미 동기화된 녹음: API 전사·검수만
 

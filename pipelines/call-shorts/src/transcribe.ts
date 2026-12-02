@@ -5,6 +5,13 @@ import path from "node:path";
 import type { Config } from "./config.js";
 import { ConfigError, NeedsHumanError, TranscribeError, UsageError } from "./errors.js";
 import { requireFfmpeg, run, which } from "./media.js";
+import {
+  escalateAfterTimeout,
+  groupsSignals,
+  stopChild,
+  trackProcessGroup,
+  untrackProcessGroup,
+} from "./process-group.js";
 import { stripFence } from "./providers.js";
 import type { StateStore } from "./state.js";
 import { bestTranscriptOverlap } from "./transcript-overlap.js";
@@ -310,42 +317,11 @@ export interface CliRunOptions {
   killGraceMs?: number;
 }
 
-const PARENT_EXIT_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
-const liveGroups = new Set<number>();
-
-function killGroup(pid: number, signal: NodeJS.Signals): void {
-  try {
-    process.kill(-pid, signal);
-  } catch {
-    /* 이미 끝났거나 그룹이 없습니다(ESRCH). */
-  }
-}
-
-/** 새 세션으로 띄운 자식은 터미널 전경 그룹이 아니라 Ctrl-C 를 받지 못합니다. 그래서 부모가 끝날 때 같이 정리합니다. */
-const onParentExit: NodeJS.SignalsListener = (signal) => {
-  for (const pid of liveGroups) killGroup(pid, signal);
-  liveGroups.clear();
-  for (const name of PARENT_EXIT_SIGNALS) process.removeListener(name, onParentExit);
-  // 리스너를 붙이면 Node 가 스스로는 죽지 않으므로 기본 종료로 돌려 놓습니다.
-  if (process.listenerCount(signal) === 0) process.kill(process.pid, signal);
-};
-
-function trackGroup(pid: number | undefined): boolean {
-  if (pid === undefined || process.platform === "win32") return false;
-  if (liveGroups.size === 0) for (const name of PARENT_EXIT_SIGNALS) process.on(name, onParentExit);
-  liveGroups.add(pid);
-  return true;
-}
-
-function untrackGroup(pid: number | undefined): void {
-  if (pid === undefined || !liveGroups.delete(pid)) return;
-  if (liveGroups.size === 0) for (const name of PARENT_EXIT_SIGNALS) process.removeListener(name, onParentExit);
-}
-
 /**
  * whisperx·whisper CLI를 프로세스 그룹으로 실행합니다. 타임아웃에 직계 자식만 끊던
  * `execFile` 은 남은 손자 프로세스가 오디오 파일을 쥔 채 계속 돌고, SIGTERM 을 무시하는
  * CLI 에서는 close 이벤트도 오지 않아 파이프라인 전체가 멈췄습니다.
+ * 그룹 추적·타임아웃 에스컬레이션은 claude/codex 세션과 함께 `process-group.ts` 가 소유합니다.
  */
 export function runTranscriber(binary: string, args: string[], options: CliRunOptions = {}): Promise<void> {
   const timeoutMs = options.timeoutMs ?? TRANSCRIBE_TIMEOUT_MS;
@@ -354,16 +330,14 @@ export function runTranscriber(binary: string, args: string[], options: CliRunOp
 
   return new Promise((resolve, reject) => {
     const child = spawn(binary, args, {
-      detached: process.platform !== "win32",
+      detached: groupsSignals(),
       stdio: ["ignore", "ignore", "pipe"],
     });
-    const grouped = trackGroup(child.pid);
+    const grouped = trackProcessGroup(child.pid);
     let stderr = "";
     let timedOut = false;
     let settled = false;
-    let escalate: ReturnType<typeof setTimeout> | undefined;
-    let giveUp: ReturnType<typeof setTimeout> | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelEscalation: (() => void) | undefined;
 
     const timeoutError = () =>
       new TranscribeError(`${path.basename(binary)} 시간 초과(${timeoutLabel}) — 프로세스 그룹을 종료했습니다.`, {
@@ -372,16 +346,10 @@ export function runTranscriber(binary: string, args: string[], options: CliRunOp
     const finish = (error?: Error) => {
       if (settled) return;
       settled = true;
-      if (timer) clearTimeout(timer);
-      if (escalate) clearTimeout(escalate);
-      if (giveUp) clearTimeout(giveUp);
-      if (grouped) untrackGroup(child.pid);
+      cancelEscalation?.();
+      if (grouped) untrackProcessGroup(child.pid);
       if (error) reject(error);
       else resolve();
-    };
-    const signalGroup = (signal: NodeJS.Signals) => {
-      if (grouped && child.pid !== undefined) killGroup(child.pid, signal);
-      else child.kill(signal);
     };
 
     child.stderr?.on("data", (chunk: Buffer) => {
@@ -394,15 +362,16 @@ export function runTranscriber(binary: string, args: string[], options: CliRunOp
       finish(new TranscribeError(`${binary} 실패(${signal ?? `exit ${code}`}): ${stderr.trim()}`));
     });
 
-    timer = setTimeout(() => {
-      timedOut = true;
-      signalGroup("SIGTERM");
-      escalate = setTimeout(() => {
-        signalGroup("SIGKILL");
-        // 그룹을 벗어난 손자가 파이프를 쥐면 close 이벤트가 오지 않습니다.
-        giveUp = setTimeout(() => finish(timeoutError()), 1_000);
-      }, killGraceMs);
-    }, timeoutMs);
+    cancelEscalation = escalateAfterTimeout({
+      timeoutMs,
+      graceMs: killGraceMs,
+      closeWaitMs: 1_000,
+      onTimeout: () => {
+        timedOut = true;
+      },
+      stop: (signal) => stopChild(child, grouped, signal),
+      onGiveUp: () => finish(timeoutError()),
+    });
   });
 }
 
