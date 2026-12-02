@@ -92,6 +92,23 @@ test('blog projects separate in-progress from published rows, refresh when shown
   }finally{await closeApp(app);await cleanProfile(profile);}
 });
 
+test('dashboard opens the linked manuscript in the blog tab and reuses the same editor',async()=>{
+  const profile=await makeProfile();let app;
+  try{
+    const config=await markupFixture(profile);
+    await writeBlogCards(profile,[{id:'board-blog',title:'Board manuscript',config}]);
+    app=await launchApp(profile);const main=await app.firstWindow();
+    const card=main.getByRole('article').filter({has:main.getByRole('heading',{name:'Board manuscript',exact:true})});
+    for(let visit=0;visit<2;visit++){
+      await main.getByRole('button',{name:'대시보드',exact:true}).click();
+      await card.getByRole('button',{name:'블로그 원고 열기',exact:true}).click();
+      await expect(main.getByRole('tab',{name:'Board manuscript',exact:true})).toHaveAttribute('aria-selected','true');
+      await expect(editorIframe(main,'board-blog')).toBeVisible();
+      await expect(main.locator('iframe.blog-editor-frame')).toHaveCount(1);
+    }
+  }finally{await closeApp(app);await cleanProfile(profile);}
+});
+
 test('blog projects open isolated editors, reuse tabs and retain connections after restart',async({},testInfo)=>{
   const profile=await makeProfile();let app;
   try{

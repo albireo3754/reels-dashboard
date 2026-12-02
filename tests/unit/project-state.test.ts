@@ -30,6 +30,28 @@ test("partial channels stay pending; draft is not complete", () => {
   assert.equal(isActiveState(s.state), true);
 });
 
+test("publication records supersede a stale review on the board and in the review queue", () => {
+  const live = base({ id: "live", stage: "review", publications: [blogLive] });
+  const partial = base({ id: "partial", stage: "review", publications: [
+    blogLive, { channel: "naver-clip", status: "planned", url: "" },
+  ] });
+  const draft = base({ id: "draft", stage: "review", publications: [
+    blogLive, { channel: "naver-clip", status: "draft", url: "" },
+  ] });
+  const review = base({ id: "review", stage: "review" });
+  const projects = [live, partial, draft, review];
+  assert.deepEqual(projects.map(p => [projectState(p).state, projectState(p).needsUserReview]), [
+    ["complete", false], ["channel_pending", false], ["channel_pending", true], ["review", true],
+  ]);
+  for (const channel of ["all", "blog", "naver-clip"] as const) {
+    const rows = selectBoardProjects(projects, { ...defaultBoardQuery, stage: "review", channel });
+    assert.deepEqual(rows.map(p => p.id), channel === "all" ? ["review"] : []);
+  }
+  const queue = buildQueue({ projects, planning: { schemaVersion: 1 } as never, ledger: [], now, config: { staleAfterMinutes: 60 } as never });
+  assert.deepEqual(queue.review.map(item => item.key).sort(), ["draft", "review"]);
+  assert.deepEqual(queue.active.map(item => item.key), ["partial"]);
+});
+
 test("scheduled channels wait on the channel; a past time is reported, never promoted", () => {
   const p = base({ id: "incheon", stage: "published", publications: [{ channel: "instagram", status: "published", url: "" }, { channel: "naver-clip", status: "scheduled", url: "", scheduledAt: "2026-11-13T15:56:00+09:00" }] });
   const s = projectState(p, now);

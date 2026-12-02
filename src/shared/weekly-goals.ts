@@ -59,7 +59,7 @@ export const goalPhaseLabels: Record<GoalPhase, string> = { draft: "임시저장
  * A project still waiting for review is not ready, even with a final file.
  */
 export const isReadyToBook = (project: Project) =>
-  project.stage !== "review" && (project.stage === "published" || project.stage === "done" || Boolean(project.resources?.some(r => r.role === "final")));
+  projectState(project).state !== "review" && (project.stage === "published" || project.stage === "done" || Boolean(project.resources?.some(r => r.role === "final")));
 /**
  * What the queue knows besides the projects. `finishedBlogs`: projects whose built-in `blog` workflow run is
  * `ready` (visual_review passed). The post is reviewed and only the upload is left, and the Dashboard's blog
@@ -83,7 +83,7 @@ export function finishedBlogRuns(list: unknown): Set<string> {
  * stays `production` until its blog run has finished (`final`) or it is saved as a draft on the blog.
  */
 const phaseOf = (project: Project, status: "planned" | "draft", channel: PublicationChannel, signals: QueueSignals): GoalPhase =>
-  project.stage === "review" ? "review"
+  projectState(project).state === "review" ? "review"
     : status === "draft" ? "draft"
       : (channel === "blog" ? signals.finishedBlogs?.has(project.id) : isReadyToBook(project)) ? "final"
         : "production";

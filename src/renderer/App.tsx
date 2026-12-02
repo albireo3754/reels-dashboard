@@ -1,4 +1,5 @@
 import { ProductionOverview } from "../../packages/briefing/ui";
+import type { CanonicalEditorTab } from "../shared/blog";
 import type { ProjectProgress } from "../shared/project-progress";
 import { PublicationCalendar } from "../features/publication-calendar";
 import { AutopilotToday } from "../features/after-work-autopilot";
@@ -113,6 +114,16 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [dashboard, setDashboard] = useState<Dashboard>(emptyDashboard);
+  const [requestedBlog, setRequestedBlog] = useState<CanonicalEditorTab>();
+  const [manuscriptIds, setManuscriptIds] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (tab !== "dashboard" || !bridge.blog?.canonicalProjects || !bridge.blog.openCanonical) return;
+    let active = true;
+    void bridge.blog.canonicalProjects().then(projects => {
+      if (active) setManuscriptIds(new Set(projects.filter(p => p.manuscript !== false).map(p => p.id)));
+    }, () => { if (active) setManuscriptIds(new Set()); });
+    return () => { active = false; };
+  }, [bridge.blog, tab, dashboard.updatedAt]);
   const [runProgress, setRunProgress] = useState<ReadonlyMap<string, ProjectProgress>>(() => new Map());
   useEffect(() => {
     // Derived from workflow runs in the unified store. A run does not change the card's revision,
@@ -398,6 +409,11 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
       ? action
       : undefined;
   };
+  const openManuscript = (id: string) => run("블로그 원고 열기", async () => {
+    const editor = await bridge.blog!.openCanonical!(id);
+    setRequestedBlog(editor);
+    setTab("blog");
+  });
   const navigateTo = (key: Tab) => {
     setTab(key);
     if (key === "dashboard") refreshDashboard();
@@ -586,6 +602,8 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
         {tab === "dashboard" && (
           <NowMaking
             items={nowMaking}
+            manuscriptIds={manuscriptIds}
+            onOpenManuscript={openManuscript}
             onOpen={!readOnly ? id => {
               const project = dashboard.projects.find(p => p.id === id);
               if (!project) return;
@@ -710,6 +728,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                     key={project.id}
                     project={project}
                     progress={runProgress.get(project.id)}
+                    onOpenManuscript={manuscriptIds.has(project.id) ? () => openManuscript(project.id) : undefined}
                     onOpenRun={bridge.mode === "desktop" ? openWorkflowRun : undefined}
                     bridge={bridge}
                     readOnly={readOnly}
@@ -797,7 +816,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
         <div hidden={tab !== "cards"}>
           <CardNews api={bridge.cardNews} active={tab === "cards"} requestedEdit={requestedEdit?.kind === "card-news" ? requestedEdit : undefined} />
         </div>
-        <div hidden={tab !== "blog"}><BlogWorkspace api={bridge.blog} media={bridge.contentMedia} projects={dashboard.projects} active={tab === "blog"}
+        <div hidden={tab !== "blog"}><BlogWorkspace requestedEditor={requestedBlog} api={bridge.blog} media={bridge.contentMedia} projects={dashboard.projects} active={tab === "blog"}
           onOpenTerminal={bridge.workbench ? () => setDrawerMode("open") : undefined}
           onStartTerminal={bridge.workbench ? async (task, permission, provider) => {
             const session = await bridge.workbench!.start({kind: provider, phase: "implement", task, permission});
