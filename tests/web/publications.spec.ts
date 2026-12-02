@@ -69,6 +69,10 @@ test("the content form edits one channel and saves it", async ({ page }) => {
   await dialog.getByLabel("블로그 게시 링크").fill("https://example.com/post");
   await dialog.getByLabel("블로그 게시일").fill("2026-11-10");
   await dialog.getByRole("button", { name: "저장" }).click();
-  await expect(card.locator(".project-channels li")).toHaveText(["블로그 · 2026-11-10 게시 ↗"]);
+  await expect(dialog).toBeHidden();
+  await expect(card).toHaveCount(0);
+  await page.getByLabel("진행 필터", { exact: true }).selectOption("complete");
+  await expect(card.getByRole("link", { name: "블로그 · 2026-11-10 게시 · 공개 글 보기 ↗" }))
+    .toHaveAttribute("href", "https://example.com/post");
   await page.screenshot({ path: "test-results/publications-board.png", fullPage: true });
 });

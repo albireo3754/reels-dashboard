@@ -1,4 +1,4 @@
-import type { ProjectState } from "../../packages/briefing/model";
+import { resolveProjectState, type ProjectState } from "../../packages/briefing/model";
 export { projectStates, projectStateLabels, isActiveState, compareProductionPriority, type ProjectState } from "../../packages/briefing/model";
 import type { Project, Stage } from "./contracts";
 import type { Publication, PublicationChannel } from "./publications";
@@ -8,7 +8,7 @@ import type { Publication, PublicationChannel } from "./publications";
  * CLI/MCP output, derived reports) asks this instead of looking at `stage` alone.
  *
  * - `complete`: nothing left to do. Either work is marked done (`stage: done`, whatever the
- *   channels say) or the project is published and every target channel is live.
+ *   channels say) or every recorded target channel is live (also covers legacy published cards).
  * - `scheduled`: not done, at least one target channel is still to come, and every one of those
  *   has a booked publish time — whatever the stage (a new clip can be scheduled from review).
  *   It is waiting on the channel, not on a person. A passed time is reported, never promoted.
@@ -21,7 +21,7 @@ export interface ProjectStateView {
   kind: NonNullable<Project["kind"]>;
   stage: Stage;
   state: ProjectState;
-  /** True for the states a person has to look at next: review and channel_pending. */
+  /** True for an explicit review or a remaining channel draft that needs attention. */
   needsUserReview: boolean;
   /** Target channels that are not live yet, with their status. */
   pendingChannels: { channel: PublicationChannel; status: Exclude<Publication["status"], "published">; scheduledAt?: string }[];
@@ -41,18 +41,13 @@ export function projectState(project: StateInput, now: Date = new Date()): Proje
   const scheduledPast = pending
     .filter((p) => p.status === "scheduled" && p.scheduledAt && Date.parse(p.scheduledAt) <= now.getTime())
     .map((p) => p.channel);
-  let state: ProjectState;
-  if (project.stage === "done") state = "complete";
-  else if (pending.length && pending.every((p) => p.status === "scheduled")) state = "scheduled";
-  else if (project.stage === "published") state = pending.length ? "channel_pending" : "complete";
-  else if (project.stage === "review") state = "review";
-  else state = "in_progress";
+  const state = resolveProjectState(project);
   return {
     id: project.id,
     kind: project.kind ?? "content",
     stage: project.stage,
     state,
-    needsUserReview: state === "review" || state === "channel_pending",
+    needsUserReview: state === "review" || (state === "channel_pending" && pending.some((p) => p.status === "draft")),
     pendingChannels,
     scheduledPast,
   };

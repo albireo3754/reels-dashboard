@@ -86,7 +86,7 @@ test("a channel view judges progress by that channel alone", () => {
     "clip-live-instagram-pending",
   ]);
   assert.deepEqual(ids({ channel: "instagram" }), ["clip-live-instagram-pending"]);
-  assert.deepEqual(ids({ channel: "instagram", stage: "review" }), ["clip-live-instagram-pending"]);
+  assert.deepEqual(ids({ channel: "instagram", stage: "review" }), []);
   assert.deepEqual(ids({ channel: "naver-clip", stage: "review" }), []);
   assert.deepEqual(ids({ channel: "blog", stage: "all" }), []);
   assert.equal(parseBoardQuery({ channel: "naver-clip" }).channel, "naver-clip");

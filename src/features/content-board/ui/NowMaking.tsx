@@ -12,9 +12,13 @@ export function NowMaking({
   items,
   now = new Date(),
   onOpen,
+  manuscriptIds,
+  onOpenManuscript,
 }: {
   items: readonly NowMakingItem[];
   now?: Date;
+  manuscriptIds: ReadonlySet<string>;
+  onOpenManuscript: (id: string) => void;
   onOpen?: (projectId: string) => void;
 }) {
   if (!items.length) return null;
@@ -43,6 +47,9 @@ export function NowMaking({
                   </button>
                 ) : (project.title || "제목 없음")}
               </h3>
+              {manuscriptIds.has(project.id) && (
+                <button type="button" className="small" onClick={() => onOpenManuscript(project.id)}>블로그 원고 열기</button>
+              )}
               <StageProgress project={project} progress={progress} />
               <p className="now-making-next">
                 <span className="now-making-label">다음 할 일</span>

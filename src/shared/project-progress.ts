@@ -1,3 +1,4 @@
+import type { Project } from "./contracts";
 import { publicationChannels } from "./publications";
 import {
   isReviewStage,
@@ -109,6 +110,11 @@ export interface ProjectProgress {
   summary: string;
   /** Path on the workflow server that opens this run. */
   link: string;
+}
+
+/** A published channel's run remains in history and no longer describes current production. */
+export function currentRunProgress(project: Pick<Project, "publications">, run?: ProjectProgress) {
+  return run && !project.publications?.some(p => p.channel === run.channel && p.status === "published") ? run : undefined;
 }
 
 const isOpen = (r: Pick<RunRecord, "status">) => r.status === "waiting" || r.status === "blocked";

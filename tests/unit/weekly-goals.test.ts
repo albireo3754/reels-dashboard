@@ -84,6 +84,17 @@ test("week goals: per-channel counts, totals capped at the target, candidates in
   assert.deepEqual(goals.channels.map(c => c.label), ["블로그", "클립", "릴스", "쇼츠"]);
 });
 
+test("a published blog with an old review stage can book its finished clip", () => {
+  const channels = [published("blog", "2026-11-16"), planned("naver-clip")];
+  const cards = [
+    project("finished-clip", channels, { resources: [{ role: "final", path: "/tmp/cut.mp4", label: "완성본" }] }),
+    project("planned-clip", channels),
+  ];
+  const clip = bookingQueue(emptyPlanning(), cards, now).channels.find(c => c.channel === "naver-clip")!;
+  assert.deepEqual(clip.ready.map(c => c.projectId), ["finished-clip"]);
+  assert.deepEqual(clip.production.map(c => c.projectId), ["planned-clip"]);
+});
+
 test("clip candidates: projects planned for the clip first, then live Reels without a clip entry, newest first", () => {
   const projects = [
     project("old-reel", [published("instagram", "2026-09-01")], { stage: "published" }),
