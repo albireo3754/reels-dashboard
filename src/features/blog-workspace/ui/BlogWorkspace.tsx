@@ -6,6 +6,10 @@ import './blog.css';
 import {BlogReferences} from './BlogReferences';
 import {BlogProjects} from './BlogProjects';
 import {BlogRecallProjects} from './BlogRecallProjects';
+import type {WorkflowRun} from '../../../shared/workflow';
+import type {ProgressSnapshot} from '../../../shared/project-progress';
+import {workflowCall} from '../../../shared/workflow-client';
+import {recallRunsByProject} from '../model/recall-runs';
 import {importSpec} from '../model/import-spec';
 import {blogTerminalContext} from '../model/terminal-context';
 import {BlogTerminal} from './BlogTerminal';
@@ -143,6 +147,40 @@ export function BlogWorkspace({api,media,projects,active=true,onStartTerminal}:{
   /** @deprecated 터미널 패널은 상단 툴바의 터미널 버튼·⌘N으로 연다. 호환을 위해 받기만 한다. */
   onOpenTerminal?:()=>void;onStartTerminal?:(task:string,permission:import('../../../shared/workbench').AgentPermission,provider:import('../../../shared/workbench').AgentProvider)=>Promise<void>}) {
   const [mode,setMode]=useState<string>('projects');
+  const [recallRuns,setRecallRuns]=useState<WorkflowRun[]>([]);
+  const [selectedRecall,setSelectedRecall]=useState<WorkflowRun>();
+  const [recallDirty,setRecallDirty]=useState(false);
+  const [recallUnavailable,setRecallUnavailable]=useState(false);
+  // Both entry points share the board; a row must not replace an unsaved memo.
+  const selectRecall=(run?:WorkflowRun)=>{if(!recallDirty)setSelectedRecall(run);};
+  useEffect(() => {
+    if (!(active && mode==='projects') || !window.reels?.workflow) return;
+    let mounted = true;
+    let reading = false;
+    function refresh() {
+      if (reading) return;
+      reading = true;
+      // The card's progress names the run the card and the blog list show; use the same one.
+      const progress: Promise<ProgressSnapshot | null> =
+        window.reels?.projects?.progress?.().catch(() => null) ?? Promise.resolve(null);
+      void Promise.all([workflowCall("list") as Promise<{ runs: WorkflowRun[] }>, progress]).then(([{ runs }, snapshot]) => {
+        if (!mounted) return;
+        setRecallRuns(recallRunsByProject(runs, new Map((snapshot?.progress ?? []).map((p) => [p.projectId, p]))));
+        setRecallUnavailable(false);
+      }).catch(() => {
+        if (mounted) setRecallUnavailable(true);
+      }).finally(() => { reading = false; });
+    }
+    refresh();
+    const interval = window.setInterval(refresh, 5_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      mounted = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [active,mode]);
+
   const [editors,setEditors]=useState<CanonicalEditorTab[]>([]);
   const [closingEditor,setClosingEditor]=useState('');
   const openEditor=(tab:CanonicalEditorTab)=>{setEditors(old=>old.some(e=>e.projectId===tab.projectId)?old:[...old,tab]);setMode(editorKey(tab.projectId));};
@@ -178,8 +216,8 @@ export function BlogWorkspace({api,media,projects,active=true,onStartTerminal}:{
     {/* 상태·오류는 패널 위에 둔다. 편집기 탭은 창 높이를 채우므로 아래에 두면 보이지 않는다. */}
     {notice&&<p role="status" className="ui-meta blog-notice">{notice}</p>}{error&&<Notice tone="danger" className="blog-error">{error}</Notice>}
     <div role="tabpanel" id="blog-panel-projects" aria-labelledby="blog-tab-projects" hidden={mode!=='projects'}>
-      <BlogRecallProjects active={active&&mode==='projects'}/>
-      <BlogProjects api={api} onOpen={openEditor} openIds={editors.map(e=>e.projectId)} active={active&&mode==='projects'} revision={projects}/>
+      <BlogRecallProjects runs={recallRuns} selected={selectedRecall} dirty={recallDirty} unavailable={recallUnavailable} onSelect={selectRecall} onDirtyChange={setRecallDirty}/>
+      <BlogProjects api={api} recallRuns={recallRuns} onOpenRecall={selectRecall} recallBlocked={recallDirty} onOpen={openEditor} openIds={editors.map(e=>e.projectId)} active={active&&mode==='projects'} revision={projects}/>
     </div>
     <EmbeddedEditors editors={editors} mode={mode}/>
     <div role="tabpanel" id="blog-panel-reference" aria-labelledby="blog-tab-reference" hidden={mode!=='reference'}><BlogReferences api={api}/></div>
