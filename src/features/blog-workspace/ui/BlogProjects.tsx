@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import type {WorkflowRun} from '../../../shared/workflow';
 import type {BlogBridge,CanonicalBlogProject,CanonicalEditorTab} from '../../../shared/blog';
 import {Badge,Button,IconButton,Notice,Segmented,Spacer,StatusText,Toolbar} from '../../../shared/ui/primitives';
 import {DocumentIcon,RefreshIcon} from './icons';
@@ -17,11 +18,12 @@ const progressNote=(project:CanonicalBlogProject)=>project.blog?.status==='draft
 /** 진행 중은 제목순 그대로, 게시 완료는 최근 게시일 순. */
 const byPublished=(a:CanonicalBlogProject,b:CanonicalBlogProject)=>(b.blog?.publishedAt??'').localeCompare(a.blog?.publishedAt??'');
 
-function ProjectRow({project,isOpen,opening,canOpen,onOpen}:{project:CanonicalBlogProject;isOpen:boolean;opening:string;canOpen:boolean;onOpen:(id:string)=>void}){
+function ProjectRow({project,isOpen,opening,canOpen,recall,onOpen}:{project:CanonicalBlogProject;isOpen:boolean;opening:string;canOpen:boolean;recall:boolean;onOpen:()=>void}){
   const day=project.blog?.publishedAt;
+  const disabled=!!opening||!canOpen;
   return <li>
-    <article className="ui-row blog-project-row" data-clickable="" data-published={project.published?'':undefined}
-      aria-label={project.title} aria-busy={opening===project.id||undefined} onClick={()=>{if(project.manuscript!==false)onOpen(project.id);}}>
+    <article className="ui-row blog-project-row" data-clickable={disabled?undefined:''} data-published={project.published?'':undefined}
+      aria-label={project.title} aria-busy={opening===project.id||undefined} onClick={()=>{if(!disabled)onOpen();}}>
       <DocumentIcon className="ui-row-icon"/>
       <span className="ui-row-title" title={project.title}>{project.title}</span>
       {isOpen&&<span className="ui-row-meta" title="위쪽 탭에 열려 있어요">열림</span>}
@@ -31,9 +33,9 @@ function ProjectRow({project,isOpen,opening,canOpen,onOpen}:{project:CanonicalBl
           :<><Badge>진행 중</Badge><span className="ui-row-meta" title={project.progress?.summary}>{project.progress?.summary??progressNote(project)}</span></>}
       </span>
       <span className="ui-row-actions blog-project-actions">
-        <Button size="small" disabled={!!opening||!canOpen||project.manuscript===false} title={project.manuscript===false?'원고가 아직 연결되지 않았어요':undefined}
-          onClick={event=>{event.stopPropagation();onOpen(project.id);}}>
-          {opening===project.id?'여는 중…':project.manuscript===false?'원고 없음':'프로젝트 열기'}
+        <Button size="small" disabled={disabled} title={project.manuscript===false&&!recall?'원고가 아직 연결되지 않았어요':undefined}
+          onClick={event=>{event.stopPropagation();onOpen();}}>
+          {opening===project.id?'여는 중…':recall?'기억 메모 열기':project.manuscript===false?'원고 없음':'프로젝트 열기'}
         </Button>
       </span>
     </article>
@@ -47,7 +49,10 @@ function ProjectRow({project,isOpen,opening,canOpen,onOpen}:{project:CanonicalBl
  * 목록은 화면에 보일 때(`active`)마다, 현황이 바뀌었을 때(`revision`), 창으로 돌아왔을 때 다시 읽는다.
  * 카드 연결은 MCP·CLI·다른 세션이 앱 밖에서 바꾸기도 하므로 시작 시 한 번 읽은 목록을 계속 보여주면 새 프로젝트가 빠진다.
  */
-export function BlogProjects({api,onOpen,openIds=[],active=true,revision}:{api:BlogBridge;onOpen:(tab:CanonicalEditorTab)=>void;openIds?:string[];
+export function BlogProjects({api,onOpen,openIds=[],active=true,revision,recallRuns=[],onOpenRecall,recallBlocked=false}:{api:BlogBridge;onOpen:(tab:CanonicalEditorTab)=>void;openIds?:string[];
+  recallRuns?:WorkflowRun[];
+  onOpenRecall?:(run:WorkflowRun)=>void;
+  recallBlocked?:boolean;
   /** 프로젝트 목록이 화면에 보이는지. 보이게 될 때 다시 읽는다. */
   active?:boolean;
   /** 현황(콘텐츠 카드)이 바뀌면 달라지는 값. */
@@ -86,8 +91,13 @@ export function BlogProjects({api,onOpen,openIds=[],active=true,revision}:{api:B
     setOpening(id);setError('');
     try{onOpen(await api.openCanonical(id));}catch(e){setError(String(e));}finally{setOpening('');}
   };
-  const row=(project:CanonicalBlogProject)=><ProjectRow key={project.id} project={project} isOpen={openIds.includes(project.id)}
-    opening={opening} canOpen={!!api.openCanonical} onOpen={id=>void open(id)}/>;
+  const row=(project:CanonicalBlogProject)=>{
+    const recall=project.manuscript===false?recallRuns.find(run=>run.projectId===project.id):undefined;
+    return <ProjectRow key={project.id} project={project} isOpen={openIds.includes(project.id)}
+      opening={opening} recall={!!recall}
+      canOpen={recall?!!onOpenRecall&&!recallBlocked:project.manuscript!==false&&!!api.openCanonical}
+      onOpen={()=>{if(recall)onOpenRecall?.(recall);else void open(project.id);}}/>;
+  };
   const group=(title:string,list:CanonicalBlogProject[])=>list.length>0&&<section className="blog-project-group" aria-label={title}>
     <h3 className="blog-project-group-title">{title} <span className="ui-meta">{list.length}</span></h3>
     <ul className="ui-list blog-project-list" data-divided="">{list.map(row)}</ul>
