@@ -6,6 +6,7 @@ import type {
   WorkbenchEvent,
 } from "../../../shared/workbench";
 import { terminalTheme } from "../../../shared/ui/terminal-theme";
+import { namesSgrMouse, sgrWheelReports, wheelSteps } from "../model/wheel";
 import "@xterm/xterm/css/xterm.css";
 
 export function TerminalPane({
@@ -87,6 +88,49 @@ export function TerminalPane({
       if (activeRef.current && inputRef.current)
         void api.write(id, data).catch(report);
     });
+    // Programs that track the mouse get one wheel report per cell height scrolled (see model/wheel).
+    // Only SGR encoding is generated here; any other encoding keeps xterm's own reports.
+    let sgrMouse = false;
+    let wheelPartial = 0;
+    const sgrOn = term.parser.registerCsiHandler({ prefix: "?", final: "h" }, (params) => {
+      if (namesSgrMouse(params)) sgrMouse = true;
+      return false;
+    });
+    const sgrOff = term.parser.registerCsiHandler({ prefix: "?", final: "l" }, (params) => {
+      if (namesSgrMouse(params)) sgrMouse = false;
+      return false;
+    });
+    term.attachCustomWheelEventHandler((event) => {
+      if (
+        !sgrMouse ||
+        term.modes.mouseTrackingMode === "none" ||
+        event.shiftKey ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey
+      )
+        return true;
+      const screen = host.current?.querySelector(".xterm-screen");
+      const box = screen?.getBoundingClientRect();
+      if (!box?.height || !box.width) return true;
+      const { steps, partial } = wheelSteps(
+        event,
+        box.height / term.rows,
+        term.rows,
+        wheelPartial,
+      );
+      wheelPartial = partial;
+      const cell = (offset: number, size: number, count: number) =>
+        Math.min(count, Math.max(1, Math.floor((offset / size) * count) + 1));
+      const data = sgrWheelReports(
+        steps,
+        cell(event.clientX - box.left, box.width, term.cols),
+        cell(event.clientY - box.top, box.height, term.rows),
+      );
+      if (data) term.input(data, false);
+      event.preventDefault();
+      return false;
+    });
     const resized = term.onResize(({ cols, rows }) => {
       if (activeRef.current) void api.resize(id, cols, rows).catch(report);
     });
@@ -103,6 +147,8 @@ export function TerminalPane({
       disposed = true;
       off();
       input.dispose();
+      sgrOn.dispose();
+      sgrOff.dispose();
       resized.dispose();
       observer.disconnect();
       term.dispose();

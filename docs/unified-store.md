@@ -99,7 +99,8 @@ projects ─┬─< outputs (project_id, channel) ─┬─< workflow_runs (proj
 | `photos-catalog.json`, `photos-imports.json`, `icloud-download-copies.json` | 파일 유지 | 사진 카탈로그·가져오기 캐시(재생성 가능한 운영 상태) |
 | `youtube-*.json`, `instagram-*.json`(history·connection·watch) | 파일 유지 | 외부 지표 캐시·연결 정보. connection은 비밀 경로라 저장소에 넣지 않는다 |
 | `autopilot/`, `scheduler.sqlite`, `schedules.json` | 파일 유지 | 자체 잠금·상태가 있는 별도 실행기 |
-| `cover-preferences.json`, `terminal-settings.json`, `workbench.json`, `naver-blog-owner.json`, `blog-publish-webhook*.json`, `blog-publication-check.json`, `blog-extract.json`, `meeting-credit-observations.json` | 파일 유지 | 설정·큐·캐시 |
+| `cover-preferences.json`, `terminal-settings.json`, `workbench.json`, `naver-blog-owner.json`, `blog-publish-webhook*.json`, `blog-publication-check.json`, `blog-extract.json` | 파일 유지 | 설정·큐·캐시 |
+| `meeting-credit-observations.json`, `meeting-credit-reservations.jsonl`, `meeting-credit.lock` | 파일 유지 | 유료 API 잔액 스냅샷과 예약·정산 원장(앱과 `reels blog-outreach` 두 프로세스가 공유). 잠금은 macOS 커널 flock 또는 배타 파일이라 저장소에 옮길 수 없다 |
 | `documents/`, `editor/<id>/project.json`, `card-news/`, `media-selection/`, `mobile-bridge/` | 파일 유지 | 편집·산출물 본문과 브리지 상태 |
 
 "파일 유지"는 정본이 그 파일 하나라는 뜻이다. 같은 사실이 저장소에도 있지 않다.
