@@ -281,3 +281,10 @@ node dist-cli/reels.mjs cleanup-icloud-download-copy --copy-id "$COPY_ID"
 The first command returns after path and disk checks. Use the returned jobId to poll for per-file status. Cancel only to stop pending work. For analysis, use the file's copyPath after the copy completes. For one selected folder the copy contains its contents directly. A default destination includes a selection hash to distinguish same-name inputs. An explicit `localCopy.directory` accepts a trailing slash and must be separate from other managed folders. A reused file reports its full size in `copiedBytes`.
 
 Find registered copy IDs in `.data.icloudDownloads.copies`. For `JOB_NOT_FOUND` or `COPY_NOT_FOUND`, run `reels get-app-state` to discover current IDs. Cleanup retires the registration of a manually removed folder and reports `alreadyRemoved`. [Download contract](mcp-usage.md#download-shared-icloud-drive-footage)
+
+## Local analytics warehouse
+
+`reels warehouse <sync|status|schema|query|search|ingest-ref>` works without the app or MCP.
+Use `status` to check freshness, `schema --plain` for the AGENTS data map, then bounded
+`search`/`query`. `ingest-ref` durably journals validated reference JSON. See
+[warehouse commands, schema and recovery](warehouse.md) and `reels help agent warehouse`.
