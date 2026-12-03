@@ -46,6 +46,7 @@ test("H-02 safe diagnostics reject source bodies, paths and unknown constraint t
     assert.equal(safeWarehouseErrorDetail(new Error(message), targets), "Error");
   assert.equal(safeWarehouseErrorDetail({ name: "ZodError", message: "secret-body" }), "ZodError");
   assert.equal(safeWarehouseErrorDetail({ name: "/private/secret 'body'" }), "Error");
+  assert.equal(safeWarehouseErrorDetail({ name: "sk_live_ABCDEF123456" }), "Error");
   assert.equal(queryErrorDetail(new Error("no such column: missing_column")), "no such column: missing_column");
 });
 
@@ -131,7 +132,7 @@ test("H-03 status coverage measures tokens, metric gaps, partial usage and seman
       assert.equal(coverage.tokens.find((t) => t.provider === "codex")?.unattributed_pct, null);
       assert.deepEqual(coverage.metrics, [{ platform: "naver_blog", items: 1, metric_rows: 0 }]);
       assert.deepEqual(coverage.limits, ["tokens_mostly_unattributed:claude", "no_metrics:naver_blog", "benchmark_no_comparable", "partial_usage_present"]);
-      for (const revision of [null, "1", String(CURRENT_SEMANTICS_REVISION)]) {
+      for (const revision of [null, "1", "not-a-number", String(CURRENT_SEMANTICS_REVISION)]) {
         if (revision === null) db.exec("DELETE FROM warehouse_meta WHERE key='semantics_revision'");
         else setMeta(db, "semantics_revision", revision);
         assert.equal(readWarehouseCoverage(db).limits.includes("rebuild_recommended"), revision !== String(CURRENT_SEMANTICS_REVISION));

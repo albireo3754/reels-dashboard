@@ -30,6 +30,8 @@ export function safeWarehouseErrorDetail(
     : null;
   if (constraint && (!constraint[2] || catalogTargets.has(constraint[2])))
     return constraint[0];
-  return typeof e?.name === "string" && /^[A-Za-z][A-Za-z0-9_]{0,199}$/.test(e.name)
+  return typeof e?.name === "string" && [
+    "Error", "TypeError", "RangeError", "ReferenceError", "URIError", "EvalError", "AggregateError", "SqliteError",
+  ].includes(e.name)
     ? e.name : "Error";
 }

@@ -1,6 +1,7 @@
 import type { DB } from "./types";
 import { meta } from "./sqlite";
 
+// Increment when reader or catalog semantics change and existing warehouses need rebuilding.
 export const CURRENT_SEMANTICS_REVISION = 2;
 
 export function readWarehouseCoverage(db: DB) {
@@ -42,7 +43,8 @@ export function readWarehouseCoverage(db: DB) {
     metrics.some((m) => m.items > 0) || Object.values(benchmark).some((n) => n > 0)
   )) limits.push("benchmark_no_comparable");
   if (tokens.some((t) => t.non_complete_segments > 0)) limits.push("partial_usage_present");
-  if (Number(meta(db, "semantics_revision") ?? 0) < CURRENT_SEMANTICS_REVISION)
+  const rev = Number(meta(db, "semantics_revision") ?? 0);
+  if (!Number.isFinite(rev) || rev < CURRENT_SEMANTICS_REVISION)
     limits.push("rebuild_recommended");
   return { scope: "configured_sources_only" as const, tokens, metrics, benchmark, limits };
 }
