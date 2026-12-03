@@ -1,6 +1,6 @@
 # 게시 캘린더와 외부 서비스
 
-데스크톱 **캘린더** 탭은 고른 채널(블로그·클립·릴스·쇼츠)의 이번 주·다음 주 목표를 보여 준다. 채널별 주간 목표와 대시보드의 "이번 주 목표"·게시 대기열은 [weekly-goals.md](weekly-goals.md)를 따른다. 날짜 경계는 한국시간·일요일이다(일~토). 확인된 채널별 게시일, 프로젝트에 기록한 공개 예약, Google Calendar에서 가져온 향후 게시 일정을 합산한다(같은 프로젝트·채널은 프로젝트 기록 우선). 촬영일·프로젝트 날짜를 게시일로 추정하지 않는다. 게시 완료와 예정은 따로 세며, 같은 프로젝트/채널은 중복으로 세지 않는다.
+데스크톱 **캘린더** 탭은 고른 채널(블로그·클립·릴스·쇼츠)의 이번 주·다음 주 목표를 보여 준다. 채널별 주간 목표와 대시보드의 "이번 주 목표"·게시 대기열은 [weekly-goals.md](weekly-goals.md)를 따른다. 날짜 경계는 한국시간이고, 한 주의 시작 요일은 주간 목표 설정(`weekStartsOn`, 기본 일요일)을 따른다. 확인된 채널별 게시일, 프로젝트에 기록한 공개 예약, Google Calendar에서 가져온 향후 게시 일정을 합산한다(같은 프로젝트·채널은 프로젝트 기록 우선). 촬영일·프로젝트 날짜를 게시일로 추정하지 않는다. 게시 완료와 예정은 따로 세며, 같은 프로젝트/채널은 중복으로 세지 않는다.
 
 ## 정본과 연결
 
@@ -49,12 +49,12 @@ Linear 입력은 `{url,syncedAt,window,issues}`이고 이슈는 `{id,identifier,
 
 CLI도 같은 도구 계약을 노출한다: `reels get-planning`, `reels sync-planning`. 전체 입력 사용법은 `reels help sync-planning`에서 확인한다. 앱과 MCP를 새 빌드로 다시 시작해야 새 도구가 등록된다.
 
-채널별 주간 목표는 `--weekly-targets '{"blog":2,"naver-clip":3,"instagram":2,"youtube":1}'`로 바꾼다(준 채널만 변경). 예전 `--weekly-target`은 클립 목표다. 주간 목표만 바꾸려면 `reels sync-planning --expected-updated-at <현재 updatedAt> --weekly-target 3`처럼 실제 변경 필드를 하나 이상 전달한다. CLI 도움말 예시에도 `--weekly-target 3`을 포함한다. 리비전만 있는 빈 업데이트는 계속 거절한다.
+채널별 주간 목표는 `--weekly-targets '{"blog":2,"naver-clip":3,"instagram":2,"youtube":1}'`로 바꾼다(준 채널만 변경). 예전 `--weekly-target`은 클립 목표다. 주 시작 요일은 `--week-starts-on 2`(0=일요일 … 6=토요일)로 바꾸고, 생략하면 저장값을 유지하며 저장값이 없는 예전 파일은 일요일이다. 주간 목표만 바꾸려면 `reels sync-planning --expected-updated-at <현재 updatedAt> --weekly-target 3`처럼 실제 변경 필드를 하나 이상 전달한다. CLI 도움말 예시에도 `--weekly-target 3`을 포함한다. 리비전만 있는 빈 업데이트는 계속 거절한다.
 
 ## 검증
 
 - main 통합 검증(2026-11-12): `typecheck`, `check:architecture`, 전체 `npm test` 531개 중 527개 통과·4개 조건부 skip·실패 0, 공개 소스 검사 통과. 도구별 CLI 예시 스키마 검증의 `reels_sync_planning: No update supplied`를 예시 메타데이터 수정으로 해결했다. 이번 커밋 정리에서는 앱을 재패키징·재시작하지 않았다.
-- 단위: 한국시간 일요일/연도 경계, 완료와 예정 구분, 중복/취소/채널 분리, 조회 범위, 잘못된 링크·날짜, 동시 리비전/과거 데이터 거절, 비공개 저장 권한.
+- 단위: 한국시간 요일 경계(시작 요일 설정 포함)/연도 경계, 완료와 예정 구분, 중복/취소/채널 분리, 조회 범위, 잘못된 링크·날짜, 동시 리비전/과거 데이터 거절, 비공개 저장 권한.
 - 웹 headless: 이번 주/다음 주, 부족한 수량, 서비스 링크, 조회 범위 밖 안내, 화면 폭1500/760/390.
 - Electron background QA: 실제 MCP import → private JSON → preload → 캘린더 탭, dashboard 데이터에 외부 사본 미포함.
 - 외부 서비스 실제 인증·등록과 설치 앱 적용은 개인 운영 기록에 별도로 남긴다. 합성 테스트를 실제 OAuth 자동 동기화의 증거로 쓰지 않는다.
