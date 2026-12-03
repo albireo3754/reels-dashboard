@@ -1,6 +1,6 @@
 import type { z } from "zod";
 import type { Project, Stage } from "./contracts";
-import { addDays, weekStart, seoulDate, weekPlan, weeklyTargetsSchema, type Planning, type PlannedPost, type PlanningUpdate } from "./planning";
+import { addDays, weekStart, weekStartsOnOf, seoulDate, weekPlan, weeklyTargetsSchema, type Planning, type PlannedPost, type PlanningUpdate } from "./planning";
 import { projectState } from "./project-state";
 import { isShorts, type Publication, type PublicationChannel } from "./publications";
 
@@ -239,7 +239,7 @@ function spread(taken: string[], items: GoalCandidate[], wanted: number, today: 
 
 export interface WeeklyGoalsView { thisWeek: WeekGoals; nextWeek: WeekGoals; queue: BookingQueue; targets: WeeklyTargets }
 export function weeklyGoalsView(planning: Planning, projects: Project[], now: Date = new Date(), signals: QueueSignals = {}): WeeklyGoalsView {
-  const from = weekStart(now);
+  const from = weekStart(now, weekStartsOnOf(planning));
   return {
     thisWeek: weekGoals(planning, projects, from, now, signals),
     nextWeek: weekGoals(planning, projects, addDays(from, 7), now, signals),

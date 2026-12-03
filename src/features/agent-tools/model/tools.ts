@@ -81,7 +81,7 @@ export const toolDefinitions = {
     input: z.strictObject({}), readOnly: true,
   },
   reels_sync_planning: {
-    description: "Import confirmed Google Calendar events or Linear issues after querying connected providers. Use get_planning.updatedAt. Each supplied provider replaces its complete bounded snapshot; omitted provider is preserved. Report source syncedAt and window honestly. Does not create/update external events, issues or social posts.",
+    description: "Import confirmed Google Calendar events or Linear issues after querying connected providers, or change weekly goal settings: weeklyTargets per channel and weekStartsOn (first day of the goal week, 0 = Sunday … 6 = Saturday; omitted keeps it). Use get_planning.updatedAt. Each supplied provider replaces its complete bounded snapshot; omitted provider is preserved. Report source syncedAt and window honestly. Does not create/update external events, issues or social posts.",
     input: planningUpdateSchema, readOnly: false,
   },
   reels_get_cover_preferences: {

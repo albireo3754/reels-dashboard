@@ -102,3 +102,18 @@ test("weekly goals: editing one channel's target saves it and the tiles follow",
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("reels-planning-demo-v1") ?? "{}"));
   expect(saved.weeklyTargets).toEqual({ blog: 2, "naver-clip": 3, instagram: 2, youtube: 2 });
 });
+
+test("weekly goals: the first day of the goal week can be changed and is saved", async ({ page }) => {
+  await seed(page);
+  const panel = page.getByTestId("weekly-goals");
+  await panel.getByRole("button", { name: "목표 수정" }).click();
+  const form = panel.getByRole("form", { name: "주간 목표 수정" });
+  await expect(form.getByLabel("주 시작 요일")).toHaveValue("0");
+  await form.getByLabel("주 시작 요일").selectOption({ label: "화요일" });
+  await form.getByRole("button", { name: "저장" }).click();
+  await expect(form).toHaveCount(0);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("reels-planning-demo-v1") ?? "{}"));
+  expect(saved.weekStartsOn).toBe(2);
+  await panel.getByRole("button", { name: "목표 수정" }).click();
+  await expect(panel.getByRole("form", { name: "주간 목표 수정" }).getByLabel("주 시작 요일")).toHaveValue("2");
+});

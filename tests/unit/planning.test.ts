@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { emptyPlanning, weekPlan, weekStart, calendarImportSchema, type Planning } from "../../src/shared/planning";
+import { emptyPlanning, weekPlan, weekStart, weekStartsOnOf, calendarImportSchema, type Planning } from "../../src/shared/planning";
 import { PlanningStore } from "../../src/shared/lib/planning-store";
 import type { Project } from "../../src/shared/contracts";
 
@@ -15,6 +15,15 @@ test("weeks use Seoul Sunday boundaries, including year rollover", () => {
   assert.equal(weekStart(new Date("2026-11-14T15:01:00Z")), "2026-11-15", "Sunday 00:01 KST starts a new week");
   assert.equal(weekStart(new Date("2026-11-14T14:59:00Z")), "2026-11-08", "Saturday 23:59 KST is still the previous week");
   assert.equal(weekStart(new Date("2027-01-01T00:00:00Z")), "2026-12-27");
+});
+test("the goal week can start on any weekday", () => {
+  // Thursday 2026-12-03 19:00 KST.
+  const thu = new Date("2026-12-03T10:00:00Z");
+  assert.equal(weekStart(thu, 2), "2026-12-01", "Tuesday start: Dec 1-7");
+  assert.equal(weekStart(thu, 1), "2026-11-30", "Monday start");
+  assert.equal(weekStart(thu, 4), "2026-12-03", "the start day itself opens the week");
+  assert.equal(weekStart(new Date("2026-11-30T14:59:00Z"), 2), "2026-11-24", "Monday 23:59 KST is still the previous Tuesday week");
+  assert.equal(weekStartsOnOf(emptyPlanning()), 0, "files saved before the setting keep Sunday");
 });
 test("counts completed and calendar plans separately; no project date guessing or double count", () => {
   const data: Planning = { ...emptyPlanning(), calendar: { ...calendar, events: [...calendar.events, event("duplicate", "p1", "2026-11-13T16:00:00+09:00"), { ...event("cancelled", "p3", "2026-11-13T15:56:00+09:00"), cancelled: true }] } };
