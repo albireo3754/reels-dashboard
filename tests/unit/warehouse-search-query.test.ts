@@ -37,7 +37,7 @@ test("hybrid NFC search, literal FTS terms, filters and metrics have one documen
         0,
       );
       assert.equal(searchWarehouse(db, '" OR *').rowCount, 0);
-      assert.equal(searchWarehouse(db, "초밥").results[0].metrics.length, 1);
+      assert.equal(searchWarehouse(db, "초밥", { include: ["metrics"] }).results[0].metrics!.length, 1);
     } finally {
       db.close();
     }
@@ -213,14 +213,11 @@ test("search calculates project cost once for multiple hits from the same projec
           };
         },
       });
-      const result = searchWarehouse(proxy, "초밥");
+      const result = searchWarehouse(proxy, "초밥", { include: ["cost"] });
       assert.equal(result.rowCount, 3);
       assert.equal(lookups, 1);
-      assert.ok(
-        result.results.every(
-          (r) => r.project_cost?.project_id === "demo-project",
-        ),
-      );
+      assert.deepEqual(Object.keys(result.projects!), ["demo-project"]);
+      assert.equal(result.projects!["demo-project"].project_id, "demo-project");
     } finally {
       db.close();
     }

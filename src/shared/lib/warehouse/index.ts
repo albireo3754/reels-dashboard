@@ -11,3 +11,4 @@ export * from "./ingest";
 
 export { queryErrorDetail, safeWarehouseErrorDetail } from "./diagnostics";
 export { CURRENT_SEMANTICS_REVISION, readWarehouseCoverage } from "./coverage";
+export { searchIncludes } from "./search";

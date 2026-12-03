@@ -169,3 +169,72 @@ test("H-03 benchmark coverage distinguishes absent, small, comparable and unknow
     } finally { db.close(); }
   } finally { f.cleanup(); }
 });
+
+import { searchWarehouse, type SearchOptions } from "../../src/shared/lib/warehouse/search";
+import { ingestReference } from "../../src/shared/lib/warehouse/ingest";
+import { run } from "../../src/app/cli/run";
+import { Readable } from "node:stream";
+
+async function hardeningCli(f: ReturnType<typeof fixture>, args: string[]) {
+  let out = "";
+  const exit = await run(["warehouse", ...args], {
+    stdin: () => Readable.from([]), stdout: (t) => { out += t; }, stderr: () => {},
+    env: { ...process.env, REELS_USER_DATA: f.profile, REELS_WAREHOUSE_PATH: f.dbPath },
+    cwd: () => f.root, script: path.resolve("src/app/cli/main.ts"),
+  });
+  return { exit, out };
+}
+
+test("H-04 lightweight hits retain identity/rank, include combinations and scoped empty counts", async () => {
+  const f = fixture();
+  try {
+    syncWarehouse({ dbPath: f.dbPath, profileRoot: f.profile });
+    for (let i = 0; i < 3; i++) {
+      const input = reference({ event_id: `light-${i}` });
+      Object.assign(input.reference, {
+        project_id: "demo-project", source_url: `https://www.instagram.com/reel/LIGHT${i}/`,
+        raw_metrics_json: { note: "synthetic detail ".repeat(2000) },
+      });
+      await ingestReference(f.dbPath, input);
+    }
+    const db = readOnly(f.dbPath, true);
+    try {
+      const base = searchWarehouse(db, "초밥");
+      assert.equal(base.results.length, 3);
+      assert.deepEqual(Object.keys(base.results[0]).sort(), ["doc_id", "entity_type", "entity_id", "project_id", "channel", "ownership", "title", "snippet", "rank", "source_path", "entity_table", "entity_key"].sort());
+      assert.equal(base.results[0].entity_table, "dim_references");
+      assert.equal(base.results[0].entity_key, "ref_id");
+      assert.ok(!("projects" in base));
+      assert.ok(!("scopeDocCount" in base));
+      const flags = ["metadata", "metrics", "cost"] as const;
+      for (let mask = 0; mask < 8; mask++) {
+        const include = flags.filter((_, i) => mask & (1 << i));
+        const result = searchWarehouse(db, "초밥", { include });
+        assert.deepEqual(result.results.map((r) => [r.doc_id, r.rank]), base.results.map((r) => [r.doc_id, r.rank]));
+        assert.equal("metadata" in result.results[0], include.includes("metadata"));
+        assert.equal("metrics" in result.results[0], include.includes("metrics"));
+        assert.equal("projects" in result, include.includes("cost"));
+        if (result.projects) assert.deepEqual(Object.keys(result.projects), ["demo-project"]);
+      }
+      const full = searchWarehouse(db, "초밥", { include: flags });
+      assert.ok(Buffer.byteLength(JSON.stringify(base)) < Buffer.byteLength(JSON.stringify(full)) / 5);
+      for (const text of ["없는문서", "무"]) {
+        assert.equal(searchWarehouse(db, text).scopeDocCount, 4);
+        assert.equal(searchWarehouse(db, text, { ownership: "reference", entityType: "reference_reel", channel: "reels" }).scopeDocCount, 3);
+        assert.equal(searchWarehouse(db, text, { channel: "blog", ownership: "owned" }).scopeDocCount, 0);
+        assert.equal(searchWarehouse(db, text, { entityType: "owned_project" }).scopeDocCount, 1);
+        assert.equal(searchWarehouse(db, text, { channel: "naver-clip" }).scopeDocCount, 0);
+      }
+      assert.throws(() => searchWarehouse(db, "초밥", { include: ["bogus"] as unknown as SearchOptions["include"] }), (e: any) => e.code === "INVALID_INPUT" && e.exitCode === 2);
+    } finally { db.close(); }
+    const invalid = await hardeningCli(f, ["search", "초밥", "--include", "bogus"]);
+    assert.equal(invalid.exit, 2);
+    assert.equal(JSON.parse(invalid.out).error.code, "INVALID_INPUT");
+    const included = await hardeningCli(f, ["search", "초밥", "--include", "metadata,metrics,cost"]);
+    assert.equal(included.exit, 0);
+    const result = JSON.parse(included.out).data;
+    assert.equal(result.results[0].metrics.length, 1);
+    assert.equal(result.results[0].metadata.title, "여행지에서 먹는 초밥");
+    assert.deepEqual(Object.keys(result.projects), ["demo-project"]);
+  } finally { f.cleanup(); }
+});

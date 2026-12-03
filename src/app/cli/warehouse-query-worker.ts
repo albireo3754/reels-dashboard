@@ -42,7 +42,7 @@ export function workerMain() {
       if (Buffer.byteLength(JSON.stringify(response)) > MAX_RESULT_BYTES)
         throw new WarehouseError(
           "RESULT_TOO_LARGE",
-          "Response exceeds 2 MiB.",
+          "Response exceeds 2 MiB. Remove --include or reduce --limit.",
           11,
         );
       process.send!(response, () => process.exit(0));
@@ -129,7 +129,7 @@ export function runWorker(
         finish(
           new WarehouseError(
             "RESULT_TOO_LARGE",
-            "Worker output exceeds 2 MiB.",
+            "Worker output exceeds 2 MiB. Remove --include or reduce --limit.",
             11,
           ),
         );

@@ -6,12 +6,19 @@ export type SearchOptions = {
   ownership?: string;
   entityType?: string;
   limit?: number;
+  include?: ReadonlyArray<"metadata" | "metrics" | "cost">;
 };
+export function searchIncludes(value: readonly string[]): NonNullable<SearchOptions["include"]> {
+  if (value.some((part) => !["metadata", "metrics", "cost"].includes(part)))
+    fail("INVALID_INPUT", "Search --include accepts metadata,metrics,cost only.");
+  return value as NonNullable<SearchOptions["include"]>;
+}
 export function searchWarehouse(
   db: DB,
   text: string,
   options: SearchOptions = {},
 ) {
+  const include = searchIncludes(options.include ?? []);
   text = text.normalize("NFC");
   const terms = text.trim().split(/\s+/).filter(Boolean);
   if (!terms.length || text.length > 256 || terms.length > 16)
@@ -23,7 +30,7 @@ export function searchWarehouse(
     fail("INVALID_SEARCH", "Invalid ownership.");
   if (
     options.channel &&
-    !["reels", "blog", "youtube", "clip", "card-news", "project"].includes(
+    !["reels", "blog", "youtube", "clip", "card-news", "project", "naver-clip"].includes(
       options.channel,
     )
   )
@@ -54,14 +61,17 @@ export function searchWarehouse(
     where.push("instr(lower(d.title||' '||d.body||' '||d.tags),lower(?))>0");
     params.push(term);
   }
+  const scopeWhere: string[] = [], scopeParams: string[] = [];
   for (const [k, v] of [
-    ["channel", options.channel],
+    ["channel", options.channel === "naver-clip" ? "clip" : options.channel],
     ["ownership", options.ownership],
     ["entity_type", options.entityType],
   ])
     if (v) {
       where.push(`d.${k}=?`);
       params.push(v);
+      scopeWhere.push(`d.${k}=?`);
+      scopeParams.push(v);
     }
   const cap = limitValue(options.limit, 20, 100),
     rank = long.length
@@ -75,11 +85,11 @@ export function searchWarehouse(
     )
     .all(...params) as Row[];
   const costs = new Map<string, Row | null>();
-  const costQuery = db.prepare(
+  const costQuery = include.includes("cost") ? db.prepare(
     "SELECT * FROM v_agents_project_cost_roi WHERE project_id=?",
-  );
+  ) : undefined;
   const projectCost = (id: string) => {
-    if (!costs.has(id)) costs.set(id, costQuery.get(id) ?? null);
+    if (!costs.has(id)) costs.set(id, costQuery!.get(id) ?? null);
     return costs.get(id);
   };
   const results = hits.slice(0, cap).map((d) => {
@@ -94,10 +104,10 @@ export function searchWarehouse(
         : d.entity_type === "owned_project"
           ? "project_id"
           : "content_key";
-    const metadata = db
+    const metadata = include.includes("metadata") ? db
       .prepare(`SELECT * FROM ${entity} WHERE ${key}=?`)
-      .get(d.entity_id);
-    const metrics =
+      .get(d.entity_id) : undefined;
+    const metrics = !include.includes("metrics") ? undefined :
       d.entity_type === "owned_project"
         ? []
         : db
@@ -105,7 +115,7 @@ export function searchWarehouse(
               `SELECT * FROM ${ref ? "v_reference_metric_latest" : "v_content_metric_latest"} WHERE ${key}=?`,
             )
             .all(d.entity_id);
-    const cost = d.project_id ? projectCost(d.project_id) : null;
+    if (include.includes("cost") && d.project_id) projectCost(d.project_id);
     const lower = d.body.toLowerCase(),
       at = Math.max(0, ...terms.map((t) => lower.indexOf(t.toLowerCase()))),
       start = Math.max(0, at - 80);
@@ -113,15 +123,17 @@ export function searchWarehouse(
       doc_id: d.doc_id,
       entity_type: d.entity_type,
       entity_id: d.entity_id,
+      project_id: d.project_id,
+      entity_table: entity,
+      entity_key: key,
       channel: d.channel,
       ownership: d.ownership,
       title: d.title,
       source_path: d.source_path,
       snippet: d.body.slice(start, start + 400),
       rank: d.rank,
-      metadata,
-      metrics,
-      project_cost: cost,
+      ...(include.includes("metadata") ? { metadata } : {}),
+      ...(include.includes("metrics") ? { metrics } : {}),
     };
   });
   const result = {
@@ -131,8 +143,14 @@ export function searchWarehouse(
     mode: long.length ? "trigram_with_short_terms" : "bounded_substring_scan",
     filters: options,
     buildId: meta(db, "build_id"),
+    ...(include.includes("cost") ? {
+      projects: Object.fromEntries([...costs].filter((entry): entry is [string, Row] => entry[1] !== null)),
+    } : {}),
+    ...(results.length === 0 ? {
+      scopeDocCount: Number(db.prepare(`SELECT count(*) AS n FROM unstructured_docs d${scopeWhere.length ? ` WHERE ${scopeWhere.join(" AND ")}` : ""}`).get(...scopeParams)!.n),
+    } : {}),
   };
   if (Buffer.byteLength(JSON.stringify(result)) > MAX_RESULT_BYTES)
-    fail("RESULT_TOO_LARGE", "Search result exceeds 2 MiB.", 11);
+    fail("RESULT_TOO_LARGE", "Search result exceeds 2 MiB. Remove --include or reduce --limit.", 11);
   return result;
 }
