@@ -2,7 +2,7 @@ import { WeeklyChannelCard, GoalMeter } from "../../../../packages/briefing/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Project } from "../../../shared/contracts";
 import type { Planning, PlanningBridge } from "../../../shared/planning";
-import { addDays } from "../../../shared/planning";
+import { addDays, weekStart, weekStartsOnOf, weekdayLabels } from "../../../shared/planning";
 import { finishedBlogRuns, goalChannels, goalChannelLabels, goalPhaseLabels, weeklyGoalsView, type ChannelQueue, type ChannelWeek, type GoalChannel, type GoalPhase, type WeeklyTargets } from "../../../shared/weekly-goals";
 import { errorMessage } from "../../../shared/lib/errors";
 import { workflowCall } from "../../../shared/workflow-client";
@@ -160,11 +160,12 @@ function BookingQueue({ channels, until, onOpenProject }: { channels: ChannelQue
 
 function TargetEditor({ api, planning, targets, onSaved }: { api: PlanningBridge; planning: Planning; targets: WeeklyTargets; onSaved: (next: Planning) => void }) {
   const [draft, setDraft] = useState<WeeklyTargets>(targets);
+  const [startsOn, setStartsOn] = useState(weekStartsOnOf(planning));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const save = async () => {
     setBusy(true); setError("");
-    try { onSaved(await api.update({ expectedUpdatedAt: planning.updatedAt, weeklyTargets: draft })); }
+    try { onSaved(await api.update({ expectedUpdatedAt: planning.updatedAt, weeklyTargets: draft, weekStartsOn: startsOn })); }
     catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
   };
@@ -177,6 +178,13 @@ function TargetEditor({ api, planning, targets, onSaved }: { api: PlanningBridge
           <small>2주 예약 {draft[channel] * 2}개까지</small>
         </label>
       ))}
+      <label>
+        <span>주 시작</span>
+        <select aria-label="주 시작 요일" value={startsOn} onChange={e => setStartsOn(Number(e.target.value))}>
+          {weekdayLabels.map((label, day) => <option key={label} value={day}>{label}요일</option>)}
+        </select>
+        <small>이번 주 {weekStart(new Date(), startsOn)}부터 7일</small>
+      </label>
       <Button type="submit" size="small" disabled={busy}>{busy ? "저장 중…" : "저장"}</Button>
       {error && <Notice tone="warning">{error}</Notice>}
     </form>

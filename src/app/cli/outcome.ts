@@ -156,6 +156,8 @@ function remoteRule(code: string): Rule {
 export type Guidance = { next?: string[]; hint?: string };
 
 export type ErrorDetails = Guidance & {
+  phase?: string;
+  detail?: string;
   attempted?: boolean;
   fallback?: "coordinate" | null;
   diagnostics?: TreeDiagnostics;

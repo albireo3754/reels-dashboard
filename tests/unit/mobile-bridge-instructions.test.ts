@@ -23,6 +23,7 @@ import {
   MASKED_LINE,
   PASEO_BIN,
   PaseoLauncher,
+  SUMMARY_MAX,
   buildPreamble,
   childEnv,
   createInstructionApi,
@@ -35,6 +36,7 @@ import {
   type LockState,
   type StatusBody,
 } from "../../scripts/mobile-briefing/instructions";
+import { clampSummary } from "../../scripts/mobile-briefing/instruction-runner/result";
 import { FakeLauncher } from "../../scripts/mobile-briefing/fake-launcher";
 
 const ID = (n: number) =>
@@ -1694,4 +1696,32 @@ test("restart before reply dispatch reports that the message was not sent", asyn
   assert.equal(parent.sends, 0);
   assert.equal(launches(t.launcher), 1);
   await runner.release();
+});
+
+/** A high surrogate without its low pair, or a low one without its high pair. */
+const loneSurrogate = (text: string) =>
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(
+    text,
+  );
+
+test("a summary over the cap is cut on a character boundary, never inside an emoji", () => {
+  // 1999 ASCII characters, then emoji: the 2000th character is a whole emoji but
+  // its UTF-16 unit index boundary falls in the middle of the surrogate pair.
+  const text = "a".repeat(1999) + "😀".repeat(5);
+  assert.ok(text.length > SUMMARY_MAX);
+  const cut = clampSummary(text);
+  assert.equal(loneSurrogate(cut), false);
+  assert.equal(cut.endsWith("😀"), true);
+  assert.equal([...cut].length, SUMMARY_MAX);
+  // The plain slice this replaced left half of a surrogate pair behind, which the
+  // site refuses as an invalid JSON string.
+  assert.equal(loneSurrogate(text.slice(0, SUMMARY_MAX)), true);
+});
+
+test("a summary within the cap is returned unchanged", () => {
+  // 2000 code points, 4000 UTF-16 units: the cap counts characters, so nothing is cut.
+  const text = "😀".repeat(SUMMARY_MAX);
+  assert.equal([...text].length, SUMMARY_MAX);
+  assert.equal(clampSummary(text), text);
+  assert.equal(clampSummary("짧은 요약"), "짧은 요약");
 });

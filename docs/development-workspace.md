@@ -25,6 +25,9 @@ Codex가 기본 도구이며 **Codex 열기·Claude 열기**나 설정의 **세�
 
 개발 작업공간은 현재 콘텐츠 화면 위에 여는 하단 패널이다. 우측 상단의 **터미널**이나 `⌘N`으로 열어도 기존 영상·카드뉴스 편집 화면의 상태를 유지한다. 한 줄 탭 바에 세션 탭과 **+**(새 터미널), **▾**(터미널·Codex 열기·Claude 열기·미리보기 서버·검증 실행)가 있고, 오른쪽의 **톱니(터미널 설정)**를 누르면 소스 연결·개선 요청·코딩 도구·세션 유지 설정이 열린다. 탭 바는 설정 영역을 스크롤해도 상단에 유지된다. 단축키는 개발모드에서만 동작한다.
 
+- **높이 조절:** 패널 위 가장자리의 핸들(`data-testid="dev-resizer"`, `role="separator"`, `aria-label` `터미널 높이 조절`)을 위아래로 드래그하면 높이가 바뀌고, 손을 떼면 `localStorage`의 `reels.workbench.panelHeight`에 저장돼 다음 실행에도 유지된다. 높이는 160px부터 창 높이−96px까지이고(위쪽 96px은 상단 바 자리), 두 번 클릭하면 저장값을 지워 기본 높이로 돌아간다. 핸들에 포커스를 두고 `↑`/`↓`로 24px씩 조절한다.
+- **트랙패드 스크롤:** 프로그램이 마우스 추적을 켰을 때(SGR 1006을 쓰는 herdr·Claude Code·Codex·vim 등) 한 셀 높이만큼 움직일 때마다 휠 보고 한 번을 보낸다. 방향을 바꾸면 남은 이동량을 버리고 한 이벤트에 한 화면을 넘지 않는다. 마우스 추적이 없거나 `⌘`·`⇧`·`⌥`·`⌃`를 누르고 있으면 xterm 기본 동작(스크롤백)을 쓴다.
+
 | 키 | 동작 |
 | --- | --- |
 | `⌘N` | 개발 작업공간 열기 → 접기 → 펼치기 |
@@ -249,3 +252,11 @@ Workdesk의 하단 패널·단축키·고정 터미널 인스턴스 구조를 �
 **Claude 실행 인자** — 설치된 CLI(2.1.322)의 `claude --help`는 `--permission-mode <mode>`의 선택지를 `acceptEdits, auto, bypassPermissions, manual, dontAsk, plan`으로 안내한다. 공식 문서상 Manual 모드의 config 값은 `default`이고 `manual`이 그 별칭이며(둘 다 받는다), `--help`는 `default` 대신 `manual`을 싣는다. 그래서 설계·리뷰 단계는 `plan`, 구현·수정 단계는 `manual`을 명시해 사용자 설정의 기본 우회 모드를 이어받지 않게 한다(2026-11-24 구현·수정 단계만 `auto`로 옮겼다 — 위 '실행 경계' 참고). `--dangerously-skip-permissions`는 시작 요청이 `permission: "bypass"`를 넘긴 구현·수정 세션에서만 쓰며 단위 테스트가 명령 문자열을 검사한다.
 
 **검증** — 단위 테스트(Claude 인자·herdr 경로·미지원 종류 거부·탭 키 모델), 개발 Electron(`workbench-tabbar.spec.ts` 신규, 기존 workbench 계열), 웹 `ui-inspector`. 패널 스크린샷은 탭 0·3·12개를 데스크톱 폭과 760px에서 저장한다. 실제 모델에는 작업을 제출하지 않았고 Claude·Codex는 `REELS_CLI_QA=1`에서 초기 화면까지만 확인했다.
+
+## 패널 높이 조절과 트랙패드 스크롤 — 2026-12-02
+
+하단 패널 높이가 고정이라 터미널을 크게 보려면 창을 늘려야 했고, xterm.js는 휠 이벤트 하나에 마우스 보고 하나만 보내며 이동량을 0.3배로 줄여 트랙패드로는 herdr·Claude Code·Codex 같은 TUI가 거의 스크롤되지 않았다.
+
+- 높이: `model/panel-height.ts`가 160~창 높이−96 클램프, `localStorage` 저장, 두 번 클릭 초기화, `↑`/`↓` 24px 이동을 맡는다. 리사이저는 드래그 중에는 화면 높이만 바꾸고 손을 뗄 때 저장한다.
+- 휠: `model/wheel.ts`가 DOM_DELTA_PIXEL/LINE/PAGE를 셀 단위 보고로 바꾸고 나머지를 다음 이벤트로 넘긴다. 이벤트당 보고는 한 화면(행 수)까지이고 SGR 1006 보고만 만든다. `TerminalPane`은 CSI `?1006h/l`을 추적해 그 모드가 켜져 있을 때만 개입한다.
+- 검증: `tests/unit/workbench-terminal-wheel.test.ts`(픽셀·줄·페이지 단위, 나머지 이월, 방향 전환, 화면 상한, SGR 보고 형식, 높이 클램프), `tests/electron/workbench-terminal-size.spec.ts`(드래그·클램프·키보드 24px·다시 열린 뒤 저장값·두 번 클릭 초기화, 트랙패드 스크롤이 행당 한 번꼴로 프로그램에 전달됨).

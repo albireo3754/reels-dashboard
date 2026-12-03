@@ -318,7 +318,7 @@ export function parseOptions<T extends ParseArgsOptionsConfig>(
   const seen = new Set<string>();
   for (const token of parsed.tokens)
     if (token.kind === "option") {
-      if (seen.has(token.name))
+      if (seen.has(token.name) && !options[token.name]?.multiple)
         throw new CliError(
           "USAGE",
           `--${token.name} was given more than once.`,
