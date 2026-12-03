@@ -62,6 +62,7 @@ Works without the app or MCP. Sources are read-only; warehouse and journal are p
  ingest-ref (--file JSON | --stdin)
 DB: --db > REELS_WAREHOUSE_PATH > profile/warehouse.sqlite. Query/search: 5 seconds, 2 MiB.
 Sources: flags > private config > previous successful sync > profile reels.sqlite.
+Example: reels warehouse schema --plain
 See reels help agent warehouse and docs/warehouse.md.`;
 export async function warehouseCommand(
   args: string[],
