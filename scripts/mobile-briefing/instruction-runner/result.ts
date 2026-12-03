@@ -161,9 +161,11 @@ const VERIFICATION: Record<AgentResult["verification"], string> = {
   not_run: "검증: 하지 않음",
 };
 
-/** Limits the summary to the byte budget the site accepts. */
+/** The summary cap counts code points, not UTF-16 units, so a cut never leaves
+ * half of an emoji (a lone surrogate the site refuses as invalid JSON). */
 export function clampSummary(text: string): string {
-  return text.slice(0, SUMMARY_MAX);
+  if (text.length <= SUMMARY_MAX) return text;
+  return [...text].slice(0, SUMMARY_MAX).join("");
 }
 
 /** Masks lines that look like paths or secrets and appends the verification line. */
