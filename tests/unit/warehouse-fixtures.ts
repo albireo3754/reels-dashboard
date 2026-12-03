@@ -120,3 +120,32 @@ export function lakeFixture(file: string) {
  INSERT INTO account_daily VALUES ('instagram','creator_demo','2026-01-02','Asia/Seoul',NULL,NULL,0,10,'ok',3,1,2,'ok','2026-01-03T00:00:00Z');`);
   db.close();
 }
+
+export function blogRestorationFixture(
+  f: ReturnType<typeof fixture>,
+  blocks: Record<string, unknown>[],
+  seedPhotos?: number,
+) {
+  const refs = path.join(f.sources, "seeds");
+  const restoration = path.join(f.sources, "restoration");
+  fs.mkdirSync(refs);
+  fs.mkdirSync(restoration);
+  const url = "https://blog.naver.com/demo_blog/456";
+  fs.writeFileSync(path.join(restoration, "reference-structures.json"), JSON.stringify([{
+    name: "Folder name", url, capturedAt: "2026-01-02T00:00:00Z", blocks,
+  }]));
+  if (seedPhotos !== undefined)
+    writeLines(path.join(refs, "blog.jsonl"), [{
+      schema_version: 1,
+      reference: {
+        channel: "blog", platform: "naver_blog", source_url: url,
+        collected_at: "2026-01-02T00:00:00Z", title: "Seed title",
+        photo_count: seedPhotos,
+      },
+    }]);
+  const source = new (sqlite().DatabaseSync)(f.reels);
+  source.prepare("INSERT INTO blog_references VALUES (?,?,?,?)")
+    .run("restore-demo", restoration, 0, "demo-project");
+  source.close();
+  return refs;
+}
