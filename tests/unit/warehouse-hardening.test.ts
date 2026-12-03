@@ -238,3 +238,37 @@ test("H-04 lightweight hits retain identity/rank, include combinations and scope
     assert.deepEqual(Object.keys(result.projects), ["demo-project"]);
   } finally { f.cleanup(); }
 });
+
+import { COLUMN_SEMANTICS_OVERRIDES } from "../../src/shared/lib/warehouse/catalog-semantics";
+import { plainCatalog } from "../../src/shared/lib/warehouse/catalog";
+
+test("H-05 all semantics overrides target real catalog columns and table plain output is complete", async () => {
+  const f = fixture();
+  try {
+    syncWarehouse({ dbPath: f.dbPath, profileRoot: f.profile });
+    const db = readOnly(f.dbPath, true);
+    let columnNames: string[];
+    try {
+      const all = catalog(db);
+      const columns = new Map(all.columns.map((c) => [`${c.table_name}.${c.column_name}`, c]));
+      assert.equal(Object.keys(COLUMN_SEMANTICS_OVERRIDES).length, 15);
+      for (const [key, meaning] of Object.entries(COLUMN_SEMANTICS_OVERRIDES)) {
+        assert.ok(columns.has(key), `Orphan semantics key: ${key}`);
+        assert.equal(columns.get(key)!.semantics, meaning);
+      }
+      columnNames = catalog(db, "dim_references").columns.map((c) => c.column_name);
+      const plain = plainCatalog(catalog(db, "dim_references"));
+      for (const name of columnNames) assert.ok(plain.includes(`| ${name} |`), name);
+      assert.match(plain, /Unicode code points/);
+      assert.match(plain, /se-imageStrip/);
+      assert.ok(Buffer.byteLength(plainCatalog(all)) < 10000);
+    } finally { db.close(); }
+    const result = await hardeningCli(f, ["schema", "--table", "dim_references", "--plain"]);
+    assert.equal(result.exit, 0);
+    assert.match(result.out, /열 \| 타입 \| 단위 \| NULL \| 의미/);
+    for (const name of columnNames) assert.ok(result.out.includes(`| ${name} |`), name);
+    const compact = await hardeningCli(f, ["schema", "--plain"]);
+    assert.equal(compact.exit, 0);
+    assert.ok(Buffer.byteLength(compact.out) < 10000);
+  } finally { f.cleanup(); }
+});

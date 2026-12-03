@@ -289,3 +289,12 @@ Find registered copy IDs in `.data.icloudDownloads.copies`. For `JOB_NOT_FOUND` 
 Use `status` to check freshness, `schema --plain` for the AGENTS data map, then bounded
 `search`/`query`. `ingest-ref` durably journals validated reference JSON. See
 [warehouse commands, schema and recovery](warehouse.md) and `reels help agent warehouse`.
+
+
+### Warehouse coverage and detail controls
+
+Before analysis, inspect `status.coverage.limits`: configured-source token attribution, per-platform publication/metric counts and benchmark comparability are computed at read time. Limits are `tokens_mostly_unattributed:<provider>` (>=50%), `no_metrics:<platform>`, `benchmark_no_comparable`, `partial_usage_present`, and `rebuild_recommended` for missing/old `semantics_revision`. Sync writes revision 2 without a schema change. `unattributed_pct` is null when total tokens are zero; `warnings` and content-mapping `unmatched` retain their existing meanings. Claude/Codex parent folders support 12-level recursive collection, which can increase unattributed usage.
+
+Search defaults to identity, snippet, rank and source/entity locator fields. Add `--include metadata,metrics,cost` in any combination; cost is returned once per project in top-level `projects[project_id]`. Unknown includes exit 2. Zero hits include `scopeDocCount` for the same filters without text conditions. Remove `--include` or reduce `--limit` for an oversized response. Channels are `reels|blog|naver-clip|youtube|card-news|project` (stored `clip` also accepted); entity types are `owned_project|owned_reel|owned_blog|reference_reel|reference_blog|review_note`. `query --plain` is pretty JSON.
+
+`schema --table NAME --plain` lists every column with type, unit, nullability and meaning; unfiltered `schema --plain` stays compact. Blog `photo_count` counts only images inside `se-image`, `se-imageStrip`, `se-imageGroup`, excluding maps/stickers/OG links; absent class information preserves seeds. `word_count` counts Unicode characters including whitespace. `turn_count` counts observed completed turns, not executions; usage totals require all four token components, so partial component sums may differ from totals. Catalog meanings and corrected photo counts require sync. Sync errors report `phase`; unexpected failures add allowlisted `detail` (constraint identifier, fs code, or error name), excluding source paths and bodies. See [warehouse interpretation contracts](warehouse.md#coverage-and-safe-interpretation).
