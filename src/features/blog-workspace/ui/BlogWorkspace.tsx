@@ -137,7 +137,7 @@ function WorkspaceTabs({mode,editors,closing,onSelect,onClose}:{mode:string;edit
   </div>;
 }
 
-export function BlogWorkspace({api,media,projects,active=true,onStartTerminal,requestedEditor}:{requestedEditor?:CanonicalEditorTab;api?:BlogBridge;media?:ContentMediaBridge;projects:Project[];
+export function BlogWorkspace({api,media,projects,active=true,onStartTerminal,requestedEditor,onOpenRun}:{requestedEditor?:CanonicalEditorTab;api?:BlogBridge;media?:ContentMediaBridge;projects:Project[];onOpenRun?:(runId:string)=>void;
   /** 블로그 탭이 보이는지. 프로젝트 목록은 보일 때 다시 읽는다. */
   active?:boolean;
   /** @deprecated 터미널 패널은 상단 툴바의 터미널 버튼·⌘N으로 연다. 호환을 위해 받기만 한다. */
@@ -183,7 +183,7 @@ export function BlogWorkspace({api,media,projects,active=true,onStartTerminal,re
     {notice&&<p role="status" className="ui-meta blog-notice">{notice}</p>}{error&&<Notice tone="danger" className="blog-error">{error}</Notice>}
     <div role="tabpanel" id="blog-panel-projects" aria-labelledby="blog-tab-projects" hidden={mode!=='projects'}>
       <BlogRecallProjects active={active&&mode==='projects'}/>
-      <BlogProjects api={api} onOpen={openEditor} openIds={editors.map(e=>e.projectId)} active={active&&mode==='projects'} revision={projects}/>
+      <BlogProjects api={api} onOpen={openEditor} onOpenRun={onOpenRun} openIds={editors.map(e=>e.projectId)} active={active&&mode==='projects'} revision={projects}/>
     </div>
     <EmbeddedEditors editors={editors} mode={mode}/>
     <div role="tabpanel" id="blog-panel-reference" aria-labelledby="blog-tab-reference" hidden={mode!=='reference'}><BlogReferences api={api}/></div>

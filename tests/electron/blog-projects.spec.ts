@@ -5,6 +5,64 @@ import {markupFixture} from '../fixtures/markup-editor';
 import {launchApp,makeProfile,closeApp,cleanProfile} from './helpers';
 import {closeEditorTab,editorIframe,openBlogEditor,windowCount} from './blog-editor-helpers';
 import { writeBlogCards } from '../fixtures/blog-cards';
+import { LocalStore } from '../../src/shared/lib/storage';
+import { migrateStore } from '../../src/app/cli/store-migrate';
+
+test('blog project rows open the selected recall form with or without a linked manuscript', async () => {
+  const profile = await makeProfile();
+  let app;
+  try {
+    const linked = 'with-manuscript';
+    const pending = 'without-manuscript';
+    const config = await markupFixture(profile);
+    await writeBlogCards(profile, [{ id: linked, title: linked, config }]);
+    await new LocalStore(profile).update(d => ({ ...d, projects: [...d.projects, {
+      id: pending, title: pending, date: '2026-12-01', stage: 'idea', nextAction: '', publicURL: '', shared: false,
+    }] }));
+    await migrateStore({ mode: 'apply', profile, workflowRoot: path.join(profile, 'workflow-data') });
+    app = await launchApp(profile, false, { REELS_PHOTOS_DEMO_QA: '1' });
+    const page = await app.firstWindow();
+    for (const id of [pending, linked]) {
+      const workspace = path.join(profile, id);
+      await mkdir(workspace);
+      await writeFile(path.join(workspace, 'workflow.yaml'), `version: 1
+id: recall-test
+title: 블로그
+entry: recall
+steps:
+  - id: recall
+    title: 기억 되살리기
+    kind: input
+    instruction: 기억을 적어주세요.
+    formFile: recall-form.json
+    completion: [답변 제출]
+    on: {done: $complete}
+`);
+      await writeFile(path.join(workspace, 'recall-form.json'), JSON.stringify({
+        version: 1, title: id, introduction: '', facts: [],
+        questions: [{ id: 'memory', section: '기억', prompt: `기억나는 장면 · ${id}` }],
+      }));
+      await page.evaluate(input => window.reels!.workflow!.request('create', input), {
+        projectId: id, title: id, workspace, instructions: 'Synthetic only', definitionFile: 'workflow.yaml', trackedFiles: ['recall-form.json'],
+      });
+    }
+    const blog = page.getByRole('button', { name: '블로그', exact: true });
+    const list = page.getByRole('region', { name: '블로그 프로젝트 목록' });
+    for (const id of [pending, linked]) {
+      await blog.click();
+      const row = list.getByRole('article', { name: id, exact: true });
+      await expect(row).toContainText('기억 되살리기');
+      const open = row.getByRole('button', { name: '워크플로 열기' });
+      await expect(open).toBeVisible();
+      if (id === pending) await row.getByText(id, { exact: true }).click();
+      else await open.press('Enter');
+      await expect(page.getByRole('textbox', { name: `기억나는 장면 · ${id}` })).toBeEditable();
+    }
+    await blog.click();
+    const editor = await openBlogEditor(app, page, linked, list.getByRole('article', { name: linked, exact: true }));
+    await expect(editor.getByText('✓ 저장 완료', { exact: true })).toBeVisible();
+  } finally { await closeApp(app); await cleanProfile(profile); }
+});
 
 test('blog projects separate in-progress from published rows, refresh when shown and keep the filter',async({},testInfo)=>{
   const profile=await makeProfile();let app;

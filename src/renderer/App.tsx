@@ -817,6 +817,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
           <CardNews api={bridge.cardNews} active={tab === "cards"} requestedEdit={requestedEdit?.kind === "card-news" ? requestedEdit : undefined} />
         </div>
         <div hidden={tab !== "blog"}><BlogWorkspace requestedEditor={requestedBlog} api={bridge.blog} media={bridge.contentMedia} projects={dashboard.projects} active={tab === "blog"}
+          onOpenRun={bridge.mode === "desktop" ? openWorkflowRun : undefined}
           onOpenTerminal={bridge.workbench ? () => setDrawerMode("open") : undefined}
           onStartTerminal={bridge.workbench ? async (task, permission, provider) => {
             const session = await bridge.workbench!.start({kind: provider, phase: "implement", task, permission});

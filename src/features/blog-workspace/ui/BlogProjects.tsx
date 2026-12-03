@@ -17,25 +17,32 @@ const progressNote=(project:CanonicalBlogProject)=>project.blog?.status==='draft
 /** 진행 중은 제목순 그대로, 게시 완료는 최근 게시일 순. */
 const byPublished=(a:CanonicalBlogProject,b:CanonicalBlogProject)=>(b.blog?.publishedAt??'').localeCompare(a.blog?.publishedAt??'');
 
-function ProjectRow({project,isOpen,opening,canOpen,onOpen}:{project:CanonicalBlogProject;isOpen:boolean;opening:string;canOpen:boolean;onOpen:(id:string)=>void}){
+function ProjectRow({project,isOpen,opening,canOpen,onOpen,onOpenRun}:{project:CanonicalBlogProject;isOpen:boolean;opening:string;canOpen:boolean;onOpen:(id:string)=>void;onOpenRun?:(runId:string)=>void}){
   const day=project.blog?.publishedAt;
+  const progress=project.progress;
+  const openRun=!project.published&&progress&&onOpenRun?()=>onOpenRun(progress.runId):undefined;
+  const openManuscript=project.manuscript!==false&&canOpen?()=>onOpen(project.id):undefined;
+  const openRow=openManuscript??openRun;
   return <li>
-    <article className="ui-row blog-project-row" data-clickable="" data-published={project.published?'':undefined}
-      aria-label={project.title} aria-busy={opening===project.id||undefined} onClick={()=>{if(project.manuscript!==false)onOpen(project.id);}}>
+    <article className="ui-row blog-project-row" data-clickable={openRow?'':undefined} data-published={project.published?'':undefined}
+      aria-label={project.title} aria-busy={opening===project.id||undefined} onClick={openRow}>
       <DocumentIcon className="ui-row-icon"/>
       <span className="ui-row-title" title={project.title}>{project.title}</span>
       {isOpen&&<span className="ui-row-meta" title="위쪽 탭에 열려 있어요">열림</span>}
       <span className="blog-project-status">
         {project.published
           ?<><Badge tone="primary">게시 완료</Badge>{day&&<time className="ui-row-meta" dateTime={day}>{shortDate(day)}</time>}</>
-          :<><Badge>진행 중</Badge><span className="ui-row-meta" title={project.progress?.summary}>{project.progress?.summary??progressNote(project)}</span></>}
+          :<><Badge>진행 중</Badge><span className="ui-row-meta" title={progress?.summary}>{progress?.summary??progressNote(project)}</span></>}
       </span>
+      {openRun&&<Button size="small" title={progress?.summary}
+        onClick={event=>{event.stopPropagation();openRun();}}>워크플로 열기</Button>}
+      {(project.manuscript!==false||!openRun)&&
       <span className="ui-row-actions blog-project-actions">
         <Button size="small" disabled={!!opening||!canOpen||project.manuscript===false} title={project.manuscript===false?'원고가 아직 연결되지 않았어요':undefined}
           onClick={event=>{event.stopPropagation();onOpen(project.id);}}>
           {opening===project.id?'여는 중…':project.manuscript===false?'원고 없음':'프로젝트 열기'}
         </Button>
-      </span>
+      </span>}
     </article>
   </li>;
 }
@@ -47,7 +54,7 @@ function ProjectRow({project,isOpen,opening,canOpen,onOpen}:{project:CanonicalBl
  * 목록은 화면에 보일 때(`active`)마다, 현황이 바뀌었을 때(`revision`), 창으로 돌아왔을 때 다시 읽는다.
  * 카드 연결은 MCP·CLI·다른 세션이 앱 밖에서 바꾸기도 하므로 시작 시 한 번 읽은 목록을 계속 보여주면 새 프로젝트가 빠진다.
  */
-export function BlogProjects({api,onOpen,openIds=[],active=true,revision}:{api:BlogBridge;onOpen:(tab:CanonicalEditorTab)=>void;openIds?:string[];
+export function BlogProjects({api,onOpen,onOpenRun,openIds=[],active=true,revision}:{api:BlogBridge;onOpen:(tab:CanonicalEditorTab)=>void;onOpenRun?:(runId:string)=>void;openIds?:string[];
   /** 프로젝트 목록이 화면에 보이는지. 보이게 될 때 다시 읽는다. */
   active?:boolean;
   /** 현황(콘텐츠 카드)이 바뀌면 달라지는 값. */
@@ -87,7 +94,7 @@ export function BlogProjects({api,onOpen,openIds=[],active=true,revision}:{api:B
     try{onOpen(await api.openCanonical(id));}catch(e){setError(String(e));}finally{setOpening('');}
   };
   const row=(project:CanonicalBlogProject)=><ProjectRow key={project.id} project={project} isOpen={openIds.includes(project.id)}
-    opening={opening} canOpen={!!api.openCanonical} onOpen={id=>void open(id)}/>;
+    opening={opening} canOpen={!!api.openCanonical} onOpen={id=>void open(id)} onOpenRun={onOpenRun}/>;
   const group=(title:string,list:CanonicalBlogProject[])=>list.length>0&&<section className="blog-project-group" aria-label={title}>
     <h3 className="blog-project-group-title">{title} <span className="ui-meta">{list.length}</span></h3>
     <ul className="ui-list blog-project-list" data-divided="">{list.map(row)}</ul>
