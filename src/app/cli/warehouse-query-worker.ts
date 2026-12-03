@@ -5,29 +5,13 @@ import {
   searchWarehouse,
   WarehouseError,
   MAX_RESULT_BYTES,
+  queryErrorDetail,
   type SearchOptions,
 } from "../../shared/lib/warehouse";
 export type WorkerRequest =
   | { dbPath: string; kind: "query"; sql: string; limit: number }
   | { dbPath: string; kind: "search"; text: string; options: SearchOptions };
 export const workerFlag = "--warehouse-query-worker";
-/** Only SQL diagnostics, never filesystem errors or stack traces, cross IPC. */
-export function queryErrorDetail(error: unknown): string {
-  const message = error instanceof Error ? error.message : "";
-  const identifier = (value: string) =>
-    /^[\p{L}\p{N}_ .()+,*=-]+$/u.test(value) ? value : "[redacted]";
-  const missing = message.match(/^(no such (?:column|table|function)): (.+)$/);
-  if (missing) return `${missing[1]}: ${identifier(missing[2])}`.slice(0, 200);
-  const near = message.match(/^near "(.*)": syntax error$/);
-  if (near) return `near "${identifier(near[1])}": syntax error`.slice(0, 200);
-  if (
-    /^(incomplete input|ambiguous column name: [a-zA-Z0-9_. ]+|misuse of aggregate function [a-zA-Z0-9_]+\(\)|SELECTs to the left and right of UNION ALL do not have the same number of result columns)$/.test(
-      message,
-    )
-  )
-    return message.slice(0, 200);
-  return "SQL could not be prepared or executed within query limits.";
-}
 export function workerMain() {
   if (!process.send) {
     process.exitCode = 2;
@@ -58,7 +42,9 @@ export function workerMain() {
       if (Buffer.byteLength(JSON.stringify(response)) > MAX_RESULT_BYTES)
         throw new WarehouseError(
           "RESULT_TOO_LARGE",
-          "Response exceeds 2 MiB.",
+          r.kind === "search"
+            ? "Response exceeds 2 MiB. Remove --include or reduce --limit."
+            : "Response exceeds 2 MiB. Reduce --limit.",
           11,
         );
       process.send!(response, () => process.exit(0));
@@ -145,7 +131,9 @@ export function runWorker(
         finish(
           new WarehouseError(
             "RESULT_TOO_LARGE",
-            "Worker output exceeds 2 MiB.",
+            request.kind === "search"
+              ? "Worker output exceeds 2 MiB. Remove --include or reduce --limit."
+              : "Worker output exceeds 2 MiB. Reduce --limit.",
             11,
           ),
         );

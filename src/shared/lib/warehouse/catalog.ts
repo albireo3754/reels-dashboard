@@ -1,5 +1,6 @@
 import { insert, rows } from "./sqlite";
 import { fail, type DB } from "./types";
+import { COLUMN_SEMANTICS_OVERRIDES } from "./catalog-semantics";
 export const shadow = (name: string) => /^unstructured_docs_fts_/.test(name);
 const grains: Record<string, string> = {
   warehouse_meta: "One build setting",
@@ -122,7 +123,7 @@ export const queries = [
   [
     "usage-coverage",
     "Inspect usage coverage",
-    "SELECT usage_status,attribution_method,COUNT(*) AS segments FROM fact_ai_sessions GROUP BY usage_status,attribution_method",
+    "SELECT provider,usage_status,attribution_method,COUNT(*) AS segments,COALESCE(SUM(total_tokens),0) AS total_tokens,COALESCE(SUM(CASE WHEN project_id IS NULL THEN total_tokens ELSE 0 END),0) AS unattributed_tokens,ROUND(100.0*SUM(CASE WHEN project_id IS NULL THEN total_tokens ELSE 0 END)/NULLIF(SUM(total_tokens),0),1) AS unattributed_pct FROM fact_ai_sessions GROUP BY provider,usage_status,attribution_method",
   ],
   [
     "snapshot-rates",
@@ -360,7 +361,7 @@ export function seedCatalog(db: DB) {
         column_name: name,
         data_type: dataType,
         semantics:
-          semantics[name] ??
+          COLUMN_SEMANTICS_OVERRIDES[`${table}.${name}`] ?? semantics[name] ??
           `${name.replaceAll("_", " ")} in ${grains[table].toLowerCase()}; source unknowns remain null`,
         unit,
         nullable: c.notnull || c.pk ? 0 : 1,
@@ -497,6 +498,21 @@ export function catalog(db: DB, table?: string) {
 
 /** Compact first look; JSON schema retains every column and executable formula source. */
 export function plainCatalog(data: ReturnType<typeof catalog>) {
+  if (data.tables.length === 1) {
+    const table = data.tables[0];
+    const cell = (value: unknown) => String(value ?? "—").replaceAll("|", "\\|").replace(/\r?\n/g, " ");
+    return [
+      `# ${table.table_name}`,
+      "",
+      table.grain,
+      "",
+      "| 열 | 타입 | 단위 | NULL | 의미 |",
+      "| --- | --- | --- | --- | --- |",
+      ...data.columns.map((c) => `| ${[c.column_name, c.data_type, c.unit, c.nullable ? "yes" : "no", c.semantics].map(cell).join(" | ")} |`),
+      "",
+      "Use schema --table NAME without --plain for examples and executable SQL (JSON).",
+    ].join("\n");
+  }
   const lines = [
     "# Warehouse schema",
     "",
@@ -542,7 +558,7 @@ export function plainCatalog(data: ReturnType<typeof catalog>) {
   );
   lines.push(
     "",
-    "Use schema --table NAME for all columns, examples and executable SQL (JSON).",
+    "Use schema --table NAME --plain for all columns and meanings; omit --plain for examples and executable SQL (JSON).",
   );
   return lines.join("\n");
 }

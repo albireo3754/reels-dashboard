@@ -140,6 +140,7 @@ test("blog directory adapter reads paragraph runs and report titles", () => {
           capturedAt: "2026-01-02T00:00:00Z",
           blocks: [
             {
+              className: "se-image",
               paragraphs: [{ runs: [{ text: "복원된 합성 본문" }] }],
               images: [{}],
             },

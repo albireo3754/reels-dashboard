@@ -33,6 +33,8 @@ import { readCodex } from "./readers/codex";
 import { readCredits } from "./readers/credits";
 import { aggregateUsage } from "./usage";
 import { readJournal } from "./reference-journal";
+import { safeWarehouseErrorDetail } from "./diagnostics";
+import { CURRENT_SEMANTICS_REVISION, readWarehouseCoverage } from "./coverage";
 export const sourceKeys = [
   "reelsDb",
   "lakeDb",
@@ -231,19 +233,22 @@ export function replayJournal(db: DB, dbPath: string) {
   return { ...journal, warnings };
 }
 export function syncWarehouse(options: BuildOptions) {
-  const sources = sourceOptions(options),
-    dbPath = path.resolve(options.dbPath);
-  validatePaths(
-    dbPath,
-    Object.values(sources).filter((p): p is string => typeof p === "string"),
-  );
-  fs.mkdirSync(path.dirname(dbPath), { recursive: true, mode: 0o700 });
-  const release = lock(dbPath);
-  let db: DB | undefined, temp: string | undefined;
+  let phase = "init";
+  let db: DB | undefined, temp: string | undefined, release: (() => void) | undefined;
+  let catalogTargets: ReadonlySet<string> = new Set();
   try {
+    const sources = sourceOptions(options),
+      dbPath = path.resolve(options.dbPath);
+    validatePaths(
+      dbPath,
+      Object.values(sources).filter((p): p is string => typeof p === "string"),
+    );
+    fs.mkdirSync(path.dirname(dbPath), { recursive: true, mode: 0o700 });
+    release = lock(dbPath);
     cleanupTemps(dbPath);
     temp = newTemp(dbPath);
     db = createDatabase(temp);
+    catalogTargets = new Set(rows(db, "agents_columns").map((r) => `${r.table_name}.${r.column_name}`));
     const buildId = randomUUID(),
       builtAt = new Date().toISOString(),
       warnings: string[] = [];
@@ -255,6 +260,7 @@ export function syncWarehouse(options: BuildOptions) {
     };
     const events: UsageEvent[] = [];
     for (const key of sourceKeys) {
+      phase = `source:${key}`;
       const file = sources[key];
       let count = 0,
         contentHash: string | null = null,
@@ -318,6 +324,7 @@ export function syncWarehouse(options: BuildOptions) {
         warnings_json: JSON.stringify([...new Set(sourceWarnings)]),
       });
     }
+    phase = "linked_references";
     validatePaths(
       dbPath,
       ctx.references.map((r) => r.directory),
@@ -346,7 +353,9 @@ export function syncWarehouse(options: BuildOptions) {
         source_path: sources.reelsDb!,
         updated_at: builtAt,
       });
+    phase = "aggregate_usage";
     aggregateUsage(db, events, ctx);
+    phase = "replay_journal";
     const journal = replayJournal(db, dbPath);
     warnings.push(...journal.warnings);
     if (journal.pending) warnings.push("pending_journal_tail");
@@ -354,23 +363,37 @@ export function syncWarehouse(options: BuildOptions) {
       build_id: buildId,
       built_at: builtAt,
       schema_version: String(SCHEMA_VERSION),
+      semantics_revision: String(CURRENT_SEMANTICS_REVISION),
       source_options: JSON.stringify(sources),
       warnings: JSON.stringify([...new Set(warnings)]),
       equiv_policy: "input-equivalent-v1",
     }))
       setMeta(db, key, value);
+    phase = "validate";
     validateDatabase(db);
     db.exec("COMMIT");
     db.close();
     db = undefined;
+    phase = "publish";
     publishTemp(temp, dbPath, options.beforeRename);
     return statusWarehouse(dbPath);
+  } catch (error) {
+    if (error instanceof WarehouseError)
+      throw new WarehouseError(error.code, error.message, error.exitCode, {
+        ...error.details, phase: error.details?.phase ?? phase,
+      });
+    throw new WarehouseError(
+      "WAREHOUSE_IO",
+      "Warehouse sync failed; previous complete data is preserved. Inspect source formats and access.",
+      11,
+      { phase, detail: safeWarehouseErrorDetail(error, catalogTargets) },
+    );
   } finally {
     db?.close();
     if (temp)
       for (const p of [temp, `${temp}-journal`])
         if (fs.existsSync(p)) fs.unlinkSync(p);
-    release();
+    release?.();
   }
 }
 export function statusWarehouse(dbPath: string) {
@@ -405,6 +428,7 @@ export function statusWarehouse(dbPath: string) {
       warnings: JSON.parse(meta(db, "warnings") ?? "[]"),
       refsAppliedBytes: bytes,
       journalLagBytes: journal.bytes + journal.pending - bytes,
+      coverage: readWarehouseCoverage(db),
     };
   } finally {
     db.close();

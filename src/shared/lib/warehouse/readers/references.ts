@@ -199,16 +199,22 @@ export function readReferences(
             ),
           )
           .join("\n");
+        const blocks: Row[] = s.blocks ?? [];
+        const photoCount = blocks.some((b) => typeof b.className === "string")
+          ? blocks.reduce((n, b) => n + (
+              /(?:^|\s)se-image(?:Strip|Group)?(?:\s|$)/.test(b.className ?? "")
+                ? (b.images?.length ?? 0) : 0
+            ), 0)
+          : undefined;
+        const oldTitle = db.prepare("SELECT title FROM dim_references WHERE ref_id=?")
+          .get(referenceIdentity(s.url ?? s.pageUrl).refId)?.title;
         const input = imported(s.url ?? s.pageUrl, iso(s.capturedAt)!, {
           title:
             typeof report?.title === "string"
               ? report.title
-              : (report?.title?.text ?? s.name),
+              : (report?.title?.text ?? oldTitle ?? s.name),
           project_id: projectId ?? undefined,
-          photo_count: (s.blocks ?? []).reduce(
-            (n: number, b: Row) => n + (b.images?.length ?? 0),
-            0,
-          ),
+          photo_count: photoCount,
           ...(report?.warnings?.length
             ? { raw_metrics_json: { warnings: report.warnings } }
             : {}),

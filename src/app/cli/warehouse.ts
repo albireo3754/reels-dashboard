@@ -13,6 +13,8 @@ import {
   WarehouseError,
   limitValue,
   type SourceOptions,
+  safeWarehouseErrorDetail,
+  searchIncludes,
 } from "../../shared/lib/warehouse";
 import {
   localPath,
@@ -39,6 +41,7 @@ export const warehouseOptions = {
   file: { type: "string" },
   stdin: { type: "boolean" },
   plain: { type: "boolean" },
+  include: { type: "string" },
 } as const;
 export const warehouseWords = [
   "sync",
@@ -58,10 +61,12 @@ Works without the app or MCP. Sources are read-only; warehouse and journal are p
  status
  schema [--table NAME] [--plain]
  query "SELECT ..." [--limit 100] [--plain]
- search "TEXT" [--channel reels|blog|youtube|clip] [--ownership owned|reference] [--entity-type TYPE] [--limit 20]
+ search "TEXT" [--channel reels|blog|naver-clip|youtube|card-news|project] [--ownership owned|reference] [--entity-type owned_project|owned_reel|owned_blog|reference_reel|reference_blog|review_note] [--limit 20] [--include metadata,metrics,cost]
  ingest-ref (--file JSON | --stdin)
 DB: --db > REELS_WAREHOUSE_PATH > profile/warehouse.sqlite. Query/search: 5 seconds, 2 MiB.
+query --plain prints pretty JSON. Search defaults to lightweight hits; --include adds details.
 Sources: flags > private config > previous successful sync > profile reels.sqlite.
+Before analysis, check status coverage.limits for collection and attribution gaps.
 Example: reels warehouse schema --plain
 See reels help agent warehouse and docs/warehouse.md.`;
 export async function warehouseCommand(
@@ -114,7 +119,7 @@ export async function warehouseCommand(
       status: [],
       schema: ["table", "plain"],
       query: ["limit", "plain"],
-      search: ["channel", "ownership", "entity-type", "limit"],
+      search: ["channel", "ownership", "entity-type", "limit", "include"],
       "ingest-ref": ["file", "stdin"],
     };
     if (
@@ -188,6 +193,7 @@ export async function warehouseCommand(
                 ownership: o.ownership,
                 entityType: o["entity-type"],
                 limit: limitValue(o.limit, 20, 100),
+                include: searchIncludes(o.include === undefined ? [] : o.include.split(",").map((v) => v.trim())),
               },
             },
         io.env,
@@ -235,7 +241,8 @@ export async function warehouseCommand(
     throw new CliError(
       "WAREHOUSE_IO",
       "Warehouse operation failed; previous complete data is preserved. Inspect source formats and access.",
-      { exitCode: 11, writeOutcome: scope.readOnly ? "none" : "not_applied" },
+      { exitCode: 11, writeOutcome: scope.readOnly ? "none" : "not_applied",
+        phase: command, detail: safeWarehouseErrorDetail(error) },
     );
   }
 }
