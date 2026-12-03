@@ -122,7 +122,7 @@ export const queries = [
   [
     "usage-coverage",
     "Inspect usage coverage",
-    "SELECT usage_status,attribution_method,COUNT(*) AS segments FROM fact_ai_sessions GROUP BY usage_status,attribution_method",
+    "SELECT provider,usage_status,attribution_method,COUNT(*) AS segments,COALESCE(SUM(total_tokens),0) AS total_tokens,COALESCE(SUM(CASE WHEN project_id IS NULL THEN total_tokens ELSE 0 END),0) AS unattributed_tokens,ROUND(100.0*SUM(CASE WHEN project_id IS NULL THEN total_tokens ELSE 0 END)/NULLIF(SUM(total_tokens),0),1) AS unattributed_pct FROM fact_ai_sessions GROUP BY provider,usage_status,attribution_method",
   ],
   [
     "snapshot-rates",

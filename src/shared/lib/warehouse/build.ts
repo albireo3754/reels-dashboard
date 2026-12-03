@@ -34,6 +34,7 @@ import { readCredits } from "./readers/credits";
 import { aggregateUsage } from "./usage";
 import { readJournal } from "./reference-journal";
 import { safeWarehouseErrorDetail } from "./diagnostics";
+import { CURRENT_SEMANTICS_REVISION, readWarehouseCoverage } from "./coverage";
 export const sourceKeys = [
   "reelsDb",
   "lakeDb",
@@ -362,6 +363,7 @@ export function syncWarehouse(options: BuildOptions) {
       build_id: buildId,
       built_at: builtAt,
       schema_version: String(SCHEMA_VERSION),
+      semantics_revision: String(CURRENT_SEMANTICS_REVISION),
       source_options: JSON.stringify(sources),
       warnings: JSON.stringify([...new Set(warnings)]),
       equiv_policy: "input-equivalent-v1",
@@ -426,6 +428,7 @@ export function statusWarehouse(dbPath: string) {
       warnings: JSON.parse(meta(db, "warnings") ?? "[]"),
       refsAppliedBytes: bytes,
       journalLagBytes: journal.bytes + journal.pending - bytes,
+      coverage: readWarehouseCoverage(db),
     };
   } finally {
     db.close();
