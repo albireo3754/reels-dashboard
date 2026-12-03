@@ -13,6 +13,7 @@ import {
   WarehouseError,
   limitValue,
   type SourceOptions,
+  safeWarehouseErrorDetail,
 } from "../../shared/lib/warehouse";
 import {
   localPath,
@@ -235,7 +236,8 @@ export async function warehouseCommand(
     throw new CliError(
       "WAREHOUSE_IO",
       "Warehouse operation failed; previous complete data is preserved. Inspect source formats and access.",
-      { exitCode: 11, writeOutcome: scope.readOnly ? "none" : "not_applied" },
+      { exitCode: 11, writeOutcome: scope.readOnly ? "none" : "not_applied",
+        phase: command, detail: safeWarehouseErrorDetail(error) },
     );
   }
 }

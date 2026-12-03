@@ -157,7 +157,7 @@ test("query worker returns bounded SQL diagnostics without filesystem paths", as
       );
     }
     const { queryErrorDetail } = await import(
-      "../../src/app/cli/warehouse-query-worker"
+      "../../src/shared/lib/warehouse/diagnostics"
     );
     for (const message of [
       "unable to open database file: /private/data/secret.sqlite",
