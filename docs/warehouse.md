@@ -1,0 +1,103 @@
+# Local analytics warehouse
+
+`reels warehouse` combines production metadata, lake observations, explicitly selected references and usage logs in a private, reproducible SQLite database. It requires no running app or MCP server. Source databases open read-only and are never migrated or chmodded. No network collection, card creation, posting or OpenBot database writes occur.
+
+```sh
+reels warehouse sync --lake-db /private/data/lake.sqlite --refs-dir /private/data/references
+reels warehouse status
+reels warehouse schema --plain
+reels warehouse search '초밥 여행' --channel reels --ownership reference
+reels warehouse query 'SELECT * FROM v_agents_ai_usage_patterns LIMIT 20'
+reels warehouse ingest-ref --file /private/data/reference.json
+```
+
+DB precedence is `--db`, `REELS_WAREHOUSE_PATH`, then `<profile>/warehouse.sqlite`. The existing `REELS_USER_DATA` profile selection applies. Paths are relative to the calling directory. Outputs must be outside Git worktrees and selected source directories, and cannot alias sources through symbolic or hard links.
+
+Sync accepts `--reels-db`, `--lake-db`, `--refs-dir`, `--claude-dir`, `--codex-dir`, `--credits-file`. Flags override `<db>.sources/config.json`, then the last successful source configuration. Only reels defaults to the profile DB; other sources are opt-in. Config uses camelCase keys (`reelsDb`, `lakeDb`, `refsDir`, `claudeDir`, `codexDir`, `creditsFile`), with null to exclude a source explicitly. Missing or malformed configured inputs fail the build.
+
+The writer takes `<db>.lock`, builds a 0600 temporary DB with DELETE journaling, checks foreign keys, SQLite integrity, FTS and catalog coverage, fsyncs, then atomically renames it. Existing readers retain their original complete snapshot. Each source has its own snapshot; no cross-database transaction is claimed. A live WAL source requires both readable WAL/SHM files; a checkpointed source with neither sidecar is read through a private temporary copy. Uncertain stale locks and incomplete journal tails require inspection.
+
+## Data and analysis contracts
+
+The AGENTS catalog documents every public table/view/column, joins, metrics and seven example queries. `schema --table NAME` limits the response. Examples contain synthetic values only.
+
+| View | Grain and interpretation |
+| --- | --- |
+| `v_content_metric_latest` | Latest status per publication/metric/basis |
+| `v_reference_metric_latest` | Latest status per reference/metric/basis |
+| `v_agents_content_benchmark` | One owned observation per publication/metric/unit/basis/age cohort versus matching references; relative values require three references |
+| `v_agents_project_cost_roi` | One project; independently aggregated usage and performance; financial ROI is unknown |
+| `v_agents_reference_playbook` | One reference plus tag and metric arrays |
+| `v_agents_ai_usage_patterns` | KST day/provider/model/role/stage; ratio of token sums |
+
+Publication identity is independent of project/channel output identity. Ambiguous/unmatched associations remain explicit. Account follows are account context, not per-publication conversions. Null metrics and failed observations never become zeros. A latest error is not hidden by an older successful value.
+
+Claude uses deduplicated assistant message IDs. Workflow metadata supplies context; progress token totals are excluded. Codex uses cumulative counter deltas; input includes cache components and output includes reasoning, so neither is added twice. Missing/unsupported usage produces warnings. Credit reserve/settle records carry money, never inferred tokens. Input equivalent is `uncached + 1.25*cache_creation + 0.1*cache_read + 5*output`; it is not a price model.
+
+Reference inputs include schema-v1 JSON/JSONL, `source-board.json`, `accounts-reels.json` and blog restoration directories. Restoration text comes from paragraph runs. Source-board metric strings without observed timestamps remain raw metadata. Other research prose is not silently promoted into measured facts. Document text is NFC normalized, with a 1 MiB per-document cap.
+
+Search combines literal trigram matching for terms of at least three characters with substring matching for shorter terms. Terms use AND. Channel/ownership/entity filters apply before the row cap. Each result includes a snippet, source locator, metadata and metric array without multiplying documents by metric rows.
+
+## Bounded queries
+
+Queries allow one SELECT or WITH statement against catalog tables/views, with optional final semicolon. Source attachment, writes, PRAGMAs, internal/shadow objects, extension loading and file functions are rejected. A separate child process enforces a 5-second deadline, 64 MiB SQLite heap, 128 MiB V8 heap and 2 MiB response cap. The row cap is applied by wrapping the query, not by trusting its LIMIT. Integers beyond JavaScript's safe range are strings identified by `integerStringColumns`.
+
+Query default/max rows: 100/1000. Search: 20/100. SQL is limited to 64 KiB; search to 256 characters and 16 terms. `schema/query --plain` changes successful output only. Failures always use the existing CLI JSON envelope: input 2, schema conflict 5, busy 6, timeout 10, local I/O 11. Missing status returns `exists:false` without creating directories or files.
+
+## Durable reference ingestion
+
+`--file` and `--stdin` are mutually exclusive; stdin is read only when explicitly requested. Input is a UTF-8 object at most 2 MiB:
+
+```json
+{
+  "schema_version": 1,
+  "event_id": "demo-event-001",
+  "reference": {
+    "channel": "reels",
+    "platform": "instagram",
+    "source_url": "https://www.instagram.com/reel/DEMO001/",
+    "collected_at": "2026-01-02T00:00:00.000Z",
+    "title": "Synthetic reference",
+    "summary": "A question-led travel opening",
+    "takeaways_json": ["Establish the question early"],
+    "tags": ["travel"]
+  },
+  "metrics": [{
+    "metric": "views", "native_metric": "views", "unit": "count",
+    "basis": "cumulative", "value": 1200, "status": "ok",
+    "observed_at": "2026-01-02T00:00:00.000Z", "collection_method": "manual"
+  }]
+}
+```
+
+Optional reference fields: `creator_handle`, `topic`, `hook_family`, `hook_text`, `structure_pattern`, `cta_type`, `language`, `duration_sec`, `word_count`, `photo_count`, `published_at`, `project_id`, `raw_metrics_json`. Unknown fields, mismatched channels/platforms, signed/token URLs, invalid dates/counts and ok/null metrics are rejected. New project links must already exist; replay of a deleted project is retained without that link and emits a warning.
+
+The journal `<db>.sources/references.jsonl` is append-only, fsynced and 0600 in a 0700 directory. Identical event retries deduplicate; conflicting payloads fail. The current DB is backed up through SQLite to a temporary database, pending events replayed, validated and atomically installed. Omitted fields retain prior values; explicit null clears nullable descriptions. Full sync replays the journal last.
+
+`durable:true,warehouseApplied:false` with exit 11 means the journal is saved but DB application failed; the error's write outcome is `applied`. `status.journalLagBytes` exposes pending work. Retry the same event or sync. This is recoverable two-stage persistence, not a transaction across the journal and database.
+
+
+## Batch seeds and source compatibility
+
+For a seed collection, put schema-v1 JSONL files such as `reels-references.jsonl` and `blog-references.jsonl` in one directory and run:
+
+```sh
+reels warehouse sync --refs-dir /private/data/seed
+reels warehouse query --limit 5 'SELECT source_file FROM dim_references'
+```
+
+Sync validates and loads the directory in one build. Keep those source files: directory imports are rebuilt from the source on later syncs, while `ingest-ref` accepts one object and appends a durable journal event. Both reference and metric objects accept optional string `source_file`; supplied provenance is preserved, otherwise the import file or journal path is used. Seed schema/report JSON files without reference records are ignored.
+
+A normally closed WAL database with neither `-wal` nor `-shm` is read through a 0600 temporary copy, removed after the read. On macOS the same OS sandbox denies writes to the source DB and sidecars. A live WAL source requires both readable sidecars and OS-enforced read-only access. Exactly one sidecar is an incomplete source and fails with `SOURCE_SNAPSHOT_UNAVAILABLE`; no sidecars are created on the source.
+
+Claude tokens deduplicate by assistant `message.id`. `turn_count` counts distinct assistant messages with `stop_reason="end_turn"`, including completed subagent turns, without requiring a synthetic `turnId`. Tool calls/results do not create turns. Logs without an observed completed turn retain NULL. Role/stage/project metadata comes only from explicit fields or matched workflow metadata; ordinary Claude Code logs usually omit these fields. Workspace/resource matching may still attribute a project; absent role/stage stays NULL in session facts (the patterns view labels it `unknown`). Workflow progress token totals are never added.
+
+Blog restoration folders are loaded from `--refs-dir` or the source DB's `blog_references.directory`. `reference-structures.json` supplies paragraph-run text and images. Matched `restore-report.json` entries may have a string title or `{characters,text,fontFamily,fontSize}` object; its text is used, falling back to the structure name. Restore warnings are stored in `raw_metrics_json.warnings`, not summary or searchable text.
+
+The benchmark keeps one owned observation per publication/metric/unit/basis/cohort, nearest the cohort center (2/24/48/168 hours), with latest observation/snapshot as tie-breakers. Unknown/outside-window ages also collapse to one row per key. Reference observations use the latest per reference/cohort. NULL topic and hook match only NULL on the other side. Missing reference ages cannot be inferred: seed collections without `age_hours` can yield no comparable rows. Inspect `comparison_status` and require `benchmark_n>=3` before interpreting a ratio.
+
+Warehouse schema v2 adds executable metric `source_sql`. Evaluate a metric as `SELECT (<formula_sql>) FROM (<source_sql>)`; save/engagement rates use a same-snapshot/basis pivot over `fact_content_metrics`. Retention pivots `avg_watch_time_ms`, divides by 1000.0, and joins measured duration seconds. Sync rebuilds older warehouse schemas from current DDL and preserves saved source settings and journal events. Run sync before ingesting into an older schema; newer schemas require a newer CLI and are never overwritten. Input/journal format remains schema v1.
+
+A journal event whose project was deleted or merged still replays its reference and metrics, with `project_id=NULL`, no missing-project link, and `reference_project_missing` warning. A new `ingest-ref` input must still reference an existing project.
+
+`schema --plain` is a compact table of grains and key typed columns, joins and recommended query IDs. Use JSON `schema --table NAME` for complete columns, categorical examples and runnable query/formula sources. SQL errors include a bounded, path-free `detail` to help correct missing columns and syntax. Flags may precede or follow the single SQL argument; a trailing SQL line comment is supported.

@@ -1,6 +1,6 @@
 ---
 name: reels-cli
-description: Operate Reels Dashboard from a shell with the `reels` CLI - content cards and publication records, video editing and renders, Photos imports, blog records and outreach, insights, schedules and the after-work queue. Read this core guide, then `reels help agent <topic>` for the job at hand. Use skills/reels-workflow to author and resume YAML workflows.
+description: Operate Reels Dashboard from a shell with the `reels` CLI - content cards and publication records, video editing and renders, Photos imports, blog records and outreach, insights, local warehouse analysis, schedules and the after-work queue. Read this core guide, then the relevant `reels help agent` topic. Use skills/reels-workflow to author and resume YAML workflows.
 ---
 
 # Reels CLI
@@ -27,6 +27,9 @@ This file is the part every agent needs. Each job has its own short guide, print
 | The after-work autopilot queue | `autopilot` |
 | The unified store (`reels.sqlite`) and its migration | `store` |
 | YAML production workflows | `workflow` |
+| Local content evidence, reference search and AI usage warehouse | `warehouse` |
+
+For warehouse-only analysis, use the [warehouse topic](topics/warehouse.md); app status is not required.
 
 ## Start
 
@@ -34,7 +37,7 @@ This file is the part every agent needs. Each job has its own short guide, print
 2. `reels doctor` when something is off: read-only checks of runtime, profile, app, the `~/.local/bin/reels` launcher and `PATH`, each with a `fix` the CLI never applies.
 3. `REELS_USER_DATA` selects the app profile. Leave it unset to use the app's normal profile; set it only when you were told to use another one.
 
-Commands that work without the app: `prepare-media`, `report`, `autopilot`, `blog-outreach`, `store`, `collect-instagram-insights`. Everything else needs the app.
+Commands that work without the app: `prepare-media`, `report`, `autopilot`, `blog-outreach`, `store`, `warehouse`, `collect-instagram-insights`. Everything else needs the app.
 
 ## Discover
 

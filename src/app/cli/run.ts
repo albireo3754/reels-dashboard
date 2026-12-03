@@ -1,3 +1,10 @@
+import {
+  warehouseCommand,
+  warehouseHelp,
+  warehouseUsage,
+  warehouseWords,
+  warehouseOptions,
+} from "./warehouse";
 import { InstagramInsightsStore, instagramFailure } from "../../shared/lib/instagram-insights-store";
 import { instagramCollectionSource } from "../../shared/instagram-insights";
 import { stat } from "node:fs/promises";
@@ -1108,6 +1115,17 @@ const reportBuiltin = {
     return reportCommand(args, { root: profileRoot(io), io });
   },
 } satisfies Builtin;
+const warehouseBuiltin = {
+  name: "warehouse",
+  usage: warehouseUsage,
+  help: warehouseHelp,
+  summary:
+    "Private analytics warehouse: sync, status, schema, bounded query/search and durable reference ingest. No app required.",
+  completions: () => warehouseWords,
+  completionValues: () => valueWords(warehouseOptions),
+  run: (args, { io, scope }) =>
+    warehouseCommand(args, { root: profileRoot(io), io }, scope),
+} satisfies Builtin;
 const storeBuiltin = {
   name: "store",
   usage: storeUsage,
@@ -1214,6 +1232,7 @@ export const builtins: readonly Builtin[] = [
   blogOutreachBuiltin,
   reportBuiltin,
   storeBuiltin,
+  warehouseBuiltin,
   helpCommand,
   completionCommand,
 ];
