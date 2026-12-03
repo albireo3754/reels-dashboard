@@ -260,3 +260,18 @@ test("a finished blog-v3 run counts as a finished blog like the blog run", () =>
   ] });
   assert.deepEqual([...finished], ["v3-ready"]);
 });
+
+test("the view follows the saved week start and updates save it", async () => {
+  // Thursday 2026-12-03 19:00 KST; Tuesday weeks run Dec 1-7.
+  const thu = new Date("2026-12-03T10:00:00Z");
+  const view = weeklyGoalsView({ ...emptyPlanning(), weekStartsOn: 2 }, [], thu);
+  assert.deepEqual([view.thisWeek.from, view.thisWeek.to, view.nextWeek.from], ["2026-12-01", "2026-12-08", "2026-12-08"]);
+  assert.equal(weeklyGoalsView(emptyPlanning(), [], thu).thisWeek.from, "2026-11-29", "Sunday by default");
+  const root = await mkdtemp(path.join(os.tmpdir(), "planning-week-"));
+  try {
+    const store = new PlanningStore(root);
+    const saved = await store.update({ expectedUpdatedAt: (await store.get()).updatedAt, weekStartsOn: 2 });
+    assert.equal(saved.weekStartsOn, 2);
+    assert.equal(planningSchema.safeParse({ ...saved, weekStartsOn: 7 }).success, false);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});

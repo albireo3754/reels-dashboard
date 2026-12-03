@@ -58,6 +58,8 @@ export const linearImportSchema = z.strictObject({
     ctx.addIssue({ code: "custom", message: "Duplicate Linear issue IDs" });
 });
 const goalCount = z.number().int().min(0).max(14);
+/** Day the goal week starts: 0 = Sunday … 6 = Saturday (JavaScript `getUTCDay` numbering). */
+export const weekStartsOnSchema = z.number().int().min(0).max(6);
 /** Posts per week for each goal channel (blog, Naver Clip, Reels, Shorts). See weekly-goals.ts. */
 export const weeklyTargetsSchema = z.strictObject({ blog: goalCount, "naver-clip": goalCount, instagram: goalCount, youtube: goalCount });
 export const planningSchema = z.strictObject({
@@ -67,6 +69,8 @@ export const planningSchema = z.strictObject({
   weeklyTarget: z.number().int().min(1).max(30),
   /** Omitted in files saved before per-channel targets; readers then use the defaults. */
   weeklyTargets: weeklyTargetsSchema.optional(),
+  /** First day of the goal week, 0 = Sunday … 6 = Saturday. Omitted means Sunday (files saved before this setting). */
+  weekStartsOn: weekStartsOnSchema.optional(),
   calendar: calendarImportSchema.nullable(),
   linear: linearImportSchema.nullable(),
 });
@@ -76,9 +80,11 @@ export const planningUpdateSchema = z.strictObject({
   weeklyTarget: z.number().int().min(1).max(30).optional(),
   /** Only the channels given change; the others keep their current target. */
   weeklyTargets: weeklyTargetsSchema.partial().optional(),
+  /** Change the first day of the goal week (0 = Sunday … 6 = Saturday). */
+  weekStartsOn: weekStartsOnSchema.optional(),
   calendar: calendarImportSchema.optional(),
   linear: linearImportSchema.optional(),
-}).refine(v => v.weeklyTarget !== undefined || (v.weeklyTargets !== undefined && Object.keys(v.weeklyTargets).length > 0) || v.calendar !== undefined || v.linear !== undefined, "No update supplied");
+}).refine(v => v.weeklyTarget !== undefined || (v.weeklyTargets !== undefined && Object.keys(v.weeklyTargets).length > 0) || v.weekStartsOn !== undefined || v.calendar !== undefined || v.linear !== undefined, "No update supplied");
 export type PlanningUpdate = z.infer<typeof planningUpdateSchema>;
 export interface PlanningBridge {
   get(): Promise<Planning>;
@@ -95,10 +101,13 @@ export function addDays(day: string, count: number): string {
   at.setUTCDate(at.getUTCDate() + count);
   return at.toISOString().slice(0, 10);
 }
-/** First day of the Seoul week containing `at`. Weeks run Sunday to Saturday. */
-export function weekStart(at: Date): string {
+export const weekdayLabels = ["일", "월", "화", "수", "목", "금", "토"] as const;
+/** The saved first day of the goal week; Sunday when nothing was saved. */
+export const weekStartsOnOf = (planning: Pick<Planning, "weekStartsOn">): number => planning.weekStartsOn ?? 0;
+/** First day of the Seoul week containing `at`. Weeks start on `startsOn` (0 = Sunday … 6 = Saturday) and run 7 days. */
+export function weekStart(at: Date, startsOn = 0): string {
   const today = seoulDate(at);
-  return addDays(today, -new Date(`${today}T12:00:00Z`).getUTCDay());
+  return addDays(today, -((new Date(`${today}T12:00:00Z`).getUTCDay() - startsOn + 7) % 7));
 }
 export interface PlannedPost { key: string; projectId: string; title: string; day: string; start?: string; status: "published" | "planned"; url: string; }
 /** `target` defaults to the older single target; callers that know the channel's own target pass it. */
