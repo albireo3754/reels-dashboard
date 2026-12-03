@@ -8,9 +8,14 @@ export type SearchOptions = {
   limit?: number;
   include?: ReadonlyArray<"metadata" | "metrics" | "cost">;
 };
-export function searchIncludes(value: readonly string[]): NonNullable<SearchOptions["include"]> {
+export function searchIncludes(
+  value: readonly string[],
+): NonNullable<SearchOptions["include"]> {
   if (value.some((part) => !["metadata", "metrics", "cost"].includes(part)))
-    fail("INVALID_INPUT", "Search --include accepts metadata,metrics,cost only.");
+    fail(
+      "INVALID_INPUT",
+      "Search --include accepts metadata,metrics,cost only.",
+    );
   return value as NonNullable<SearchOptions["include"]>;
 }
 export function searchWarehouse(
@@ -26,13 +31,23 @@ export function searchWarehouse(
       "INVALID_SEARCH",
       "Search needs 1–16 terms and at most 256 characters.",
     );
-  if (options.ownership && !["owned", "reference"].includes(options.ownership))
+  if (
+    options.ownership &&
+    !["owned", "reference", "agent"].includes(options.ownership)
+  )
     fail("INVALID_SEARCH", "Invalid ownership.");
   if (
     options.channel &&
-    !["reels", "blog", "youtube", "clip", "card-news", "project", "naver-clip"].includes(
-      options.channel,
-    )
+    ![
+      "reels",
+      "blog",
+      "youtube",
+      "clip",
+      "card-news",
+      "project",
+      "agent",
+      "naver-clip",
+    ].includes(options.channel)
   )
     fail("INVALID_SEARCH", "Invalid channel.");
   if (
@@ -44,6 +59,10 @@ export function searchWarehouse(
       "reference_reel",
       "reference_blog",
       "review_note",
+      "agent_run",
+      "agent_decision",
+      "agent_failure_sig",
+      "agent_failure_note",
     ].includes(options.entityType)
   )
     fail("INVALID_SEARCH", "Invalid entity type.");
@@ -51,6 +70,11 @@ export function searchWarehouse(
     short = terms.filter((t) => [...t].length < 3),
     params: (string | number)[] = [],
     where: string[] = [];
+  const agentScope =
+    options.ownership === "agent" ||
+    options.channel === "agent" ||
+    options.entityType?.startsWith("agent_");
+  if (!agentScope) where.push("d.ownership <> 'agent'");
   if (long.length) {
     where.push("unstructured_docs_fts MATCH ?");
     params.push(
@@ -61,7 +85,8 @@ export function searchWarehouse(
     where.push("instr(lower(d.title||' '||d.body||' '||d.tags),lower(?))>0");
     params.push(term);
   }
-  const scopeWhere: string[] = [], scopeParams: string[] = [];
+  const scopeWhere: string[] = agentScope ? [] : ["d.ownership <> 'agent'"],
+    scopeParams: string[] = [];
   for (const [k, v] of [
     ["channel", options.channel === "naver-clip" ? "clip" : options.channel],
     ["ownership", options.ownership],
@@ -85,30 +110,42 @@ export function searchWarehouse(
     )
     .all(...params) as Row[];
   const costs = new Map<string, Row | null>();
-  const costQuery = include.includes("cost") ? db.prepare(
-    "SELECT * FROM v_agents_project_cost_roi WHERE project_id=?",
-  ) : undefined;
+  const costQuery = include.includes("cost")
+    ? db.prepare("SELECT * FROM v_agents_project_cost_roi WHERE project_id=?")
+    : undefined;
   const projectCost = (id: string) => {
     if (!costs.has(id)) costs.set(id, costQuery!.get(id) ?? null);
     return costs.get(id);
   };
   const results = hits.slice(0, cap).map((d) => {
+    const agentEntities: Record<string, [string, string]> = {
+      agent_run: ["dim_agent_runs", "run_key"],
+      agent_decision: ["fact_agent_decisions", "decision_id"],
+      agent_failure_sig: ["v_agents_failure_signatures", "recurrence_key"],
+      agent_failure_note: ["fact_agent_failure_notes", "note_id"],
+    };
+    const agent = agentEntities[d.entity_type];
     const ref = d.ownership === "reference",
-      entity = ref
-        ? "dim_references"
-        : d.entity_type === "owned_project"
-          ? "dim_projects"
-          : "dim_content_items",
-      key = ref
-        ? "ref_id"
-        : d.entity_type === "owned_project"
-          ? "project_id"
-          : "content_key";
-    const metadata = include.includes("metadata") ? db
-      .prepare(`SELECT * FROM ${entity} WHERE ${key}=?`)
-      .get(d.entity_id) : undefined;
-    const metrics = !include.includes("metrics") ? undefined :
-      d.entity_type === "owned_project"
+      entity = agent
+        ? agent[0]
+        : ref
+          ? "dim_references"
+          : d.entity_type === "owned_project"
+            ? "dim_projects"
+            : "dim_content_items",
+      key = agent
+        ? agent[1]
+        : ref
+          ? "ref_id"
+          : d.entity_type === "owned_project"
+            ? "project_id"
+            : "content_key";
+    const metadata = include.includes("metadata")
+      ? db.prepare(`SELECT * FROM ${entity} WHERE ${key}=?`).get(d.entity_id)
+      : undefined;
+    const metrics = !include.includes("metrics")
+      ? undefined
+      : agent || d.entity_type === "owned_project"
         ? []
         : db
             .prepare(
@@ -143,14 +180,32 @@ export function searchWarehouse(
     mode: long.length ? "trigram_with_short_terms" : "bounded_substring_scan",
     filters: options,
     buildId: meta(db, "build_id"),
-    ...(include.includes("cost") ? {
-      projects: Object.fromEntries([...costs].filter((entry): entry is [string, Row] => entry[1] !== null)),
-    } : {}),
-    ...(results.length === 0 ? {
-      scopeDocCount: Number(db.prepare(`SELECT count(*) AS n FROM unstructured_docs d${scopeWhere.length ? ` WHERE ${scopeWhere.join(" AND ")}` : ""}`).get(...scopeParams)!.n),
-    } : {}),
+    ...(include.includes("cost")
+      ? {
+          projects: Object.fromEntries(
+            [...costs].filter(
+              (entry): entry is [string, Row] => entry[1] !== null,
+            ),
+          ),
+        }
+      : {}),
+    ...(results.length === 0
+      ? {
+          scopeDocCount: Number(
+            db
+              .prepare(
+                `SELECT count(*) AS n FROM unstructured_docs d${scopeWhere.length ? ` WHERE ${scopeWhere.join(" AND ")}` : ""}`,
+              )
+              .get(...scopeParams)!.n,
+          ),
+        }
+      : {}),
   };
   if (Buffer.byteLength(JSON.stringify(result)) > MAX_RESULT_BYTES)
-    fail("RESULT_TOO_LARGE", "Search result exceeds 2 MiB. Remove --include or reduce --limit.", 11);
+    fail(
+      "RESULT_TOO_LARGE",
+      "Search result exceeds 2 MiB. Remove --include or reduce --limit.",
+      11,
+    );
   return result;
 }

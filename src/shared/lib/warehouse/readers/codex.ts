@@ -1,10 +1,20 @@
+import { SessionObserver } from "./agent-session";
+import type { KnownRun } from "../agent-records";
 import { integer, iso, type UsageEvent, type Row } from "../types";
 import { hash } from "../identity";
 import { jsonl, walk } from "./files";
-export function readCodex(root: string) {
+export function readCodex(root: string, known: KnownRun[] = []) {
   const events = new Map<string, UsageEvent>(),
     warnings: string[] = [];
-  for (const file of walk(root, (f) => f.endsWith(".jsonl"))) {
+  const agentSessions: Row[] = [],
+    agentFailures: Row[] = [];
+  const files = walk(
+    root,
+    (f) => f.endsWith(".jsonl") || f.endsWith(".jsonl.zst"),
+  );
+  const skipped = files.filter((f) => f.endsWith(".jsonl.zst")).length;
+  if (skipped) warnings.push(`codex_zst_skipped:${skipped}`);
+  for (const file of files.filter((f) => f.endsWith(".jsonl"))) {
     const log = jsonl(file);
     if (log.pending) warnings.push("pending_jsonl_tail");
     let session: Row = {},
@@ -15,7 +25,9 @@ export function readCodex(root: string) {
     const seen = new Set<string>(),
       tools = new Set<string>(),
       turns = new Set<string>();
+    const observer = new SessionObserver("codex", file, known);
     for (const row of log.data) {
+      observer.observe(row);
       const p = row.payload ?? {};
       if (row.type === "session_meta") {
         session = p;
@@ -126,6 +138,14 @@ export function readCodex(root: string) {
       tools.clear();
       events.set(id, latest);
     }
+    const observed = observer.finish();
+    agentSessions.push(observed.session);
+    agentFailures.push(...observed.failures);
   }
-  return { events: [...events.values()], warnings };
+  return {
+    events: [...events.values()],
+    warnings,
+    agentSessions,
+    agentFailures,
+  };
 }

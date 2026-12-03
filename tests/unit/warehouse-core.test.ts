@@ -44,7 +44,7 @@ test("sync actual source columns, source invariance, catalog, atomic replacement
     assert.equal(rows(db, "v_agents_project_cost_roi").length, 1);
     assert.equal(rows(db, "v_agents_project_cost_roi")[0].financial_roi, null);
     const map = catalog(db);
-    assert.equal(map.tables.length, 27);
+    assert.equal(map.tables.length, 34);
     for (const q of map.queries) db.prepare(q.example_sql).all();
     const again = syncWarehouse(options);
     assert.notEqual(again.buildId, result.buildId);

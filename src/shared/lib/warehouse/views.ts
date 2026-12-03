@@ -119,4 +119,37 @@ SELECT usage_date_kst,provider,coalesce(model,'unknown') AS model,
  sum(error_count) AS error_count,sum(retry_count) AS retry_count
 FROM fact_ai_sessions
 GROUP BY usage_date_kst,provider,model,agent_role,stage;
+
+CREATE VIEW v_agents_failure_signatures AS
+WITH observations AS (
+ SELECT f.* FROM fact_agent_failures f LEFT JOIN dim_agent_sessions s USING(agent_session_id)
+ WHERE coalesce(s.session_kind,'main')<>'guardian'
+), totals AS (
+ SELECT recurrence_key,COUNT(*) occurrence_count,COUNT(DISTINCT agent_session_id) distinct_sessions,
+ COUNT(DISTINCT run_key) distinct_runs,MIN(occurred_at) first_seen_at,MAX(occurred_at) last_seen_at
+ FROM observations GROUP BY recurrence_key
+), samples AS (
+ SELECT *,ROW_NUMBER() OVER(PARTITION BY recurrence_key ORDER BY occurred_at DESC,failure_id DESC) sample_rank FROM observations
+), repos AS (
+ SELECT recurrence_key,repo_key,ROW_NUMBER() OVER(PARTITION BY recurrence_key ORDER BY COUNT(*) DESC,MAX(occurred_at) DESC,repo_key) repo_rank
+ FROM observations WHERE repo_key IS NOT NULL GROUP BY recurrence_key,repo_key
+), notes AS (
+ SELECT recurrence_key,COUNT(*) note_count,SUM(outcome='did_not_work') did_not_work_count FROM fact_agent_failure_notes GROUP BY recurrence_key
+), solutions AS (
+ SELECT *,ROW_NUMBER() OVER(PARTITION BY recurrence_key ORDER BY recorded_at DESC,note_id DESC) note_rank
+ FROM fact_agent_failure_notes WHERE outcome IN ('fixed','workaround')
+)
+SELECT t.recurrence_key,s.failure_kind,s.classification,s.tool_or_component,r.repo_key,s.error_code,s.exit_code,
+ s.normalized_template,t.occurrence_count,t.distinct_sessions,t.distinct_runs,t.first_seen_at,t.last_seen_at,
+ s.short_message sample_message,coalesce(n.note_count,0) note_count,coalesce(n.did_not_work_count,0) did_not_work_count,
+ x.outcome latest_outcome,x.root_cause latest_root_cause,x.resolution latest_resolution,x.recorded_at latest_note_at
+FROM totals t JOIN samples s ON s.recurrence_key=t.recurrence_key AND s.sample_rank=1
+LEFT JOIN repos r ON r.recurrence_key=t.recurrence_key AND r.repo_rank=1
+LEFT JOIN notes n ON n.recurrence_key=t.recurrence_key
+LEFT JOIN solutions x ON x.recurrence_key=t.recurrence_key AND x.note_rank=1;
+CREATE VIEW v_agents_decision_history AS
+SELECT d.decision_id,d.run_key,r.title run_title,r.status run_status,r.has_final_report,d.decision_num,d.source_kind,
+ d.authority,d.status,d.was_reverted,d.issue,d.choice,d.alternatives,d.opinions_json,d.rationale,d.rollback_plan,
+ d.reverted_reason,d.superseded_by_decision_id,d.decided_at,d.decided_date_kst,d.truncated,d.source_locator,d.source_file
+FROM fact_agent_decisions d LEFT JOIN dim_agent_runs r USING(run_key);
 `;

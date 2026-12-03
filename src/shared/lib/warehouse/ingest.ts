@@ -1,3 +1,5 @@
+import { verifyAgentJournalPrefix, replayAgentJournal } from "./agent-journal";
+import { indexAgentDocuments } from "./agent-records";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -47,6 +49,7 @@ export async function ingestReference(
             5,
           );
         verifyJournalPrefix(source, dbPath);
+        verifyAgentJournalPrefix(source, dbPath);
         const prior = source
           .prepare("SELECT * FROM dim_references WHERE ref_id=?")
           .get(id.refId);
@@ -54,8 +57,8 @@ export async function ingestReference(
         const sources = JSON.parse(meta(source, "source_options") ?? "{}");
         validatePaths(
           dbPath,
-          Object.values(sources).filter(
-            (v): v is string => typeof v === "string",
+          Object.values(sources).flatMap((v) =>
+            Array.isArray(v) ? v : typeof v === "string" ? [v] : [],
           ),
         );
         if (
@@ -90,13 +93,19 @@ export async function ingestReference(
         );
       } else db = createDatabase(temp);
       const replay = replayJournal(db, dbPath);
+      const agentReplay = replayAgentJournal(db, dbPath);
+      indexAgentDocuments(db);
       setMeta(
         db,
         "warnings",
         JSON.stringify([
           ...new Set([
-            ...JSON.parse(meta(db, "warnings") ?? "[]"),
+            ...JSON.parse(meta(db, "warnings") ?? "[]").filter(
+              (warning: string) =>
+                warning !== "decision_supersede_target_missing",
+            ),
             ...replay.warnings,
+            ...agentReplay.warnings,
           ]),
         ]),
       );
