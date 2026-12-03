@@ -14,7 +14,7 @@
 - 목표는 `planning.json`의 `weeklyTargets`에 채널마다 0~14로 저장한다. 화면의 "목표 수정"이나 `reels sync-planning --weekly-targets '{"youtube":2}'`로 바꾼다. 준 채널만 바뀌고 나머지는 그대로다.
 - `weeklyTargets`가 없는 이전 파일은 기본값을 쓰되, 클립은 예전 단일 목표 `weeklyTarget`을 따른다. 클립 목표를 바꾸면 `weeklyTarget`도 같은 값이 된다(1 이상일 때).
 - 쇼츠 목표는 유튜브 채널 중 `format: shorts`로 표시한 것만 센다. 본편(`long` 또는 표시 없음)은 세지 않는다. 카드 **수정 → 채널별 게시**의 유튜브 줄이나 `set-publication --format shorts`로 표시한다. Google Calendar 사본에서 유튜브로 분류된 일정은 쇼츠 일정으로 본다.
-- 한 주는 한국시간 일요일부터 토요일까지 7일이다. 셈은 [게시 캘린더](publication-calendar.md)와 같다: 이 주에 게시된 채널(`publishedAt`), 프로젝트에 기록한 공개 예약(`scheduledAt`), Google Calendar 사본의 게시 일정. 같은 프로젝트·채널은 한 번만 세고, 프로젝트의 예약이 캘린더 사본보다 우선한다. 지난 예약 시각을 게시 완료로 바꾸지 않는다.
+- 한 주는 한국시간 날짜 경계로 7일이고, 시작 요일은 `planning.json`의 `weekStartsOn`(0=일요일 … 6=토요일)을 따른다. 저장값이 없는 예전 파일은 일요일이다. 화면의 **목표 수정 → 주 시작**, `reels sync-planning --week-starts-on 2`, MCP `reels_sync_planning`의 `weekStartsOn`으로 바꾼다. 이번 주/다음 주 타일·게시 대기열·[게시 캘린더](publication-calendar.md)가 같은 값을 쓴다(예: 클립 크리에이터 주기가 화요일 시작이면 2). 셈은 [게시 캘린더](publication-calendar.md)와 같다: 이 주에 게시된 채널(`publishedAt`), 프로젝트에 기록한 공개 예약(`scheduledAt`), Google Calendar 사본의 게시 일정. 같은 프로젝트·채널은 한 번만 세고, 프로젝트의 예약이 캘린더 사본보다 우선한다. 지난 예약 시각을 게시 완료로 바꾸지 않는다.
 - 타일은 `게시+예약 / 목표`, `게시 n · 이번 주 예약 n · 남은 n`이다. "이번 주 예약"은 이번 주 안의 예약(지난 시각 포함)이고, 아래 게시 대기열의 "앞으로 예약"은 지금 이후 예약이라 숫자가 다를 수 있다. 목표를 넘겨도 전체 합계에는 목표만큼만 센다.
 - **이번 주 게시·예약 목록**(2026-11-17): 타일 숫자 아래에 이번 주에 센 글을 날짜순으로 보여 준다. 줄마다 날짜·제목·`게시`/`예약` 배지이고, 제목을 누르면 프로젝트가 열린다. "게시 n · 이번 주 예약 n"이 어떤 글인지 바로 보이게 하려는 것이다(사용자 요청).
 - 데스크톱의 **이번 주 목표 → 릴스**와 **게시 대기열 → 릴스**에서 제목을 누르면 연결된 영상을 바로 확인할 수 있다. 편집 중에는 시안을 먼저 보여 주고, 다른 단계에서는 완성본을 먼저 보여 준다. **저장된 편집 구성**에서 연결된 영상·카드뉴스 편집을 이어갈 수 있다.
@@ -64,3 +64,11 @@ Herdr의 agy 리뷰어(Gemini 4 Hydrogen)가 실데이터·합성 캡처와 코�
 - 아직 만드는 글은 `제작 중 n` 줄에 제목으로 보인다.
 - 실데이터 확인: 11/24 기준 블로그 대기열에 예약 2(육밀도 11/24·토리톤 11/26), 예약 제안 `11/29 사당 전주전집 · 완성본`, 제작 중 `이시가키 삿포로 라멘 돈야 블로그`.
 - 설치(2026-11-24 01:03 KST): main 작업 트리(다른 세션의 미커밋 기능 포함, 기존 설치본과 같은 방식)에서 `npm run build` → `electron-builder --mac dir --config.npmRebuild=false --config.directories.output=release/blog-queue-ready-20261124`. 패키지 Electron `background`·`blog-projects`·`mcp` 검사 통과(blog-projects 한 건은 병렬 실행 때만 타이밍 실패, 단독 재실행 통과). 기존 앱을 `release/blog-publish-20261122-final-before-blog-queue/`에 백업하고 같은 경로에 교체·재실행했다(app.asar SHA-256 일치). 실제 앱 화면과 MCP `reels_get_weekly_goals` 모두 블로그 대기열에 `11/29 사당 전주전집 · 완성본 · 예약 제안`, `제작 중 1 · 이시가키 삿포로 라멘 돈야 블로그`를 보였다. 모바일 브리지(`com.rosy.reels-mobile-bridge`)는 모니터 코드를 시작할 때 읽어서 재시작했고 동기화 정상(100개).
+
+## 주 시작 요일 설정 — 2026-12-04
+
+한 주가 일요일 고정이라 화요일 시작인 클립 크리에이터 주기와 타일·캘린더가 어긋났다. `planning.json`에 `weekStartsOn`(0=일요일 … 6=토요일, 선택)을 두고 화면·MCP·CLI로 바꿀 수 있게 했다. 값이 없으면 지금까지처럼 일요일이라 기존 동작은 그대로다.
+
+- `weekStart(at, startsOn)`이 시작 요일부터 7일을 세고, `weeklyGoalsView`·게시 캘린더가 `weekStartsOnOf(planning)`을 넘긴다. `weekPlan`·`bookingQueue`는 넘겨받은 `from`/오늘을 그대로 쓰므로 기간 계산 규칙은 바뀌지 않는다.
+- 목표 수정 폼에 **주 시작** 선택을 넣었고, 고른 값은 목표 저장과 함께 `expectedUpdatedAt` 검사를 거쳐 기록된다.
+- 검증: `tests/unit/planning.test.ts`(요일별 경계·연도 경계·시작 요일 당일), `tests/unit/weekly-goals.test.ts`(뷰의 이번/다음 주, 저장값과 7 거절), `tests/web/weekly-goals.spec.ts`(폼에서 화요일 선택 → 저장 → 다시 열면 유지).
