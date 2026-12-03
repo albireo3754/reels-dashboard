@@ -16,6 +16,8 @@ export const resolveDbPath = (
 export const sourcesPath = (db: string) => `${db}.sources`;
 export const journalPath = (db: string) =>
   path.join(sourcesPath(db), "references.jsonl");
+export const agentEventsJournalPath = (db: string) =>
+  path.join(sourcesPath(db), "agent-events.jsonl");
 export function noLinks(file: string) {
   for (let p = path.resolve(file); ; p = path.dirname(p)) {
     try {
@@ -44,6 +46,7 @@ export function validatePaths(db: string, sources: string[] = []) {
     `${db}.lock`,
     sourcesPath(db),
     journalPath(db),
+    agentEventsJournalPath(db),
     path.join(sourcesPath(db), "config.json"),
   ])
     noLinks(p);

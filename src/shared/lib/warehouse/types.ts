@@ -8,6 +8,8 @@ export type SourceOptions = {
   claudeDir?: string | null;
   codexDir?: string | null;
   creditsFile?: string | null;
+  agentRunsDirs?: string[] | null;
+  agyDir?: string | null;
 };
 export type BuildOptions = SourceOptions & {
   dbPath: string;

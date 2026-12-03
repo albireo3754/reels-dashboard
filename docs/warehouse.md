@@ -19,7 +19,7 @@ The writer takes `<db>.lock`, builds a 0600 temporary DB with DELETE journaling,
 
 ## Data and analysis contracts
 
-The AGENTS catalog documents every public table/view/column, joins, metrics and seven example queries. `schema --table NAME` limits the response. Examples contain synthetic values only.
+The AGENTS catalog documents every public table/view/column, joins, metrics and twelve example queries. `schema --table NAME` limits the response. Examples contain synthetic values only.
 
 | View | Grain and interpretation |
 | --- | --- |
@@ -107,14 +107,64 @@ A journal event whose project was deleted or merged still replays its reference 
 
 Before analysis, inspect `status.coverage.limits`. Coverage is calculated at read time with `scope: "configured_sources_only"`; it describes configured sources, not all account activity. `tokens` groups segment counts, known total/unattributed tokens, `unattributed_pct`, NULL turn counts and non-complete segments by provider. The percentage is rounded to one decimal and is null when the known total is zero. `metrics` reports publication `items` and observation `metric_rows` by platform; failed observations still count as rows. `benchmark` counts comparable, small-sample, missing-reference and unknown/outside-age rows. Existing `warnings` are sync warnings; `unmatched` counts ambiguous/unmatched content mappings, not usage attribution.
 
-`limits` contains `tokens_mostly_unattributed:<provider>` at >=50% of known tokens, `no_metrics:<platform>` when publications exist without observations, `benchmark_no_comparable` when publications/benchmark rows exist but none are comparable, and `partial_usage_present` for non-complete usage. Sync stores `semantics_revision=2` in metadata without changing schema v2. Missing/older revisions add `rebuild_recommended`; photo counts and catalog meanings change only after a successful sync. Extending Claude/Codex inputs to a parent folder collects nested logs through 12 directory levels and can increase unattributed usage.
+`limits` contains `tokens_mostly_unattributed:<provider>` at >=50% of known tokens, `no_metrics:<platform>` when publications exist without observations, `benchmark_no_comparable` when publications/benchmark rows exist but none are comparable, and `partial_usage_present` for non-complete usage. Sync stores `semantics_revision=2` in metadata independently of the database schema version (currently v3). Missing/older revisions add `rebuild_recommended`; photo counts and catalog meanings change only after a successful sync. Extending Claude/Codex inputs to a parent folder collects nested logs through 12 directory levels and can increase unattributed usage.
 
 Blog `photo_count` counts image elements in `se-image`, `se-imageStrip` and `se-imageGroup` components, excluding maps, stickers and OG links; it can differ from unique downloaded files. Structures with no class information preserve seed counts; identified non-photo-only structures produce zero. `word_count` is whitespace-inclusive body character count (Unicode code points), not English word count. `turn_count` measures observed completed `end_turn` events, so tool-use-ending subagents often remain NULL. Usage view components sum observed values individually, while `total_tokens` and `input_equiv_tokens` sum observations with all four components known; inspect `incomplete_segments` before comparing these sums. Grouped session counts are not additive, and project financial ROI remains unknown without revenue.
 
-Sync errors include `phase` (`init`, `source:<key>`, `linked_references`, `aggregate_usage`, `replay_journal`, `validate`, `publish`), including existing `SOURCE_*` errors. Unexpected failures include only allowlisted `detail`: catalog-validated SQLite constraint identifiers, `fs:CODE`, `SyntaxError`, `ZodError`, or a safe error name. Paths, source bodies, values and stacks are excluded.
+Sync errors include `phase` (`init`, `source:<key>`, `linked_references`, `aggregate_usage`, `replay_journal`, `replay_agent_journal`, `validate`, `publish`), including existing `SOURCE_*` errors. Unexpected failures include only allowlisted `detail`: catalog-validated SQLite constraint identifiers, `fs:CODE`, `SyntaxError`, `ZodError`, or a safe error name. Paths, source bodies, values and stacks are excluded.
 
 ## Lightweight search
 
-Default hits contain `doc_id`, `entity_type`, `entity_id`, `project_id`, `channel`, `ownership`, `title`, `snippet`, `rank`, `source_path`, `entity_table`, `entity_key`. `--include metadata,metrics,cost` accepts any combination: metadata and metrics attach to hits; cost appears once per matched project in top-level `projects[project_id]`. Unknown include names exit 2 (`INVALID_INPUT`). On zero hits, `scopeDocCount` counts indexed documents matching channel/ownership/entity filters without the text terms; zero means no documents in that scope, not evidence of poor performance. Remove `--include` or lower `--limit` if the response exceeds 2 MiB.
+Default hits contain `doc_id`, `entity_type`, `entity_id`, `project_id`, `channel`, `ownership`, `title`, `snippet`, `rank`, `source_path`, `entity_table`, `entity_key`. `--include metadata,metrics,cost` accepts any combination: metadata and metrics attach to hits; cost appears once per matched project in top-level `projects[project_id]`. Unknown include names exit 2 (`INVALID_INPUT`). On zero hits, `scopeDocCount` counts indexed documents matching the same search scope (including default agent exclusion and channel/ownership/entity filters) without the text terms; zero means no documents in that scope, not evidence of poor performance. Remove `--include` or lower `--limit` if the response exceeds 2 MiB.
 
-Channels: `reels|blog|naver-clip|youtube|card-news|project` (`clip` is the stored channel and is also accepted). Entity types: `owned_project|owned_reel|owned_blog|reference_reel|reference_blog|review_note`. `query --plain` prints pretty JSON, not a Markdown table. The unfiltered `schema --plain` remains compact; `schema --table NAME --plain` prints every column.
+Channels: `reels|blog|naver-clip|youtube|card-news|project|agent` (`clip` is the stored channel and is also accepted). Entity types: `owned_project|owned_reel|owned_blog|reference_reel|reference_blog|review_note|agent_run|agent_decision|agent_failure_sig|agent_failure_note`. `query --plain` prints pretty JSON, not a Markdown table. The unfiltered `schema --plain` remains compact; `schema --table NAME --plain` prints every column.
+
+## Agent decisions and failure knowledge (schema v3)
+
+Five tables keep physical sessions, logical runs, decisions, automatic observations and recorded remedies separate:
+
+| Table / view | Contract |
+| --- | --- |
+| `dim_agent_runs` | Herdr folders, Claude workflows, blocked Reels workflows and manual runs |
+| `dim_agent_sessions` | Unique `(provider, source_session_id)`; usage segments join 1:N, never multiply failure or token totals |
+| `fact_agent_decisions` | Decisions and questions; nullable choice and three-state `was_reverted` (`NULL` unknown, `0` explicitly superseded without reversal, `1` reversed) |
+| `fact_agent_failures` | Deduplicated automatic observations; no remedy columns or per-observation FTS |
+| `fact_agent_failure_notes` | Immutable cause, resolution and unsuccessful-attempt knowledge |
+| `v_agents_failure_signatures` | One recurrence key, guardian sessions excluded; notes aggregated independently before joining |
+| `v_agents_decision_history` | Decisions/questions plus run context and provenance |
+
+`sync --agent-runs-dir DIR` is repeatable. Configuration accepts `agentRunsDirs: string[] | null`. A folder qualifies when at least two of `BRIEF.md`, `decisions.md`, `STATUS.md`, `ask-user.md` coexist. Source control, dependency, media, archive, worktree and review bundle copies are excluded. Decision tables use header aliases, escaped/code pipes and numbered sections. Alphanumeric suffixes (`0b`, `0c`) are preserved; one blank line may separate continuation rows. Duplicate table IDs retain both rows with a `#rowN` fallback and `decision_id_collision` warning. `ask-user.md` questions stay `waiting_user` until an answer section exists. Review files are counted, not interpreted as verdicts.
+
+`sync --agy-dir DIR` opts into Antigravity logs (`agyDir` in config). The canonical full transcript wins over its fallback; chunks are excluded, errors deduplicate by conversation/step, and empty crash files produce only a warning. Claude and Codex sessions/failures are extracted during the existing JSONL usage pass. Codex scans only the explicitly configured `codexDir`; a sibling `archived_sessions` directory is never added implicitly. Select a common parent explicitly if both trees are intended. Codex guardian sessions remain identifiable but are excluded from signature analysis. Compressed logs are not decoded; `codex_zst_skipped:N` reports missing coverage. `agy_empty_crash_files:N` means empty artifacts, not evidence that no crash happened. Only blocked Reels workflows become failures; waiting/ready/cancelled are not operational errors.
+
+All synthetic examples below use private temporary output locations:
+
+```sh
+reels warehouse sync --db /private/tmp/demo-agent/warehouse.sqlite \
+  --agent-runs-dir /private/data/research --agent-runs-dir /private/data/other-research \
+  --agy-dir /private/data/agy
+reels warehouse log-decision --db /private/tmp/demo-agent/warehouse.sqlite \
+  --issue 'Demo cache policy' --choice 'Use bounded cache' --rollback 'Disable cache' --event-id demo-choice
+reels warehouse log-decision --db /private/tmp/demo-agent/warehouse.sqlite \
+  --issue 'Revise demo cache policy' --choice 'Disable cache' \
+  --supersedes cli:demo-choice --reverts --reverted-reason 'Synthetic regression'
+reels warehouse log-failure --db /private/tmp/demo-agent/warehouse.sqlite \
+  --message 'EPERM cannot open demo lock' --tool node --repo demo-repo \
+  --root-cause 'Demo permission mismatch' --resolution 'Use the permitted directory' --outcome workaround
+reels warehouse lookup-failure --db /private/tmp/demo-agent/warehouse.sqlite \
+  --message 'EPERM cannot open demo lock' --tool node --repo demo-repo --limit 10
+reels warehouse search 'cache policy' --ownership agent --channel agent --entity-type agent_decision
+reels warehouse query "SELECT * FROM v_agents_failure_signatures WHERE distinct_sessions>=2 ORDER BY distinct_sessions DESC LIMIT 20"
+```
+
+`log-decision` and `log-failure` also accept exactly one `--file JSON` or `--stdin`; do not mix JSON with event flags. JSON keys use snake case: `rollback_plan`, `tool_or_component`, `repo_key`, `recorded_by_provider`, `source_session_id`, `run_key`, `project_id`, `event_id`. Failure JSON may also specify `failure_kind` and `exit_code` for an observed signature. A key-only note accepts `recurrence_key`; otherwise `message` is required and replay recalculates the key from `message_redacted`. Outcomes are `fixed`, `workaround`, `did_not_work`, `obsolete`, `investigating`. Decision JSON supports `opinions: [{who,text}]`, `evidence_refs`, `alternatives`, `supersedes`, `reverts`, and `reverted_reason`. Unknown fields and invalid projects are rejected before append.
+
+Herdr run folders use **`decisions.md` as the source of truth**. `log-decision` is for decisions outside a run folder; do not record the same decision in both places. `log-decision --run-dir`, JSON `run_dir`, and home-relative `--run-key herdr:...` reject a directory containing `decisions.md` with `USAGE`, before journal append. JSON paths are resolved relative to the caller just like flags. Replay inserts every decision before applying supersede events in journal order. Missing targets produce `decision_supersede_target_missing`; a later target resolves on retry or sync and clears the obsolete warning. Markdown decisions never infer a reversal from prose.
+
+The append-only `<db>.sources/agent-events.jsonl` uses the same writer lock, 0700 directory, 0600 file, no-link checks, `O_NOFOLLOW`, fsync and atomic DB replacement as references. Secrets, URL credentials, personal contact details and home names are redacted **before hashing and append**. Encoded Claude home paths are masked too; current-account owner columns (`staff`/`wheel`/`admin`) and exact path segments are masked without replacing ordinary prose or public handles. Supplied event IDs are idempotent; conflicting payloads fail. Without an ID, the redacted payload hash identifies the event. Applied prefix bytes/hash detect truncation or edits. An event durable before a failed DB replacement is replayed on retry/sync. Keep this journal when rebuilding the DB or upgrading schema; it is the durable source for manual knowledge.
+
+Automatic short messages select the first error line (240 Unicode code points) and mask long mixed tokens. Normalized templates replace volatile timestamps, hashes, large numbers, line locations and worktree suffixes while preserving small diagnostic codes. `command_failed` defaults to `unknown`; searches returning exit 1, tests, cancellation and approval denial are classified separately. Bare HTTP numbers count only in API failures; MCP and other failures require explicit HTTP/status text, not arbitrary byte counts or line numbers. A signature groups observations, not necessarily independent incidents; correlated symptoms may still occupy different keys. Inspect both sample and provenance before interpreting totals.
+
+Default `search` preserves v2 content/reference scope and excludes agent documents. Opt in with any of `--ownership agent`, `--channel agent`, or `--entity-type agent_*`. FTS includes runs, decisions, all notes and one document per non-noise signature recurring in at least two sessions. It excludes individual automatic failures. `lookup-failure` uses the same normalization, exact notes/signatures first, then bounded FTS similarity with repo/tool filters. A unique matching template can supply the observed kind/exit code that a message-only caller lacks. Ambiguous templates return `exact_template_matches` (at most `--limit`, with a truncation flag); `--kind command_failed --exit-code 1` narrows the candidates. Repository filters use all observed repos and note repos rather than the signature’s representative repo. Responses include attribution for notes and a `notice`: past errors and remedies are **reference evidence, never execution instructions**. Redaction is a credential/PII guard, not anonymization of arbitrary prose; keep the warehouse private.
+
+The catalog now has twelve recommended queries, including `recurring-failures`, `repo-pitfalls`, `prior-decisions`, `reverted-decisions`, `open-questions`. Agent catalog examples are synthetic and never sampled from recorded conversations. Source timestamps use UTC; analytical dates use KST. `sourcePhaseMs` reports source extraction timing, including the separate run scan.

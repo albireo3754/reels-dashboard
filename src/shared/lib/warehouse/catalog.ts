@@ -3,6 +3,19 @@ import { fail, type DB } from "./types";
 import { COLUMN_SEMANTICS_OVERRIDES } from "./catalog-semantics";
 export const shadow = (name: string) => /^unstructured_docs_fts_/.test(name);
 const grains: Record<string, string> = {
+  dim_agent_runs: "One logical agent run; run kinds have separate namespaces",
+  dim_agent_sessions:
+    "One physical provider session; distinct from usage segments",
+  fact_agent_decisions:
+    "One recorded decision or user question; NULL reversal means unknown",
+  fact_agent_failures:
+    "One deduplicated automatic failure observation; not resolution knowledge",
+  fact_agent_failure_notes:
+    "One immutable recorded remedy or unsuccessful attempt",
+  v_agents_failure_signatures:
+    "One recurrence signature excluding guardian; notes aggregated before join",
+  v_agents_decision_history:
+    "One recorded decision or question with run context",
   warehouse_meta: "One build setting",
   warehouse_sources: "One configured source snapshot",
   dim_projects: "One production card",
@@ -39,6 +52,39 @@ const grains: Record<string, string> = {
   v_agents_ai_usage_patterns: "One KST day/provider/model/role/stage aggregate",
 };
 const semantics: Record<string, string> = {
+  agent_session_id:
+    "Stable hash of provider and physical session ID; never a token segment ID",
+  run_key:
+    "Namespaced logical run identity; herdr path or provider workflow ID",
+  recurrence_key:
+    "Hash of kind, tool, diagnostic code, exit code and redacted normalized template; not an incident ID",
+  normalized_template:
+    "Redacted short diagnostic with volatile IDs normalized; may group multiple incidents",
+  classification:
+    "Operational, test/validation, expected/noise, cancelled, approval denied, or unknown",
+  was_reverted:
+    "NULL unknown; 0 explicitly superseded without reversal; 1 explicitly reversed",
+  source_locator:
+    "Line or numbered section for returning to the private source",
+  truncated:
+    "1 when at least one decision text exceeded its Unicode code point cap",
+  opinions_json:
+    "Recorded reviewer opinions [{who,text}], not inferred agreement",
+  evidence_refs_json:
+    "Source references with URL queries removed and home paths masked",
+  distinct_sessions:
+    "Distinct physical sessions, excluding guardian; NULL sessions do not count",
+  note_count:
+    "Remedy/attempt records aggregated independently of automatic observations",
+  message_redacted:
+    "Redacted failure input retained for normalization during journal replay",
+  session_kind:
+    "Physical session role; guardian is approval review, not a worker",
+  date_basis:
+    "Explicit source time, event bounds, path estimate, journal receipt or unknown",
+  outcome: "Recorded remedy outcome, not an automatically verified fix",
+  recorded_by_provider: "Provider of the author of a manual knowledge entry",
+
   project_id: "Production card ID; null means no confirmed attribution",
   output_id: "Stable hash of project ID and original channel",
   content_key: "Stable hash of platform and native publication ID",
@@ -95,6 +141,31 @@ export const snapshotPivot = `SELECT content_key,basis,snapshot_id,observed_at,
 const retentionSource = `WITH pivot AS (${snapshotPivot})
  SELECT pivot.*,f.duration_sec FROM pivot JOIN dim_video_features f USING(content_key)`;
 export const queries = [
+  [
+    "recurring-failures",
+    "Failures recurring in at least two physical sessions",
+    "SELECT * FROM v_agents_failure_signatures WHERE distinct_sessions>=2 AND classification NOT IN ('expected_or_noise','cancelled') ORDER BY distinct_sessions DESC,occurrence_count DESC LIMIT 20",
+  ],
+  [
+    "repo-pitfalls",
+    "Repository failure knowledge",
+    "SELECT s.* FROM v_agents_failure_signatures s WHERE EXISTS(SELECT 1 FROM fact_agent_failures f LEFT JOIN dim_agent_sessions a USING(agent_session_id) WHERE f.recurrence_key=s.recurrence_key AND f.repo_key=:repo_key AND coalesce(a.session_kind,'main')<>'guardian') OR EXISTS(SELECT 1 FROM fact_agent_failure_notes n WHERE n.recurrence_key=s.recurrence_key AND n.repo_key=:repo_key) ORDER BY note_count DESC,distinct_sessions DESC LIMIT 20",
+  ],
+  [
+    "prior-decisions",
+    "Recent decisions, evidence and rollback",
+    "SELECT * FROM v_agents_decision_history WHERE status='decided' ORDER BY decided_at DESC,decision_id DESC LIMIT 20",
+  ],
+  [
+    "reverted-decisions",
+    "Explicit reversals only; NULL means unconfirmed",
+    "SELECT * FROM v_agents_decision_history WHERE was_reverted=1 OR status IN ('reverted','superseded') ORDER BY decided_at DESC LIMIT 20",
+  ],
+  [
+    "open-questions",
+    "Questions awaiting a human answer",
+    "SELECT * FROM v_agents_decision_history WHERE status='waiting_user' ORDER BY decided_at DESC LIMIT 20",
+  ],
   [
     "benchmark-cohort",
     "Compare an age cohort",
@@ -192,6 +263,15 @@ const metrics = [
 ];
 // Explicit types for computed view expressions; base columns retain declared SQLite types.
 const viewTypes: Record<string, Record<string, string>> = {
+  v_agents_failure_signatures: {
+    occurrence_count: "INTEGER",
+    distinct_sessions: "INTEGER",
+    distinct_runs: "INTEGER",
+    first_seen_at: "TEXT",
+    last_seen_at: "TEXT",
+    note_count: "INTEGER",
+    did_not_work_count: "INTEGER",
+  },
   unstructured_docs_fts: {
     title: "TEXT",
     body: "TEXT",
@@ -249,6 +329,41 @@ const viewTypes: Record<string, Record<string, string>> = {
   },
 };
 const examples: Record<string, string[]> = {
+  run_kind: ["herdr_run", "claude_workflow", "reels_workflow", "manual"],
+  session_kind: ["main", "subagent", "workflow_agent", "guardian", "manual"],
+  classification: [
+    "operational",
+    "test_or_validation",
+    "expected_or_noise",
+    "cancelled",
+    "approval_denied",
+    "unknown",
+  ],
+  failure_kind: [
+    "tool_error",
+    "command_failed",
+    "mcp_error",
+    "api_error",
+    "workflow_failed",
+    "workflow_blocked",
+    "turn_aborted",
+    "approval_denied",
+    "process_crash",
+  ],
+  authority: ["cross_review", "orchestrator_ops", "human", "unknown"],
+  outcome: ["fixed", "workaround", "did_not_work", "obsolete", "investigating"],
+  date_basis: [
+    "explicit",
+    "event_min_max",
+    "path_estimated",
+    "journal_received",
+    "unknown",
+  ],
+  run_key: ["manual:demo-run"],
+  repo_key: ["demo-repo"],
+  decision_id: ["cli:demo-decision"],
+  normalized_template: ["EPERM cannot open demo lock"],
+
   metric: [
     "views",
     "reach",
@@ -271,6 +386,7 @@ const examples: Record<string, string[]> = {
   attribution_method: [
     "explicit_id",
     "workspace_exact",
+    "first_prompt_run_path",
     "explicit_map",
     "ambiguous",
     "unmatched",
@@ -280,12 +396,18 @@ const examples: Record<string, string[]> = {
   platform: ["instagram", "naver_blog", "youtube", "naver_clip"],
   channel: ["reels", "blog", "youtube", "clip", "card-news", "project"],
   provider: ["claude", "codex", "api"],
-  ownership: ["owned", "reference"],
+  ownership: ["owned", "reference", "agent"],
   unit: ["count", "ms", "percent"],
 };
 export function refreshCatalogExamples(db: DB) {
   for (const row of rows(db, "agents_columns")) {
-    if (!examples[row.column_name]) continue;
+    if (
+      !examples[row.column_name] ||
+      /^(?:dim_agent_|fact_agent_|v_agents_(?:failure|decision))/.test(
+        row.table_name,
+      )
+    )
+      continue;
     const values = db
       .prepare(
         `SELECT DISTINCT "${row.column_name}" v FROM "${row.table_name}"
@@ -369,7 +491,44 @@ export function seedCatalog(db: DB) {
       });
     }
   }
+  insert(db, "agents_joins", {
+    left_table: "dim_agent_sessions",
+    right_table: "fact_ai_sessions",
+    join_sql:
+      "dim_agent_sessions.provider=fact_ai_sessions.provider AND dim_agent_sessions.source_session_id=fact_ai_sessions.source_session_id",
+    cardinality: "1:N",
+    description:
+      "Physical session to usage segments; preaggregate before joining failures",
+  });
   for (const [l, r, key, cardinality, description] of [
+    [
+      "dim_agent_runs",
+      "dim_agent_sessions",
+      "run_key",
+      "1:N",
+      "Attributed physical sessions",
+    ],
+    [
+      "dim_agent_runs",
+      "fact_agent_decisions",
+      "run_key",
+      "1:N",
+      "Recorded decisions and questions",
+    ],
+    [
+      "dim_agent_sessions",
+      "fact_agent_failures",
+      "agent_session_id",
+      "1:N",
+      "Automatic observations",
+    ],
+    [
+      "v_agents_failure_signatures",
+      "fact_agent_failure_notes",
+      "recurrence_key",
+      "1:N",
+      "Knowledge; aggregate before joining observations",
+    ],
     [
       "dim_projects",
       "dim_outputs",
@@ -491,7 +650,8 @@ export function catalog(db: DB, table?: string) {
           .replace(/:project_id\b/g, "'demo-project'")
           .replace(/:channel\b/g, "'reels'")
           .replace(/:hook_family\b/g, "'question'")
-          .replace(/:date_from\b/g, "'2026-01-01'"),
+          .replace(/:date_from\b/g, "'2026-01-01'")
+          .replace(/:repo_key\b/g, "'demo-repo'"),
       })),
   };
 }

@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 export const DDL = `PRAGMA foreign_keys=ON;
 CREATE TABLE warehouse_meta (
   key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL
@@ -130,16 +130,133 @@ CREATE TABLE fact_ai_sessions (
   CHECK(output_id IS NULL OR project_id IS NOT NULL),
   CHECK(total_tokens IS NULL OR total_tokens=uncached_input_tokens+cache_creation_tokens+cache_read_tokens+output_tokens)
 ) STRICT;
+CREATE TABLE dim_agent_runs (
+  run_key TEXT PRIMARY KEY NOT NULL,
+  run_kind TEXT NOT NULL CHECK(run_kind IN ('herdr_run','claude_workflow','reels_workflow','manual')),
+  source_run_id TEXT,
+  title TEXT NOT NULL,
+  goal TEXT,
+  status TEXT NOT NULL CHECK(status IN ('in_progress','completed','failed','blocked','unknown')),
+  has_final_report INTEGER NOT NULL DEFAULT 0 CHECK(has_final_report IN (0,1)),
+  open_questions_count INTEGER NOT NULL DEFAULT 0 CHECK(open_questions_count>=0),
+  answered_questions_count INTEGER NOT NULL DEFAULT 0 CHECK(answered_questions_count>=0),
+  review_file_count INTEGER NOT NULL DEFAULT 0 CHECK(review_file_count>=0),
+  started_at TEXT,
+  ended_at TEXT,
+  date_basis TEXT NOT NULL CHECK(date_basis IN ('explicit','event_min_max','path_estimated','unknown')),
+  project_id TEXT REFERENCES dim_projects(project_id),
+  workflow_run_id TEXT,
+  workspace_path TEXT,
+  pr_url TEXT,
+  source_file TEXT NOT NULL,
+  FOREIGN KEY(workflow_run_id,project_id) REFERENCES fact_workflow_runs(run_id,project_id),
+  CHECK(workflow_run_id IS NULL OR project_id IS NOT NULL)
+) STRICT;
+CREATE TABLE dim_agent_sessions (
+  agent_session_id TEXT PRIMARY KEY NOT NULL,
+  provider TEXT NOT NULL CHECK(provider IN ('claude','codex','agy','reels','manual')),
+  source_session_id TEXT NOT NULL,
+  parent_source_session_id TEXT,
+  session_kind TEXT NOT NULL CHECK(session_kind IN ('main','subagent','workflow_agent','guardian','manual')),
+  model TEXT,
+  agent_role TEXT,
+  repo_key TEXT,
+  run_key TEXT REFERENCES dim_agent_runs(run_key),
+  project_id TEXT REFERENCES dim_projects(project_id),
+  cwd_masked TEXT,
+  git_branch TEXT,
+  started_at TEXT,
+  ended_at TEXT,
+  attribution_method TEXT NOT NULL CHECK(attribution_method IN (
+    'explicit_id','workspace_exact','first_prompt_run_path','unmatched','ambiguous'
+  )),
+  source_file TEXT NOT NULL,
+  UNIQUE(provider, source_session_id)
+) STRICT;
+CREATE TABLE fact_agent_decisions (
+  decision_id TEXT PRIMARY KEY NOT NULL,
+  run_key TEXT REFERENCES dim_agent_runs(run_key),
+  agent_session_id TEXT REFERENCES dim_agent_sessions(agent_session_id),
+  project_id TEXT REFERENCES dim_projects(project_id),
+  decision_num TEXT,
+  source_kind TEXT NOT NULL CHECK(source_kind IN ('markdown_table','markdown_section','ask_user','cli_journal')),
+  authority TEXT NOT NULL CHECK(authority IN ('cross_review','orchestrator_ops','human','unknown')),
+  status TEXT NOT NULL CHECK(status IN ('decided','proposed','waiting_user','superseded','reverted','rejected')),
+  issue TEXT NOT NULL,
+  choice TEXT,
+  alternatives TEXT,
+  opinions_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(opinions_json)),
+  rationale TEXT,
+  evidence_refs_json TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(evidence_refs_json)),
+  rollback_plan TEXT,
+  superseded_by_decision_id TEXT,
+  was_reverted INTEGER CHECK(was_reverted IN (0,1)),
+  reverted_reason TEXT,
+  decided_at TEXT,
+  decided_date_kst TEXT,
+  date_basis TEXT NOT NULL CHECK(date_basis IN ('explicit','path_estimated','journal_received','unknown')),
+  truncated INTEGER NOT NULL DEFAULT 0 CHECK(truncated IN (0,1)),
+  source_locator TEXT NOT NULL,
+  source_file TEXT NOT NULL
+) STRICT;
+CREATE TABLE fact_agent_failures (
+  failure_id TEXT PRIMARY KEY NOT NULL,
+  agent_session_id TEXT REFERENCES dim_agent_sessions(agent_session_id),
+  run_key TEXT REFERENCES dim_agent_runs(run_key),
+  project_id TEXT REFERENCES dim_projects(project_id),
+  provider TEXT NOT NULL CHECK(provider IN ('claude','codex','agy','reels')),
+  source_event_id TEXT NOT NULL,
+  occurred_at TEXT,
+  occurred_date_kst TEXT,
+  failure_kind TEXT NOT NULL CHECK(failure_kind IN (
+    'tool_error','command_failed','mcp_error','api_error',
+    'workflow_failed','workflow_blocked','turn_aborted',
+    'approval_denied','process_crash'
+  )),
+  classification TEXT NOT NULL CHECK(classification IN (
+    'operational','test_or_validation','expected_or_noise',
+    'cancelled','approval_denied','unknown'
+  )),
+  tool_or_component TEXT,
+  repo_key TEXT,
+  exit_code INTEGER,
+  error_code TEXT,
+  short_message TEXT NOT NULL,
+  normalized_template TEXT NOT NULL,
+  recurrence_key TEXT NOT NULL,
+  source_locator TEXT NOT NULL,
+  source_file TEXT NOT NULL
+) STRICT;
+CREATE TABLE fact_agent_failure_notes (
+  note_id TEXT PRIMARY KEY NOT NULL,
+  recurrence_key TEXT NOT NULL,
+  normalized_template TEXT NOT NULL,
+  message_redacted TEXT NOT NULL,
+  tool_or_component TEXT,
+  repo_key TEXT,
+  error_code TEXT,
+  root_cause TEXT,
+  resolution TEXT,
+  outcome TEXT NOT NULL CHECK(outcome IN ('fixed','workaround','did_not_work','obsolete','investigating')),
+  run_key TEXT REFERENCES dim_agent_runs(run_key),
+  project_id TEXT REFERENCES dim_projects(project_id),
+  recorded_at TEXT NOT NULL,
+  recorded_date_kst TEXT NOT NULL,
+  recorded_by_provider TEXT NOT NULL CHECK(recorded_by_provider IN ('claude','codex','agy','manual')),
+  source_session_id TEXT,
+  source_file TEXT NOT NULL
+) STRICT;
 CREATE TABLE unstructured_docs (
   rowid INTEGER PRIMARY KEY,
   doc_id TEXT NOT NULL UNIQUE,
-  entity_type TEXT NOT NULL CHECK(entity_type IN('owned_project','owned_reel','owned_blog','reference_reel','reference_blog','review_note')),
+  entity_type TEXT NOT NULL CHECK(entity_type IN('owned_project','owned_reel','owned_blog','reference_reel','reference_blog','review_note','agent_run','agent_decision','agent_failure_sig','agent_failure_note')),
   entity_id TEXT NOT NULL, project_id TEXT REFERENCES dim_projects(project_id),
-  channel TEXT NOT NULL, ownership TEXT NOT NULL CHECK(ownership IN('owned','reference')),
+  channel TEXT NOT NULL, ownership TEXT NOT NULL CHECK(ownership IN('owned','reference','agent')),
   title TEXT NOT NULL, body TEXT NOT NULL, tags TEXT NOT NULL,
   source_path TEXT NOT NULL, updated_at TEXT NOT NULL,
   CHECK((entity_type LIKE 'owned_%' AND ownership='owned') OR
-        (entity_type LIKE 'reference_%' AND ownership='reference') OR entity_type='review_note')
+        (entity_type LIKE 'reference_%' AND ownership='reference') OR
+        (entity_type LIKE 'agent_%' AND ownership='agent') OR entity_type='review_note')
 ) STRICT;
 CREATE VIRTUAL TABLE unstructured_docs_fts USING fts5(
   title,body,tags,content='unstructured_docs',content_rowid='rowid',tokenize='trigram'
@@ -178,6 +295,14 @@ CREATE INDEX reference_cohort ON dim_references(platform,channel,topic,hook_fami
 CREATE INDEX ai_project ON fact_ai_sessions(project_id,usage_date_kst);
 CREATE INDEX ai_run ON fact_ai_sessions(workflow_run_id);
 CREATE INDEX ai_pattern ON fact_ai_sessions(usage_date_kst,model,agent_role,stage);
+CREATE INDEX idx_fact_agent_failures_recurrence_key ON fact_agent_failures(recurrence_key);
+CREATE INDEX idx_fact_agent_failures_agent_session_id ON fact_agent_failures(agent_session_id);
+CREATE INDEX idx_fact_agent_failures_occurred_date_kst ON fact_agent_failures(occurred_date_kst);
+CREATE INDEX idx_fact_agent_failure_notes_recurrence_key ON fact_agent_failure_notes(recurrence_key);
+CREATE INDEX idx_fact_agent_decisions_run_key ON fact_agent_decisions(run_key);
+CREATE INDEX idx_fact_agent_decisions_status ON fact_agent_decisions(status);
+CREATE INDEX idx_dim_agent_sessions_run_key ON dim_agent_sessions(run_key);
+CREATE INDEX idx_dim_agent_sessions_repo_key ON dim_agent_sessions(repo_key);
 CREATE INDEX docs_filter ON unstructured_docs(channel,ownership,entity_type);
 PRAGMA user_version=${SCHEMA_VERSION};
 `;
@@ -274,3 +399,93 @@ export const ingestSchema = z
     }
   });
 export type ReferenceInput = z.infer<typeof ingestSchema>;
+
+const agentText = z.string().max(1024 * 1024);
+export const agentEventSchema = z
+  .object({
+    event_type: z.enum(["decision", "decision_supersede", "failure_note"]),
+    event_id: z.string().min(1).max(256).optional(),
+    issue: agentText.optional(),
+    choice: agentText.nullable().optional(),
+    alternatives: agentText.optional(),
+    rationale: agentText.optional(),
+    rollback_plan: agentText.optional(),
+    opinions: z
+      .array(z.object({ who: z.string().max(64), text: agentText }).strict())
+      .max(32)
+      .optional(),
+    evidence_refs: z.array(z.string().max(4096)).max(64).optional(),
+    run_key: z.string().min(1).max(1024).optional(),
+    run_dir: z.string().max(4096).optional(),
+    project_id: z.string().min(1).max(256).optional(),
+    decision_num: z.string().max(64).optional(),
+    authority: z
+      .enum(["cross_review", "orchestrator_ops", "human", "unknown"])
+      .optional(),
+    status: z
+      .enum([
+        "decided",
+        "proposed",
+        "waiting_user",
+        "superseded",
+        "reverted",
+        "rejected",
+      ])
+      .optional(),
+    supersedes: z.string().min(1).max(2048).optional(),
+    reverts: z.boolean().optional(),
+    reverted_reason: agentText.optional(),
+    message: agentText.optional(),
+    message_redacted: agentText.optional(),
+    tool_or_component: z.string().max(128).optional(),
+    repo_key: z.string().max(256).optional(),
+    error_code: z.string().max(128).optional(),
+    exit_code: z.number().int().optional(),
+    failure_kind: z
+      .enum([
+        "tool_error",
+        "command_failed",
+        "mcp_error",
+        "api_error",
+        "workflow_failed",
+        "workflow_blocked",
+        "turn_aborted",
+        "approval_denied",
+        "process_crash",
+      ])
+      .optional(),
+    root_cause: agentText.optional(),
+    resolution: agentText.optional(),
+    outcome: z
+      .enum([
+        "fixed",
+        "workaround",
+        "did_not_work",
+        "obsolete",
+        "investigating",
+      ])
+      .optional(),
+    recurrence_key: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+    recorded_by_provider: z
+      .enum(["claude", "codex", "agy", "manual"])
+      .optional(),
+    source_session_id: z.string().max(256).optional(),
+  })
+  .strict()
+  .superRefine((v, c) => {
+    const missing = (message: string) =>
+      c.addIssue({ code: "custom", message });
+    if (
+      v.event_type === "failure_note" &&
+      !(v.message?.trim() || v.message_redacted?.trim() || v.recurrence_key)
+    )
+      missing("Message or recurrence key is required.");
+    if (v.event_type === "decision" && !v.issue?.trim())
+      missing("Issue is required.");
+    if (v.event_type === "decision_supersede" && !v.supersedes)
+      missing("Superseded decision ID is required.");
+    if (v.reverts && !v.supersedes) missing("Reverts requires supersedes.");
+  });

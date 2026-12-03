@@ -3,14 +3,22 @@ import {
   readOnly,
   executeQuery,
   searchWarehouse,
+  lookupFailure,
   WarehouseError,
   MAX_RESULT_BYTES,
   queryErrorDetail,
   type SearchOptions,
+  type FailureLookupOptions,
 } from "../../shared/lib/warehouse";
 export type WorkerRequest =
   | { dbPath: string; kind: "query"; sql: string; limit: number }
-  | { dbPath: string; kind: "search"; text: string; options: SearchOptions };
+  | { dbPath: string; kind: "search"; text: string; options: SearchOptions }
+  | {
+      dbPath: string;
+      kind: "lookup";
+      text: string;
+      options: FailureLookupOptions;
+    };
 export const workerFlag = "--warehouse-query-worker";
 export function workerMain() {
   if (!process.send) {
@@ -26,7 +34,7 @@ export function workerMain() {
       if (
         !r ||
         typeof r.dbPath !== "string" ||
-        !["query", "search"].includes(r.kind)
+        !["query", "search", "lookup"].includes(r.kind)
       )
         throw new WarehouseError(
           "INVALID_WORKER_REQUEST",
@@ -37,7 +45,9 @@ export function workerMain() {
       const data =
         r.kind === "query"
           ? executeQuery(db, r.sql, r.limit)
-          : searchWarehouse(db, r.text, r.options);
+          : r.kind === "lookup"
+            ? lookupFailure(db, r.text, r.options)
+            : searchWarehouse(db, r.text, r.options);
       const response = { ok: true, data };
       if (Buffer.byteLength(JSON.stringify(response)) > MAX_RESULT_BYTES)
         throw new WarehouseError(
