@@ -1,5 +1,12 @@
 import os from "node:os";
-const currentUsername = os.userInfo().username;
+function defaultUsername(): string {
+  try {
+    return os.userInfo().username;
+  } catch {
+    return process.env.USER ?? process.env.LOGNAME ?? "";
+  }
+}
+const currentUsername = defaultUsername();
 const escapeRegex = (value: string) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** Redact before truncation, normalization, hashing or durable writes. */
