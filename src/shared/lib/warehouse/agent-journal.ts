@@ -1,12 +1,12 @@
-import fs, { constants } from "node:fs";
+import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { agentEventSchema } from "./schema";
 import { hash } from "./identity";
-import { agentEventsJournalPath, sourcesPath, noLinks } from "./paths";
-import { jsonl } from "./readers/files";
+import { appendJournalEvent, readAppendJournal } from "./journal";
+import { agentEventsJournalPath } from "./paths";
 import { redact, safeText } from "./redact";
-import { fail, hashable, type DB, type Row } from "./types";
+import { fail, type DB, type Row } from "./types";
 import { insert, meta, setMeta } from "./sqlite";
 import { basicRun, decisionRecord, runKey } from "./agent-records";
 import { normalizeFailure, dateKst } from "./agent-normalize";
@@ -87,35 +87,24 @@ export function parseAgentEvent(
   return p;
 }
 export function readAgentJournal(dbPath: string) {
-  const file = agentEventsJournalPath(dbPath);
-  if (!fs.existsSync(file))
-    return {
-      entries: [] as AgentEvent[],
-      bytes: 0,
-      hash: hash(""),
-      pending: 0,
-    };
-  noLinks(file);
-  const log = jsonl(file),
-    seen = new Map<string, string>(),
-    entries: AgentEvent[] = [];
-  for (const raw of log.data) {
-    const p = agentEventSchema.safeParse(raw.payload);
-    if (
-      !p.success ||
-      raw.schema_version !== 1 ||
-      typeof raw.received_at !== "string" ||
-      !Number.isFinite(Date.parse(raw.received_at)) ||
-      raw.event_id !== raw.payload.event_id ||
-      hash(raw.payload) !== raw.hash
-    )
-      fail("JOURNAL_CORRUPT", "Agent journal checksum is invalid.", 11);
-    if (seen.has(raw.event_id) && seen.get(raw.event_id) !== raw.hash)
-      fail("EVENT_CONFLICT", "Agent journal event ID conflicts.", 5);
-    if (!seen.has(raw.event_id)) entries.push(raw as AgentEvent);
-    seen.set(raw.event_id, raw.hash);
-  }
-  return { entries, bytes: log.bytes, hash: log.hash, pending: log.pending };
+  return readAppendJournal<AgentEvent>({
+    file: agentEventsJournalPath(dbPath),
+    conflictMessage: "Agent journal event ID conflicts.",
+    validate: (raw) => {
+      const entry = raw as Record<string, unknown>;
+      const p = agentEventSchema.safeParse(entry.payload);
+      if (
+        !p.success ||
+        entry.schema_version !== 1 ||
+        typeof entry.received_at !== "string" ||
+        !Number.isFinite(Date.parse(entry.received_at)) ||
+        entry.event_id !== (entry.payload as Row).event_id ||
+        hash(entry.payload) !== entry.hash
+      )
+        fail("JOURNAL_CORRUPT", "Agent journal checksum is invalid.", 11);
+      return entry.hash as string;
+    },
+  });
 }
 export function verifyAgentJournalPrefix(db: DB, dbPath: string) {
   const journal = readAgentJournal(dbPath),
@@ -143,55 +132,23 @@ export function verifyAgentJournalPrefix(db: DB, dbPath: string) {
 export function appendAgentEvent(dbPath: string, input: unknown) {
   const clean = parseAgentEvent(input),
     payload = { ...clean, event_id: clean.event_id ?? hash(clean) },
-    digest = hash(payload),
-    journal = readAgentJournal(dbPath);
-  if (journal.pending)
-    fail(
-      "JOURNAL_CORRUPT",
+    digest = hash(payload);
+  return appendJournalEvent<AgentEvent>({
+    db: dbPath,
+    file: agentEventsJournalPath(dbPath),
+    eventId: payload.event_id,
+    digest,
+    tailMessage:
       "Incomplete agent journal tail; preserve and inspect it before writing.",
-      11,
-    );
-  const prior = journal.entries.find((e) => e.event_id === payload.event_id);
-  if (prior) {
-    if (prior.hash !== digest)
-      fail("EVENT_CONFLICT", "Event ID already has a different payload.", 5);
-    return { event: prior, duplicate: true };
-  }
-  const dir = sourcesPath(dbPath),
-    file = agentEventsJournalPath(dbPath);
-  noLinks(dir);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  fs.chmodSync(dir, 0o700);
-  noLinks(file);
-  const event: AgentEvent = {
-    schema_version: 1,
-    event_id: payload.event_id,
-    payload,
-    hash: digest,
-    received_at: new Date().toISOString(),
-  };
-  const fd = fs.openSync(
-    file,
-    constants.O_WRONLY |
-      constants.O_CREAT |
-      constants.O_APPEND |
-      constants.O_NOFOLLOW,
-    0o600,
-  );
-  try {
-    fs.fchmodSync(fd, 0o600);
-    fs.writeFileSync(fd, hashable(event) + "\n");
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
-  }
-  const d = fs.openSync(dir, "r");
-  try {
-    fs.fsyncSync(d);
-  } finally {
-    fs.closeSync(d);
-  }
-  return { event, duplicate: false };
+    read: () => readAgentJournal(dbPath),
+    buildEvent: () => ({
+      schema_version: 1,
+      event_id: payload.event_id,
+      payload,
+      hash: digest,
+      received_at: new Date().toISOString(),
+    }),
+  });
 }
 export function replayAgentJournal(db: DB, dbPath: string) {
   const journal = verifyAgentJournalPrefix(db, dbPath),
