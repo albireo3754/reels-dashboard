@@ -15,7 +15,7 @@ import {
   creditReserveUsd,
   creditUsageUsd,
 } from "../../src/shared/lib/credit-provider";
-import { MeetingCreditGuard } from "../../src/desktop/meeting-credit";
+import { ApiCreditGuard } from "../../src/desktop/api-credit";
 import { expandUser, profilePath } from "./db";
 import { COLUMNS, type Deps, INSTRUCTION, parseIso, pendingDir } from "./workflow";
 
@@ -97,8 +97,9 @@ async function grade(token: string, deps: Deps, options: GradeOptions): Promise<
   const prompt = `${INSTRUCTION}\n점수를 인자 문자열 대신 grades 배열로 돌려준다(id는 첫 열의 번호, 모든 글을 한 번씩).\n자료(JSON): ${JSON.stringify({ columns: COLUMNS, posts })}`;
   const upperUsd = creditReserveUsd(prompt, maxOutput, prices);
   const root = expandUser(profilePath(deps.env), deps.env);
-  const guard = new MeetingCreditGuard(root, deps.env as NodeJS.ProcessEnv, () => deps.now());
-  const lease = await guard.reserveLease(provider, upperUsd, true).catch(() => undefined);
+  const guard = new ApiCreditGuard(root, deps.env as NodeJS.ProcessEnv, () => deps.now());
+  // This command checked its own switch above; the shared credit checks key, balance and reserve.
+  const lease = await guard.reserveLease(provider, upperUsd, "blog-outreach").catch(() => undefined);
   if (!lease) return { fallback: "credit" };
 
   let reason = "network";

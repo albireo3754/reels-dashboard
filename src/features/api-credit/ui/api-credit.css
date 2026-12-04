@@ -1,0 +1,23 @@
+.sidebar-credits { margin-top: auto; padding: var(--space-2); display: grid; gap: .4rem; flex-shrink: 0; border-top: 1px solid var(--color-border); }
+.sidebar:has(.sidebar-credits) nav { min-height: 0; overflow-y: auto; }
+@media (min-width: 561px) and (max-width: 850px) {
+  .sidebar-credits { justify-items: center; padding-inline: 0; }
+  .sidebar-credits .api-credit > span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+}
+.api-credit { display: inline-flex; align-items: center; gap: .35rem; }
+.api-credit strong, .api-credit small { display: block; }
+.api-credit small { opacity: .8; }
+.api-credit svg text { font-size: 9px; fill: currentColor; }
+.sidebar-credits .api-credit-button { all: unset; cursor: pointer; border-radius: 8px; padding: .15rem .2rem; text-align: start; }
+.sidebar-credits .api-credit-button:hover { background: var(--color-surface-hover, #9299a01f); }
+.sidebar-credits .api-credit-button:focus-visible { outline: 2px solid var(--color-focus, currentColor); outline-offset: 1px; }
+.api-credit-dialog { max-width: 28rem; }
+.api-credit-dialog form { display: grid; gap: .55rem; }
+.api-credit-dialog h2 { margin: 0; font-size: 1.05rem; }
+.api-credit-dialog p { margin: 0; font-size: .9rem; }
+.api-credit-dialog label:not(.api-credit-check) { display: grid; gap: .2rem; font-weight: 600; }
+.api-credit-check { display: flex; align-items: baseline; gap: .45rem; }
+.api-credit-actions { display: flex; justify-content: flex-end; gap: .4rem; }
+.api-credit-features { border-collapse: collapse; font-size: .85rem; width: 100%; }
+.api-credit-features caption { text-align: start; font-weight: 600; padding-bottom: .2rem; }
+.api-credit-features th, .api-credit-features td { text-align: start; padding: .15rem .3rem; border-top: 1px solid var(--color-border, #9299a04d); }

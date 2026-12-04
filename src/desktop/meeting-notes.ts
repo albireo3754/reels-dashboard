@@ -10,10 +10,11 @@ import {
   creditReserveUsd,
   creditUsageUsd,
 } from "../shared/lib/credit-provider";
-import type { MeetingProvider, MeetingResult } from "../shared/meeting-notes";
+import type { MeetingResult } from "../shared/meeting-notes";
+import { featureCredit, type ApiCreditFeatureId, type CreditProvider } from "../shared/api-credit";
 import { analysisCodexEnvironment, analysisCodexSettings } from "./analysis-codex-isolation";
 import { runFile } from "./analysis-provider";
-import { MeetingCreditGuard } from "./meeting-credit";
+import type { ApiCreditGuard } from "./api-credit";
 import { resolveExecutable, searchDirs } from "../shared/lib/executable-path";
 
 const exec = promisify(execFile);
@@ -107,7 +108,7 @@ async function summarizeWithSession(input: SummaryInput): Promise<string> {
 // Costs are deliberately conservative reservations, not billing receipt values.
 // The pinned models and prices live with the other paid paths in shared/lib/credit-provider.
 export const summaryProviders = creditProviders;
-export function meetingSummaryReserve(provider: MeetingProvider, input: SummaryInput): number {
+export function meetingSummaryReserve(provider: CreditProvider, input: SummaryInput): number {
   return creditReserveUsd(payload(input) + prompts, maxOutput, summaryProviders[provider]);
 }
 
@@ -116,24 +117,21 @@ export class MeetingNotes {
   private audio: NonNullable<Options["audio"]>;
   private session: NonNullable<Options["session"]>;
   constructor(
-    private guard: Pick<MeetingCreditGuard, "credits" | "reserve"> &
-      Partial<Pick<MeetingCreditGuard, "reserveLease" | "settle">>,
+    /** The shared API credit; meeting notes is one of the features that spend it. */
+    private guard: Pick<ApiCreditGuard, "credits" | "reserveLease"> & Partial<Pick<ApiCreditGuard, "settle">>,
     options: Options = {},
   ) {
     this.request = options.fetch ?? fetch;
     this.audio = options.audio ?? prepareAudio;
     this.session = options.session ?? summarizeWithSession;
   }
-  private async acquire(provider: MeetingProvider, upperUsd: number): Promise<{ key: string; id?: string } | undefined> {
-    if (this.guard.reserveLease) return this.guard.reserveLease(provider, upperUsd);
-    const key = await this.guard.reserve(provider, upperUsd);
-    return key ? { key } : undefined;
+  private acquire(provider: CreditProvider, upperUsd: number, feature: ApiCreditFeatureId): Promise<{ key: string; id?: string } | undefined> {
+    return this.guard.reserveLease(provider, upperUsd, feature);
   }
-  private async settleIfTracked(provider: MeetingProvider, id: string | undefined, actualUsd: number | undefined): Promise<void> {
+  private async settleIfTracked(provider: CreditProvider, id: string | undefined, actualUsd: number | undefined): Promise<void> {
     if (!id || !this.guard.settle || actualUsd === undefined || !Number.isFinite(actualUsd) || actualUsd < 0) return;
     await this.guard.settle(provider, id, actualUsd).catch(() => false);
   }
-  credits() { return this.guard.credits(); }
   private async json(url: string, init: RequestInit, timeoutMs = 90_000): Promise<any> {
     const response = await this.request(url, {
       ...init, method: "POST", redirect: "error", signal: AbortSignal.timeout(timeoutMs),
@@ -141,14 +139,14 @@ export class MeetingNotes {
     if (!response.ok) throw new Error("제공자가 요청을 거절했어요.");
     return response.json();
   }
-  async transcribe(file: string, context: string): Promise<MeetingResult> {
+  /** `feature` is who spends the credit: the meeting panel, or a caller reusing this transcription. */
+  async transcribe(file: string, context: string, feature: "meeting-notes" | "episode-transcript" = "meeting-notes"): Promise<MeetingResult> {
     const hint = meetingContext.parse(context);
-    const op = (await this.credits()).find(item => item.provider === "openai");
-    if (!op?.enabled) throw new Error("전사용 OpenAI 크레딧을 확인할 수 없어요. 이미 전사한 텍스트를 붙여넣을 수 있어요.");
+    if (!featureCredit(await this.guard.credits(), "openai", feature)?.callable) throw new Error("전사용 OpenAI 크레딧을 확인할 수 없어요. 이미 전사한 텍스트를 붙여넣을 수 있어요.");
     const audio = await this.audio(file);
     // The documented gpt-transcribe rate is $0.0045/min. Keep a conservative
     // $0.006/min local estimate rounded up, then settle from actual duration on success.
-    const lease = await this.acquire("openai", Math.ceil(audio.seconds / 60) * 0.006);
+    const lease = await this.acquire("openai", Math.ceil(audio.seconds / 60) * 0.006, feature);
     if (!lease) throw new Error("OpenAI 크레딧이 10% 아래로 내려갈 수 있어 전송하지 않았어요.");
     try {
       const body = new FormData();
@@ -172,7 +170,7 @@ export class MeetingNotes {
   async summarize(raw: unknown): Promise<MeetingResult> {
     const input = meetingSummaryInput.parse(raw);
     for (const provider of ["openai", "claude"] as const) {
-      const lease = await this.acquire(provider, meetingSummaryReserve(provider, input));
+      const lease = await this.acquire(provider, meetingSummaryReserve(provider, input), "meeting-notes");
       if (!lease) continue;
       const { endpoint, model } = summaryProviders[provider];
       try {

@@ -63,7 +63,8 @@ import { MobileBriefing } from "./MobileBriefing";
 import { pages, permissionLabels, type Tab } from "./pages";
 import { CallShortsPipelinePanel } from "./CallShortsPipelinePanel";
 import { CallShortsPanel } from "./CallShortsPanel";
-import { MeetingNotesPanel, SidebarCredits, useMeetingCredits } from "./MeetingNotesPanel";
+import { MeetingNotesPanel } from "./MeetingNotesPanel";
+import { ApiCreditSidebar, useApiCredits } from "../features/api-credit";
 import { ProjectCard } from "./ProjectCard";
 import { publicationsSchema } from "../shared/publications";
 import { ProjectDialog } from "./ProjectDialog";
@@ -381,7 +382,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
       )}
     </div>
   );
-  const meetingCredits = useMeetingCredits(bridge.mode === "desktop" ? bridge.meetingNotes : undefined);
+  const apiCredits = useApiCredits(bridge.mode === "desktop" ? bridge.apiCredits : undefined);
   const navigationTabs: Tab[] = [
     "dashboard",
     ...(!readOnly ? (["calendar", "insights"] as const) : []),
@@ -475,7 +476,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
             {workflowHost ? "로컬 워크플로" : "공유된 현황 · 읽기 전용"}
           </p>
         )}
-        {bridge.mode === "desktop" && bridge.meetingNotes && <SidebarCredits credits={meetingCredits.credits} />}
+        {bridge.mode === "desktop" && bridge.apiCredits && <ApiCreditSidebar credits={apiCredits.credits} record={apiCredits.record} />}
       </aside>
       <main className={`main ${tab === "dashboard" ? "dashboard-home" : ""}`}>
         {bridge.mode === "demo" && (
@@ -557,7 +558,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
             {bridge.callShorts.preview && <CallShortsPanel bridge={bridge.callShorts} />}
           </>}
         {tab === "dashboard" && !readOnly && bridge.mode === "desktop" && bridge.meetingNotes &&
-          <MeetingNotesPanel bridge={bridge.meetingNotes} {...meetingCredits} />}
+          <MeetingNotesPanel bridge={bridge.meetingNotes} credits={apiCredits.credits} load={apiCredits.load} />}
         {!protocolOK && (
           <div className="alert error" role="alert">
             도우미 프로토콜 {status?.protocolVersion}은 지원하지 않아요. 앱과

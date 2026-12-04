@@ -7,7 +7,7 @@ import {
   creditUsageUsd,
 } from "../shared/lib/credit-provider";
 import { buildSuggestPrompt, SUGGEST_LIMITS, type InlineSuggestInput } from "../shared/inline-suggest";
-import type { MeetingCreditGuard } from "./meeting-credit";
+import type { ApiCreditGuard } from "./api-credit";
 
 /**
  * Optional API-credit path for "✦ 추천 받기". It answers with the same `{suggestions:[{text}]}` shape as
@@ -42,7 +42,7 @@ function readOutput(value: unknown): SuggestApiOutput | undefined {
 }
 
 export function createSuggestApi(
-  guard: Pick<MeetingCreditGuard, "reserveLease" | "settle">,
+  guard: Pick<ApiCreditGuard, "reserveLease" | "settle">,
   options: { env?: NodeJS.ProcessEnv; fetch?: typeof fetch; now?: () => number; warn?: (message: string) => void } = {},
 ): SuggestApi {
   const env = options.env ?? process.env;
@@ -64,7 +64,7 @@ export function createSuggestApi(
     const prices = creditProviders[provider];
     const prompt = buildSuggestPrompt(input);
     const upperUsd = creditReserveUsd(prompt, MAX_OUTPUT_TOKENS, prices);
-    const lease = await guard.reserveLease(provider, upperUsd, true).catch(() => undefined);
+    const lease = await guard.reserveLease(provider, upperUsd, "inline-suggest").catch(() => undefined);
     if (!lease) return;
     if (signal.aborted) {
       await guard.settle(provider, lease.id, 0).catch(() => false); // nothing was sent
