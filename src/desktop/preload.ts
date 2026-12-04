@@ -39,8 +39,11 @@ const bridge: DashboardBridge = {
       run: (id: string, source?: string) => invoke("episodeTranscription:run", id, source),
     } } : {}),
     callShorts,
+    apiCredits: {
+      list: () => invoke("apiCredits:list"),
+      record: (input: Parameters<NonNullable<DashboardBridge["apiCredits"]>["record"]>[0]) => invoke("apiCredits:record", input),
+    },
     meetingNotes: {
-      credits: () => invoke("meetingNotes:credits"),
       transcribe: (context: string) => invoke("meetingNotes:transcribe", context),
       summarize: (input: Parameters<NonNullable<DashboardBridge["meetingNotes"]>["summarize"]>[0]) =>
         invoke("meetingNotes:summarize", input),

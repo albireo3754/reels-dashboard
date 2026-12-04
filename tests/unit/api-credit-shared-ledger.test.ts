@@ -19,11 +19,11 @@ test("suggestions and grading running together never reserve past the 10% reserv
   const wait="await new Promise(r=>setTimeout(r,Number(process.argv[2])-Date.now()));";
   const refuse="let calls=0;const fetch=async()=>{calls++;return new Response('{}',{status:500});};"; // keeps the reservation
   const suggest=path.join(root,"suggest.mts");
-  await writeFile(suggest,`import {MeetingCreditGuard} from ${source("src/desktop/meeting-credit.ts")};
+  await writeFile(suggest,`import {ApiCreditGuard} from ${source("src/desktop/api-credit.ts")};
 import {createSuggestApi} from ${source("src/desktop/suggest-api.ts")};
 import {randomUUID} from "node:crypto";
 ${refuse}${wait}
-const run=createSuggestApi(new MeetingCreditGuard(${JSON.stringify(root)},process.env),{fetch,warn:()=>{}});
+const run=createSuggestApi(new ApiCreditGuard(${JSON.stringify(root)},process.env),{fetch,warn:()=>{}});
 await run({id:randomUUID(),paragraphId:"P1",title:"t",before:"b",after:"",context:"c",rules:"r",guidance:"g"},new AbortController().signal);
 process.stdout.write("suggest "+calls);`);
   const grade=path.join(root,"grade.mts");

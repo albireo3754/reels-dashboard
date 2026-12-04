@@ -7,7 +7,7 @@ import path from "node:path";
 import type {ThreadEvent} from "@openai/codex-sdk";
 import {CodexExecutor,type SdkFactory} from "../../src/app/workflow/codex-executor";
 import {WorkflowRuntime} from "../../src/app/workflow/runtime";
-import {MeetingCreditGuard} from "../../src/desktop/meeting-credit";
+import {ApiCreditGuard} from "../../src/desktop/api-credit";
 import {createSuggestApi} from "../../src/desktop/suggest-api";
 
 // Synthetic text, fake keys and a fake provider only: nothing leaves the machine.
@@ -27,7 +27,7 @@ async function credit(over:{exclusiveSpend?:boolean;remainingUsd?:number;env?:No
  const observation={observedAt:new Date(now-60_000).toISOString(),expiresAt:new Date(now+86_400_000).toISOString(),totalUsd:100,remainingUsd:over.remainingUsd??60,exclusiveSpend:over.exclusiveSpend??true};
  await writeFile(path.join(root,"meeting-credit-observations.json"),JSON.stringify({openai:observation,claude:observation}),{mode:0o600});
  const env:NodeJS.ProcessEnv={OPENAI_API_KEY:"sk-proj-fake",ANTHROPIC_API_KEY:"sk-ant-apifake",REELS_SUGGEST_API:"openai",...over.env};
- const guard=new MeetingCreditGuard(root,env);
+ const guard=new ApiCreditGuard(root,env);
  const journal=async()=>(await readFile(path.join(root,"meeting-credit-reservations.jsonl"),"utf8").catch(()=>"")).split("\n").filter(Boolean).map(line=>JSON.parse(line));
  return {root,env,guard,journal,close:()=>rm(root,{recursive:true,force:true})};
 }
@@ -59,7 +59,7 @@ test("stays off without the switch, an official key, a confirmed exclusive balan
 
 test("the suggestion switch does not turn the meeting-note API on",async()=>{
  const f=await credit();
- try{assert.equal(await f.guard.reserveLease("openai",0.01),undefined);}finally{await f.close();}
+ try{assert.equal(await f.guard.reserveLease("openai",0.01,"meeting-notes"),undefined);}finally{await f.close();}
 });
 
 test("one official request, the same output shape, and the reservation settled to usage",async()=>{
