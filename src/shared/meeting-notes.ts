@@ -1,18 +1,11 @@
-export type MeetingProvider = "openai" | "claude";
-export type MeetingCredit = {
-  provider: MeetingProvider;
-  status: "unknown" | "snapshot" | "estimated";
-  enabled: boolean;
-  totalUsd?: number;
-  remainingUsd?: number;
-  observedAt?: string;
-};
+import type { CreditProvider } from "./api-credit";
+
+/** Meeting notes is one feature on the shared API credit (`./api-credit`); it owns no balance. */
 export type MeetingResult = {
-  provider: MeetingProvider | "codex-session";
+  provider: CreditProvider | "codex-session";
   text: string;
 };
 export interface MeetingNotesBridge {
-  credits(): Promise<MeetingCredit[]>;
   transcribe(context: string): Promise<MeetingResult | null>;
   summarize(input: { context: string; transcript: string; allowCodexSession: boolean }): Promise<MeetingResult>;
 }

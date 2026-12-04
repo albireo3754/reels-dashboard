@@ -94,6 +94,7 @@ export interface OpenDocument {
 export interface DashboardBridge {
   readonly episodeTranscription?: import("./episode-transcription").EpisodeTranscriptionBridge;
   readonly callShorts?: import("./call-shorts").CallShortsBridge;
+  readonly apiCredits?: import("./api-credit").ApiCreditBridge;
   readonly meetingNotes?: import("./meeting-notes").MeetingNotesBridge;
   readonly editsFinalShare?: import("./edits-final-share").EditsFinalShareBridge;
   readonly instagramInsights?: import("./instagram-insights").InstagramInsightsBridge;

@@ -56,7 +56,7 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import { syncSnapshot } from "./sync";
-import { MeetingCreditGuard } from "./meeting-credit";
+import { ApiCreditGuard, apiCreditObservationInput } from "./api-credit";
 import { createSuggestApi } from "./suggest-api";
 import { callShortsSource } from "./call-shorts";
 import { MeetingNotes, meetingContext } from "./meeting-notes";
@@ -224,8 +224,8 @@ async function awaitReady() {
   const demo = createDemoBridge();
   const agentSession = new AgentSession();
   const inputForms = new InputFormWindows(backgroundQA);
-  // One credit ledger for meeting notes and inline suggestions, so reservations stay serialized.
-  const creditGuard = new MeetingCreditGuard(root);
+  // One API credit for every paid feature (apiCreditFeatures), so reservations stay serialized.
+  const creditGuard = new ApiCreditGuard(root);
   // Embedded workflow server: started before anything reads REELS_WORKFLOW_URL.
   const workflowHost = new DesktopWorkflowHost({
     webRoot: path.join(app.getAppPath(), "dist"),
@@ -848,6 +848,8 @@ async function awaitReady() {
         throw new Error("Untrusted IPC sender");
       return fn(...args);
     });
+  handle("apiCredits:list", () => creditGuard.credits());
+  handle("apiCredits:record", (input: unknown) => creditGuard.recordObservation(apiCreditObservationInput.parse(input)));
   const meeting = new MeetingNotes(creditGuard);
   if (!fixture && process.platform === "darwin") {
     let transcribingEpisode = false;
@@ -860,7 +862,7 @@ async function awaitReady() {
           await appendFile(apiFixture + ".calls", "called\n");
           return { provider: "openai" as const, text: (await readFile(apiFixture, "utf8")).trim() };
         }
-      : (file: string, context: string) => meeting.transcribe(file, context);
+      : (file: string, context: string) => meeting.transcribe(file, context, "episode-transcript");
     handle("episodeTranscription:run", async (id: string, linkedSource?: string) => {
       agentSession.assertWritable();
       if (transcribingEpisode) throw new Error("다른 회차 원본을 전사 중이에요.");
@@ -889,7 +891,7 @@ async function awaitReady() {
           directory = await realpath(picked.filePaths[0]);
         }
         const result = await transcribeEpisode(source, directory);
-        // Same OpenAI credit guard as meeting notes. Whisper word times stay the timing source.
+        // The shared OpenAI credit (feature episode-transcript). Whisper word times stay the timing source.
         const api = await attachApiTranscript({ source, cache: result.cache,
           work: result.directory === directory ? directory : undefined,
           hint: "후라이윤 유튜브 토크. " + project.title, transcribe: transcribeSource });
@@ -976,7 +978,6 @@ async function awaitReady() {
     );
     app.once("will-quit", shorts.stop);
     handle("callShorts:status", shorts.status);
-    handle("meetingNotes:credits", () => meeting.credits());
     handle("meetingNotes:transcribe", async (raw: unknown) => {
       const context = meetingContext.parse(raw);
       const host = liveWindow(window);

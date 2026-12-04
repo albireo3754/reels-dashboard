@@ -1,51 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
-import type { MeetingCredit, MeetingNotesBridge, MeetingResult } from "../shared/meeting-notes";
+import { useState } from "react";
+import { featureCredit, type ApiCredit } from "../shared/api-credit";
+import type { MeetingNotesBridge, MeetingResult } from "../shared/meeting-notes";
 import "./meeting-notes.css";
 
 const labels = { openai: "OpenAI", claude: "Claude", "codex-session": "Codex 세션" };
-const providers = ["openai", "claude"] as const;
-const money = (value: number) => new Intl.NumberFormat("ko-KR", { style: "currency", currency: "USD" }).format(value);
 
-function CreditRing({ credit, provider }: { credit?: MeetingCredit; provider: MeetingCredit["provider"] }) {
-  const total = credit?.totalUsd, remaining = credit?.remainingUsd;
-  const percent = total && remaining !== undefined ? Math.max(0, Math.min(100, remaining / total * 100)) : null;
-  const caption = percent === null ? "잔액 확인 안 됨" :
-    `${credit?.status === "estimated" ? "로컬 추정" : "입력한 잔액"} · ${money(remaining!)} / ${money(total!)}`;
-  return (
-    <span className="meeting-credit" title={`${labels[provider]} · ${caption}${credit?.observedAt ? " · " + new Date(credit.observedAt).toLocaleString() : ""}`}>
-      <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
-        <circle cx="18" cy="18" r="15" stroke="currentColor" opacity=".21" strokeWidth="3" fill="none" />
-        {percent !== null && <circle cx="18" cy="18" r="15" pathLength="100" stroke="currentColor" strokeWidth="3"
-          fill="none" strokeDasharray={`${percent} 100`} transform="rotate(-90 18 18)" />}
-        <text x="18" y="21" textAnchor="middle">{percent === null ? "?" : Math.floor(percent)}</text>
-      </svg>
-      <span><strong>{labels[provider]}</strong><small>{caption}{!credit?.enabled && " · 호출 꺼짐"}</small></span>
-    </span>
-  );
-}
-
-export function useMeetingCredits(bridge?: MeetingNotesBridge) {
-  const [credits, setCredits] = useState<MeetingCredit[]>([]);
-  const load = useCallback(async () => {
-    if (!bridge) return;
-    try { setCredits(await bridge.credits()); } catch { setCredits([]); }
-  }, [bridge]);
-  useEffect(() => {
-    if (!bridge) return;
-    void load();
-    const timer = window.setInterval(() => void load(), 30_000);
-    return () => window.clearInterval(timer);
-  }, [bridge, load]);
-  return { credits, load };
-}
-
-export function SidebarCredits({ credits }: { credits: MeetingCredit[] }) {
-  return <section className="sidebar-credits" aria-label="API 크레딧 잔액">
-    {providers.map(provider => <CreditRing key={provider} provider={provider} credit={credits.find(item => item.provider === provider)} />)}
-  </section>;
-}
-
-export function MeetingNotesPanel({ bridge, credits, load }: { bridge: MeetingNotesBridge } & ReturnType<typeof useMeetingCredits>) {
+/** Meeting notes is one feature on the shared API credit; the balance lives in the sidebar. */
+export function MeetingNotesPanel({ bridge, credits, load }: { bridge: MeetingNotesBridge; credits: ApiCredit[]; load(): Promise<void> }) {
   const [context, setContext] = useState("");
   const [transcript, setTranscript] = useState("");
   const [result, setResult] = useState<MeetingResult>();
@@ -69,8 +30,8 @@ export function MeetingNotesPanel({ bridge, credits, load }: { bridge: MeetingNo
       setError((e instanceof Error ? e.message : "처리에 실패했어요.").replace(/^Error invoking remote method '[^']+': Error: /, ""));
     } finally { setBusy(null); await load(); }
   }
-  const openaiEnabled = credits.some(item => item.provider === "openai" && item.enabled);
-  const notesEnabled = credits.some(item => item.enabled) || allowCodexSession;
+  const openaiEnabled = Boolean(featureCredit(credits, "openai", "meeting-notes")?.callable);
+  const notesEnabled = openaiEnabled || Boolean(featureCredit(credits, "claude", "meeting-notes")?.callable) || allowCodexSession;
   return (
     <details className="meeting-panel">
       <summary>

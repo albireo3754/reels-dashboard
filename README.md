@@ -23,7 +23,8 @@ Latest integrated implementation and validation: [2026-10-31 release record](doc
 ## Features
 
 - Desktop **쇼츠** 탭에서 Mac 메모에 동기화된 통화 녹음을 자동으로 가져오고 제작 현황을 확인한다. [녹음 쇼츠 파이프라인](pipelines/call-shorts/README.md).
-- Desktop 대시보드에서 음성 전사와 전사본 기반 회의록을 작성한다. OpenAI·Claude API 크레딧 잔액은 왼쪽 사이드바 하단에 표시한다. [사용법과 지출 보호 조건](docs/meeting-notes.md).
+- OpenAI·Claude API 크레딧은 앱 공통 모듈이다. 잔액은 왼쪽 사이드바 하단에 보이고, 링을 눌러 콘솔 잔액을 입력하고 기능별 사용액을 본다. 회의록·회차 전사·추천 받기·이웃 글 채점이 이 크레딧에 연결된 기능이다. [크레딧과 지출 보호 조건](docs/api-credit.md).
+- Desktop 대시보드에서 음성 전사와 전사본 기반 회의록을 작성한다. [사용법](docs/meeting-notes.md).
 
 - Desktop **Instagram 인사이트** connects an owner-verified read token file, collects private metric history manually or through a one-shot headless CLI (Codex scheduling is not yet registered) and compares reach-based reaction/save/share rates by weekday, time and topic. Recent reels and date exclusions stay explicit; credentials and insights never enter shared snapshots. See [Instagram integration](docs/instagram-insights.md).
 
