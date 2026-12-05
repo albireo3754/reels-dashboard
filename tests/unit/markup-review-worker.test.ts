@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {mkdtemp,readFile,writeFile,rm} from "node:fs/promises";
+import {mkdtemp,mkdir,readFile,writeFile,rm} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {markupFixture} from "../fixtures/markup-editor";
@@ -42,6 +42,24 @@ test("request -> SDK job -> persisted review with provenance, idempotence and no
   assert.equal((await worker.status()).find(r=>r.id===later.id)?.status,"stale");
   assert.equal(calls,1);
  }finally{await server?.close();await rm(root,{recursive:true,force:true});}
+});
+test("idle tick leaves the lock file alone; pending work still takes it",async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),"markup-review-idle-"));
+ try{
+  const config={...await markupFixture(root),review:path.join(root,"review.json")};
+  const store=new MarkupStore(config),doc=await store.load();
+  const lockPath=path.join(config.requests!,".markup-worker.lock");
+  await mkdir(config.requests!,{recursive:true});
+  await writeFile(lockPath,"2147483646");
+  const worker=new MarkupReviewWorker(config,async()=>{throw new Error("Connection refused");});
+  await worker.tick();
+  assert.equal(await readFile(lockPath,"utf8"),"2147483646");
+  assert.deepEqual(await worker.status(),[]);
+  await store.request({revision:doc.revision,bundleIds:["B1"]});
+  await worker.tick();await worker.tick();
+  await assert.rejects(readFile(lockPath,"utf8"),{code:"ENOENT"});
+  assert.equal((await worker.status())[0].status,"failed");
+ }finally{await rm(root,{recursive:true,force:true});}
 });
 test("engine unavailable becomes a visible failed request rather than perpetual pending",async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),"markup-review-fail-"));
