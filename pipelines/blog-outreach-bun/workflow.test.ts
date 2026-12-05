@@ -33,6 +33,8 @@ const page = (title: string, description = "", width = 0, height = 0) =>
   (width ? `<script data-module='{"type":"v2_video","data":{"originalWidth":${width},"originalHeight":${height}}}'></script>` : "");
 const bytes = (text: string) => new TextEncoder().encode(text);
 const done = (stdout: string, code = 0, stderr = ""): w.ExecResult => ({ code, stdout: bytes(stdout), stderr: bytes(stderr) });
+/** A room with nothing in the window: the cursor read is empty, the 12-hour probe finds an older message. */
+const quietRoom = (argv: string[]) => done(argv.at(-2) === "1" ? JSON.stringify([{ log_id: w.logIdAt(SLOT - 6 * HOUR), sent_at: (SLOT - 6 * HOUR) / 1000, message: "" }]) : "[]");
 
 let root: string;
 let dbFile: string;
@@ -120,15 +122,39 @@ test("outside slot and dry run have no access (test_outside_slot_and_dry_no_acce
 });
 
 test("collect scope and paging (test_collect_scope_and_paging)", async () => {
-  const message = (id: number, at: number, text: string) => ({ log_id: String(id), sent_at: at / 1000, message: text, author_name: "private" });
-  const batch = Array.from({ length: 100 }, (_, index) => message(index, SLOT, URL));
-  const answers = [batch, [...batch, message(110, SLOT - 3 * HOUR, OTHER), message(111, SLOT, "just text")]];
-  execute = () => done(JSON.stringify(answers.shift()));
+  const message = (at: number, text: string, id = w.logIdAt(at)) => ({ log_id: id, sent_at: at / 1000, message: text, author_name: "private" });
+  const page = [message(SLOT - 2 * HOUR - 4 * MINUTE, URL), ...Array.from({ length: 100 }, () => message(SLOT, URL)), message(SLOT - HOUR, OTHER), message(SLOT, "just text"), message(SLOT + MINUTE, URL)];
+  execute = () => done(JSON.stringify(page));
   const data = await w.collect(deps(), SLOT - 2 * HOUR, SLOT);
-  expect(data.length).toBe(100);
+  expect(data.length).toBe(101);
   expect(Object.keys(data[0]).sort()).toEqual(["message_id", "message_text", "sent_at", "source_room"]);
-  expect(calls.at(-1)!.argv.at(-2)).toBe("200");
-  expect(calls[0].argv).toEqual(["/fake/kakao", "message", "list", "-n", "100", ROOM]);
+  // One read from the window start's log ID (five minutes early) to the newest message; no paging from the room's start.
+  expect(calls.map((call) => call.argv)).toEqual([["/fake/kakao", "message", "list", "--from", w.logIdAt(SLOT - 2 * HOUR - 5 * MINUTE), "-n", String(w.FETCH_ALL), ROOM]]);
+});
+
+test("log IDs carry their send time (observed rule)", () => {
+  const at = Date.UTC(2026, 11, 5, 14, 23, 4);
+  const id = BigInt(w.logIdAt(at));
+  expect(Number((id >> 23n) + 1_320_937_200_000n)).toBe(at);
+  // Later messages get larger IDs whatever the low 23 bits hold.
+  expect(BigInt(w.logIdAt(at + 1000)) > id + (1n << 23n) - 1n).toBe(true);
+});
+
+test("an empty window is checked against the newest earlier message", async () => {
+  const start = SLOT - 2 * HOUR;
+  const older = { log_id: w.logIdAt(start - HOUR), sent_at: (start - HOUR) / 1000, message: URL };
+  for (const [probe, outcome] of [
+    [[older], "ok"],
+    [[], "카톡 수집 구간 확인 불가"],
+    [[{ ...older, log_id: w.logIdAt(start + MINUTE), sent_at: (start + MINUTE) / 1000 }], "카톡 수집 구간 확인 불가"],
+  ] as const) {
+    calls.length = 0;
+    const answers = ["[]", JSON.stringify(probe)];
+    execute = () => done(answers.shift()!);
+    if (outcome === "ok") expect(await w.collect(deps(), start, SLOT)).toEqual([]);
+    else expect((await failure(w.collect(deps(), start, SLOT))).message).toBe(outcome);
+    expect(calls.at(-1)!.argv).toEqual(["/fake/kakao", "message", "list", "--from", w.logIdAt(start - 12 * HOUR), "-n", "1", ROOM]);
+  }
 });
 
 test("public video metadata (test_public_video_metadata)", () => {
@@ -151,7 +177,7 @@ test("terminal reset in Aside output (test_terminal_reset_in_aside_output)", () 
 test("entire flow with isolated commands (test_entire_flow_with_isolated_commands)", async () => {
   fetchPage = () => ({ status: 200, body: bytes(page("공개 제목", "미리보기", 1, 2)) });
   execute = (argv, input) => {
-    if (argv[0] === "/fake/kakao") return done(JSON.stringify([{ log_id: "1", sent_at: SLOT / 1000, message: row().message_text }]));
+    if (argv[0] === "/fake/kakao") return done(JSON.stringify([{ log_id: w.logIdAt(SLOT), sent_at: SLOT / 1000, message: row().message_text }]));
     if (argv[0] === "/fake/aside") {
       expect(argv.at(-1)).toContain(URL);
       return done(response());
@@ -534,11 +560,17 @@ test("previews: one retry, 404 and 410 skip at once, redirects are refused, a pa
 });
 
 test("collection stops on a failed, partial, malformed or out-of-shape answer", async () => {
+  const row = (changes: Record<string, unknown> = {}) => ({ log_id: w.logIdAt(SLOT), sent_at: SLOT / 1000, message: URL, ...changes });
   const cases: [w.ExecResult, string][] = [
     [done("[]", 1), "카톡 수집 실패 또는 일부 누락"],
     [done("[]", 0, "warning: may be incomplete"), "카톡 수집 실패 또는 일부 누락"],
+    [done(JSON.stringify([row()]), 0, "[agent-kakaotalk] Warning: message fetch capped at 50 pages. Results may be incomplete."), "카톡 수집 실패 또는 일부 누락"],
     [done('{"messages": []}'), "카톡 응답 형식 오류"],
-    [done(JSON.stringify([{ log_id: "x1", sent_at: SLOT / 1000, message: URL }])), "카톡 메시지 ID 오류"],
+    [done(JSON.stringify([row({ log_id: "x1" })])), "카톡 메시지 ID 오류"],
+    [done(JSON.stringify([row({ message: "no link", log_id: "x1" })])), "카톡 메시지 ID 오류"],
+    // An ID whose time is off by more than a minute means the cursor rule cannot be trusted.
+    [done(JSON.stringify([row({ log_id: w.logIdAt(SLOT - 2 * MINUTE) })])), "카톡 메시지 ID 규칙 불일치"],
+    [done(JSON.stringify([row({ log_id: "11" })])), "카톡 메시지 ID 규칙 불일치"],
   ];
   for (const [answer, message] of cases) {
     execute = () => answer;
@@ -546,10 +578,8 @@ test("collection stops on a failed, partial, malformed or out-of-shape answer", 
   }
   execute = () => done("not json");
   expect((await failure(w.collect(deps(), SLOT - HOUR, SLOT))).name).toBe("JSONDecodeError");
-  let size = 0;
-  execute = (argv) => done(JSON.stringify(Array.from({ length: (size = Number(argv[4])) }, (_, index) => ({ log_id: String(index), sent_at: SLOT / 1000, message: "" }))));
+  execute = (argv) => done(JSON.stringify(Array.from({ length: Number(argv.at(-2)) }, () => row({ message: "" }))));
   expect((await failure(w.collect(deps(), SLOT - HOUR, SLOT))).message).toBe("수집 구간을 전부 확인하지 못함");
-  expect(size).toBe(6400);
 });
 
 test("the start schedule: jitter, late wake-up, manual runs and the post-200 hours", async () => {
@@ -566,17 +596,17 @@ test("the start schedule: jitter, late wake-up, manual runs and the post-200 hou
   // After 200 the jitter is the whole half hour.
   current = SLOT + MINUTE;
   const waits: number[] = [];
-  execute = () => done("[]");
+  execute = quietRoom;
   const full = deps({ now: () => current, randrange: (n) => (waits.push(n), 0) });
   expect(await w.run(full, iso(SLOT))).toBe("조건에 맞는 새 후보 없음");
   expect(waits).toEqual([1800]);
   // manual: no jitter, the last two hours of chat. Its own gate skips the hour rule, but the pick inside
   // select_slot does not (run.py passes manual only to the first check), so after 200 an off-hour manual
   // run collects and then stops there.
-  execute = () => done("[]");
+  execute = quietRoom;
   calls = [];
   expect(await w.run(deps({ randrange: () => { throw new Error("jitter"); } }), "manual")).toBe("서로이웃 200명(200명 달성)으로 기본 예약 시간대만 실행");
-  expect(calls.map((call) => call.argv[0])).toEqual(["/fake/kakao"]);
+  expect(calls.map((call) => call.argv[0])).toEqual(["/fake/kakao", "/fake/kakao"]);
 });
 
 test("missing settings stop a run before any access; dry-run needs none", async () => {
@@ -664,10 +694,10 @@ test("a 402 is retried only when nothing shows that a session may have started",
 
 test("--no-jitter collects at once, and the slot and cap rules still apply", async () => {
   const slept: number[] = [];
-  execute = () => done("[]");
+  execute = quietRoom;
   const quick = deps({ randrange: () => { throw new Error("jitter"); }, sleep: async (ms) => void slept.push(ms) });
   expect(await w.run(quick, iso(SLOT), { jitter: false })).toBe("조건에 맞는 새 후보 없음");
   expect(slept).toEqual([]);
-  expect(calls.map((call) => call.argv[0])).toEqual(["/fake/kakao"]);
+  expect(calls.map((call) => call.argv[0])).toEqual(["/fake/kakao", "/fake/kakao"]);
   expect(await w.run(quick, iso(SLOT - HOUR), { jitter: false })).toBe("예약 회차 밖이거나 테스트 입력으로 건너뜀");
 });

@@ -275,35 +275,61 @@ function fromTimestamp(value: unknown) {
 
 const hasPost = (text: string) => [...text.matchAll(postInText)].some(([url]) => parsePost(url) !== null);
 
+// Talk log IDs carry their send time: (log_id >> 23) + LOG_EPOCH is within a second of sent_at in ms. This is
+// observed on agent-kakaotalk output (2026-12-05, 4,000 messages), not a published format, so every page is
+// checked against it and collection stops when a row disagrees.
+const LOG_EPOCH = 1_320_937_200_000n;
+const LOG_SHIFT = 23n;
+/** How far a row's ID time may sit from its sent_at before the ID rule is refused. */
+const LOG_SKEW = MINUTE;
+/** The cursor starts this much before the window, so skew cannot drop a message sent right at its start. */
+const CURSOR_MARGIN = 5 * MINUTE;
+/** An empty window is accepted only when the newest message since this long before it is older than the window. */
+const EMPTY_PROBE = 12 * HOUR;
+/** -n for a cursor read: the CLI reads forward from the cursor to the newest message and keeps the last N. */
+export const FETCH_ALL = 100_000;
+
+/** The smallest log ID of a message sent at ms (see LOG_EPOCH). */
+export const logIdAt = (ms: number) => ((BigInt(Math.floor(ms)) - LOG_EPOCH) << LOG_SHIFT).toString();
+
 /**
- * The source room's messages with a Naver post link, sent within [start, end]. The CLI returns the most
- * recent N; N doubles until a page reaches past start.
+ * Every message of the source room after the log ID for since, oldest first. Without --from the CLI reads
+ * from the room's first kept message and stops after 50 pages (about 4,000 messages, three days back), so
+ * the newest messages are never reached; --from starts the read at the window instead.
  */
-export async function collect(deps: Deps, start: number, end: number) {
+async function listSince(deps: Deps, since: number, count: number) {
   const { kakaoCli, kakaoRoom } = deps.config;
-  let size = 100;
-  for (;;) {
-    const proc = await deps.exec([kakaoCli, "message", "list", "-n", String(size), kakaoRoom!], { timeoutMs: 90_000 });
-    if (proc.code !== 0 || contains(proc.stderr, "may be incomplete")) throw new Stop("카톡 수집 실패 또는 일부 누락");
-    const page = loadsBytes(proc.stdout);
-    if (!Array.isArray(page)) throw new Stop("카톡 응답 형식 오류");
-    const rows: { source_room: string; message_id: string; sent_at: string; message_text: string }[] = [];
-    let earliest: number | null = null;
-    for (const row of page) {
-      const sent = fromTimestamp(key(row, "sent_at"));
-      earliest = earliest === null ? sent : Math.min(sent, earliest);
-      if (!(start <= sent && sent <= end)) continue;
-      const message = get(row as Record<string, unknown>, "message");
-      const body = message === null || message === false || message === 0 || message === "" ? "" : message;
-      if (typeof body !== "string" || !hasPost(body)) continue;
-      const id = pyStr(key(row, "log_id"));
-      if (!/^[\p{Nd}\u{b2}\u{b3}\u{b9}]+$/u.test(id)) throw new Stop("카톡 메시지 ID 오류");
-      rows.push({ source_room: kakaoRoom!, message_id: id, sent_at: iso(sent), message_text: body });
-    }
-    if (page.length < size || (earliest !== null && earliest < start)) return rows;
-    if (size >= 6400) throw new Stop("수집 구간을 전부 확인하지 못함");
-    size *= 2;
+  const proc = await deps.exec([kakaoCli, "message", "list", "--from", logIdAt(since), "-n", String(count), kakaoRoom!], { timeoutMs: 90_000 });
+  if (proc.code !== 0 || contains(proc.stderr, "may be incomplete")) throw new Stop("카톡 수집 실패 또는 일부 누락");
+  const page = loadsBytes(proc.stdout);
+  if (!Array.isArray(page)) throw new Stop("카톡 응답 형식 오류");
+  return page.map((row) => {
+    const sent = fromTimestamp(key(row, "sent_at"));
+    const id = pyStr(key(row, "log_id"));
+    if (!/^[0-9]+$/.test(id)) throw new Stop("카톡 메시지 ID 오류");
+    if (Math.abs(Number((BigInt(id) >> LOG_SHIFT) + LOG_EPOCH) - sent) > LOG_SKEW) throw new Stop("카톡 메시지 ID 규칙 불일치");
+    return { row: row as Record<string, unknown>, id, sent };
+  });
+}
+
+/** The source room's messages with a Naver post link, sent within [start, end], read from start's log ID. */
+export async function collect(deps: Deps, start: number, end: number) {
+  const page = await listSince(deps, start - CURSOR_MARGIN, FETCH_ALL);
+  if (page.length >= FETCH_ALL) throw new Stop("수집 구간을 전부 확인하지 못함");
+  if (!page.length) {
+    // Nothing after the cursor: true only if the newest earlier message predates the window.
+    const [latest] = await listSince(deps, start - EMPTY_PROBE, 1);
+    if (!latest || latest.sent >= start) throw new Stop("카톡 수집 구간 확인 불가");
   }
+  const rows: { source_room: string; message_id: string; sent_at: string; message_text: string }[] = [];
+  for (const { row, id, sent } of page) {
+    if (!(start <= sent && sent <= end)) continue;
+    const message = get(row, "message");
+    const body = message === null || message === false || message === 0 || message === "" ? "" : message;
+    if (typeof body !== "string" || !hasPost(body)) continue;
+    rows.push({ source_room: deps.config.kakaoRoom!, message_id: id, sent_at: iso(sent), message_text: body });
+  }
+  return rows;
 }
 
 export type Card = [title: string, excerpt: string, videos: number, vertical: number];

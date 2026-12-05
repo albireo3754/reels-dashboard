@@ -31,10 +31,10 @@ const articleA =
   "</body></html>";
 const pages: Record<string, [number, string]> = { [CANON_A]: [200, articleA], [CANON_B]: [404, ""] };
 const messages = [
-  { log_id: 11, sent_at: (SLOT - 30 * MINUTE) / 1000, message: `새 글 ${POST_A}?fromRss=true 짧은 링크 https://naver.me/abcd` },
-  { log_id: "12", sent_at: (SLOT - 20 * MINUTE) / 1000 + 0.25, message: POST_B },
-  { log_id: 13, sent_at: (SLOT - 10 * MINUTE) / 1000, message: "링크 없음" },
-  { log_id: 14, sent_at: (SLOT - 3 * 60 * MINUTE) / 1000, message: POST_C },
+  { log_id: w.logIdAt(SLOT - 30 * MINUTE), sent_at: (SLOT - 30 * MINUTE) / 1000, message: `새 글 ${POST_A}?fromRss=true 짧은 링크 https://naver.me/abcd` },
+  { log_id: w.logIdAt(SLOT - 20 * MINUTE + 250), sent_at: (SLOT - 20 * MINUTE) / 1000 + 0.25, message: POST_B },
+  { log_id: w.logIdAt(SLOT - 10 * MINUTE), sent_at: (SLOT - 10 * MINUTE) / 1000, message: "링크 없음" },
+  { log_id: w.logIdAt(SLOT - 3 * 60 * MINUTE), sent_at: (SLOT - 3 * 60 * MINUTE) / 1000, message: POST_C },
 ];
 
 type Fakes = { root: string; kakao: string; aside: string; reels: string };
