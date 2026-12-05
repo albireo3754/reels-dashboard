@@ -1,4 +1,5 @@
 import { FRAME_UI } from "./frame-theme";
+import { DEFAULT_PALETTE } from "../../shared/blog-markup";
 
 /** Runs only inside the same-origin, dedicated editor frame. Never evaluates article HTML. */
 export const frameScript = String.raw`
@@ -44,6 +45,7 @@ quick.className='ce-quick';quick.style.display='none';
 document.body.append(quick);
 function quickButton(label,action){const b=document.createElement('button');b.type='button';b.textContent=label;b.addEventListener('mousedown',e=>e.preventDefault());b.addEventListener('click',action);quick.append(b);}
 quickButton('적갈색',()=>formatRange('foreColor','#a64132'));
+quickButton('초록색',()=>formatRange('foreColor',${JSON.stringify(DEFAULT_PALETTE.find(p=>p.name==='초록')!.hex)}));
 quickButton('노랑 형광펜',()=>formatRange('hiliteColor','#fff8b2'));
 if(document.documentElement.dataset.markup==='true')quickButton('메모',()=>annotate(false));
 if(document.documentElement.dataset.markup==='true')quickButton('✓ 체크',()=>annotate(true));
