@@ -1,6 +1,6 @@
 # 에이전트 작업 흐름: develop → main(라이브)
 
-이 문서가 Claude·Codex 공통 정본이다(`CLAUDE.md`가 불러온다). 저장소 루트의 `AGENTS.md`는 로컬 전용 비공개 지침이라 추적하지 않는다. 리모트 Codex 세션에는 지시문에 이 문서 경로를 적어 넘긴다.
+이 문서가 Claude·Codex 공통 정본이다(`CLAUDE.md`가 불러온다). 저장소 루트의 `AGENTS.md`는 로컬 전용 비공개 지침이라 추적하지 않는다. 리모트 Codex 세션에는 지시문에 이 문서 경로를 적어 넘긴다. 공개 저장소에서 확인할 수 있는 규칙은 이 문서와 [README](../README.md)다.
 
 ## 브랜치 두 단계
 
@@ -14,13 +14,62 @@
 - **개발·임시 빌드는 worktree에서 한다.** `git worktree add ~/side/worktrees/reels-dashboard-<작업> -b <브랜치> origin/develop`로 따서 작업하고 develop으로 PR한다. 확인용 앱 빌드도 그 worktree에서 한다.
 - **LaunchAgent 경로를 옮기지 않는다.** `~/side/reels-live`·`releases/<sha>`·`current` 심링크 구조는 쓰지 않는다(이를 만들던 `scripts/live-install.mjs`는 2026-11-28 삭제)(2026-11-28 사용자: "런치에이전트를 왜 옮기는데 … 항상 메인빌드 해서 쓰는거 기준으로만"). plist 경로 전환을 제안·실행하지 않는다.
 
-## 라이브 반영 (로컬 Mac 세션)
+## 지금 저장소의 모양 — 2026-12-06
 
-1. `develop → main` PR을 만들고 CI 통과 뒤 merge commit으로 머지한다.
-2. main 폴더에서 `git switch main && git pull --ff-only`. 실패하면(로컬 main이 갈라짐 등) 원인을 확인하고, 로컬에만 있던 커밋이 원격 브랜치에 있는지 본 뒤에만 `git reset --hard origin/main`한다.
-3. **사이트 입력**(`apps/mobile-briefing`, `packages/briefing`, `scripts/mobile-briefing`)이 바뀌었으면 사이트를 먼저 `docs/mobile-briefing.md`「빌드와 배포」대로 배포하고, 새 사이트가 이전 브리지 스냅샷도 받아들이는지 확인한 뒤 브리지를 재시작한다(`launchctl kickstart -k gui/$(id -u)/com.rosy.reels-mobile-bridge`). 사이트보다 브리지를 먼저 올리지 않는다.
-4. main 폴더에서 `npm ci` 뒤 `FFMPEG_BIN`·`FFPROBE_BIN`을 `native/editor-engine/.build/media/bin/ffmpeg|ffprobe`로 주고 `npm run package:mac -- --config.directories.output=release/pending/<이름>`으로 빌드한다.
-5. 앱에 저장 안 된 편집·실행 중 작업이 없는지(`reels_get_app_state`) 확인 → 앱 정상 종료 → 기존 `release/mac-arm64`를 `release/backups/mac-arm64-before-<이름>`으로 옮김 → 새 빌드를 `release/mac-arm64/`에 넣음 → `/usr/bin/open -n --env REELS_DEV_MODE=1 "release/mac-arm64/Reels Dashboard.app"` → 4319 MCP·`npm run workflow -- validate-definition`으로 확인한다.
+- **스택**: Electron 45 + React 19.3 + TypeScript 5.9, Vite 8, ESM, Node 22.12+. 앱 패키지는 `reels-dashboard`, CLI bin은 `reels`(`dist-cli/reels.mjs`)다. 패키징 대상은 Apple Silicon·macOS 15+이고, 소스 빌드에는 Swift 6과 에디터 빌드 의존성이 필요하다.
+- **레이어**: `src/shared` ← `src/entities` ← `src/features` ← `src/app`·`src/desktop`·`src/renderer`. `npm run check:architecture`가 위반(상위 레이어 역참조, `packages/briefing`의 React·Zod 외 의존, 모바일 사이트의 데스크톱 역참조)을 막는다.
+- **실행 코드**: `src/app`(MCP 서버·`reels` CLI·워크플로 서버·블로그 편집 호스트·content evals·관측), `src/desktop`(Electron main, IPC, 스케줄러, 저장소 writer), `src/renderer`(React 셸·편집 화면).
+- **저장**: `node:sqlite`의 `reels.sqlite` 하나에 카드·채널별 output·워크플로 run·입력폼·블로그 레퍼런스를 둔다. 파일이 있으면 `dashboard.json`은 다시 읽지도 쓰지도 않으며, 전환은 `reels store migrate --apply`만 한다. 개인 DB와 `-wal`/`-shm`은 0600이다([통합 저장소](unified-store.md)).
+- **네이티브**: `native/photosindex`(Swift 6 PhotoKit 보조), `native/editor-engine`(Python/Pillow/FFmpeg 렌더 엔진), `native/editsax`(Swift 6 AX 보조).
+- **파이프라인**: `pipelines/call-shorts`(Node/TS 배치), `pipelines/blog-outreach-bun`(Bun + `bun:sqlite`). 둘은 `src/`와 독립적으로 실행되고 자체 테스트를 가진다.
+- **사이트·공용 패키지**: `apps/mobile-briefing`(Next.js on Cloudflare Workers + D1)과 `packages/briefing`(같은 생산 현황 뷰·데이터 계약), `packages/instagram-insights`, `packages/icloud-object-sdk`.
+- **문서·스키마**: `docs/`가 계약과 설계 기록의 정본, `schemas/`가 JSON Schema, `workflows/`가 YAML 예, `skills/`가 에이전트 스킬이다. `TASKS.md`는 남은 일과 과거 결정 기록이다.
+- 2026-12-06 기준 `develop`과 `main`의 **트리는 같고**, main은 `develop → main` 릴리스 머지 커밋만 앞선다. 그래도 폴더 역할은 그대로다: main 폴더는 main, 개발은 develop worktree.
+
+## 에이전트가 쓰는 표면
+
+- **MCP(앱이 켜져 있을 때만)**: `http://127.0.0.1:4319/mcp`에 `reels_*` 도구, 같은 포트의 `/workflow/mcp`에 `reels_workflow_*`·`reels_form_*` 도구. 포트는 `REELS_MCP_PORT`, 실제 주소는 프로필의 `agent/mcp.json`에도 쓰인다. 앱을 닫으면 엔드포인트도 닫힌다([MCP](mcp-usage.md)).
+- **`reels` CLI**: MCP와 같은 도구 정의·같은 소켓을 쓰는 얇은 클라이언트다. 모든 MCP 도구가 `reels <tool-slug>`로 있고, `reels tools --group <id>`의 12개 그룹은 `editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `scheduler`다. 출력은 stdout JSON 한 줄, 쓰기 결과가 불확실하면 재시도하지 말고 상태를 먼저 읽는다([CLI](cli-usage.md)).
+- **앱 없이 되는 명령**: `reels report`, `reels autopilot`, `reels blog-outreach`, `reels store`, `reels warehouse`, `reels collect-instagram-insights`. 연결 문제는 `reels status`·`reels doctor`로 본다.
+- **에이전트 안내**: `reels help agent`가 공통 안내와 주제 목록이고, `reels help agent <topic>`이 직무별 안내다. 주제는 `analysis`, `autopilot`, `blog`, `blog-outreach`, `content`, `delivery`, `editing`, `edits`, `forms`, `insights`, `photos`, `scheduler`, `store`, `workflow`. 역할별로 읽을 주제는 [에이전트 역할](agent-roles.md)에 있다.
+- **워크플로**: YAML DSL(`workflows/`, [workflow-dsl](workflow-dsl.md))과 LangGraph 편집 워크플로([workflows](workflows.md), `npm run start:server`), 공통 입력폼(`npm run forms`, [shared-input-forms](shared-input-forms.md)). 대시보드 실행과 Codex 세션이 같은 폼·답변·결과를 쓴다.
+- **경계**: revision(`--expected-updated-at`·`--expected-revision`)과 `*_BUSY`가 두 에이전트의 덮어쓰기를 막는다. 게시·업로드·전송·`run-schedule-now` 같은 바깥 행동은 그 항목에 대한 사용자의 명시적 요청이 있을 때만 한다.
+
+## 최근 기능 지도 — 2026-12-06
+
+에이전트가 "지금 무엇이 있나"를 확인할 때 먼저 보는 목록이다. 각 항목의 계약은 괄호 안 문서가 정본이다.
+
+- **통합 저장소**: 카드·output·run·폼·레퍼런스가 `reels.sqlite` 하나에 있고 `reels store migrate|status|link-run`으로 다룬다([unified-store](unified-store.md)).
+- **로컬 분석 창고**: `reels warehouse sync|status|schema|search|query|ingest-ref`가 생산 메타데이터·lake 관측·참조·Claude/Codex 사용량을 비공개 SQLite로 모은다. 원본 DB는 읽기 전용이고 앱이 필요 없다([warehouse](warehouse.md)).
+- **계획·자동화**: 주간 목표와 게시 대기열([weekly-goals](weekly-goals.md)), 소재 선정 후보([topic-selection](topic-selection.md)), 내장 스케줄러([scheduler](scheduler.md)), 퇴근 후 autopilot([autopilot](autopilot.md)).
+- **모바일 브리핑**: 사이트 스냅샷·미디어 미리보기·저화질 영상, 그리고 휴대폰에서 보낸 자유 문장 지시를 Paseo 에이전트가 실행하는 지시 큐(`scripts/mobile-briefing/instructions.ts`, `scripts/mobile-briefing/instruction-runner/`)([mobile-briefing](mobile-briefing.md)).
+- **블로그**: 정본 마크다운(blog-markup v1)과 앱 내 편집 창, 비공개 주석, 스티커, V3 음성 입력, 발행 요청·예약 공개 확인·웹훅, 댓글 기록([blog-workspace](blog-workspace.md), [markup-editor-integration](markup-editor-integration.md), [blog-v3-voice-intake](blog-v3-voice-intake.md)).
+- **이웃 소통**: `reels blog-outreach`는 Bun 실행기가 정본이다. 카톡 수집은 구간 시작 `log_id`부터 읽고, 7일 블랙리스트·게이트·공감 판정·주간 이웃 동기화를 지킨다([blog-outreach](../pipelines/blog-outreach-bun/README.md)).
+- **미디어**: GPU 슬로우 모션([slowmo](slowmo.md)), 무음 GIF([gif-convert](gif-convert.md)), 촬영 지도([route-map](route-map.md)), 메타데이터 분석([media-analysis](media-analysis.md)), 카드뉴스([card-news](card-news.md)).
+- **지표·비용**: Instagram 인사이트([instagram-insights](instagram-insights.md)), YouTube 영상 지표([youtube-metrics](youtube-metrics.md)), 앱 공통 API 크레딧([api-credit](api-credit.md)), AI 실행 관측(OpenTelemetry)([ai-observability](ai-observability.md)).
+- **쇼츠 파이프라인**: 통화 녹음 → 전사·화자분리 → 기획·대본 → 손그림 컷 → 렌더·메타데이터. 자동 업로드하지 않는다([call-shorts](../pipelines/call-shorts/README.md)).
+
+## 검증
+
+변경 범위에 맞는 것부터 돌린다. 전체 목록과 CI 구성은 [README](../README.md#verification)에 있다.
+
+```sh
+npm run check:architecture   # FSD·패키지 경계
+npm run typecheck            # tsc --noEmit + pipelines/blog-outreach-bun
+npm test                     # unit (tests/unit/*.test.ts)
+npm run test:web             # 공통 웹 렌더러 (Playwright)
+npm run test:electron        # 실제 preload/main
+npm run test:workflow-ui     # 워크플로 화면
+npm run test:editor-engine   # 편집 엔진 (Python)
+npm run test:native          # Swift 보조
+npm run test:call-shorts     # 쇼츠 파이프라인 (ffmpeg)
+npm run test:blog-outreach   # Bun 이웃 소통 (Bun이 PATH에 있어야 한다)
+node scripts/audit-public.mjs --worktree
+```
+
+- **CI**(`.github/workflows/verify.yml`): `audit-public --history HEAD` → `check:architecture` → `typecheck` → 서명·Swift 테스트 → `verify:spec` → unit → editor-engine → build → CLI → web → workflow UI → Electron → 패키징 → audit. `mobile-briefing` 잡은 사이트 빌드와 built/preview 검사를 따로 돈다. `call-shorts` 워크플로는 그 파이프라인만 검사한다.
+- **Mac 전용 검증**(Photos·Keychain·LaunchAgent·서명·실제 앱·브리지)은 리모트/Linux에서 하지 않고 PR 본문에 "Mac 검증 필요"로 남긴다. 합성 데이터와 fixture 성공을 실제 Photos 접근의 증거로 쓰지 않는다.
+- 토큰·Keychain 값·개인 경로·운영 데이터는 지시·커밋·PR에 넣지 않는다. 커밋 전 `node scripts/audit-public.mjs --worktree`, PR 전 이력까지 본다.
 
 ## 리모트 세션에 넘길 때
 
