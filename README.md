@@ -1,100 +1,129 @@
 # Reels Dashboard
 
-## Workspace routing
+A local-first production app for a one-person content studio. It finds footage in Apple Photos and local folders, edits vertical video and card-news reels, writes and publishes Naver blog manuscripts, and keeps every piece of work — idea, shots, draft, edit, publication — on one production board. The desktop app is **Electron + React**; the owner-private mobile briefing in `apps/mobile-briefing` reuses the same production views and data contract from `packages/briefing`.
 
-Content production and operations stay in the Obsidian reels workspace, with **active use of Reels Dashboard throughout the production workflow**. Check the app's current capabilities and use them for discovery, selection, editing, export and progress tracking. When real production work reveals a missing capability or a usability problem, develop and validate the needed feature in this repository, then apply it to that production work. The intended loop is **content work → app use → needed feature development and validation → application to content work**. Separate folders define source and record ownership; they do not separate app use from content production. Do not treat unimplemented or unverified features as ready to use.
+Everything the UI does is also reachable by an agent. The running app serves MCP on loopback (`http://127.0.0.1:4319/mcp`), and the `reels` CLI exposes the same tools plus commands that work with the app closed: `report`, `autopilot`, `blog-outreach`, `store`, `warehouse` and `collect-instagram-insights`. An agent starts with `reels help agent` and then reads the guide for its job; [agent roles](docs/agent-roles.md) says which topics each kind of agent needs.
 
-The development checkout belongs at `~/side/reels-dashboard`, in a dedicated **Reels Dashboard** local project. `work` denotes KakaoWork-related work; this side project belongs under `side`.
-
-- App features, bugs, Electron/React/Swift code, the bundled editor, tests, packaging and shared-web development: this repository. Start with [AGENTS.md](AGENTS.md) and [TASKS.md](TASKS.md).
-- Reel concepts, scripts, captions, account strategy and production history: [the Obsidian reels workspace](~/Obsidian/side/reels/README.md), following its [AGENTS.md](~/Obsidian/side/reels/AGENTS.md).
-- Original media and completed exports: their existing Photos/iCloud locations. Keep personal media and production data out of this public source repository.
-
-The existing Obsidian editing CLI and the bundled app engine have separate source ownership. Consult [the engine documentation](docs/editor-engine.md) for app changes; do not silently update both implementations. Cross-workspace links are local navigation aids, not runtime dependencies.
-
-Transition status (2026-10-27): the entire checkout was moved to the new path, preserving Git history, uncommitted changes and source files. The previous path contains redirect documentation only. This move does not establish build or runtime validation at the new path.
-
-A local-first reel production app for finding footage in Apple Photos and local folders, editing video captions and covers, exporting finished media, and tracking work through publication. Built with **Electron + React**; the owner-private ChatGPT Site lives in `apps/mobile-briefing` and shares production views and data contracts from `packages/briefing`. See the [build and deployment workflow](docs/mobile-briefing.md#빌드와-배포).
+`develop` is the default branch, and `main` is the live build the owner runs. Branch, worktree and release rules are in [docs/agent-workflow.md](docs/agent-workflow.md). The owner's local paths and workspace routing live in a private, untracked `AGENTS.md` (listed in `.gitignore`), so the public rules for this checkout are the ones in `docs/agent-workflow.md`.
 
 ![Synthetic demo of the shared dashboard](docs/images/dashboard-demo.png)
 
-Latest integrated implementation and validation: [2026-10-31 release record](docs/integration-release.md).
+## Screens
 
-## Features
+| Screen | What it does | Guide |
+| --- | --- | --- |
+| **대시보드** | Cards for every production, what is being made now, this week's channel targets, topic candidates and today's work. | [weekly goals](docs/weekly-goals.md), [topic selection](docs/topic-selection.md) |
+| **촬영 보관함** | PhotoKit helper: date indexing, GPS-radius and OCR search, coarse/fine capture groups, paged previews, explicit include/exclude decisions. | [photos find](docs/photos-find.md) |
+| **영상 편집** | Timed captions, a place-guide bundle, cover frame and two-line hook, video/audio and PNG cover export. | [editor workflow](docs/editor-workflow.md) |
+| **카드뉴스 릴스** | Photo/video cards with adjustable reading-time recommendations, card order, music controls, matching previews and vertical MP4 export. | [card news](docs/card-news.md) |
+| **블로그** | Manuscript projects, references, URL extraction, restoration previews and the canonical Markdown editor. | [blog workspace](docs/blog-workspace.md) |
+| **워크플로** | YAML and LangGraph runs with review history, tasks, durable checkpoints and shared input forms. | [workflow DSL](docs/workflow-dsl.md), [workflows](docs/workflows.md) |
+| **쇼츠** | Call recordings synced through Apple Notes, local transcription and the call-shorts batch pipeline's status. | [call shorts](pipelines/call-shorts/README.md) |
+| **캘린더** | This/next week's posting goal, publications, imported Google Calendar events and Linear issue links. | [publication calendar](docs/publication-calendar.md) |
+| **Instagram 인사이트** | Private reach/reaction/save/share history compared by weekday, 6-hour time slot and topic. | [Instagram insights](docs/instagram-insights.md) |
+| **내보내기** | Reviewed, digest-bound copy and move plans from registered media. | [local content library](docs/local-content-library.md) |
+| **실행 로그** | Progress, process exit, diagnostics and restart-preserved history for media operations the app started. | [execution logs](docs/execution-logs.md) |
+| **설정** | Local connections, terminal, mobile briefing sharing scope and weekly targets. | [workspace shell](docs/workspace-shell.md) |
 
-- Desktop **쇼츠** 탭에서 Mac 메모에 동기화된 통화 녹음을 자동으로 가져오고 제작 현황을 확인한다. [녹음 쇼츠 파이프라인](pipelines/call-shorts/README.md).
-- OpenAI·Claude API 크레딧은 앱 공통 모듈이다. 잔액은 왼쪽 사이드바 하단에 보이고, 링을 눌러 콘솔 잔액을 입력하고 기능별 사용액을 본다. 회의록·회차 전사·추천 받기·이웃 글 채점이 이 크레딧에 연결된 기능이다. [크레딧과 지출 보호 조건](docs/api-credit.md).
-- Desktop 대시보드에서 음성 전사와 전사본 기반 회의록을 작성한다. [사용법](docs/meeting-notes.md).
+## Production tracking
 
-- Desktop **Instagram 인사이트** connects an owner-verified read token file, collects private metric history manually or through a one-shot headless CLI (Codex scheduling is not yet registered) and compares reach-based reaction/save/share rates by weekday, time and topic. Recent reels and date exclusions stay explicit; credentials and insights never enter shared snapshots. See [Instagram integration](docs/instagram-insights.md).
+- A production card is one project. Saved video/card-news edits, linked resources and output versions belong to it; merging two cards takes a pre-merge backup and future exports follow the owning project. See [project model and schema](docs/production-projects.md).
+- **API 크레딧** is one shared module for OpenAI and Claude official API credits: the sidebar shows the balance, a ring opens the console balance entry and per-feature spend, and each feature (meeting notes, episode transcription, suggestions, neighbor grading) reserves against it with a 10% reserve. See [API credit](docs/api-credit.md).
+- Cards, per-channel outputs, workflow runs, input forms and blog reference folders live in **one SQLite file** (`<profile>/reels.sqlite`, mode 0600) shared by the app, MCP, CLI, mobile bridge, autopilot and the workflow server. Revisions guard concurrent writes; once the file exists, `dashboard.json` is neither read nor written. `reels store migrate --apply` performs the switch. See [unified store](docs/unified-store.md).
+- **이번 주 목표** counts publications and reservations against per-channel week targets (blog, clip, reels, shorts) and shows the next two weeks' queue. Week start day and targets are settings, KST is the date boundary, and agents read the same numbers with `reels get-weekly-goals`. The app never schedules or publishes from this screen. See [weekly goals](docs/weekly-goals.md).
+- **소재 선정** stores up to eight topic candidates per project — a hook family borrowed from an observed success plus a source of ours, cover hooks, caption head, hypothesis, effort and readiness. The same candidates appear on the mobile site. See [topic selection](docs/topic-selection.md).
+- Providers own edits: Google Calendar and Linear arrive as bounded, read-only import snapshots through connected sessions, with no app OAuth, polling or two-way sync. The model-free Linear reader can renew its private copy overnight, outside automatic work hours. See [calendar integration](docs/publication-calendar.md) and [autopilot](docs/autopilot.md#linear-자동-갱신-모델-호출-0).
+- `reels report` writes the current state as one shareable HTML file (mode 0600) and one JSON line, so a person and another agent session talk about the same numbers. It works with the app closed. See [status report](docs/status-report.md).
+- **퇴근 후 autopilot** prepares work from the Linear/Dashboard queue during the day and leaves one item to look at after work. It never writes to Linear or another service and never publishes, uploads or pushes. Three review slots cap admission, reservations are atomic (pid-checked locks, no time-based takeover), and a depleted model quota pauses it. See [autopilot](docs/autopilot.md).
+- The desktop **scheduler** runs a small in-app croner-based executor that hands one job to the Aside browser agent at a set time and judges the result against app records. It is built around "how is a missed occurrence handled", not around being awake at the exact minute: one run per occurrence, one aside run app-wide, a daily cap, and only the most recent missed occurrence is caught up. See [scheduler](docs/scheduler.md).
+- The owner-private **mobile briefing** is a Sites deployment backed by D1, reached through the bridge (`scripts/mobile-briefing/bridge.mjs`) as a LaunchAgent. It shows the same board, and it can carry free-text instructions from the phone back to a visible Paseo agent; only verified results return. Code lives in `scripts/mobile-briefing/instructions.ts` and `instruction-runner/`. See [mobile briefing](docs/mobile-briefing.md).
 
-- A private **캘린더** tab shows this/next week's posting goal, completed publications, imported Google Calendar events and Linear issue links. Providers own edits; calendar connector sessions import bounded snapshots without app OAuth. The model-free Linear reader also renews its private copy overnight, outside automatic work hours (see [autopilot](docs/autopilot.md#linear-자동-갱신-모델-호출-0)). See [calendar integration](docs/publication-calendar.md).
+## Media and editing
 
-- Production projects group saved video/card-news edits, linked resources and output versions on one card. Merge existing cards with a pre-merge backup; future exports follow the owning project. See [project model and schema](docs/production-projects.md).
+- Apple Photos functionality remains macOS-specific, and the native component does not depend on a separately installed PhotosIndex app.
+- Photos originals stay untouched by default: indexing and inspection only read, video import copies into app storage, and export copies to iCloud. Verified iCloud move (source deletion) and interrupted-move recovery remain an explicit desktop choice, retaining PhotosIndex's integrity checks and recovery journals.
+- The integrated editor selects a Photos or local video, edits timed captions and a place-guide bundle, chooses a cover frame and two-line hook, then exports video/audio and a PNG cover. Previews come from the real engine; originals play first (HDR originals stream as they are; an SDR playback copy is made only when an original cannot be played or is not downloaded from iCloud). See [original-first playback](docs/editor-workflow.md#원본-직접-재생--2026-11-12).
+- A bundled Python/Pillow/FFmpeg runtime (`native/editor-engine`) runs the editor; SDR exports and card-news videos use hardware `h264_videotoolbox`, with no silent CPU fallback. Hardware encoding, bundled licenses and the runtime contract are in [editor engine](docs/editor-engine.md).
+- Five video/cover template cards sit beside playback with independent grouped position offsets and explicit cover sizing. Signed follow cards are preset **6 — 서명 있는 팔로우 마지막 장** with an editable message, CTA, account signature and darkness, and a standalone 1080×1920 PNG export.
+- Reviewed UTF-8 SRT and plain WebVTT caption import, plus SRT export, use an attributed MIT parser adaptation from OpenCut Classic. See [adoption notes](docs/opencut-adoption.md).
+- **부드러운 슬로우** interpolates frames on the GPU (optical flow) to 0.5/0.25/0.75×, and **무음 GIF 만들기** converts a clip to a looping, silent GIF of its full length by default. Both are MCP/CLI jobs and board buttons; neither registers the result as project material. See [slow motion](docs/slowmo.md) and [GIF conversion](docs/gif-convert.md).
+- A linked `route-map-data.json` adds a **촬영 지도 · 동선 보기** view: offline SVG of saved roads/trails and capture pins, time-ordered list, video/photo filter and an uncertain-location toggle. No map API, tiles or live routing. See [capture map](docs/route-map.md).
+- Desktop **전사·회의록** transcribes audio and writes meeting notes from the transcript, connected to the shared API credit. See [meeting notes](docs/meeting-notes.md).
+- Project photo/frame metadata analysis supports a replaceable image analyzer, source timestamps, human corrections and search through the desktop/MCP. See [metadata analysis](docs/media-analysis.md).
+- Travel/restaurant caption videos can use the [OpenCut template package](docs/opencut-templates.md): select footage and a linked blog manuscript, prepare a reusable cut/caption recipe, and register the editing package on the same Dashboard project. `npm run opencut:prepare -- /absolute/request.json` uses the running app's existing API; OpenCut performs timeline editing and export.
+- `prepare-media` copies registered media to a local folder for an external editor, reusing the project/folder/symlink checks and never copying an unregistered file. See [local editor handoff](docs/local-editor-handoff.md).
 
-- Photo/video-based card-news Reels: adjustable reading-time recommendations, card order and music controls, matching previews, saved drafts and vertical MP4 export. See [card-news workflow and evidence](docs/card-news.md).
-- Bundled Swift helper: PhotoKit authorization, date indexing, GPS-radius/OCR search through MCP, coarse/fine capture groups, paged previews and privacy flags.
-- Complete include/exclude decisions with native validation; reviewed, digest-bound copy and move plans.
-- Photos originals stay untouched by default: indexing and inspection only read, video import copies into app storage, and export copies to iCloud. Verified iCloud move (source deletion) and interrupted-move recovery remain available only as an explicit desktop choice, retaining PhotosIndex's integrity checks and recovery journals.
-- Local production dashboard with persistent stages, next actions and public links; media thumbnails, a video/image/audio viewer and paginated browsing of linked footage folders.
-- An integrated video editor: select a Photos or local video, edit timed captions and a place-guide bundle, choose a cover frame and two-line hook, then export video/audio and a PNG cover.
-- A bundled Python/Pillow/FFmpeg runtime, exact engine previews, original-first playback (HDR originals stream as they are; an SDR playback copy is made only when an original cannot be played or is not downloaded from iCloud — see [policy](docs/editor-workflow.md#원본-직접-재생--2026-11-12)), saved drafts, progress and cancellation.
-- Local execution logs for media operations started by the shared app/MCP services: progress, process exit, diagnostics and restart-preserved history in **실행 로그**. Standalone Python/FFmpeg processes are not collected. See [log design and scope](docs/execution-logs.md).
-- Five existing video/cover template cards beside playback, independent grouped position offsets and explicit cover sizing; content and timing are preserved.
-- Reviewed UTF-8 SRT/plain WebVTT caption import and SRT export, using an attributed MIT parser adaptation from OpenCut Classic; see [adoption notes](docs/opencut-adoption.md).
-- Explicitly selected shared snapshots, a common web renderer and an HTTPS update-endpoint adapter.
-- Isolated Electron renderer, narrow preload API, granted-file access and helper lifecycle management.
-- Dedicated Dock icon and a macOS menu-bar icon with dashboard, app information and quit actions. See [app identity and icon generation](docs/application-identity.md).
+## Blog studio
 
-All **26 upstream test files / 75 tests** are preserved byte-for-byte. The native component does not depend on a separately installed PhotosIndex app. Apple Photos functionality remains macOS-specific.
+- **Canonical Markdown** is the source: YAML frontmatter plus Bundle components, with `blog-markup` v1 syntax and a `MarkupDoc` AST. Text stays inline, and existing browser editors keep their own storage. See [markup source](docs/blog-markup-source.md).
+- The desktop opens an in-app, sandboxed editor window per project over an ephemeral `127.0.0.1` server. It shows the real photo/collage/paragraph layout, saves three-way with revision checks and backups, keeps private `<manuscript>.annotations.json` notes beside the source, and never writes legacy layer JSON. See [markup editor integration](docs/markup-editor-integration.md) and [canonical editor](docs/canonical-blog-editor.md).
+- Stickers (greeting, tasty, recommend, closing) are placed against a photo or paragraph, reordered from a position list, and saved into the canonical file rather than the published text. See [stickers](docs/blog-stickers.md).
+- Review bundles compare paragraph text hashes; an editor request is created only after a successful save, and an SDK, Claude Code workflow or Codex subagent can run the same bundle-review contract. See [content history and evals](docs/content-evals.md).
+- **블로그 워크플로우 V3** lets the writer speak notes over the draft and photos into a Markdown recall panel instead of filling a form. See [voice intake](docs/blog-v3-voice-intake.md).
+- **발행하기** offers immediate or scheduled publication in KST. The app saves the manuscript, passes its SHA-256 and project ID to a per-article Herdr task where Claude hands the existing Naver publishing procedure to Aside. Scheduled publications are later confirmed from the account's public RSS and PostView (title, author, URL, minute-level time, body lines) before `setPublication` records them; an optional webhook fires once. See [blog workspace](docs/blog-workspace.md).
+- Comments left on other Naver blogs and the resulting visits are recorded privately so an agent can avoid duplicates; the app only records and never posts, likes or requests neighbors. See [blog comments](docs/blog-comments.md).
+- **Blog neighbor outreach** is a Bun pipeline with its own SQLite schema: KakaoTalk room collection, candidate scoring, slot gates, a 7-day blacklist, comment→like→neighbor-request order with reload verification, a weekly neighbor sync, and an optional API-credit grading path. See [blog outreach](pipelines/blog-outreach-bun/README.md).
+- Blog references can be extracted from a URL or a restoration folder, previewed with a table of contents, and browsed from the project. See [blog workspace references](docs/blog-workspace.md#레퍼런스-추출탐색).
+- Photos and research come first, then one form collects the person's own experience and links it to the draft. See [experience intake](docs/experience-intake.md) and [photo-first drafting](docs/photo-first-drafting.md).
 
-## Compact workspace
+## Agent surface
 
-Workflow reports now use Slack-style message rows and safe Markdown rendering. Developer mode adds **화면 검사** (`⇧⌘C`) to turn a selected element and comment into a reviewable Codex request. Search keyboard access, background workflow notifications and concurrent-review protection are included. See [Workdesk adoption and coverage](docs/workdesk-adoption.md).
+- **MCP**: the running app serves tools over local streamable HTTP — `http://127.0.0.1:4319/mcp` for `reels_*` tools and `http://127.0.0.1:4319/workflow/mcp` for `reels_workflow_*` / `reels_form_*`. Tools run inside the app against the same services as the UI, so there is no second editor state. Closing the app closes the endpoint. See [MCP setup and tools](docs/mcp-usage.md).
+- **`reels` CLI**: a thin client over the same tool definitions and private Unix socket; every MCP tool is reachable as `reels <tool-slug>`, so the two cannot drift. It prints one JSON document on stdout, documents exit codes and output-write uncertainty, saves preview images to files and can wait for render jobs. `reels tools --group <id>` lists the 12 domain groups (editor, render, content, photos, delivery, forms, analysis, blog, planning, edits, insights, scheduler). Build with `npm run build:desktop`; see [CLI usage](docs/cli-usage.md).
+- **Agent guide**: `reels help agent` is the core every agent needs, and `reels help agent <topic>` covers `analysis`, `autopilot`, `blog`, `blog-outreach`, `content`, `delivery`, `editing`, `edits`, `forms`, `insights`, `photos`, `scheduler`, `store` and `workflow`. Both are embedded in the installed CLI and mirrored in [skills/reels-cli](skills/reels-cli/SKILL.md). See [agent roles](docs/agent-roles.md).
+- **MCP and CLI boundaries**: revision and expected-updated-at checks stop two agents from overwriting each other, `*_BUSY` means work is in progress, and the Edits app takes a shared lease. Outward actions (publishing, uploading, sending, `run-schedule-now`) need the user's explicit request for that item.
+- **YAML production workflows** define steps, skill/tool contracts, evidence and transitions; the current Codex session executes and resumes them, while Dashboard renders the stored definition plus live state. See [DSL contract](docs/workflow-dsl.md), [production example](docs/workflow-examples/production.yaml) and [session skill](skills/reels-workflow/SKILL.md).
+- **Headless editorial workflows** run on LangGraph with a local web server, CLI and independent MCP server; `npm run build:web` then `npm run start:server` runs it without the desktop app. See [workflow control and scope](docs/workflows.md).
+- **Shared input forms**: dashboard runs and Codex sessions use the same versioned forms, answers and application results. Sessions can create/open/wait/read forms through MCP or `npm run forms` without starting a workflow. See [shared input forms](docs/shared-input-forms.md).
+- **Content evaluation history** keeps private revision evidence for repeatable imports and model/workflow comparisons; `npm run evals:demo` runs a synthetic comparison without a model. See [content evals](docs/content-evals.md).
+- **AI observability** uses the official OpenTelemetry JS SDK and Codex's native OTLP log export. Job JSON in the local SQLite store stays authoritative; external export is opt-in. See [AI execution observability](docs/ai-observability.md).
 
-The window uses a compact toolbar: back/forward, screen history and menu/content search on the left; settings and the opt-in terminal on the right. The large introductory titles and sidebar development/settings entries are removed. See [window layout and terminal controls](docs/workspace-shell.md).
+## Standalone pipelines and analytics
 
-All shortcuts come from one keymap (`src/shared/keymap.ts`), match the physical key with exact modifiers, and show a hint on the matching control while ⌘ is held. `⌘K` / `Ctrl+K` opens search; `⌘[` / `⌘]` and the mouse back/forward buttons step the toolbar history. In developer mode `⌘N/T/W/1–9` drive the terminal drawer, `⇧⌘C` starts inspection, `Esc` ends it and `Enter` sends an inspection comment (`Shift+Enter` for a new line). Renderer shortcuts, mouse buttons and hints do not reach the app while the preview iframe has focus. See [shortcut rules](docs/architecture.md#shortcuts) and [toolbar shortcuts](docs/workspace-shell.md#단축키--2026-11-04).
+- [**Call shorts**](pipelines/call-shorts/README.md) (`pipelines/call-shorts`) watches an iCloud `inbox/`, normalizes audio, transcribes and diarizes locally, writes the plan and script (installed `claude`/`codex` CLI sessions by default, API optionally), draws hand-drawn-style cuts, and renders a 1080×1920 short with ASS captions, cover, SRT and upload metadata. It never uploads and stops for human review.
+- [**Blog outreach**](pipelines/blog-outreach-bun/README.md) (`pipelines/blog-outreach-bun`) is the Bun + `bun:sqlite` replacement for the Python recorder and scheduled Aside runner. `npm run test:blog-outreach` runs its tests (CI has no Bun, so CI checks the Node-side CLI test and typecheck instead).
+- [**Local analytics warehouse**](docs/warehouse.md) (`reels warehouse`) merges production metadata, lake observations, selected references and Claude/Codex usage into a private, reproducible SQLite database with catalogued views and bounded query/search. Sources open read-only and are never migrated. No app required.
+- **Instagram insights** reads the owner account's reach, likes, comments, saves and shares from a read-only token file, manually, through the app's async refresh, or with `reels collect-instagram-insights` (waits for the save, never retries). Comparison is by KST weekday, 6-hour slot and topic; unprovided metrics stay empty, never zero. Codex scheduling of the daily collection is **not registered** (2026-11-14). See [Instagram insights](docs/instagram-insights.md).
+- **YouTube metrics** reads the connected channel's latest 50 uploads plus watched episodes through `youtube.readonly`; it is read-only, stores `collectedAt` per snapshot, and does not collect retention or average view time, which need the Analytics API. See [YouTube metrics](docs/youtube-metrics.md).
 
-Project photo/frame metadata analysis supports a replaceable image analyzer, source timestamps, human corrections and search through the desktop/MCP. See [metadata analysis](docs/media-analysis.md).
+## Architecture
 
-## Edits app automation
+The desktop app combines an Electron host, a shared React renderer and bundled macOS helpers. The migrated PhotosIndex native app is a source, not an installation prerequisite.
 
-External Meta Edits automation is implemented through the shared `edits` tool filter (`reels tools --group edits`), with flat command slugs such as `reels edits-status`. The running Dashboard main owns the native AX child; permission and real UI behavior require runtime verification. See [Edits tools, validation and limits](docs/edits-automation.md).
+- **Feature-Sliced layering** is enforced by `npm run check:architecture`: `shared` ← `entities` ← `features` ← `app` / `desktop` / `renderer`. Shared code cannot import an app or platform module; `packages/briefing` may depend only on React and Zod; the mobile site may not reach back into the desktop source.
+- **Electron boundary**: an isolated renderer, a narrow preload API, granted-file access, IPC trust checks and helper lifecycle management. The renderer never gets credentials, tokens or absolute private paths it does not need.
+- **Storage**: `node:sqlite` (`DatabaseSync`) for `reels.sqlite`, `runs.sqlite`, `checkpoints.sqlite` and `outreach.sqlite`; JSON files for small private state. Private SQLite files and their WAL/SHM are mode 0600, and `src/shared/lib/private-file.ts` owns the paid/secret file check.
+- **UI**: one design system of tokens and shared components, with the five rules in [design system](docs/design-system.md). Workflow reports use Slack-style message rows and safe Markdown rendering; search has full keyboard access, background workflow notifications and concurrent-review protection. A compact toolbar, one keymap (`src/shared/keymap.ts`) and developer-mode inspection (`⇧⌘C`) turn a selected element plus comment into a reviewable Codex request. See [window layout](docs/workspace-shell.md) and [Workdesk adoption](docs/workdesk-adoption.md).
+- **App identity**: a dedicated Dock icon and a macOS menu-bar icon with dashboard, app information and quit actions. See [app identity](docs/application-identity.md).
+- **Desktop shell**: `npm start` labels an unpackaged build **Reels Dashboard Dev** (window and editor titles, About panel, tray menu, `DEV` Dock badge and toolbar chip). Only the displayed name changes; the app-data directory (or `REELS_USER_DATA`) and single-instance lock stay where they were.
+- The **terminal** is opt-in (`REELS_DEV_MODE=1 npm start`, or 설정 → 터미널 사용 in any build) and connects the checkout to Codex and shell PTY sessions, local web preview, verification commands and the briefing site. Codex is the default; the provider boundary reserves Claude Code for later. See [development workspace](docs/development-workspace.md).
+- **Edits automation** goes through the shared `edits` tool filter (`reels tools --group edits`) and a Swift AX helper (`native/editsax`) owned by the running Dashboard main. Native Edits MCP comes first; the AX group only fills demonstrated gaps, and real UI permission still needs runtime verification. See [Edits tools and limits](docs/edits-automation.md).
 
-## Agent integration
+## Repository layout
 
-The desktop **터미널** is enabled explicitly with `REELS_DEV_MODE=1 npm start` after building, or in any build (including the packaged app) with **설정 → 터미널 사용**, which applies on the next launch. It connects this source checkout to Codex and shell PTY sessions, a local web preview, verification commands and the existing briefing site. It is absent from normal desktop startup and the shared web app. Codex is the default; the provider boundary reserves Claude Code for a later release. Design → implement → review → fix prompts support a user-directed improvement loop. See [architecture, usage and validation](docs/development-workspace.md).
-
-Owner-private [mobile production briefing](https://example.chatgpt.site) stores progress metadata in Sites D1. See [mobile briefing operation and current scope](docs/mobile-briefing.md).
-
-Existing footage folders, completed videos/covers and content documents can be linked locally through MCP without proxy generation or media copies. See [local content library](docs/local-content-library.md).
-
-Travel/restaurant caption videos can use the [OpenCut template package](docs/opencut-templates.md): select footage and a linked blog manuscript, prepare a reusable cut/caption recipe, and register the editing package on the same Dashboard project. `npm run opencut:prepare -- /absolute/request.json` uses the running app's existing API; OpenCut performs timeline editing and export.
-
-The running desktop app serves MCP over local streamable HTTP (`http://127.0.0.1:4319/mcp`; workflow tools at `/workflow/mcp`) for project lookup, partial editing, previews, rendering and Photos discovery. It runs the tools inside the app against the UI's editor service; there is no separate MCP process. See [MCP setup and tools](docs/mcp-usage.md) and [interface design](docs/agent-interface.md).
-
-Agents working from a shell can use the `reels` CLI instead. It calls every MCP tool over the same socket, prints one JSON document on stdout, documents its exit codes, saves preview images to files and can wait for render jobs. `prepare-media` (copying registered media to a local folder), `reels report` (current progress as one shareable HTML file, see [status report](docs/status-report.md)), `autopilot`, `blog-outreach`, `store` and `collect-instagram-insights` work without the app. An agent starts with `reels help agent` and then reads the guide for its job, `reels help agent <topic>`; [agent roles](docs/agent-roles.md) says which topics each kind of agent needs. Build it with `npm run build:desktop` and see [CLI usage](docs/cli-usage.md).
-
-사진과 조사 자료를 먼저 준비한 뒤 직접 경험을 한 폼으로 받아 초안에 연결할 수 있다. [경험 수집 워크플로](docs/experience-intake.md).
-
-## Shared input forms
-
-Dashboard workflows and Codex sessions share the same versioned forms, user answers and application results. Sessions can create/open/wait/read forms through MCP or `npm run forms` without creating a workflow. See [shared forms and tools](docs/shared-input-forms.md).
-
-## Content evaluation history
-
-Markup saves and editor decisions can accumulate private revision evidence for repeatable imports and model/workflow comparisons. See [content history and evals](docs/content-evals.md); `npm run evals:demo` runs a synthetic comparison without a model.
-
-## Headless workflows
-
-Production workflows can now be defined in **YAML**: steps declare skills, MCP tools, evidence and transitions; the current Codex session executes and resumes them, while Dashboard renders the same saved definition and live state. Start with the [DSL contract](docs/workflow-dsl.md), [production example](docs/workflow-examples/production.yaml) and [session skill](skills/reels-workflow/SKILL.md).
-
-Blog editorial loops can run through LangGraph with a local web server, CLI and independent MCP server. Tasks can be performed by the current Codex session or explicitly run through the Codex TypeScript SDK. Saved Codex login works without an API key; a configured key takes priority. The desktop app starts the workflow server itself. For browser/CLI/MCP use without the app, run `npm run build:web` then `npm run start:server`. See [workflow control and scope](docs/workflows.md) and [desktop embedded server](docs/workflows.md#desktop-embedded-server--2026-11-03). Native Photos/editor features retain their existing platform requirements.
+| Path | Ownership |
+| --- | --- |
+| `src/shared` | Contracts, models, pure logic and design tokens. No app or platform imports. |
+| `src/entities`, `src/features` | Feature slices: dashboard, blog workspace, canonical blog, card news, editor templates, insights, calendar, scheduler, autopilot and the rest. |
+| `src/app` | MCP server, `reels` CLI, workflow server, blog editor host, content evals, observability. |
+| `src/desktop` | Electron main: windows, IPC, native helpers, Photos, schedulers, mobile bridge host, store writers. |
+| `src/renderer` | React shell, shared screens and the editor surface. |
+| `apps/mobile-briefing` | Owner-private mobile site (Next.js on Cloudflare Workers + D1, Drizzle). |
+| `packages/briefing` | Shared production overview, source board and topic board views plus their data contract. |
+| `packages/instagram-insights`, `packages/icloud-object-sdk` | Standalone SDKs for private insight collection and S3-shaped read-only iCloud object access. |
+| `native/photosindex` | Swift 6 PhotoKit helper: indexing, search, capture groups, previews. |
+| `native/editor-engine` | Python/Pillow/FFmpeg render engine, card templates, hardware encoding, slow motion. |
+| `native/editsax` | Swift 6 AX helper for the Meta Edits app. |
+| `pipelines/call-shorts`, `pipelines/blog-outreach-bun` | Independent Node/Bun batch pipelines with their own tests. |
+| `scripts` | Build, packaging, signing, audit, verification and the mobile bridge. |
+| `skills` | Agent skills shipped with the repo (`reels-cli`, `reels-workflow`, `reels-project-tidy`). |
+| `schemas`, `workflows`, `automation`, `tools` | JSON Schemas, YAML workflow examples, launchd/Claude automation and small local tools. |
+| `tests` | `unit` (174 files), `web` (38 Playwright specs), `electron` (69), `workflow` (6), fixtures. |
+| `docs` | Design records and operating contracts. |
 
 ## Run locally
 
-The bundled editor build currently targets Apple Silicon and macOS 15+. Source builds require Swift 6, Node 22.12+ and the [editor build dependencies](docs/editor-engine.md); the packaged app includes its Python/Pillow/media runtime.
+The packaged editor targets Apple Silicon and macOS 15+. A source build needs Swift 6, Node 22.12+ and the editor build dependencies; the packaged app ships its own Python/Pillow/media runtime.
 
 ```sh
 npm ci
@@ -104,11 +133,9 @@ npm run build
 npm start
 ```
 
-A source build started with `npm start` (unpackaged Electron) is labelled **Reels Dashboard Dev**: window and editor titles, the About panel and tray menu, a `DEV` Dock badge and a `DEV` chip at the left of the workspace toolbar. Only the displayed name changes; the app-data directory (or `REELS_USER_DATA`) and the single-instance lock stay where they were. A packaged app keeps the plain product name.
+Local builds sign the PhotosIndex helper with **Developer ID Application** under the existing `dev.pray.PhotosIndex` identifier. The signer finds one unique valid identity or uses `PHOTOSINDEX_SIGNING_IDENTITY`; missing or ambiguous identities fail the build, and there is no ad-hoc fallback. See [native signing](docs/native-signing.md).
 
-Local builds use **Developer ID Application** signing for the PhotosIndex helper, with the existing `dev.pray.PhotosIndex` identifier. The signer discovers one unique valid identity or uses `PHOTOSINDEX_SIGNING_IDENTITY` to select one by its complete name. Missing or ambiguous identities fail the build; there is no local ad-hoc fallback. See [stable Photos permissions and signing](docs/native-signing.md).
-
-Browser development: `npm run dev`; open `http://127.0.0.1:4173/?demo=1` for explicitly synthetic data. The normal web mode reads `public/snapshot.json` and has no local Photos capabilities. See [Sites integration](docs/sites-integration.md).
+Browser development: `npm run dev`, then open `http://127.0.0.1:4173/?demo=1` for explicitly synthetic data. The normal web mode reads `public/snapshot.json` and has no local Photos capabilities. See [Sites integration](docs/sites-integration.md).
 
 Create a local macOS app bundle:
 
@@ -116,44 +143,57 @@ Create a local macOS app bundle:
 npm run package:mac
 ```
 
-Output: `release/mac-arm64/Reels Dashboard.app` on Apple Silicon. The outer Electron package remains unsigned; its PhotosIndex helper uses Developer ID signing. This is a local build, not a notarized public distribution.
+Output: `release/mac-arm64/Reels Dashboard.app` on Apple Silicon. The outer Electron package stays unsigned; its PhotosIndex helper uses Developer ID signing. This is a local build, not a notarized public distribution.
 
 ## Verification
 
-For a focused change, pass the affected unit test files directly, e.g. `npm test -- tests/unit/blog-external-review.test.ts`. With no arguments, `npm test` runs the full unit suite. Both modes run up to two test files at once. Set `REELS_TEST_WORKERS=1` for a busy machine. Unit tests share compiled module bytecode across workers and runs. TypeScript also caches repeat checks. Both caches live under `node_modules/.cache/`.
+For a focused change, pass the affected unit test files directly, e.g. `npm test -- tests/unit/blog-external-review.test.ts`. With no arguments, `npm test` runs the full unit suite. Both modes run up to two test files at once; `REELS_TEST_WORKERS=1` suits a busy machine. Unit tests share compiled bytecode across workers and runs, and TypeScript caches repeat checks, both under `node_modules/.cache/`.
 
 ```sh
-npm run verify:spec
-npm run typecheck
-npm test
-npm run test:native
-npm run test:native-rebuild
-npm run test:native-install
+npm run check:architecture   # FSD layers and package boundaries
+npm run typecheck            # tsc --noEmit + the Bun outreach pipeline
+npm test                     # unit suite
+npm run verify:spec          # migrated PhotosIndex tests are byte-identical
+npm run test:native          # Swift helper tests
+npm run test:editor-engine   # Python editor-engine tests
+npm run test:call-shorts     # call-shorts pipeline (+ real FFmpeg render when available)
+npm run test:blog-outreach   # Bun outreach pipeline
 npm run build
 npx playwright install chromium
-npm run test:web
-npm run test:electron
+npm run test:web             # shared renderer in Chromium
+npm run test:electron        # Electron with the real preload/main
+npm run test:workflow-ui     # workflow screens
 REELS_NATIVE_QA=1 npm run test:electron -- tests/electron/native.spec.ts
-npm run audit:public
+npm run audit:public         # tracked files, history and worktree for private data
 ```
 
-Editor-phase results: **95 Swift tests, 13 TypeScript tests, 58 Chromium UI tests, 11 standalone editor-engine tests, 8 packaged desktop/editor checks, and 1 live Photos-to-editor check passed**. See [the editor workflow](docs/editor-workflow.md), [editor web QA](docs/editor-web-qa.md) and [editor Electron QA](docs/editor-electron-qa.md). The prior PhotosIndex milestone records remain below for provenance. See [verification](docs/verification.md), [web QA](docs/web-qa.md), and [Electron QA](docs/electron-qa.md) for coverage and limits. After explicit user consent, live Photos metadata, a bounded one-asset PhotoKit/Vision preview and JPEG decoding passed through the packaged Electron bridge. No personal photos were moved or deleted by automated QA.
+CI (`.github/workflows/verify.yml`) runs the public-source audit over history, architecture, typecheck, signing and native tests, the unit suite, editor-engine, builds, CLI, web, workflow UI, Electron, a packaged-app check, and the audit again; a separate `mobile-briefing` job builds the site and runs its built/preview checks. The call-shorts workflow tests only that pipeline.
 
-## Specification and migration
+`npm run verify:spec` asserts the migrated PhotosIndex baseline is unchanged: **26 original test files and 75 test methods byte-identical**. The editor-phase record from 2026-10-27 (95 Swift tests, 13 TypeScript tests, 58 Chromium UI tests, 11 standalone editor-engine tests, 8 packaged desktop/editor checks and one live Photos-to-editor check) is kept in [the editor workflow](docs/editor-workflow.md), [editor web QA](docs/editor-web-qa.md) and [editor Electron QA](docs/editor-electron-qa.md). Live Photos work is only done with explicit user consent; no personal photo was moved or deleted by automated QA. See [verification](docs/verification.md), [web QA](docs/web-qa.md) and [Electron QA](docs/electron-qa.md) for coverage and limits.
 
-- [Complete original test specification](docs/photosindex-test-spec.md) and [machine-readable inventory](docs/photosindex-test-inventory.json)
-- [UI and command specification](docs/photosindex-ui-spec.md)
-- [Architecture and data boundaries](docs/architecture.md)
-- [Reusable delegated migration workflow](docs/migration-workflow.md)
-- [Native migration](docs/native-migration.md)
-- [Acceptance matrix](docs/acceptance-matrix.md) and [release audit](docs/release-audit.md)
-- [Progress and remaining work](TASKS.md)
+## Documentation map
 
-The app now combines the PhotosIndex workflow, a single-source video editor and the reusable dashboard. Multi-clip timeline assembly and deployment of a live Sites receiver are separate future work. Public source contains no personal media, production snapshots, credentials, or runtime databases.
+| Area | Start here |
+| --- | --- |
+| Branch, worktree and release flow | [agent-workflow](docs/agent-workflow.md) |
+| App boundary and module contract | [architecture](docs/architecture.md), [agent interface](docs/agent-interface.md) |
+| Agents: MCP, CLI, roles, workflows | [mcp-usage](docs/mcp-usage.md), [cli-usage](docs/cli-usage.md), [agent-roles](docs/agent-roles.md), [workflow-dsl](docs/workflow-dsl.md) |
+| Projects, storage, planning | [production-projects](docs/production-projects.md), [unified-store](docs/unified-store.md), [weekly-goals](docs/weekly-goals.md), [publication-calendar](docs/publication-calendar.md) |
+| Photos, editor, cards, media | [photos-find](docs/photos-find.md), [editor-workflow](docs/editor-workflow.md), [editor-engine](docs/editor-engine.md), [card-news](docs/card-news.md), [media-analysis](docs/media-analysis.md) |
+| Blog writing and publishing | [blog-workspace](docs/blog-workspace.md), [markup-editor-integration](docs/markup-editor-integration.md), [blog-markup-source](docs/blog-markup-source.md), [blog-v3-voice-intake](docs/blog-v3-voice-intake.md) |
+| Outreach, insights, warehouse | [blog-outreach](pipelines/blog-outreach-bun/README.md), [instagram-insights](docs/instagram-insights.md), [youtube-metrics](docs/youtube-metrics.md), [warehouse](docs/warehouse.md) |
+| Mobile briefing | [mobile-briefing](docs/mobile-briefing.md), [sites-integration](docs/sites-integration.md), [route-map-sync](docs/route-map-sync.md) |
+| Automation | [autopilot](docs/autopilot.md), [scheduler](docs/scheduler.md), [execution-logs](docs/execution-logs.md), [ai-observability](docs/ai-observability.md) |
+| Migration and release history | [test specification](docs/photosindex-test-spec.md), [native migration](docs/native-migration.md), [acceptance matrix](docs/acceptance-matrix.md), [release audit](docs/release-audit.md), [privacy review](docs/privacy-review.md) |
 
-## License
+## Boundaries
+
+Public source contains no personal media, production snapshots, credentials or runtime databases, and `npm run audit:public` enforces that on tracked files, history and the worktree. Credentials live in the macOS Keychain or owner-only files; tokens, account ids and private paths are never returned to the renderer, MCP, snapshots or the shared web build.
+
+Pipelines stop rather than guess: call shorts does not upload or auto-approve, outreach never retries an uncertain comment, the warehouse never writes a source database, and autopilot never publishes, uploads or pushes. Blog publication is an explicit per-article user request.
+
+## History and license
+
+The app began as a migration of the PhotosIndex native app and still carries its migrated Swift code, tests and license notice. The original 26 test files and 75 test methods remain byte-identical as evidence of the migration, and later native tests were added beside them. Release records: [desktop production integration, 2026-10-31](docs/integration-release.md), [privacy review](docs/privacy-review.md), [release audit](docs/release-audit.md). Remaining work is tracked in [TASKS.md](TASKS.md).
 
 MIT. The migrated PhotosIndex native code retains its original license and copyright notice, also included in the app package.
-
-
-Signed follow cards are available as video editor preset **6 — 서명 있는 팔로우 마지막 장**: editable message, CTA, account signature and darkness, with standalone 1080×1920 PNG export. See [editor workflow](docs/editor-workflow.md).
