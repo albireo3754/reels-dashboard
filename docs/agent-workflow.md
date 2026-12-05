@@ -24,6 +24,7 @@
 - **파이프라인**: `pipelines/call-shorts`(Node/TS 배치), `pipelines/blog-outreach-bun`(Bun + `bun:sqlite`). 둘은 `src/`와 독립적으로 실행되고 자체 테스트를 가진다.
 - **사이트·공용 패키지**: `apps/mobile-briefing`(Next.js on Cloudflare Workers + D1)과 `packages/briefing`(같은 생산 현황 뷰·데이터 계약), `packages/instagram-insights`, `packages/icloud-object-sdk`.
 - **문서·스키마**: `docs/`가 계약과 설계 기록의 정본, `schemas/`가 JSON Schema, `workflows/`가 YAML 예, `skills/`가 에이전트 스킬이다. `TASKS.md`는 남은 일과 과거 결정 기록이다.
+- **스크립트**: `scripts/build-desktop.mjs`·`build-cli.mjs`가 앱과 `dist-cli` 번들을, `build-native.mjs`·`build-editor.mjs`·`build-edits-native.mjs`가 네이티브 3종을 빌드한다. `audit-public.mjs`(공개 감사)·`verify-spec.mjs`(이관 테스트 바이트 보존)·`check-architecture.mjs`(레이어 경계)가 검증을 맡고, `scripts/mobile-briefing/`이 브리지·사이트 내보내기·지시 실행기를 가진다.
 - 2026-12-06 기준 `develop`과 `main`의 **트리는 같고**, main은 `develop → main` 릴리스 머지 커밋만 앞선다. 그래도 폴더 역할은 그대로다: main 폴더는 main, 개발은 develop worktree.
 
 ## 에이전트가 쓰는 표면
