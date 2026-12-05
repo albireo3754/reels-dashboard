@@ -6,6 +6,31 @@ import {launchApp,makeProfile,closeApp,cleanProfile} from './helpers';
 import {closeEditorTab,editorIframe,openBlogEditor,windowCount} from './blog-editor-helpers';
 import { writeBlogCards } from '../fixtures/blog-cards';
 
+test('긴 진행 요약은 열기 버튼과 겹치지 않고 상태 칸 안에서 말줄임된다',async()=>{
+  const profile=await makeProfile();let app;
+  const summary='블로그 제작 · 첫 원고에 필요한 사진과 기억 메모 확인 · 입력 대기';
+  try{
+    app=await launchApp(profile);
+    const main=await app.firstWindow();
+    await app.evaluate(({ipcMain},summary)=>{
+      ipcMain.removeHandler('reels:blog:canonicalProjects');
+      ipcMain.handle('reels:blog:canonicalProjects',()=>[{id:'sample',title:'테스트 원고',published:false,
+        progress:{summary,runId:'sample-run',link:'/?workflow=1&run=sample-run'}}]);
+    },summary);
+    await main.setViewportSize({width:1100,height:700});
+    await main.getByRole('button',{name:'블로그',exact:true}).click();
+    const row=main.getByRole('article',{name:'테스트 원고',exact:true});
+    const note=row.getByText(summary,{exact:true});
+    await expect(note).toBeVisible();
+    await expect(note).toHaveAttribute('title',summary);
+    await expect(note).toHaveCSS('text-overflow','ellipsis');
+    const bounds=await note.boundingBox();
+    const button=await row.getByRole('button',{name:'프로젝트 열기'}).boundingBox();
+    expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(button!.x);
+    expect(await note.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+  }finally{await closeApp(app);await cleanProfile(profile);}
+});
+
 test('blog projects separate in-progress from published rows, refresh when shown and keep the filter',async({},testInfo)=>{
   const profile=await makeProfile();let app;
   try{
