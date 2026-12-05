@@ -33,6 +33,8 @@ export class MarkupReviewWorker{
  private async process(){
   if(!this.config.requests)return;
   await mkdir(this.config.requests,{recursive:true});
+  // 할 일이 없으면 잠금 파일을 만들지 않는다. 1.5초마다 생성·삭제하면 vault 감시자(Paseo 등)가 매번 git을 다시 돈다.
+  if(!(await this.records()).some(({request:r})=>["pending","running"].includes(r.status)))return;
   const lockPath=path.join(this.config.requests,".markup-worker.lock");
   let lock;
   try{lock=await open(lockPath,"wx");await lock.writeFile(String(process.pid));}
