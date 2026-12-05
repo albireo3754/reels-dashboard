@@ -190,6 +190,7 @@
   min-width: 0;
 }
 .blog-project-status .ui-row-meta {
+  flex-shrink: 1;
   overflow: hidden;
   text-overflow: ellipsis;
 }

@@ -112,7 +112,7 @@ test("project isolation, stale corrections and reanalysis preserve human edits",
     assert.equal((await service.search({projectId:"one",query:"소금바베큐"})).matches.length,0);
     assert.equal(d.context?.menus, "확인한 소금바베큐");
     assert.equal(d.runs[0].context?.venue, "테스트 식당");
-    assert.equal(d.runs[0].promptVersion, "context-v5-selection-stdin");
+    assert.equal(d.runs[0].promptVersion, "context-v6-editorial-stdin");
     assert.equal(JSON.parse(received[0]).facts.menus, "확인한 소금바베큐");
     assert.equal(JSON.parse(received[0]).dateBasis, "unknown");
     await assert.rejects(

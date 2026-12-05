@@ -256,7 +256,7 @@ export class MediaAnalysis {
         ...(input.isolated ? { isolated: true } : {}),
         batchImages: input.batchImages,
         context,
-        promptVersion: "context-v5-selection-stdin",
+        promptVersion: "context-v6-editorial-stdin",
         id: randomUUID(),
         provider: adapter.id,
         request: input.request,

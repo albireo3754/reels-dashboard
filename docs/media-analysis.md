@@ -164,3 +164,13 @@ The child Codex process no longer registers the batch MCP. The frozen batch JSON
 Why: the MCP round trip made every call two model requests, the second resending the whole first one. On the same three frames with `gpt-6.1-sol`/high, input fell from 31,250 (15,104 cached) to 15,959 (0 cached) tokens; output (2,705 → 2,616) and duration (63 s → 62 s) were unchanged, and descriptions/contextNotes still applied the supplied facts. The receipt that proved the context was read is gone; the context now always arrives with the prompt instead. `src/desktop/analysis-context-mcp.ts`, its build entry and its server tests remain but are no longer used by the analyzer.
 
 Batches are now counted in frames, not files: `batchImages` (default 5, 1–10) frames per call, filling across file boundaries, so a video's three stills may span two calls. Each frame stays independently attributable. `processedFiles` counts files whose frames have all been dispatched. Dedupe of identical sample keys now applies across the whole run. The one-call fixed prompt is far larger than one frame (roughly 13k vs 2k input tokens), so larger batches cost less per frame. `scripts/analyze-project.ts` takes `--batch-images N`.
+
+## Editorial role, framing, and pacing tags — 2026-12-04
+
+`CodexImageAnalyzer` now instructs the model to emit universal, searchable Korean editorial keywords inside `tags` without changing the JSON schema (`promptVersion: context-v6-editorial-stdin`):
+
+- **Role (`역할:`):** `역할:도입후보`, `역할:맛식감`, `역할:동작`, `역할:혜택정보`, `역할:서브메뉴`, `역할:한상증명`, `역할:장소소개`, `역할:엔딩간판`
+- **Framing (`구도:`):** `구도:클로즈업`, `구도:항공샷`, `구도:눈높이`, `구도:전경`
+- **Pacing (`호흡:`):** `호흡:짧은컷`, `호흡:동작유지`, `호흡:정보엔딩`
+
+Because these live inside `tags`, they are immediately searchable in the desktop dialog and `reels_search_analysis` while remaining strictly bound to visibly observed frame evidence.
