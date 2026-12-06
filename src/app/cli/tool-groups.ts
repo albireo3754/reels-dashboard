@@ -20,6 +20,7 @@ export const toolGroups = {
   planning: "Calendar and Linear snapshots, weekly goals, posting queue (blog and video).",
   edits: "Edits app automation through Dashboard main and its native AX helper.",
   insights: "Private Instagram insights, topic labels and YouTube video metrics.",
+  transcription: "Audio/video transcription (OpenAI API, Whisper) and API credit status.",
   scheduler: "Built-in schedules: list, set, run now and run history.",
 } as const;
 export type ToolGroup = keyof typeof toolGroups;
@@ -131,4 +132,8 @@ export const toolGroupOf = {
   reels_set_schedule: "scheduler",
   reels_run_schedule_now: "scheduler",
   reels_get_schedule_runs: "scheduler",
+
+  reels_get_api_credits: "transcription",
+  reels_transcribe_audio: "transcription",
+  reels_transcribe_episode: "transcription",
 } as const satisfies Record<ToolName, ToolGroup>;

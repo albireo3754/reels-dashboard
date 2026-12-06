@@ -11,7 +11,7 @@ import {
   creditUsageUsd,
 } from "../shared/lib/credit-provider";
 import type { MeetingResult } from "../shared/meeting-notes";
-import { featureCredit, type ApiCreditFeatureId, type CreditProvider } from "../shared/api-credit";
+import { featureCredit, type ApiCredit, type ApiCreditFeatureId, type CreditProvider } from "../shared/api-credit";
 import { analysisCodexEnvironment, analysisCodexSettings } from "./analysis-codex-isolation";
 import { runFile } from "./analysis-provider";
 import type { ApiCreditGuard } from "./api-credit";
@@ -112,6 +112,27 @@ export function meetingSummaryReserve(provider: CreditProvider, input: SummaryIn
   return creditReserveUsd(payload(input) + prompts, maxOutput, summaryProviders[provider]);
 }
 
+function explainUnavailableCredit(credits: readonly ApiCredit[], feature: "meeting-notes" | "episode-transcript"): string {
+  const openai = credits.find(item => item.provider === "openai");
+  const state = openai?.features.find(item => item.id === feature);
+  const base = "전사용 OpenAI 크레딧을 확인할 수 없어요.";
+  if (!openai) return `${base} 이미 전사한 텍스트를 붙여넣을 수 있어요.`;
+  const reasonDetail: Record<string, string> = {
+    "no-key": "OpenAI 공식 API 키(sk-proj-)가 없어요. ~/.config/reels-dashboard/meeting-credentials.env 또는 OPENAI_API_KEY를 확인하세요.",
+    "switch-off": `앱 실행 스위치 ${state?.switchName ?? "REELS_MEETING_API_ENABLED=1"}이 꺼져 있어요.`,
+    "shared-spend": "OpenAI 크레딧의 '앱 밖 사용 없음(exclusiveSpend)'이 꺼져 있어요. 사이드바 크레딧 링에서 확인하세요.",
+    "no-observation": "OpenAI 크레딧 잔액이 입력되지 않았어요. 사이드바 크레딧 링에서 잔액을 입력하세요.",
+    "stale-observation": "OpenAI 크레딧 잔액 입력이 8일을 지났어요. 사이드바 크레딧 링에서 잔액을 갱신하세요.",
+    "credit-expired": "OpenAI 크레딧 만료일이 지났어요.",
+    "invalid-observation": "OpenAI 크레딧 잔액 관측값이 올바르지 않아요.",
+    "invalid-ledger": "OpenAI 크레딧 원장 파일을 읽지 못했어요.",
+    "reserve-floor": "남은 OpenAI 크레딧이 총액의 10% 예비분 이하예요.",
+  };
+  if (state && state.on === false) return `${base} (${reasonDetail["switch-off"]})`;
+  const detail = openai.reason ? reasonDetail[openai.reason] : undefined;
+  return detail ? `${base} (${detail})` : `${base} 이미 전사한 텍스트를 붙여넣을 수 있어요.`;
+}
+
 export class MeetingNotes {
   private request: typeof fetch;
   private audio: NonNullable<Options["audio"]>;
@@ -142,7 +163,8 @@ export class MeetingNotes {
   /** `feature` is who spends the credit: the meeting panel, or a caller reusing this transcription. */
   async transcribe(file: string, context: string, feature: "meeting-notes" | "episode-transcript" = "meeting-notes"): Promise<MeetingResult> {
     const hint = meetingContext.parse(context);
-    if (!featureCredit(await this.guard.credits(), "openai", feature)?.callable) throw new Error("전사용 OpenAI 크레딧을 확인할 수 없어요. 이미 전사한 텍스트를 붙여넣을 수 있어요.");
+    const credits = await this.guard.credits();
+    if (!featureCredit(credits, "openai", feature)?.callable) throw new Error(explainUnavailableCredit(credits, feature));
     const audio = await this.audio(file);
     // The documented gpt-transcribe rate is $0.0045/min. Keep a conservative
     // $0.006/min local estimate rounded up, then settle from actual duration on success.
