@@ -29,10 +29,11 @@ import { getSourceBoardSchema, setSourceBoardSchema } from "../../../shared/sour
 import { decidePitchSchema, setPitchesSchema } from "../../../shared/topic-pitch";
 import { settingsPatchSchema } from "../../../entities/agent-session";
 import { getScheduleRunsInput, getSchedulesInput, runScheduleNowInput, setScheduleInput } from "../../../shared/scheduler";
+import { transcribeAudioInput, transcribeEpisodeInput } from "../../../shared/transcription";
 
 /** Operating rules shared by the MCP server and the `reels` CLI. */
 export const agentGuidance =
-  "Use get_app_state first, then get_project before editing. Respect unsaved UI changes and updatedAt revisions. Keep place guide, captions and cover independent. Preview the requested frame and inspect the actual image. Render jobs must reach terminal state before claiming completion. Do not retry uncertain writes automatically. Each project has one saved iCloud outbound folder. Delivery updates its managed files and keeps prior versions locally; do not create folders per version. Local copy is not upload completion. Photos originals stay untouched by default: Photos tools only read, and imports copy the original into app storage. Saved Photos capture lists (photos_catalog) keep reviewed dates and included/excluded choices across restarts; re-index a saved date before relying on its list for an export or move, because the current run is the only proof the assets still exist. Blog publication requests use the desktop editor or the private publish-blog CLI command to open Herdr. Photos deletion, moving originals and arbitrary shell execution are unavailable through these tools. Content prose stays in the content workspace.";
+  "Use get_app_state first, then get_project before editing. Respect unsaved UI changes and updatedAt revisions. Keep place guide, captions and cover independent. Preview the requested frame and inspect the actual image. Render jobs must reach terminal state before claiming completion. Do not retry uncertain writes automatically. Each project has one saved iCloud outbound folder. Delivery updates its managed files and keeps prior versions locally; do not create folders per version. Local copy is not upload completion. Photos originals stay untouched by default: Photos tools only read, and imports copy the original into app storage. Saved Photos capture lists (photos_catalog) keep reviewed dates and included/excluded choices across restarts; re-index a saved date before relying on its list for an export or move, because the current run is the only proof the assets still exist. Built-in audio/video transcription is available via reels_transcribe_audio (OpenAI gpt-transcribe API) and reels_transcribe_episode (local mlx_whisper + aligned OpenAI gpt-transcribe attached to a YouTube episode card); check readiness, key status, exclusiveSpend, and REELS_MEETING_API_ENABLED with reels_get_api_credits first. Blog publication requests use the desktop editor or the private publish-blog CLI command to open Herdr. Photos deletion, moving originals and arbitrary shell execution are unavailable through these tools. Content prose stays in the content workspace.";
 
 const id = z.string().uuid();
 const revision = z
@@ -527,6 +528,24 @@ export const toolDefinitions = {
       indexRunId: nativeID,
       assetId: nativeID,
     }),
+    readOnly: false,
+  },
+  reels_get_api_credits: {
+    description:
+      "Check the desktop app's shared OpenAI and Claude API credit status: configured official key readiness, balance observation, exclusiveSpend flag, 10% reserve floor, blocking reason (no-key, switch-off, shared-spend, no-observation, stale-observation, credit-expired, reserve-floor), and per-feature switch state including REELS_MEETING_API_ENABLED=1 for meeting-notes and episode-transcript transcription. Never returns API keys or makes network requests. Call this first to diagnose why OpenAI transcription is unavailable.",
+    input: z.strictObject({}),
+    readOnly: true,
+  },
+  reels_transcribe_audio: {
+    description:
+      "Transcribe a local audio or video file (.wav, .m4a, .mp3, .mp4, .mov, .m4v, .webm, .ogg, .flac, up to 2 hours) using Reels Dashboard's built-in OpenAI gpt-transcribe API pipeline. Extracts mono 16kHz audio locally with FFmpeg while stripping video, metadata and original filename, reserves and settles shared OpenAI API credit, and returns the transcript text. Requires an official OpenAI API key, a fresh credit observation with exclusiveSpend=true, >10% reserve, and REELS_MEETING_API_ENABLED=1 (check with reels_get_api_credits). Optional context provides proper-noun hints (first 180 chars sent); optional outputPath saves the transcript to a new file without overwriting existing files.",
+    input: transcribeAudioInput,
+    readOnly: false,
+  },
+  reels_transcribe_episode: {
+    description:
+      "Transcribe a YouTube episode card's source video (.mov, .mp4, .m4v) using local mlx_whisper for word-level timestamps (transcript.json, words.json, transcript.md) plus OpenAI gpt-transcribe aligned onto those word timestamps (transcript.api.json, transcript.api.md) when OpenAI credit and REELS_MEETING_API_ENABLED=1 are ready, and attach the generated files to the episode card. Reuses per-version cached transcripts and never overwrites existing files. If sourcePath is omitted, uses the single linked video footage on the card; if workDirectory is omitted, infers EPxx/work from EPxx/source. Note: long videos may exceed the 180s MCP/CLI call timeout while continuing in the app; re-calling reuses cached results.",
+    input: transcribeEpisodeInput,
     readOnly: false,
   },
 } as const;

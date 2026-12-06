@@ -6,7 +6,7 @@ import { EditsAutomation } from "../features/edits-automation";
 import { EditsNativeClient } from "./edits-native";
 import { EditsFinalShare } from "./edits-final-share";
 import { EditsShareSession } from "./edits-share-session";
-import { watch as watchFiles } from "node:fs";
+import { constants as fsConstants, watch as watchFiles } from "node:fs";
 import { CoverPreferencesStore } from "../shared/lib/cover-preferences";
 import { PlanningStore } from "../shared/lib/planning-store";
 import { AutopilotStore, processAlive, processStartTime } from "../shared/lib/autopilot-store";
@@ -48,8 +48,10 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
   appendFile,
+  lstat,
   mkdir,
   mkdtemp,
+  open as openFile,
   readFile,
   realpath,
   writeFile,
@@ -851,6 +853,9 @@ async function awaitReady() {
   handle("apiCredits:list", () => creditGuard.credits());
   handle("apiCredits:record", (input: unknown) => creditGuard.recordObservation(apiCreditObservationInput.parse(input)));
   const meeting = new MeetingNotes(creditGuard);
+  let runEpisodeTranscriptionForAgent:
+    | import("../shared/transcription").TranscriptionPort["transcribeEpisode"]
+    | undefined;
   if (!fixture && process.platform === "darwin") {
     let transcribingEpisode = false;
     // QA only (`tests/electron/episode-api-transcript.spec.ts`): the file holds what OpenAI
@@ -863,28 +868,44 @@ async function awaitReady() {
           return { provider: "openai" as const, text: (await readFile(apiFixture, "utf8")).trim() };
         }
       : (file: string, context: string) => meeting.transcribe(file, context, "episode-transcript");
-    handle("episodeTranscription:run", async (id: string, linkedSource?: string) => {
+    const executeEpisodeTranscription = async (options: {
+      id: string;
+      linkedSource?: string;
+      sourcePath?: string;
+      workDirectory?: string;
+      interactive: boolean;
+    }) => {
       agentSession.assertWritable();
       if (transcribingEpisode) throw new Error("다른 회차 원본을 전사 중이에요.");
       transcribingEpisode = true;
       activeOperations++;
       try {
-        const project = (await store.load()).projects.find(p => p.id === id);
+        const project = (await store.load()).projects.find(p => p.id === options.id);
         if (!project || !isYoutubeEpisode(project)) throw new Error("유튜브 회차 카드를 선택해 주세요.");
         let source: string;
-        if (linkedSource !== undefined) {
-          const checked = await contentLibrary.resolveMedia(id, linkedSource);
+        if (options.linkedSource !== undefined) {
+          const checked = await contentLibrary.resolveMedia(options.id, options.linkedSource);
           if (checked.role !== "footage" || !checked.info.isFile()) throw new Error("연결된 촬영 원본을 선택해 주세요.");
           source = checked.path;
-        } else {
+        } else if (options.sourcePath !== undefined) {
+          source = await realpath(options.sourcePath);
+        } else if (options.interactive) {
           const picked = await dialog.showOpenDialog(window, { title: "회차에 연결하고 전사할 촬영 원본",
             properties: ["openFile"], filters: [{ name: "촬영 영상", extensions: ["mov", "mp4", "m4v"] }] });
           if (picked.canceled || !picked.filePaths[0]) return null;
           source = await realpath(picked.filePaths[0]);
+        } else {
+          const videos = (project.resources ?? []).filter(r => r.role === "footage" && isEpisodeVideo(r.path));
+          if (videos.length === 0) throw new Error("이 회차 카드에 연결된 영상 원본이 없어요. sourcePath를 지정하거나 원본을 먼저 연결해 주세요.");
+          if (videos.length > 1) throw new Error("이 회차 카드에 영상 원본이 여러 개예요. sourcePath를 지정해 주세요.");
+          source = await realpath(videos[0].path);
         }
         if (!isEpisodeVideo(source)) throw new Error("MOV, MP4 또는 M4V 촬영 원본을 선택해 주세요.");
-        let directory = episodeWorkDir(source);
+        let directory = options.workDirectory ? await realpath(options.workDirectory) : episodeWorkDir(source);
         if (!directory) {
+          if (!options.interactive) {
+            throw new Error("작업 폴더를 자동으로 찾을 수 없어요(EPxx/source 구조가 아님). workDirectory를 지정해 주세요.");
+          }
           const picked = await dialog.showOpenDialog(window, { title: "이 회차의 전사 결과를 저장할 작업 폴더",
             defaultPath: path.dirname(source), properties: ["openDirectory", "createDirectory"] });
           if (picked.canceled || !picked.filePaths[0]) return null;
@@ -896,7 +917,7 @@ async function awaitReady() {
           work: result.directory === directory ? directory : undefined,
           hint: "후라이윤 유튜브 토크. " + project.title, transcribe: transcribeSource });
         const dashboard = await store.update(current => {
-          const card = current.projects.find(p => p.id === id);
+          const card = current.projects.find(p => p.id === options.id);
           if (!card) throw new Error("전사 중 회차 카드가 삭제됐어요. 결과는 작업 폴더에 저장했어요.");
           const resources = card.resources ??= [];
           const file = path.basename(source);
@@ -910,8 +931,38 @@ async function awaitReady() {
           return current;
         });
         emit("dashboard:changed", dashboard);
-        return { directory: result.directory, reused: result.reused, api };
+        return {
+          projectId: options.id,
+          sourcePath: source,
+          directory: result.directory,
+          reused: result.reused,
+          files: episodeFiles.map(name => path.join(result.directory, name)),
+          api: api.status === "skipped"
+            ? api
+            : { ...api, files: apiFiles.map(name => path.join(api.directory, name)) },
+        };
       } finally { transcribingEpisode = false; activeOperations--; }
+    };
+    runEpisodeTranscriptionForAgent = async (input) => {
+      const outcome = await shutdown.track(() => executeEpisodeTranscription({
+        id: input.projectId,
+        sourcePath: input.sourcePath,
+        workDirectory: input.workDirectory,
+        interactive: false,
+      }));
+      if (!outcome) throw new Error("회차 전사가 취소됐어요.");
+      return outcome;
+    };
+    handle("episodeTranscription:run", async (id: string, linkedSource?: string) => {
+      const outcome = await executeEpisodeTranscription({ id, linkedSource, interactive: true });
+      if (!outcome) return null;
+      return {
+        directory: outcome.directory,
+        reused: outcome.reused,
+        api: outcome.api.status === "skipped"
+          ? outcome.api
+          : { status: outcome.api.status, directory: outcome.api.directory },
+      };
     });
     const notesRoot = path.join(os.homedir(), "Library/Group Containers/group.com.apple.notes");
     const notesOutput = path.join(root, "call-shorts-notes");
@@ -1661,6 +1712,39 @@ async function awaitReady() {
         set: (input) => scheduler!.setSchedule(input),
         runNow: (input) => scheduler!.runNow(input),
         runs: (input) => scheduler!.runs(input),
+      },
+      transcription: {
+        credits: () => creditGuard.credits(),
+        transcribeAudio: (input) => shutdown.track(async () => {
+          if (input.outputPath) {
+            const exists = await lstat(input.outputPath).then(() => true, () => false);
+            if (exists) throw new Error("outputPath에 이미 파일이 있어요. 기존 파일은 덮어쓰지 않아요.");
+          }
+          const result = await meeting.transcribe(
+            input.filePath,
+            input.context ?? "",
+            input.feature ?? "meeting-notes",
+          );
+          if (!input.outputPath) return result;
+          const handle = await openFile(
+            input.outputPath,
+            fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_NOFOLLOW,
+            0o600,
+          );
+          try {
+            await handle.writeFile(result.text + "\n", "utf8");
+            await handle.sync();
+          } finally {
+            await handle.close();
+          }
+          return { ...result, outputPath: input.outputPath };
+        }),
+        transcribeEpisode: async (input) => {
+          if (!runEpisodeTranscriptionForAgent) {
+            throw new Error("유튜브 회차 전사는 macOS 데스크톱 앱에서만 지원해요.");
+          }
+          return runEpisodeTranscriptionForAgent(input);
+        },
       },
       preview: async (project, time, kind) => {
         const artifact = await editorService.previewArtifact(

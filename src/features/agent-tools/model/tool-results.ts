@@ -39,6 +39,8 @@ export const toolAnnotations: Partial<Record<ToolName, { destructive?: boolean; 
   reels_extract_blog_reference: { openWorld: true },
   reels_run_schedule_now: { openWorld: true },
   reels_publish_blog: { openWorld: true },
+  reels_transcribe_audio: { openWorld: true },
+  reels_transcribe_episode: { openWorld: true },
 };
 
 export const imageResultOf = (name: string): ImageResult | undefined =>

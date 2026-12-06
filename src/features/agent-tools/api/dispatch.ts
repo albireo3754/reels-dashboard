@@ -90,6 +90,7 @@ export interface AgentPorts {
     runNow(input: unknown): Promise<unknown>;
     runs(input: unknown): Promise<unknown>;
   };
+  transcription?: import("../../../shared/transcription").TranscriptionPort;
   analysisSelection?: import("../../../shared/analysis-selection").SelectionPort;
   analysis?: Pick<import("../../../shared/media-analysis").AnalysisBridge, "providers" | "start" | "search" | "correct">;
   editor: AgentEditorPort;
@@ -132,7 +133,7 @@ export interface AgentPorts {
 }
 export function createAgentDispatch(ports: AgentPorts) {
   const { editor, session } = ports;
-  const port = <K extends "youtubeMetrics" | "instagramInsights" | "planning" | "coverPreferences" | "icloud" | "downloads" | "blog" | "blogComments" | "scheduler" | "analysis" | "analysisSelection" | "photosCatalog">(
+  const port = <K extends "youtubeMetrics" | "instagramInsights" | "planning" | "coverPreferences" | "icloud" | "downloads" | "blog" | "blogComments" | "scheduler" | "transcription" | "analysis" | "analysisSelection" | "photosCatalog">(
     name: K,
   ): NonNullable<AgentPorts[K]> => {
     const value = ports[name];
@@ -481,6 +482,13 @@ export function createAgentDispatch(ports: AgentPorts) {
           indexRunID: input.indexRunId,
           assetID: input.assetId,
         });
+      case "reels_get_api_credits":
+        return { credits: await port("transcription").credits() };
+      case "reels_transcribe_audio":
+        return port("transcription").transcribeAudio(input);
+      case "reels_transcribe_episode":
+        session.assertWritable();
+        return port("transcription").transcribeEpisode(input);
     }
   };
 }
