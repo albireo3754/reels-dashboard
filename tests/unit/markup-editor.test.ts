@@ -36,6 +36,22 @@ test("markup editor saves AST, preserves mark roles, merges outside edits and se
     assert.match(await readFile(config.canon,"utf8"),/Still saved/);assert.doesNotMatch(await readFile(config.canon,"utf8"),/Invalid/);
   }finally{await rm(root,{recursive:true,force:true});}
 });
+test("markup editor opens a manuscript whose layout file does not exist yet and writes it on save",async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),"markup-no-layout-"));
+  try{
+    const config=await markupFixture(root);
+    await rm(path.dirname(config.layout),{recursive:true});
+    const store=new MarkupStore(config);
+    const d=await store.load();
+    assert.equal(d.paragraphs.length,2);
+    assert.ok(d.warnings?.some(w=>w.includes("smarteditor-draft-layout.html")),"tells the layout is missing");
+    assert.match(await store.frame(),/data-tid="P1"/);
+    await store.save({revision:d.revision,edits:[{id:"P1",source:d.paragraphs[0].source+" saved"}]});
+    const layout=await readFile(config.layout,"utf8");
+    assert.match(layout,/saved/);assert.match(layout,/<main><article/);
+    assert.ok(!(await store.load()).warnings?.some(w=>w.includes("smarteditor-draft-layout.html")));
+  }finally{await rm(root,{recursive:true,force:true});}
+});
 test("markup HTTP serves editable frame and enforces origin on saves",async()=>{
   const root=await mkdtemp(path.join(os.tmpdir(),"markup-http-"));let server;
   try{
