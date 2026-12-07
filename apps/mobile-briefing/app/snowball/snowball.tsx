@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { SnowballData } from '../../lib/snowball-data';
+import type { AdpostExperiment, AdpostPlaybook, SnowballData } from '../../lib/snowball-data';
 
 const tabs = [
   { id: 'next', label: '원띵', heading: '지금 집중할 한 가지' },
@@ -31,11 +31,72 @@ const linkStatus: Record<string, string> = {
   working: '작동', broken: '끊김', partial: '일부 작동', unmeasured: '측정 전', 'separated-by-design': '의도적 분리',
 };
 
+function ExperimentCard({ experiment }: { experiment: AdpostExperiment }) {
+  const compactFields = [
+    ['바꿀 변수', experiment.singleVariable],
+    ['1차 지표', experiment.primaryMetric],
+    ['기간', experiment.duration],
+    ['사용자 시간', experiment.userMinutes],
+  ];
+  return <details className="snow-section snow-experiment" data-experiment-id={experiment.id}>
+    <summary id={'summary-' + experiment.id}>
+      <span className="snow-experiment-meta">순서 {experiment.order} · {experiment.id} · {experiment.category}</span>
+      <strong>{experiment.title}</strong>
+      <span className="snow-experiment-fields">
+        {compactFields.map(([label, value]) => <span key={label}><b>{label}</b> {value}</span>)}
+      </span>
+    </summary>
+    <div className="snow-section-body">
+      <Facts rows={[
+        ['검증할 가설', experiment.hypothesis], ['근거', experiment.evidenceGrade],
+        ['대조 조건', experiment.control], ['원고 적용 위치', experiment.targetAndV3Hook],
+        ['보조 지표', experiment.secondaryMetric], ['Pass', experiment.passRule],
+        ['Fail · 원복', experiment.failRollbackRule], ['안전장치', experiment.riskGuardrail],
+      ]} />
+    </div>
+  </details>;
+}
+
+function AdpostStrategy({ playbook }: { playbook: AdpostPlaybook }) {
+  return <section className="snow-adpost" aria-labelledby="adpost-heading">
+    <h3 id="adpost-heading">애드포스트 활용 &amp; 순차 실험 (C1-R1)</h3>
+    <p>{playbook.summary.headline}</p>
+    <p className="snow-expectation"><strong>현실 기대치</strong>{playbook.summary.expectation}</p>
+    <div className="snow-rule-groups">
+      <Section title={`공식 규칙 TOP ${playbook.officialRulesTop5.length}`}><List items={playbook.officialRulesTop5} /></Section>
+      <Section title={`절대 금지 TOP ${playbook.hardBansTop5.length}`}><List items={playbook.hardBansTop5} /></Section>
+    </div>
+    <Section title="승인 직후 1회 점검과 안전장치">
+      <p>{playbook.summary.biggestRisk}</p>
+      {playbook.setupChecklist.map(check => <Card key={check.id} title={check.item} meta={check.id}>
+        <Facts rows={[['담당', check.owner], ['시점', check.timing], ['상태', check.status], ['조치', check.note]]} />
+      </Card>)}
+    </Section>
+    <Section title="바로 적용할 팁">
+      {playbook.immediateSafeTips.map(tip => <Card key={tip.title} title={tip.title} meta={tip.grade}><p>{tip.detail}</p></Card>)}
+    </Section>
+    <h4>하나씩 테스트할 가설 백로그</h4>
+    <p>{playbook.summary.measurementReality}</p>
+    <div className="snow-experiments">{playbook.experiments.map(experiment =>
+      <ExperimentCard key={experiment.id} experiment={experiment} />)}</div>
+    <Section title="공식 확장 상품 (C1-ext)">
+      {playbook.officialExtensions.map(item => <Card key={item.name} title={item.name}>
+        <Facts rows={[['적합성', item.fitForRosy], ['조건', item.terms], ['다음 행동', item.nextStep]]} />
+      </Card>)}
+    </Section>
+    <Section title="걸러낸 미신과 금지 실험">
+      {playbook.mythsRejected.map(item => <Card key={item.myth} title={item.myth}><p>{item.whyRejected}</p></Card>)}
+    </Section>
+  </section>;
+}
+
 function OneThing({ data }: { data: SnowballData }) {
   const one = data.oneThing;
   const next = one.nextOneThing;
   return <>
-    <div className="snow-lead"><small>합의된 병목</small><h3>{data.agreedBottleneck.name}</h3><p>{data.agreedBottleneck.summary}</p></div>
+    <div className="snow-lead"><small>합의된 병목</small><h3>{data.agreedBottleneck.name}</h3><p>{data.agreedBottleneck.summary}</p>
+      {data.adpostPlaybook && <a className="snow-adpost-link" href="#adpost-heading">애드포스트 실험 보기</a>}
+    </div>
     <Section title="최종 원띵과 조건부 2순위">
       <Card title={next.title} meta="최종 원띵"><p>{data.priorities.next}</p><p>{next.subtitle}</p><p>{one.executiveSummary}</p>
         <h5>지금 시작하는 이유</h5><List items={next.whyNow} /><h5>실행 순서</h5><p>{next.mechanism}</p>
@@ -60,6 +121,7 @@ function OneThing({ data }: { data: SnowballData }) {
     <Section title={'안 할 일 · ' + one.notToDoCorrected.length + '건'}>{one.notToDoCorrected.map(stop => <Card key={stop.item} title={stop.item}>
       <Facts rows={[[ '보류 이유', stop.why ], [ '재개 조건', stop.resumeCondition ], [ '재검토일', stop.reviewDate ]]} /></Card>)}</Section>
     <Section title={'미확인 지표 · ' + one.unknownMetrics.length + '개'}><List items={one.unknownMetrics} /></Section>
+    {data.adpostPlaybook && <AdpostStrategy playbook={data.adpostPlaybook} />}
   </>;
 }
 

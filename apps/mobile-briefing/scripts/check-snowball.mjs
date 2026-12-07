@@ -11,6 +11,47 @@ const signIn = new URL(guest.headers.get('location'), origin);
 assert.equal(signIn.pathname, '/signin-with-chatgpt');
 assert.equal(signIn.searchParams.get('return_to'), '/snowball');
 
+async function checkPlaybook(page, edition, width) {
+  const section = page.getByRole('region', { name: '애드포스트 활용 & 순차 실험 (C1-R1)' });
+  const playbook = edition.adpostPlaybook;
+  if (!playbook) {
+    assert.equal(await section.count(), 0);
+    return;
+  }
+
+  await page.getByRole('link', { name: '애드포스트 실험 보기' }).click();
+  await section.waitFor();
+  const cards = section.locator('details[data-experiment-id]');
+  assert.deepEqual(await cards.evaluateAll(nodes => nodes.map(n => n.dataset.experimentId)),
+    playbook.experiments.map(item => item.id));
+  for (const [index, experiment] of playbook.experiments.entries()) {
+    const card = cards.nth(index);
+    const summary = card.locator('summary');
+    const compact = (await summary.innerText()).replace(/\s+/g, ' ');
+    for (const field of ['id', 'title', 'category', 'singleVariable', 'primaryMetric', 'duration', 'userMinutes']) {
+      assert.ok(compact.includes(experiment[field].replace(/\s+/g, ' ')), 'Missing experiment summary field: ' + field);
+    }
+    assert.equal(await card.evaluate(node => node.open), false);
+    await summary.click();
+    const expanded = (await card.innerText()).replace(/\s+/g, ' ');
+    for (const field of ['hypothesis', 'evidenceGrade', 'control', 'targetAndV3Hook', 'passRule', 'failRollbackRule', 'riskGuardrail']) {
+      assert.ok(expanded.includes(experiment[field].replace(/\s+/g, ' ')), 'Missing experiment detail: ' + field);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
+    await summary.click();
+  }
+  if (width === 390) {
+    await section.locator('summary').filter({ hasText: '공식 규칙 TOP' }).click();
+    await cards.first().locator('summary').click();
+    // Capture the rules and first experiment together, without the rest of the backlog.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const area = await section.boundingBox();
+    const card = await cards.first().boundingBox();
+    await page.screenshot({ path: 'artifacts/snowball/site-snowball-adpost-390.png', fullPage: true,
+      clip: { x: 0, y: Math.floor(area.y), width, height: Math.ceil(card.y + card.height - area.y) } });
+  }
+}
+
 const editionFile = new URL('../lib/private/snowball.json', import.meta.url);
 let edition;
 try {
@@ -55,6 +96,7 @@ try {
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
       if (label === '원띵') {
         await page.screenshot({ path: `artifacts/snowball/site-snowball-${width}.png` });
+        await checkPlaybook(page, edition, width);
       }
       // Expand disclosures to test the longest rows at the actual device width.
       await panel.locator('details').evaluateAll(nodes => nodes.forEach(node => { node.open = true; }));
@@ -63,6 +105,11 @@ try {
         ...edition.oneThing.scoredCandidates.map(row => row.title),
         ...edition.oneThing.notToDoCorrected.map(row => row.resumeCondition),
         ...edition.oneThing.unknownMetrics,
+        ...(edition.adpostPlaybook?.officialRulesTop5 ?? []),
+        ...(edition.adpostPlaybook?.hardBansTop5 ?? []),
+        ...(edition.adpostPlaybook?.setupChecklist.map(row => row.item) ?? []),
+        ...(edition.adpostPlaybook?.officialExtensions.map(row => row.name) ?? []),
+        ...(edition.adpostPlaybook?.mythsRejected.map(row => row.myth) ?? []),
       ] : label === '문샷' ? [
         ...edition.moonshot.hypotheses.map(row => row.verdict),
         ...edition.moonshot.topMoonshot.corrections,

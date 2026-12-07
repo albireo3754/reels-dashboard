@@ -90,3 +90,21 @@
   .snow-priorities div { padding: .7rem; }
 }
 @media (max-height: 520px) { .snow-priorities { position: static; } }
+
+.snow-adpost-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--snow-forest); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+.snow-adpost { margin-top: 1.6rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.snow-adpost > h3 { scroll-margin-top: 10rem; font-size: clamp(1.25rem, 2.4vw, 1.6rem); }
+.snow-adpost > h4 { margin: 1.5rem 0 .25rem; font-size: 1.125rem; }
+.snow-adpost > p { margin: .5rem 0 .75rem; }
+.snow-adpost .snow-expectation { padding: .75rem 1rem; border-radius: .75rem; background: #e7eee5; color: #2d4835; }
+.snow-expectation strong { display: block; margin-bottom: .18rem; font-size: .875rem; }
+.snow-experiments { margin: 1rem 0; }
+.snow-experiment-meta { color: var(--snow-forest); font-size: .875rem; }
+.snow-experiment summary > strong { display: block; margin: .25rem 0 .5rem; }
+.snow-experiment-fields { display: grid; gap: .25rem; font-weight: 400; }
+.snow-experiment-fields > span { display: grid; grid-template-columns: 5.4rem minmax(0, 1fr); gap: .5rem; }
+.snow-experiment-fields b { color: var(--snow-subtle); font-size: .875rem; }
+.snow-experiment[open] .snow-section-body { border-top: 1px solid var(--line); padding-top: .25rem; }
+@media (min-width: 700px) {
+  .snow-rule-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: .5rem; }
+}

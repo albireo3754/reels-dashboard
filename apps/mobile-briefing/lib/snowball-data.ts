@@ -212,6 +212,38 @@ export type ChecklistAction = {
   title: string;
 };
 
+export type AdpostExperiment = {
+  id: string;
+  order: number;
+  title: string;
+  category: string;
+  evidenceGrade: string;
+  hypothesis: string;
+  singleVariable: string;
+  control: string;
+  targetAndV3Hook: string;
+  primaryMetric: string;
+  secondaryMetric: string;
+  duration: string;
+  passRule: string;
+  failRollbackRule: string;
+  userMinutes: string;
+  riskGuardrail: string;
+};
+
+export type AdpostPlaybook = {
+  meta: { version: string; author: string; sources: string[]; privacyNote: string };
+  summary: { headline: string; expectation: string; measurementReality: string; biggestRisk: string };
+  officialRulesTop5: string[];
+  hardBansTop5: string[];
+  setupChecklist: { id: string; item: string; owner: string; timing: string; status: string; note: string }[];
+  immediateSafeTips: { title: string; detail: string; grade: string }[];
+  experiments: AdpostExperiment[];
+  mythsRejected: { myth: string; whyRejected: string }[];
+  officialExtensions: { name: string; fitForRosy: string; terms: string; nextStep: string }[];
+  checklistPatch: { action: string; label: string; owner: string; detail: string }[];
+};
+
 export type SnowballData = {
   edition: string;
   generatedAt: string;
@@ -223,6 +255,7 @@ export type SnowballData = {
   moonshot: Moonshot;
   methodology: Methodology;
   actions: ChecklistAction[];
+  adpostPlaybook?: AdpostPlaybook;
 };
 
 // The private Sites repository owns this edition. Public checkouts have no strategy data.
