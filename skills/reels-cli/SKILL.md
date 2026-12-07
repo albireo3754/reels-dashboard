@@ -41,7 +41,7 @@ Commands that work without the app: `prepare-media`, `report`, `autopilot`, `blo
 
 ## Discover
 
-- `reels tools [--group <id>]`: every tool with its command, read-only flag, summary and group. The groups are `editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights` and `scheduler`.
+- `reels tools [--group <id>]`: every tool with its command, read-only flag, summary and group. The groups are `editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription` and `scheduler`.
 - `reels tools <name>`: input schema, generated flags, an example. Read it before calling a tool the first time; do not guess field names (`get-slowmo-job` takes `--job-id`, not `--id`).
 - A tool can be named `reels_get_project`, `get_project` or `get-project`. Flags come from the schema: `expectedUpdatedAt` is `--expected-updated-at`. Objects and arrays take JSON. A value starting with a dash needs `=`. For a whole input use `--input <json|->` or `--input-file <path>`, one input source only.
 
