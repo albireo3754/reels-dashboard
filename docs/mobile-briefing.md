@@ -99,7 +99,7 @@ node --import tsx --test tests/unit/mobile-preview.test.ts tests/unit/local-obje
 
 ## 카드에 올린 현재 검토본
 
-`reels briefing-draft put --content-id <기존-ID> --video <영상> --cover <표지> --copy-file <문안>`으로 한 카드의 검토본을 올린다. 표지와 문안은 생략할 수 있다. `reels briefing-draft status --content-id <ID>`로 revision과 카드 링크를 확인한다. 로그인한 소유자가 링크를 열면 **현재 검토본**에서 영상·표지·문안을 볼 수 있다. 재생은 사용자가 시작한다.
+`reels briefing-draft put --project-id <기존-ID> --video <영상> --cover <표지> --copy-file <문안>`으로 한 카드의 검토본을 올린다. 표지와 문안은 생략할 수 있다. `reels briefing-draft status --project-id <ID>`로 revision과 카드 링크를 확인한다. 로그인한 소유자가 링크를 열면 **현재 검토본**에서 영상·표지·문안을 볼 수 있다. 재생은 사용자가 시작한다.
 
 Mac CLI가 기존 브리지 인증으로 최신 완료 스냅샷의 콘텐츠 카드를 지정한다. 영상(MP4, 최대 32 MiB), 표지(JPEG·PNG·WebP, 2 MiB), 문안(UTF-8, 64 KiB)을 기존 R2 버킷에 카드별 단일 객체로 저장한다. 같은 내용은 같은 SHA-256 revision으로 확인하며, 교체 시 이전 revision이 일치해야 한다. 카드 상세를 열 때만 문안을 조회하고 영상은 재생 시 HTTP Range로 읽는다. 업로드가 끝난 검토본은 Mac이 오프라인이어도 재생된다. 이 경로는 원본 열기와 Mac의 미리보기 작업 큐 플래그를 사용하지 않는다.
 
