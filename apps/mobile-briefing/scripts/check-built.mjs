@@ -51,6 +51,7 @@ try {
   };
   for (const args of [
     ["check-monitor.mjs"],
+    ["check-snowball.mjs"],
     ["check-snapshot-contract.mjs"],
     ["check-topics.mjs"],
     ["check-source-board.mjs", origin],
