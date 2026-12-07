@@ -5,7 +5,9 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {hash} from '../../packages/icloud-object-sdk/index.mjs';
 
-export const PREVIEW_PRESET = 'h264-540-v1';
+import {PREVIEW_PRESET} from './preview-preset.mjs';
+
+export {PREVIEW_PRESET};
 export const MAX_RANGE_BYTES = 2 * 1024 * 1024;
 const MAX_PREVIEW_MS = 120_000;
 const MAX_RANGE_MS = 8_000;
