@@ -1,5 +1,6 @@
 import { bridgeConnected, revisionState, workflowSnapshotVersion } from "@briefing/model";
 import { env } from 'cloudflare:workers';
+import { handleDraft, isDraftRequest } from './drafts';
 import { snapshotSchema } from './contracts';
 import { acceptPreviewResult, listPreviewJobs, previewMedia, previewStatus, reapExpiredPreviews } from './previews';
 import { acceptMediaJob, mediaState, readMedia, reapExpiredMedia } from './media';
@@ -76,6 +77,7 @@ export async function handleApi(req:Request){
  const url=new URL(req.url),p=url.pathname;
  if(p.startsWith('/api/bridge/')){
   if(!service(req))return json({error:'UNAUTHORIZED'},401);
+  if(isDraftRequest(req))return await handleDraft(req,db(),E().BUCKET);
   if(p==='/api/bridge/snapshot'&&req.method==='PUT')return ingest(req);
   if(p==='/api/bridge/heartbeat'&&req.method==='POST'){
    const readiness=await heartbeatReadiness(req);if(!readiness.ok)return json({error:readiness.error},readiness.status);
@@ -114,6 +116,7 @@ export async function handleApi(req:Request){
  if(p==='/api/whoami'&&req.method==='GET')return whoami(req,E());
  if(p==='/api/instructions'||p.startsWith('/api/instructions/')){const r=await handleInstructions(req,E(),db(),p);if(r)return r;}
  if(!readable(req))return json({error:'UNAUTHORIZED'},401);
+ if(isDraftRequest(req))return await handleDraft(req,db(),E().BUCKET);
  if(p==='/api/briefing'&&req.method==='GET'){
   // Read the pointer, its content and its assets in the same database transaction.
   // A promotion/cleanup between separate SELECTs must not produce a partial view.
