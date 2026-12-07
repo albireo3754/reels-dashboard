@@ -31,3 +31,6 @@ dist-cli/
 *.db
 *.p12
 *.mobileprovision
+
+# Private strategy editions live only in the authenticated Sites source.
+/apps/mobile-briefing/lib/private/

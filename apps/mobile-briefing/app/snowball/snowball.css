@@ -1,0 +1,92 @@
+.snow-shell {
+  --snow-forest: #315744;
+  --snow-subtle: #526055;
+  max-width: 63rem;
+  margin: auto;
+  padding: 0 clamp(1rem, 4vw, 2.5rem) 4rem;
+  font-size: 1rem;
+  line-height: 1.6;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.snow-shell *, .snow-shell *::before, .snow-shell *::after { min-width: 0; }
+.snow-header { padding: 1rem 0; }
+.snow-meta, .snow-check-head, .snow-score { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.snow-meta { border-bottom: 1px solid var(--line); margin-bottom: 1rem; color: var(--snow-subtle); font-size: .875rem; }
+.snow-meta a { display: inline-flex; align-items: center; min-height: 44px; color: var(--snow-forest); font-weight: 600; }
+.snow-header h1 { font-size: clamp(2rem, 5vw, 3.1rem); }
+.snow-header p { color: var(--snow-subtle); margin-top: .2rem; }
+.snow-signals { margin: .2rem 0 .45rem; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.snow-signals li { border: 1px solid var(--line); border-radius: .75rem; background: var(--paper); padding: .65rem .75rem; }
+.snow-signals li > * { display: block; }
+.snow-signals li > strong { display: flex; gap: .35rem; align-items: center; color: #815b20; font-size: .875rem; }
+.snow-signals li i { width: .5rem; height: .5rem; border-radius: 50%; background: #ae812e; }
+.snow-signals li[data-state=go] strong { color: var(--snow-forest); }
+.snow-signals li[data-state=go] i { background: #4b805b; }
+.snow-signals li[data-state=kill] strong { color: #8b384b; }
+.snow-signals li[data-state=kill] i { background: #a13b53; }
+.snow-signals li span { margin: .15rem 0; font-size: .875rem; font-weight: 600; }
+.snow-signals li small { color: var(--snow-subtle); font-size: .8125rem; }
+.snow-priorities {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem;
+  position: sticky; top: 0; z-index: 2; padding: .45rem 0; background: var(--bg);
+}
+.snow-priorities div { background: #e7eee5; color: #2d4835; padding: .9rem 1rem; border-radius: .75rem; }
+.snow-priorities div + div { background: #f3e4e3; color: #773f49; }
+.snow-priorities small, .snow-card small, .snow-checks small, .snow-lead small { display: block; font-size: .875rem; }
+.snow-priorities strong { display: block; margin-top: .25rem; font-size: clamp(1rem, 2vw, 1.35rem); line-height: 1.45; }
+.snow-main { padding-top: .5rem; }
+.snow-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.snow-tabs button { min-height: 48px; padding: .5rem .125rem; border-bottom: 3px solid transparent; color: #5a6359; font-size: .9375rem; }
+.snow-tabs [aria-selected=true] { border-color: var(--snow-forest); color: var(--snow-forest); font-weight: 700; }
+.snow-main h2 { margin: 1.55rem 0 .85rem; font-size: clamp(1.375rem, 3vw, 1.75rem); }
+.snow-main h3 { font-size: 1.175rem; line-height: 1.5; }
+.snow-main h4 { margin: 0; font-size: 1.05rem; }
+.snow-main h5 { font-size: .9375rem; margin: .95rem 0 .25rem; }
+.snow-section, .snow-prompt, .snow-checks, .snow-lead { border: 1px solid var(--line); border-radius: .85rem; background: var(--paper); }
+.snow-lead { border-inline-start: .28rem solid var(--snow-forest); padding: .9rem 1rem; margin-bottom: 1rem; }
+.snow-lead p, .snow-prompt p, .snow-card p { color: var(--snow-subtle); margin-top: .4rem; }
+.snow-lead small, .snow-card small, .snow-checks small { color: var(--snow-forest); }
+.snow-section { margin-bottom: .5rem; }
+.snow-section summary, .snow-prompt summary { cursor: pointer; padding: .85rem 1rem; min-height: 44px; font-weight: 600; }
+.snow-section summary::marker, .snow-prompt summary::marker { color: var(--snow-forest); }
+.snow-section-body { padding: 0 1rem .75rem; }
+.snow-section-body > p { margin: .25rem 0 .75rem; }
+.snow-card { padding: 1rem 0; border-top: 1px solid var(--line); }
+.snow-card:last-child { padding-bottom: .35rem; }
+.snow-facts { margin: .65rem 0 0; }
+.snow-facts div { display: grid; grid-template-columns: minmax(4.25rem, 17%) 1fr; gap: .75rem; margin-top: .5rem; }
+.snow-facts dt { color: var(--snow-subtle); font-size: .875rem; padding-top: .1rem; }
+.snow-facts dd { margin: 0; }
+.snow-list { margin: .5rem 0 .1rem; padding-inline-start: 1.15rem; }
+.snow-list li + li { margin-top: .45rem; }
+.snow-score { justify-content: start; flex-wrap: wrap; margin-top: .5rem; color: var(--snow-forest); }
+.snow-score strong { font-size: 1.25rem; }
+.snow-score span { font-size: .875rem; }
+.snow-prompt, .snow-checks { margin: .75rem 0; padding: 1rem; }
+.snow-prompt label { display: block; margin-top: .7rem; font-size: .875rem; }
+.snow-prompt select {
+  width: 100%; max-width: 100%; min-height: 44px; margin: .25rem 0; padding: .5rem .65rem;
+  font: inherit; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: .5rem;
+}
+.snow-prompt p { margin-bottom: .75rem; }
+.snow-prompt details { margin-top: .65rem; }
+.snow-prompt summary { padding: .6rem 0; }
+.snow-prompt pre { padding: .9rem; background: var(--bg); white-space: pre-wrap; word-break: break-word; font: inherit; }
+.snow-prompt button, .snow-check-head button { min-height: 44px; border-radius: .55rem; padding: .5rem .9rem; font-weight: 600; }
+.snow-prompt button { background: var(--snow-forest); color: #fff; }
+.snow-check-head button { background: #ebeee7; }
+.snow-checks label { display: flex; align-items: center; gap: .875rem; padding: 1rem 0; border-top: 1px solid var(--line); cursor: pointer; }
+.snow-checks label:first-of-type { margin-top: .75rem; }
+.snow-checks input { width: 1.25rem; height: 1.25rem; flex: none; accent-color: var(--snow-forest); }
+.snow-shell :is(button, input, select, summary, a):focus-visible { outline: 3px solid #a14c5a; outline-offset: 2px; }
+.snow-shell :is(button, input, select, summary, a) { scroll-margin-top: 10rem; }
+@media (max-width: 480px) {
+  .snow-header { padding: .5rem 0 .75rem; }
+  .snow-header p { font-size: .875rem; }
+  .snow-signals { gap: .3rem; }
+  .snow-signals li { padding: .55rem .5rem; }
+  .snow-priorities { gap: .3rem; }
+  .snow-priorities div { padding: .7rem; }
+}
+@media (max-height: 520px) { .snow-priorities { position: static; } }
