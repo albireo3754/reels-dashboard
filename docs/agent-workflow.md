@@ -31,7 +31,7 @@
 
 - **MCP(앱이 켜져 있을 때만)**: `http://127.0.0.1:4319/mcp`에 `reels_*` 도구, 같은 포트의 `/workflow/mcp`에 `reels_workflow_*`·`reels_form_*` 도구. 포트는 `REELS_MCP_PORT`, 실제 주소는 프로필의 `agent/mcp.json`에도 쓰인다. 앱을 닫으면 엔드포인트도 닫힌다([MCP](mcp-usage.md)).
 - **`reels` CLI**: MCP와 같은 도구 정의·같은 소켓을 쓰는 얇은 클라이언트다. 모든 MCP 도구가 `reels <tool-slug>`로 있고, `reels tools --group <id>`의 12개 그룹은 `editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `scheduler`다. 출력은 stdout JSON 한 줄, 쓰기 결과가 불확실하면 재시도하지 말고 상태를 먼저 읽는다([CLI](cli-usage.md)).
-- **앱 없이 되는 명령**: `reels report`, `reels autopilot`, `reels blog-outreach`, `reels store`, `reels warehouse`, `reels collect-instagram-insights`. 연결 문제는 `reels status`·`reels doctor`로 본다.
+- **앱 없이 되는 명령**: `reels report`, `reels autopilot`, `reels blog-outreach`, `reels briefing-draft`(카드의 웹 초안을 브리핑 사이트에 업로드, 카드 연결만 앱 필요), `reels store`, `reels warehouse`, `reels collect-instagram-insights`. 연결 문제는 `reels status`·`reels doctor`로 본다.
 - **에이전트 안내**: `reels help agent`가 공통 안내와 주제 목록이고, `reels help agent <topic>`이 직무별 안내다. 주제는 `analysis`, `autopilot`, `blog`, `blog-outreach`, `content`, `delivery`, `editing`, `edits`, `forms`, `insights`, `photos`, `scheduler`, `store`, `workflow`. 역할별로 읽을 주제는 [에이전트 역할](agent-roles.md)에 있다.
 - **워크플로**: YAML DSL(`workflows/`, [workflow-dsl](workflow-dsl.md))과 LangGraph 편집 워크플로([workflows](workflows.md), `npm run start:server`), 공통 입력폼(`npm run forms`, [shared-input-forms](shared-input-forms.md)). 대시보드 실행과 Codex 세션이 같은 폼·답변·결과를 쓴다.
 - **경계**: revision(`--expected-updated-at`·`--expected-revision`)과 `*_BUSY`가 두 에이전트의 덮어쓰기를 막는다. 게시·업로드·전송·`run-schedule-now` 같은 바깥 행동은 그 항목에 대한 사용자의 명시적 요청이 있을 때만 한다.

@@ -20,6 +20,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm --prefix apps/mobile-briefing run install:ci
       - run: npm run check:architecture
+      - run: node apps/mobile-briefing/scripts/snowball-test-edition.mjs
       - run: npm run build:site
       - working-directory: apps/mobile-briefing
         run: |
@@ -27,6 +28,7 @@ jobs:
           npx playwright install --with-deps chromium
           sudo apt-get update && sudo apt-get install -y ffmpeg
           npm run test:built
+          npm run test:card-draft
           npm run test:preview
   verify:
     runs-on: macos-15

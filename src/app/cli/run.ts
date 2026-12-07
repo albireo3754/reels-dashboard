@@ -48,6 +48,13 @@ import {
   blogOutreachValueWords,
   blogOutreachWords,
 } from "./blog-outreach";
+import {
+  briefingDraftCommand,
+  briefingDraftHelp,
+  briefingDraftUsage,
+  briefingDraftValueWords,
+  briefingDraftWords,
+} from "./briefing-draft";
 import { runtimeCheck, setupChecks, type Check } from "./doctor";
 import { reportCommand, reportHelp, reportOptions, reportUsage } from "./report";
 import { storeCommand, storeHelp, storeUsage, storeWords } from "./store";
@@ -938,7 +945,7 @@ Render:  reels start-render --project-id <id> --expected-updated-at <rev> --targ
 Resume:  reels get-render-job --job-id <id> --wait
 Any:     reels call <tool> --input - < input.json
 Copy:    reels prepare-media --list | reels prepare-media --help
-No app:  reels report | autopilot | blog-outreach | store | collect-instagram-insights   (each: --help)
+No app:  reels report | autopilot | blog-outreach | briefing-draft | store | collect-instagram-insights   (each: --help)
 Env:     REELS_USER_DATA selects the app profile.
 Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first.
 Agents: reels help agent (core guide and topic list), then reels help agent <topic> for your job.`;
@@ -1101,6 +1108,17 @@ const blogOutreachBuiltin = {
     return "exitCode" in result ? { data: null, exitCode: result.exitCode } : result;
   },
 } satisfies Builtin;
+const briefingDraftBuiltin = {
+  name: "briefing-draft",
+  usage: briefingDraftUsage,
+  help: briefingDraftHelp,
+  summary:
+    "Upload one card's web draft (video, cover, copy) to the mobile briefing site so it plays in the card's page, and link the files to that card. The upload works without the app.",
+  completions: briefingDraftWords,
+  completionValues: briefingDraftValueWords,
+  run: (args, { io, scope }) =>
+    briefingDraftCommand(args, { io, root: profileRoot(io) }, scope),
+} satisfies Builtin;
 const reportBuiltin = {
   name: "report",
   usage: reportUsage,
@@ -1230,6 +1248,7 @@ export const builtins: readonly Builtin[] = [
   collectInstagramCommand,
   autopilotBuiltin,
   blogOutreachBuiltin,
+  briefingDraftBuiltin,
   reportBuiltin,
   storeBuiltin,
   warehouseBuiltin,

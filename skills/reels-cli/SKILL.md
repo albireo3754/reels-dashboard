@@ -37,7 +37,7 @@ For warehouse-only analysis, use the [warehouse topic](topics/warehouse.md); app
 2. `reels doctor` when something is off: read-only checks of runtime, profile, app, the `~/.local/bin/reels` launcher and `PATH`, each with a `fix` the CLI never applies.
 3. `REELS_USER_DATA` selects the app profile. Leave it unset to use the app's normal profile; set it only when you were told to use another one.
 
-Commands that work without the app: `prepare-media`, `report`, `autopilot`, `blog-outreach`, `store`, `warehouse`, `collect-instagram-insights`. Everything else needs the app.
+Commands that work without the app: `prepare-media`, `report`, `autopilot`, `blog-outreach`, `briefing-draft`, `store`, `warehouse`, `collect-instagram-insights`. Everything else needs the app.
 
 ## Discover
 
