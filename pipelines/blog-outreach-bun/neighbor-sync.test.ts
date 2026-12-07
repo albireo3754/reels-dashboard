@@ -77,6 +77,8 @@ test("the last {\"mutual\" line is read; requested drops mutual ids; a count mis
   ].join("\n");
   const [mutual, requested, complete, note, unverified] = parseSync(output, "me");
   expect([[...mutual], [...requested], complete, note, unverified]).toEqual([["a", "b"], ["c"], true, "메모", []]);
+  // A screenshot printed on the same line as the answer (two parts of one final message).
+  expect([...parseSync("![목록](/tmp/s/.internal/list.jpg)" + line({ mutual: ["a"], requested: [], complete: true }) + "\x1b[0m\n")[0]]).toEqual(["a"]);
   expect(parseSync(line({ mutual: ["a"], requested: [], complete: "true" }))[2]).toBe(false);
   expect(parseSync(line({ mutual: [], requested: [], complete: true, note: null }))[3]).toBe("None");
   expect(parseSync(line({ mutual: [], requested: [], complete: true, note: "가".repeat(300) }))[3]).toBe("가".repeat(200));

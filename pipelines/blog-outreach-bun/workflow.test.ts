@@ -174,6 +174,16 @@ test("terminal reset in Aside output (test_terminal_reset_in_aside_output)", () 
   expect(w.asideResult("도구 로그\n" + response() + "\x1b[0m\n", URL, BLOG)[0]).toBe("success");
 });
 
+test("a proof image printed on the same line as the final JSON is not part of the answer", () => {
+  // 2026-12-06: the final message had two parts, an image and the JSON, and the CLI joined them.
+  const image = "![재열기 후 확인한 댓글](/tmp/session/.internal/comment.jpg)";
+  expect(w.asideResult("도구 로그\n" + image + response() + "\x1b[0m\n", URL, BLOG)[0]).toBe("success");
+  expect(w.asideResult(image + image + " " + response() + "\n", URL, BLOG)[0]).toBe("success");
+  expect(w.verifyComment(image + JSON.stringify({ found: true, url: URL, author_blog_id: BLOG, comment_text: "좋아요!" }) + "\x1b[0m\n", URL, "좋아요!", BLOG)).not.toBeNull();
+  // Any other text before the JSON still fails: only the final answer line is read.
+  expect(() => w.asideResult("완료! " + response() + "\n", URL, BLOG)).toThrow();
+});
+
 test("entire flow with isolated commands (test_entire_flow_with_isolated_commands)", async () => {
   fetchPage = () => ({ status: 200, body: bytes(page("공개 제목", "미리보기", 1, 2)) });
   execute = (argv, input) => {
