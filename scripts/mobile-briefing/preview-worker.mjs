@@ -4,6 +4,7 @@ import {open, readFile, rename} from 'node:fs/promises';
 import {basename} from 'node:path';
 import {LocalObjectStore, hash} from '../../packages/icloud-object-sdk/index.mjs';
 import {MAX_RANGE_BYTES, previewError} from './media-preview.mjs';
+import {HDR_TRANSFERS, previewOutputArgs} from './preview-preset.mjs';
 
 const [registry, destination, staging, ffmpeg, ffprobe, payload] = process.argv.slice(2);
 const job = JSON.parse(payload);
@@ -62,30 +63,14 @@ async function runMediaTool(store, binary, inputOptions, outputOptions = []) {
   }
 }
 
-const scale = "scale=w='min(iw,if(gte(dar,1),960,540))':h='min(ih,if(gte(dar,1),540,960))'" +
-  ':force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1';
-const hdrToSdr = [
-  'zscale=t=linear:npl=100', 'format=gbrpf32le', 'tonemap=tonemap=hable:desat=0',
-  'zscale=p=bt709:t=bt709:m=bt709:r=limited',
-  'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA',
-  'sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL', 'sidedata=mode=delete:type=DYNAMIC_HDR_PLUS',
-];
-
 async function convert(store) {
   const probe = JSON.parse(await runMediaTool(store, ffprobe, [
     '-select_streams', 'V:0', '-show_entries', 'stream=color_transfer', '-of', 'json',
   ]));
   const video = probe.streams?.[0];
   if (!video) throw new Error('PREVIEW_FAILED');
-  const hdr = ['arib-std-b67', 'smpte2084'].includes(video.color_transfer);
-  const filters = [scale, ...(hdr ? hdrToSdr : []), 'format=yuv420p'];
-  await runMediaTool(store, ffmpeg, ['-nostdin', '-y'], [
-    '-map', '0:V:0', '-map', '0:a:0?', '-map_metadata', '-1', '-map_metadata:s', '-1', '-map_chapters', '-1',
-    '-vf', filters.join(','), ...(hdr ? ['-color_primaries', 'bt709', '-color_trc', 'bt709',
-      '-colorspace', 'bt709', '-color_range', 'tv'] : []),
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-maxrate', '1500k', '-bufsize', '3000k',
-    '-fpsmax', '30', '-c:a', 'aac', '-b:a', '96k', '-ac', '2', '-movflags', '+faststart', '-f', 'mp4', staging,
-  ]);
+  const hdr = HDR_TRANSFERS.includes(video.color_transfer);
+  await runMediaTool(store, ffmpeg, ['-nostdin', '-y'], [...previewOutputArgs(hdr), staging]);
 }
 
 async function openCached(filePath) {
