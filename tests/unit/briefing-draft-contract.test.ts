@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 import {
   draftBridgePath,
   draftCardUrl,
+  draftCopyBytes,
+  draftCopyPart,
   draftCoverPath,
   draftEtag,
   draftLimits,
@@ -49,7 +51,14 @@ test("draft revision: blank copy is no copy, every part and its slot count", asy
   const base = await draftRevision({ video });
   assert.equal(await draftRevision({ video, copy: "" }), base);
   assert.equal(await draftRevision({ video, copy: null, cover: null }), base);
+  assert.equal(await draftRevision({ video, copy: new Uint8Array() }), base);
+  assert.equal(draftCopyBytes(""), null);
+  assert.equal(draftCopyBytes(new ArrayBuffer(0)), null);
   assert.notEqual(await draftRevision({ video, copy: " " }), base);
+  // Text and its UTF-8 bytes are the same copy; CRLF is another one (why copy travels as a file part).
+  assert.equal(await draftRevision({ video, copy: new TextEncoder().encode(copy) }), await draftRevision({ video, copy }));
+  assert.notEqual(await draftRevision({ video, copy: copy.replace("\n", "\r\n") }), await draftRevision({ video, copy }));
+  assert.deepEqual(draftCopyPart, { type: "text/plain;charset=utf-8", fileName: "copy.md" });
   assert.notEqual(await draftRevision({ video, copy }), await draftRevision({ video, copy: copy + "\n" }));
   // The same bytes as cover or as copy are different drafts.
   const text = new TextEncoder().encode(copy);

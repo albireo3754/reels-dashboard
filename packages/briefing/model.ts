@@ -25,6 +25,7 @@ export {
   draftFields,
   draftVideoTypes,
   draftCoverTypes,
+  draftCopyPart,
   draftErrorCodes,
   isDraftRevision,
   draftBridgePath,

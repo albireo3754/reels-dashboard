@@ -3,7 +3,8 @@
  * existing content card. The Worker (apps/mobile-briefing) and the upload CLI (reels briefing-draft)
  * both use these names, limits and the revision formula, so neither side hardcodes the other's half.
  *
- * Upload:  PUT  /api/bridge/drafts/<id>   bridge headers, multipart/form-data (draftFields)
+ * Upload:  PUT  /api/bridge/drafts/<id>   bridge headers, multipart/form-data (draftFields);
+ *          all three parts are files, copy included (draftCopyPart), so its bytes arrive unchanged.
  *          If-None-Match: * for a first draft, If-Match: "<revision>" to replace that revision.
  *          The same content as the active draft is 200 {unchanged:true} whatever the condition says.
  * Read:    GET  /api/drafts/<id>          DraftManifest (bridge key or a signed-in viewer)
@@ -19,9 +20,15 @@ export const draftLimits = {
   copyBytes: 64 * 1024,
 } as const;
 
-/** multipart/form-data field names. video and cover are files, copy is a text field. */
+/** multipart/form-data field names. Each part is a file. */
 export const draftFields = { video: "video", cover: "cover", copy: "copy" } as const;
 export type DraftField = keyof typeof draftFields;
+/**
+ * How the uploader sends copy: its UTF-8 bytes as a file part. A plain text field is not byte-safe,
+ * because multipart encoding rewrites its line breaks to CRLF and the revision would no longer match
+ * (measured from Node FormData to workerd). The Worker still accepts a text field and hashes what arrived.
+ */
+export const draftCopyPart = { type: "text/plain;charset=utf-8", fileName: "copy.md" } as const;
 
 export const draftVideoTypes = ["video/mp4"] as const;
 export const draftCoverTypes = ["image/jpeg", "image/png", "image/webp"] as const;
@@ -113,15 +120,19 @@ export async function draftRevisionFromDigests({ video, cover, copy }: DraftDige
   return sha256Hex(new TextEncoder().encode(text));
 }
 
-/** An empty copy is no copy: a text field that was left blank does not change the revision. */
-export const draftCopyBytes = (copy: string | null | undefined): Uint8Array | null =>
-  copy ? new TextEncoder().encode(copy) : null;
+/** The copy as the bytes that are hashed and sent. An empty copy is no copy: the part is left out. */
+export function draftCopyBytes(copy: string | Bytes | null | undefined): Uint8Array | null {
+  if (copy == null) return null;
+  const bytes = typeof copy === "string" ? new TextEncoder().encode(copy)
+    : copy instanceof Uint8Array ? copy : new Uint8Array(copy);
+  return bytes.byteLength ? bytes : null;
+}
 
 export async function draftRevision(parts: {
   video: Bytes;
   cover?: Bytes | null;
-  /** Used as sent: no trimming and no newline changes. */
-  copy?: string | null;
+  /** Text, or the bytes of the copy part. Used as sent: no trimming and no newline changes. */
+  copy?: string | Bytes | null;
 }): Promise<string> {
   const copy = draftCopyBytes(parts.copy);
   return draftRevisionFromDigests({
