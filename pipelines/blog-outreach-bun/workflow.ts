@@ -491,12 +491,17 @@ export function saveBallot(deps: Deps, slot: number, urls: string[], pending: st
 // ---- Aside ---------------------------------------------------------------------------------------
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+const IMAGE_LINKS = /^(?:\s*!\[[^\]]*\]\([^)]*\))+\s*/;
+/**
+ * One line of the assistant's final message without its terminal reset and without leading Markdown
+ * images. Aside may send a proof screenshot (`![…](….jpg)`) and the JSON as two parts of one message,
+ * and the CLI prints the parts with nothing between them, so the JSON line starts with the image.
+ */
+export const answerLine = (line: string) => (line.endsWith(ANSI_RESET) ? line.slice(0, -ANSI_RESET.length) : line).replace(IMAGE_LINKS, "");
 const lastLine = (output: string) => {
   const lines = pySplitlines(pyStrip(output));
   if (!lines.length) throw new PyError("IndexError", "list index out of range");
-  const line = lines[lines.length - 1];
-  // Non-interactive Aside ends the assistant line with an ANSI reset.
-  return line.endsWith(ANSI_RESET) ? line.slice(0, -ANSI_RESET.length) : line;
+  return answerLine(lines[lines.length - 1]);
 };
 const truthy = (value: unknown) => !(value === null || value === undefined || value === false || value === 0 || value === "");
 const fmt = (value: unknown) => (typeof value === "string" ? value : pyStr(value));
