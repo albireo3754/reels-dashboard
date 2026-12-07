@@ -140,3 +140,5 @@ html[data-display-mode="standalone"] .page-top h1{font-size:25px;line-height:1.4
 .briefing-header-links { display: flex; align-items: center; gap: clamp(.4rem, 1.5vw, 1rem); }
 .briefing-header-links > a { display: inline-flex; align-items: center; min-height: 44px; color: var(--green); font-size: .875rem; font-weight: 600; }
 @media (max-width: 360px) { .briefing-header-links .private-pill { display: none; } }
+
+.card-draft video{display:block;width:100%;max-height:65svh;background:#181818;border-radius:.65rem}.card-draft p{white-space:pre-line;overflow-wrap:anywhere}.card-draft h4{margin:1em 0 .25em}
