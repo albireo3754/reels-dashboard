@@ -31,6 +31,8 @@ try {
   const noPrevious = {'If-None-Match':'*'};
   assert.equal((await mf.dispatchFetch(read)).status,401);
   assert.equal((await mf.dispatchFetch(write,{method:'PUT'})).status,401);
+  const viewer = { 'oai-authenticated-user-id': 'fixture-owner' };
+  assert.equal((await mf.dispatchFetch(write,{method:'PUT',headers:viewer})).status,401);
   assert.equal((await get(read)).status,404);
   assert.equal((await put(copy,{})).status,428);
   assert.equal((await put(copy,noPrevious,write+'-unknown')).status,404);
@@ -45,6 +47,10 @@ try {
   const manifest=await (await get(read)).json();
   assert.equal(manifest.revision,revision);
   assert.equal(manifest.copy,copy);
+  assert.equal((await mf.dispatchFetch(read,{headers:viewer})).status,200);
+  const conflict = await put('different',noPrevious);
+  assert.equal(conflict.status,412);
+  assert.equal((await conflict.json()).revision,revision);
   assert.equal(manifest.video.bytes,video.length);
   assert.equal(manifest.hasCover,true);
   assert.deepEqual(new Uint8Array(await (await get(read+'/cover')).arrayBuffer()),cover);
