@@ -2,14 +2,14 @@ import { WebSocket } from 'undici';
 
 const maxInFlight = 4;
 const previewResult = /^\/api\/bridge\/preview-jobs\/[a-f0-9-]{36}$/;
+const forwarded = ['content-type', 'x-reels-projected-revision', 'x-reels-source-error'];
 
 // Heartbeats, queue reads and preview results use the socket. Snapshots,
 // original-file reads and job leases keep their HTTP semantics. Every call
 // returns null when the caller should use HTTPS instead.
-export function createBridgeControl(origin, token, shutdown) {
+export function createBridgeControl(origin, headers, shutdown) {
   const url = new URL('/api/bridge/control', origin);
   url.protocol = origin.protocol === 'https:' ? 'wss:' : 'ws:';
-  const headers = { 'OAI-Sites-Authorization': 'Bearer ' + token, 'X-Reels-Bridge-Key': token };
   const pending = new Map();
   let current;
   let nextAttempt = 0;
@@ -51,24 +51,15 @@ export function createBridgeControl(origin, token, shutdown) {
     });
   }
 
-  function encode(route, options) {
-    const method = options.method ?? 'GET';
-    if (route === '/api/bridge/heartbeat' && method === 'POST') {
-      return { op: 'heartbeat', body: options.body, revision: options.headers?.['X-Reels-Projected-Revision'] ?? '' };
-    }
-    if (route === '/api/bridge/preview-jobs' && method === 'GET') return { op: 'previews' };
-    if (route === '/api/bridge/jobs' && method === 'GET') return { op: 'originals' };
-    if (socketResults && method === 'PUT' && previewResult.test(route)) {
-      const { body = '', headers: { 'Content-Type': type, 'X-Reels-Source-Error': error } = {} } = options;
-      const bytes = typeof body === 'string' ? Buffer.from(body) : body;
-      return { op: 'preview-result', job: route.slice(route.lastIndexOf('/') + 1), type, error, bytes };
-    }
-    return null;
+  function routed(route, method) {
+    if (method === 'POST') return route === '/api/bridge/heartbeat';
+    if (method === 'GET') return route === '/api/bridge/preview-jobs' || route === '/api/bridge/jobs';
+    return method === 'PUT' && socketResults && previewResult.test(route);
   }
 
   return function control(route, options = {}) {
-    const message = encode(route, options);
-    if (!message) return null;
+    const method = options.method ?? 'GET';
+    if (!routed(route, method)) return null;
 
     shutdown.throwIfAborted();
     options.signal?.throwIfAborted();
@@ -77,10 +68,13 @@ export function createBridgeControl(origin, token, shutdown) {
     // Older Sites deployments, reconnects and a full socket keep using HTTPS.
     if (socket?.readyState !== WebSocket.OPEN || pending.size >= maxInFlight) return null;
     const id = ++sequence;
-    const { bytes, ...header } = message;
+    const given = new Headers(options.headers);
+    const frameHeaders = Object.fromEntries(forwarded.filter(name => given.has(name)).map(name => [name, given.get(name)]));
+    const header = Buffer.from(JSON.stringify({ id, method, path: route, headers: frameHeaders }) + '\n');
+    const body = options.body ?? '';
     return new Promise((resolve, reject) => {
       // Match the HTTPS request timeout for a 2 MiB result; control messages are small.
-      const timer = setTimeout(() => disconnect(socket), bytes ? 30_000 : 15_000);
+      const timer = setTimeout(() => disconnect(socket), method === 'PUT' ? 30_000 : 15_000);
       const abort = () => finish(undefined, options.signal.reason);
       function finish(response, error) {
         clearTimeout(timer);
@@ -91,8 +85,7 @@ export function createBridgeControl(origin, token, shutdown) {
       }
       pending.set(id, finish);
       options.signal?.addEventListener('abort', abort, { once: true });
-      const text = JSON.stringify({ id, ...header });
-      try { socket.send(bytes ? Buffer.concat([Buffer.from(text + '\n'), bytes]) : text); }
+      try { socket.send(Buffer.concat([header, typeof body === 'string' ? Buffer.from(body) : body])); }
       catch { disconnect(socket); }
     });
   };

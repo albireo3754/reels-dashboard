@@ -3,7 +3,7 @@ import { bridgeControl } from './bridge-control';
 import { env } from 'cloudflare:workers';
 import { handleDraft, isDraftRequest } from './drafts';
 import { snapshotSchema } from './contracts';
-import { acceptPreviewResult, listPreviewJobs, previewMedia, previewStatus, reapExpiredPreviews } from './previews';
+import { acceptPreviewResult, listPreviewJobs, previewJobPath, previewMedia, previewStatus, reapExpiredPreviews } from './previews';
 import { acceptMediaJob, mediaState, readMedia, reapExpiredMedia } from './media';
 import { handleBridgeInstructions, handleInstructions, heartbeatReadiness, readable as readableFor, whoami, service as serviceFor, type InstructionEnv } from './instructions.mjs';
 const E=()=>env as Cloudflare.Env & InstructionEnv & {MEDIA_READS_ENABLED?:string;MEDIA_PREVIEWS_ENABLED?:string};
@@ -17,6 +17,9 @@ function previewBindings(){
 const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
 const previewPath=/^\/api\/previews\/([a-f0-9]{64})(\/media)?$/;
 const mediaPath=/^\/api\/media\/([a-f0-9]{64})(\/state)?$/;
+const controlPath='/api/bridge/control';
+// The WebSocket upgrade answers beside the framework, which cannot return a 101.
+export const isBridgeControlRequest=(req:Request)=>new URL(req.url).pathname===controlPath;
 export function isPreviewMediaRequest(req:Request){
  return (req.method==='GET'||req.method==='HEAD')&&previewPath.exec(new URL(req.url).pathname)?.[2]==='/media';
 }
@@ -78,7 +81,7 @@ export async function handleApi(req:Request){
  const url=new URL(req.url),p=url.pathname;
  if(p.startsWith('/api/bridge/')){
   if(!service(req))return json({error:'UNAUTHORIZED'},401);
-  if(p==='/api/bridge/control')return bridgeControl(req,handleApi);
+  if(p===controlPath)return bridgeControl(req,handleApi);
   if(isDraftRequest(req))return await handleDraft(req,db(),E().BUCKET);
   if(p==='/api/bridge/snapshot'&&req.method==='PUT')return ingest(req);
   if(p==='/api/bridge/heartbeat'&&req.method==='POST'){
@@ -97,7 +100,7 @@ export async function handleApi(req:Request){
    return json({ok:true,mediaEnabled:E().MEDIA_READS_ENABLED==="true",previewsEnabled:previewsEnabled(),instructionsEnabled:E().INSTRUCTIONS_ENABLED==="true",sourceRevision:run?.source_revision??null,snapshotVersion:workflowSnapshotVersion});
   }
   if(p==='/api/bridge/preview-jobs'&&req.method==='GET')return await listPreviewJobs(previewBindings(),previewsEnabled());
-  const previewJob=/^\/api\/bridge\/preview-jobs\/([a-f0-9-]{36})$/.exec(p);
+  const previewJob=previewJobPath.exec(p);
   if(previewJob&&req.method==='PUT'){
    if(!previewsEnabled())return json({error:'PREVIEWS_NOT_ENABLED'},503);
    return await acceptPreviewResult(req,previewJob[1],previewBindings());

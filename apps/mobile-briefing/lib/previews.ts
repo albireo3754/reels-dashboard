@@ -1,7 +1,7 @@
 import { rangeFor } from './contracts';
 
 const preset = 'h264-540-v1';
-const chunkSize = 2 * 1024 * 1024;
+export const chunkSize = 2 * 1024 * 1024;
 const firstChunkSize = 256 * 1024;
 const prepareMs = 150_000;
 const resultMs = 15 * 60_000;
@@ -9,6 +9,7 @@ const rangeLeaseMs = 30_000;
 const rangeWaitMs = 16_000;
 const uploadGraceMs = 60_000;
 const relayPrefix = 'preview-relay/';
+export const previewJobPath = /^\/api\/bridge\/preview-jobs\/([a-f0-9-]{36})$/;
 const sourceErrors = ['SOURCE_CHANGED', 'SOURCE_UNAVAILABLE', 'NOT_LOCAL', 'PREVIEW_FAILED', 'PREVIEW_TIMEOUT'] as const;
 type SourceError = typeof sourceErrors[number];
 
@@ -326,8 +327,9 @@ export async function previewMedia(req: Request, url: URL, id: string, bindings:
       headers: { 'Content-Range': `bytes */${job.bytes}`, 'Accept-Ranges': 'bytes', 'Cache-Control': cacheControl, ETag: etag },
     });
   }
+  const length = range.end - range.start + 1;
   const headers = new Headers({
-    'Content-Type': 'video/mp4', 'Content-Length': String(range.end - range.start + 1),
+    'Content-Type': 'video/mp4', 'Content-Length': String(length),
     'Accept-Ranges': 'bytes', 'Cache-Control': cacheControl, ETag: etag, 'X-Content-Type-Options': 'nosniff',
   });
   if (range.partial) headers.set('Content-Range', `bytes ${range.start}-${range.end}/${job.bytes}`);
@@ -346,9 +348,8 @@ export async function previewMedia(req: Request, url: URL, id: string, bindings:
   try {
     // A small seek already names a bounded span. Avoid a second Mac round trip
     // for its tail, but keep the small first response for startup and long reads.
-    const length = range.end - range.start + 1;
     const first = await nextChunk(range.start > 0 && length <= 2 * firstChunkSize ? length : firstChunkSize);
-    const fixed = new FixedLengthStream(range.end - range.start + 1);
+    const fixed = new FixedLengthStream(length);
     const stream = new ReadableStream({
       start(controller) {
         controller.enqueue(first);

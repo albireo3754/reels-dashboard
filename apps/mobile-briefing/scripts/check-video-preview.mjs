@@ -7,6 +7,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createBridgeControl } from '../../../scripts/mobile-briefing/control-socket.mjs';
 import { chromium, devices } from '@playwright/test';
+import { WebSocket } from 'undici';
 import { Log, LogLevel, Miniflare } from 'miniflare';
 
 const config = JSON.parse(await readFile('dist/server/wrangler.json', 'utf8'));
@@ -93,8 +94,7 @@ function snapshot(etag) {
   };
 }
 
-function createClient(origin) {
-  const call = (route, options) => fetch(origin + route, options);
+function createClient(origin, call = (route, options) => fetch(origin + route, options)) {
   const view = (route = statusPath, options = {}) => call(route, {
     ...options, headers: { ...viewer, ...options.headers },
   });
@@ -150,7 +150,7 @@ try {
   const api = createClient(origin);
   const pendingRange = (accept = () => true) => until(async () =>
     (await api.jobs()).find(job => job.kind === 'range' && accept(job)), 'no pending byte range');
-  const upload = (job, bytes = clip) => api.complete(job, bytes.subarray(job.range_start, job.range_end + 1), {
+  const upload = (job, bytes = clip, client = api) => client.complete(job, bytes.subarray(job.range_start, job.range_end + 1), {
     'content-type': 'application/octet-stream',
   });
   const setHeartbeat = value => db.prepare("UPDATE sources SET heartbeat_at = ? WHERE id = 'primary-mac'").bind(value).run();
@@ -165,38 +165,37 @@ try {
   assert.deepEqual([heartbeat.previewsEnabled, heartbeat.mediaEnabled, heartbeat.sourceRevision], [true, false, 'revision-1']);
   assert.equal((await api.view('/api/bridge/control')).status, 401);
   assert.equal((await api.service('/api/bridge/control')).status, 426);
-  const shutdown = new AbortController();
-  try {
-    const control = createBridgeControl(new URL(origin), bridge['x-reels-bridge-key'], shutdown.signal);
-    assert.equal(control('/api/bridge/snapshot', { method: 'PUT' }), null);
-    assert.equal(control(jobsPath), null, 'HTTP works while the handshake is pending');
-    const response = await until(() => control(jobsPath), 'Authenticated bridge socket did not open');
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { jobs: [] });
-    const [pulse, queue] = await Promise.all([
-      control('/api/bridge/heartbeat', { method: 'POST', body: JSON.stringify({ instructions: { ready: true } }) }), control(jobsPath),
-    ]);
-    assert.equal((await pulse.json()).sourceRevision, 'revision-1');
-    assert.deepEqual(await queue.json(), { jobs: [] });
-    // A preview result frame reaches the same validation as its HTTPS PUT.
-    const stale = await control(jobsPath + '/00000000-0000-4000-8000-000000000000', {
-      method: 'PUT', body: new Uint8Array(4), headers: { 'Content-Type': 'application/octet-stream' },
-    });
-    assert.deepEqual([stale.status, await stale.json()], [409, { error: 'EXPIRED' }]);
-  } finally { shutdown.abort(); }
-  const { WebSocket } = await import('undici');
+  const control = createBridgeControl(new URL(origin), bridge, relayShutdown.signal);
+  assert.equal(control('/api/bridge/snapshot', { method: 'PUT' }), null);
+  assert.equal(control(jobsPath), null, 'HTTP works while the handshake is pending');
+  const opened = await until(() => control(jobsPath), 'Authenticated bridge socket did not open');
+  assert.equal(opened.status, 200);
+  assert.deepEqual(await opened.json(), { jobs: [] });
+  const [pulse, queue] = await Promise.all([
+    control('/api/bridge/heartbeat', { method: 'POST', body: JSON.stringify({ instructions: { ready: true } }) }), control(jobsPath),
+  ]);
+  assert.equal((await pulse.json()).sourceRevision, 'revision-1');
+  assert.deepEqual(await queue.json(), { jobs: [] });
+  // A preview result frame reaches the same validation as its HTTPS PUT.
+  const stale = await control(jobsPath + '/00000000-0000-4000-8000-000000000000', {
+    method: 'PUT', body: new Uint8Array(4), headers: { 'content-type': 'application/octet-stream' },
+  });
+  assert.deepEqual([stale.status, await stale.json()], [409, { error: 'EXPIRED' }]);
   const closeCode = frame => new Promise((resolve, reject) => {
     const socket = new WebSocket(origin.replace(/^http/, 'ws') + '/api/bridge/control', { headers: bridge });
     socket.addEventListener('open', () => socket.send(frame));
     socket.addEventListener('close', event => resolve(event.code));
     socket.addEventListener('error', reject);
   });
-  const resultFrame = (job, bytes = new Uint8Array(0)) => Buffer.concat([
-    Buffer.from(JSON.stringify({ id: 1, op: 'preview-result', job }) + '\n'), bytes,
+  const resultFrame = (path, bytes = new Uint8Array(0)) => Buffer.concat([
+    Buffer.from(JSON.stringify({ id: 1, method: 'PUT', path, headers: {} }) + '\n'), bytes,
   ]);
-  assert.equal(await closeCode(resultFrame('../snapshot')), 1008, 'a result frame cannot choose another bridge route');
-  assert.equal(await closeCode(JSON.stringify({ id: 1, op: 'preview-result', job: '0'.repeat(36) })), 1008);
-  assert.equal(await closeCode(resultFrame('0'.repeat(36), new Uint8Array(chunkSize + 1025))), 1009);
+  assert.deepEqual(await Promise.all([
+    closeCode(resultFrame(jobsPath + '/../snapshot')),
+    closeCode(resultFrame('/api/bridge/snapshot')),
+    closeCode(JSON.stringify({ id: 1, method: 'GET', path: jobsPath, headers: {} })),
+    closeCode(resultFrame(jobsPath + '/' + '0'.repeat(36), new Uint8Array(chunkSize + 1025))),
+  ]), [1008, 1008, 1008, 1009], 'only listed routes, binary frames and bounded results are accepted');
   assert.equal((await api.call(statusPath, { method: 'POST' })).status, 401);
   assert.equal((await api.call(statusPath + '/media', { method: 'HEAD' })).status, 401);
   assert.equal((await api.view(jobsPath)).status, 401);
@@ -431,18 +430,11 @@ try {
   });
   const page = await context.newPage();
   // The UI relay follows bridge.mjs: socket first, HTTPS when the socket declines.
-  const relayControl = createBridgeControl(new URL(origin), bridge['x-reels-bridge-key'], relayShutdown.signal);
-  await until(() => relayControl(jobsPath), 'relay socket did not open');
   const transport = { socket: 0, https: 0 };
-  const relay = async (route, options = {}) => {
-    const response = await relayControl(route, options);
+  const relay = createClient(origin, async (route, options = {}) => {
+    const response = await control(route, options);
     if (options.method === 'PUT') transport[response ? 'socket' : 'https']++;
-    return response ?? api.service(route, options);
-  };
-  const relayJobs = async () => (await (await relay(jobsPath)).json()).jobs;
-  const relayResult = (job, body, headers) => relay(jobsPath + '/' + job.id, { method: 'PUT', body, headers });
-  const relayRange = job => relayResult(job, shortClip.subarray(job.range_start, job.range_end + 1), {
-    'Content-Type': 'application/octet-stream',
+    return response ?? fetch(origin + route, options);
   });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -477,11 +469,9 @@ try {
   const uiRetry = await until(async () => (await api.jobs()).find(job => job.kind === 'prepare'), 'no UI retry');
   assert.notEqual(uiRetry.id, uiPrepare.id);
 
-  assert.equal((await relayResult(uiRetry, JSON.stringify({ bytes: shortClip.length, etag: previewEtag }), {
-    'Content-Type': 'application/json',
-  })).status, 200);
+  assert.equal((await relay.prepare(uiRetry, shortClip.length)).status, 200);
   const uiMissing = await pendingRange();
-  assert.equal((await relayResult(uiMissing, undefined, { 'X-Reels-Source-Error': 'SOURCE_CHANGED' })).status, 200);
+  assert.equal((await relay.fail(uiMissing, 'SOURCE_CHANGED')).status, 200);
   await state.filter({ hasText: '원본 영상이 바뀌었어요' }).waitFor();
   await dialog.getByRole('button', { name: '다시 시도' }).click();
   const uiRecovery = await until(async () => (await api.jobs()).find(job => job.kind === 'prepare'), 'no UI range retry');
@@ -500,7 +490,7 @@ try {
   const uiFirst = await pendingRange();
   assert.deepEqual([uiFirst.range_start, uiFirst.range_end], [0, firstChunkSize - 1]);
   const firstUploadAt = performance.now();
-  assert.equal((await relayRange(uiFirst)).status, 200);
+  assert.equal((await upload(uiFirst, shortClip, relay)).status, 200);
   const withheld = await pendingRange(job => job.range_start >= firstChunkSize);
   await page.waitForFunction(() => document.querySelector('video')?.dataset.playing === 'yes', null, { timeout: 5000 });
   assert.ok((await api.jobs()).some(job => job.id === withheld.id), 'the next upload is still withheld during playback');
@@ -513,8 +503,8 @@ try {
   let relayDone = false;
   const relayLoop = (async () => {
     while (!relayDone) {
-      for (const job of await relayJobs()) {
-        if (job.kind === 'range') assert.ok([200, 409].includes((await relayRange(job)).status));
+      for (const job of await relay.jobs()) {
+        if (job.kind === 'range') assert.ok([200, 409].includes((await upload(job, shortClip, relay)).status));
       }
       await sleep(75);
     }

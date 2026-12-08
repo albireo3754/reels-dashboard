@@ -33,7 +33,7 @@ test('a dropped control socket hands pending requests back to HTTPS', async () =
   const { server, origin } = await fakeSite(socket => socket.destroy());
   const shutdown = new AbortController();
   try {
-    const control = createBridgeControl(origin, 'synthetic', shutdown.signal);
+    const control = createBridgeControl(origin, { 'X-Reels-Bridge-Key': 'synthetic' }, shutdown.signal);
     assert.equal(await opened(control), null);
     assert.equal(control('/api/bridge/preview-jobs'), null, 'reconnect waits for its backoff');
   } finally {
@@ -42,14 +42,15 @@ test('a dropped control socket hands pending requests back to HTTPS', async () =
   }
 });
 
-test('a Site that closes with 1009 keeps preview results on HTTPS', async () => {
+test('a Site that closes with 1009 keeps preview results on HTTPS', async t => {
   const { server, origin } = await fakeSite(socket => socket.end(Buffer.from([0x88, 0x02, 0x03, 0xf1])));
   const shutdown = new AbortController();
   const result = { method: 'PUT', body: new Uint8Array(1), headers: { 'Content-Type': 'application/octet-stream' } };
   try {
-    const control = createBridgeControl(origin, 'synthetic', shutdown.signal);
+    const control = createBridgeControl(origin, { 'X-Reels-Bridge-Key': 'synthetic' }, shutdown.signal);
     assert.equal(await opened(control), null);
-    await sleep(1100);
+    const now = Date.now() + 1000;
+    t.mock.method(Date, 'now', () => now);
     assert.equal(control('/api/bridge/preview-jobs/00000000-0000-4000-8000-000000000000', result), null);
     assert.notEqual(await opened(control), undefined, 'control messages reconnect');
   } finally {
