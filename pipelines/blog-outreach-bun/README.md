@@ -40,9 +40,9 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 2026-11-30부터 이 Bun 실행기가 정본이다. Python `run.py`·`neighbor_sync.py`는 더 갱신하지 않고 비교 기준에서도 뺐다. 아래에서 run.py를 언급하는 곳은 이식 당시의 출처다.
 
 - `start … --no-jitter`: 분산 대기 없이 바로 수집·평가표를 낸다. 회차·한도·블랙리스트 규칙은 같다. 대기를 없애는 만큼 실행 시각이 정각·30분에 고정되고, 공개 글 미리보기가 느리면 30초를 넘길 수 있다.
-- `start <예약 시각>`: 회차(KST 정각·30분, 30분 안)가 아니면 `예약 회차 밖이거나 테스트 입력으로 건너뜀`을 출력하고 DB·외부 서비스에 접근하지 않는다(`start dry-run`이 이 경로). 회차면 게이트 확인 → 0~5분(서로이웃 200명 이후 0~30분) 분산 대기 → 지정 방 최근 2시간 수집(`agent-kakaotalk message list --from <구간 시작 5분 전의 log_id> -n 100000 <방>`: 그 ID부터 최신까지 한 번에 읽는다. `--from` 없이 부르면 CLI가 방의 가장 오래된 보관 메시지부터 50페이지(약 4,000건, 사흘 전)까지만 읽어 최신 메시지에 닿지 못한다. `log_id`의 상위 비트(`>> 23`)가 1320937200000 기준 ms 송신 시각이라는 관측 규칙을 쓰므로, 받은 모든 행의 ID 시각이 `sent_at`과 1분 넘게 어긋나면 `카톡 메시지 ID 규칙 불일치`로 멈춘다. 구간이 비면 12시간 전 ID부터 최신 1건을 읽어 그 메시지가 구간보다 이전일 때만 빈 구간으로 보고, 아니면 `카톡 수집 구간 확인 불가`로 멈춘다) → 적재 → 점수 없는 공개 글 미리보기(6개 동시, 한 번 재시도, 404·410·리다이렉트는 건너뜀) → 평가표 JSON 또는 바로 선정. `manual`은 분산 없이 지금 기준으로 같은 일을 한다.
+- `start <예약 시각>`: 회차(KST 정각·30분, 30분 안)가 아니면 `예약 회차 밖이거나 테스트 입력으로 건너뜀`을 출력하고 DB·외부 서비스에 접근하지 않는다(`start dry-run`이 이 경로). 회차면 게이트 확인 → 0~5분(서로이웃 3000명 이후 0~30분) 분산 대기 → 지정 방 최근 2시간 수집(`agent-kakaotalk message list --from <구간 시작 5분 전의 log_id> -n 100000 <방>`: 그 ID부터 최신까지 한 번에 읽는다. `--from` 없이 부르면 CLI가 방의 가장 오래된 보관 메시지부터 50페이지(약 4,000건, 사흘 전)까지만 읽어 최신 메시지에 닿지 못한다. `log_id`의 상위 비트(`>> 23`)가 1320937200000 기준 ms 송신 시각이라는 관측 규칙을 쓰므로, 받은 모든 행의 ID 시각이 `sent_at`과 1분 넘게 어긋나면 `카톡 메시지 ID 규칙 불일치`로 멈춘다. 구간이 비면 12시간 전 ID부터 최신 1건을 읽어 그 메시지가 구간보다 이전일 때만 빈 구간으로 보고, 아니면 `카톡 수집 구간 확인 불가`로 멈춘다) → 적재 → 점수 없는 공개 글 미리보기(6개 동시, 한 번 재시도, 404·410·리다이렉트는 건너뜀) → 평가표 JSON 또는 바로 선정. `manual`은 분산 없이 지금 기준으로 같은 일을 한다.
 - `vote <토큰> <점수들>`: `workflow-pending/vote-<24hex>.json`(slot·urls·pending, 0600, 2시간 유효, 하루 지난 파일 정리)을 한 번만 쓴다. 점수는 `[0-5][0-5][EHA]`, `00E`는 `00H`로 바꾼다. 기존 점수는 덮지 않는다.
-- 게이트(같은 `BEGIN IMMEDIATE` 안에서 다시 확인): 서로이웃 200명 전에는 30분 회차마다 1건, 보낸 신청 대기 20명 이상이면 대기. 200명 이후에는 KST 12·14·16·18·20·22시, 하루 5건, 2시간에 1건. `skipped`(네이버에서 아무것도 안 함)는 횟수에 넣지 않는다.
+- 게이트(같은 `BEGIN IMMEDIATE` 안에서 다시 확인): 서로이웃 3000명 전에는 30분 회차마다 1건, 보낸 신청 대기 20명 이상이면 대기(2026-12-09 기준을 200명에서 3000명으로 올림, `BOOST_MUTUAL_TARGET`). 3000명 이후에는 KST 12·14·16·18·20·22시, 하루 5건, 2시간에 1건. `skipped`(네이버에서 아무것도 안 함)는 횟수에 넣지 않는다.
 - 보낸 신청은 `request_sent_at`을 기록한다. 신청 후 7일이 지나도 `requested`인 계정은 다음 후보 선정·한도 확인 때 `blacklisted_at`과 사유를 기록해 블랙리스트에 넣는다. DB 행과 관계 이력은 보존하고, 후보·대기 집계에서는 영구 제외한다. 블랙리스트는 주간 이웃 동기화가 상태를 바꿔도 해제하지 않는다. 한도는 기존 20명을 유지하며, 블랙리스트된 신청은 대기 인원에서 빠진다. `export blacklist`로 현재 목록을 읽는다.
 - 공감 규칙: 하트가 처음부터 켜져 있으면 이미 소통한 글로 보고 아무것도 하지 않는다(`like_was_on_initially`). 처음 꺼진 경우에만 댓글 → 공감 → 서이추 순서로 한다. `공감 완료`는 최초 꺼짐, 클릭 1회(`like_clicked`), 다시 연 뒤 켜짐(`like_visible_after_reload`)이 모두 있을 때만이고, 불확실하면 `확인 필요`로 두고 다시 누르지 않는다.
 - 선정 뒤 Aside(`aside --permission full-access exec --profile … -m <모델> <지시>`, 계정은 CLI 기본값)가 글 하나를 처리하고, 마지막 JSON 줄만 결과로 읽는다. 댓글은 재열기·작성자·전문 일치가 모두 확인될 때만 완료로 보고, 확인이 안 되면 읽기 전용 재확인을 한 번 더 한다. 확인된 댓글만 `reels create-blog-comment --input -`로 앱에 기록한다(`REELS_CLI` → `~/.local/bin/reels`). Aside가 손대지 않고 끝낸 글은 제외(`filtered`)하고 다음 후보로, 한 회차에 최대 3건.
@@ -129,7 +129,7 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test --
 | `test_terminal_reset_in_aside_output` | terminal reset in Aside output |
 | `test_entire_flow_with_isolated_commands` | entire flow with isolated commands |
 | `test_cap_includes_failed_makeup_and_same_day` | cap includes failed makeup and same day |
-| `test_boost_mode_30min_until_200_mutual_or_20_pending` | boost mode every 30 minutes until 200 mutual or 20 pending |
+| `test_boost_mode_30min_until_200_mutual_or_20_pending` | boost mode every 30 minutes until 3000 mutual or 20 pending |
 | `test_duplicate_starts_reserve_once` | duplicate starts reserve once (두 bun 프로세스가 같은 순간에 선점) |
 | `test_out_of_window_and_dashboard_exclusions` | out of window and dashboard exclusions |
 | `test_hold_does_not_visit_and_incomplete_grades_rejected` | hold does not visit and incomplete grades are rejected |
@@ -156,6 +156,6 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test --
 - 그대로 옮긴 run.py 한계 두 가지(이식본에서도 고치지 않음):
   - 200명 미만 모드의 회차 중복 검사는 `selected_at`이 `[회차, 회차+30분)` 안인지만 본다. 평가표는 2시간 유효하고 선점에는 실제 vote 시각이 기록되므로, 같은 회차의 서로 다른 평가표 두 장을 회차+30분 뒤에 각각 vote하면 두 건이 선점된다(중복 start로 평가표가 두 장 나온 경우).
   - 중단 신호: `reels`는 SIGTERM을 bun 자식에게만 넘기고, bun은 실행 중인 Aside·카톡·reels 하위 프로세스를 끝내지 않는다. run.py가 SIGTERM을 받을 때와 같다. 선점은 pending으로 남아 재선정은 막히지만, 하위 실행기는 계속 돌 수 있다.
-- 그대로 옮긴 run.py 동작 하나: `manual`은 첫 게이트에서만 시간대 규칙을 건너뛰고, 선점(`select_slot`) 안의 재확인은 일반 규칙이라 서로이웃 200명 이후 정각이 아닌 manual 실행은 수집 뒤 `기본 예약 시간대만 실행`으로 끝난다.
+- 그대로 옮긴 run.py 동작 하나: `manual`은 첫 게이트에서만 시간대 규칙을 건너뛰고, 선점(`select_slot`) 안의 재확인은 일반 규칙이라 서로이웃 3000명 이후 정각이 아닌 manual 실행은 수집 뒤 `기본 예약 시간대만 실행`으로 끝난다.
 - run.py에 없던 것(이식본에서 더한 것): Aside가 실패한 자리(실행·해석·확인)와 출력 끝을 `workflow-errors.log`에 남기고, 읽기 전용 `neighbor-sync`만 402면 `fallbackModel`로 한 번 재시도한다(위 「예약 실행」). 로그에는 프로필·블로그 ID·알고 있는 댓글 문구를 가려 넣고 명령줄은 넣지 않는다. `asideModelFile`은 고쳐 쓰지 않는다.
 - Aside 호출 인자: run.py는 `--account`를 넘기고 이식본은 넘기지 않는다(CLI 기본 계정). 둘 다 `--profile`·`-m`을 쓰고, 이식본만 `--permission full-access`를 하위 명령 앞에 붙인다(저장소 소유자의 상시 지침, `exec` 뒤면 exit 0으로 실패 · `src/features/scheduler/model/handoff.ts`). `handle()`의 본 호출·재확인과 `neighbor-sync`가 모두 같다. `workflow-compat`은 기록된 Aside 인자에서 이 두 차이만 빼고 비교한다.

@@ -36,7 +36,7 @@ import { pyLen, pyReprList, pySlice, pySplit, pySplitlines } from "./pystr";
 
 export const HOURS = [12, 14, 16, 18, 20, 22];
 export const MINUTES = [0, 30];
-export const BOOST_MUTUAL_TARGET = 200;
+export const BOOST_MUTUAL_TARGET = 3000;
 export const BOOST_PENDING_CAP = 20;
 export const RETRIES = 3;
 const MINUTE = 60_000;

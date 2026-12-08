@@ -217,7 +217,7 @@ test("cap includes failed makeup and same day (test_cap_includes_failed_makeup_a
   expect(w.selectSlot(db, comments, SLOT, [URL])[0]).toBeNull();
 });
 
-test("boost mode every 30 minutes until 200 mutual or 20 pending (test_boost_mode_30min_until_200_mutual_or_20_pending)", () => {
+test("boost mode every 30 minutes until 3000 mutual or 20 pending (test_boost_mode_30min_until_200_mutual_or_20_pending)", () => {
   seed();
   const halfSlot = Date.UTC(2026, 10, 28, 0, 30); // 09:30 KST
   expect(w.scheduled(iso(halfSlot), halfSlot + 5 * MINUTE)).toBe(halfSlot);
@@ -592,7 +592,7 @@ test("collection stops on a failed, partial, malformed or out-of-shape answer", 
   expect((await failure(w.collect(deps(), SLOT - HOUR, SLOT))).message).toBe("수집 구간을 전부 확인하지 못함");
 });
 
-test("the start schedule: jitter, late wake-up, manual runs and the post-200 hours", async () => {
+test("the start schedule: jitter, late wake-up, manual runs and the post-3000 hours", async () => {
   // Waits a random part of the window, then gives up if the slot closed meanwhile.
   let current = SLOT + MINUTE;
   const slept: number[] = [];
@@ -601,9 +601,9 @@ test("the start schedule: jitter, late wake-up, manual runs and the post-200 hou
   expect(slept).toEqual([MINUTE]);
   for (let index = 0; index < w.BOOST_MUTUAL_TARGET; index++) outreach.setNeighbor(db, `m${index}`, "mutual");
   const odd = Date.UTC(2026, 10, 28, 4, 30); // 13:30 KST
-  expect(w.slotLimit(db, odd)).toBe("서로이웃 200명(200명 달성)으로 기본 예약 시간대만 실행");
+  expect(w.slotLimit(db, odd)).toBe("서로이웃 3000명(3000명 달성)으로 기본 예약 시간대만 실행");
   expect(w.slotLimit(db, odd, true)).toBeUndefined();
-  // After 200 the jitter is the whole half hour.
+  // After 3000 the jitter is the whole half hour.
   current = SLOT + MINUTE;
   const waits: number[] = [];
   execute = quietRoom;
@@ -611,11 +611,11 @@ test("the start schedule: jitter, late wake-up, manual runs and the post-200 hou
   expect(await w.run(full, iso(SLOT))).toBe("조건에 맞는 새 후보 없음");
   expect(waits).toEqual([1800]);
   // manual: no jitter, the last two hours of chat. Its own gate skips the hour rule, but the pick inside
-  // select_slot does not (run.py passes manual only to the first check), so after 200 an off-hour manual
+  // select_slot does not (run.py passes manual only to the first check), so after 3000 an off-hour manual
   // run collects and then stops there.
   execute = quietRoom;
   calls = [];
-  expect(await w.run(deps({ randrange: () => { throw new Error("jitter"); } }), "manual")).toBe("서로이웃 200명(200명 달성)으로 기본 예약 시간대만 실행");
+  expect(await w.run(deps({ randrange: () => { throw new Error("jitter"); } }), "manual")).toBe("서로이웃 3000명(3000명 달성)으로 기본 예약 시간대만 실행");
   expect(calls.map((call) => call.argv[0])).toEqual(["/fake/kakao", "/fake/kakao"]);
 });
 
