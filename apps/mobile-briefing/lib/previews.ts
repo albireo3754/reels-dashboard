@@ -344,7 +344,10 @@ export async function previewMedia(req: Request, url: URL, id: string, bindings:
   };
 
   try {
-    const first = await nextChunk(firstChunkSize);
+    // A small seek already names a bounded span. Avoid a second Mac round trip
+    // for its tail, but keep the small first response for startup and long reads.
+    const length = range.end - range.start + 1;
+    const first = await nextChunk(range.start > 0 && length <= 2 * firstChunkSize ? length : firstChunkSize);
     const fixed = new FixedLengthStream(range.end - range.start + 1);
     const stream = new ReadableStream({
       start(controller) {

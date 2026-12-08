@@ -234,6 +234,17 @@ try {
   assert.equal(invalid.headers.get('content-range'), 'bytes */' + clip.length);
   assert.deepEqual(await api.jobs(), []);
 
+  // A small seek near the end is one bounded Mac read, including its final byte.
+  const seekBytes = 384 * 1024;
+  const seekResponse = api.view(media, { headers: { range: `bytes=-${seekBytes}` } });
+  const seekJob = await pendingRange();
+  assert.deepEqual([seekJob.range_start, seekJob.range_end], [clip.length - seekBytes, clip.length - 1]);
+  assert.equal((await upload(seekJob)).status, 200);
+  const seek = await seekResponse;
+  assert.equal(seek.status, 206);
+  assert.deepEqual(Buffer.from(await seek.arrayBuffer()), clip.subarray(-seekBytes));
+  await waitForEmptyRanges();
+
   // The response and first bytes arrive while the bridge is withholding the second upload.
   const full = api.view(media);
   const firstJob = await pendingRange();
