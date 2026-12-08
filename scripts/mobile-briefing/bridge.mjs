@@ -74,7 +74,7 @@ async function request(route,options={}){
  const {signal,...init}=options;
  const signals=[shutdown.signal,AbortSignal.timeout(30000)];
  if(signal)signals.push(signal);
- const r=await (control(route,options) ?? fetch(new URL(route,origin),{...init,headers:{'OAI-Sites-Authorization':'Bearer '+credential.token,'X-Reels-Bridge-Key':credential.token,...init.headers},redirect:'manual',signal:AbortSignal.any(signals)}));
+ const r=(await control(route,options))??await fetch(new URL(route,origin),{...init,headers:{'OAI-Sites-Authorization':'Bearer '+credential.token,'X-Reels-Bridge-Key':credential.token,...init.headers},redirect:'manual',signal:AbortSignal.any(signals)});
  if(!r.ok)throw Object.assign(new Error(`Remote request failed (${r.status})`),{status:r.status});return r;
 }
 // Sites instructions: off unless <root>/instructions.json enables them. Runs in its own
