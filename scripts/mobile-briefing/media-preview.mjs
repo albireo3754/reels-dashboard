@@ -105,6 +105,8 @@ export function createPreviewRunner({registry, cacheDir, ffmpeg, ffprobe}) {
 export function createMediaJobPoller({request, runPreview, pollOriginal, log}) {
   const pending = new Map();
   let previewSession;
+  let nextPreviewCheck = 0;
+  let lastActive = 0;
   let mediaEnabled = false;
 
   function updateHeartbeat(heartbeat) {
@@ -114,6 +116,7 @@ export function createMediaJobPoller({request, runPreview, pollOriginal, log}) {
     } else {
       previewSession?.abort();
       previewSession = undefined;
+      nextPreviewCheck = 0;
     }
   }
 
@@ -144,6 +147,11 @@ export function createMediaJobPoller({request, runPreview, pollOriginal, log}) {
   async function pollPreviews(signal) {
     const {jobs} = await (await request('/api/bridge/preview-jobs', {signal})).json();
     if (signal.aborted) return;
+    const now = Date.now();
+    if (jobs.length || pending.size) lastActive = now;
+    // Keep seeks responsive during playback. An idle queue only needs to
+    // discover the first preparation, whose lease is much longer than 5 s.
+    nextPreviewCheck = now - lastActive < 30_000 ? 0 : now + 5_000;
     for (const job of jobs) {
       if (typeof job.id !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(job.id) || pending.has(job.id)) continue;
       const active = complete(job, signal).finally(() => pending.delete(job.id));
@@ -153,7 +161,7 @@ export function createMediaJobPoller({request, runPreview, pollOriginal, log}) {
 
   async function poll() {
     const operations = [];
-    if (previewSession) operations.push(pollPreviews(previewSession.signal));
+    if (previewSession && Date.now() >= nextPreviewCheck) operations.push(pollPreviews(previewSession.signal));
     if (mediaEnabled) operations.push(pollOriginal());
     for (const outcome of await Promise.allSettled(operations)) {
       if (outcome.status === 'rejected') throw outcome.reason;

@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { createBridgeControl } from '../../../scripts/mobile-briefing/control-socket.mjs';
 import { chromium, devices } from '@playwright/test';
 import { Log, LogLevel, Miniflare } from 'miniflare';
 
@@ -161,6 +162,22 @@ try {
   assert.equal(seeded.status, 200, await seeded.text());
   const heartbeat = await (await api.service('/api/bridge/heartbeat', { method: 'POST' })).json();
   assert.deepEqual([heartbeat.previewsEnabled, heartbeat.mediaEnabled, heartbeat.sourceRevision], [true, false, 'revision-1']);
+  assert.equal((await api.view('/api/bridge/control')).status, 401);
+  assert.equal((await api.service('/api/bridge/control')).status, 426);
+  const shutdown = new AbortController();
+  try {
+    const control = createBridgeControl(new URL(origin), bridge['x-reels-bridge-key'], shutdown.signal);
+    assert.equal(control('/api/bridge/snapshot', { method: 'PUT' }), null);
+    assert.equal(control(jobsPath), null, 'HTTP works while the handshake is pending');
+    const response = await until(() => control(jobsPath), 'Authenticated bridge socket did not open');
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { jobs: [] });
+    const [pulse, queue] = await Promise.all([
+      control('/api/bridge/heartbeat', { method: 'POST', body: JSON.stringify({ instructions: { ready: true } }) }), control(jobsPath),
+    ]);
+    assert.equal((await pulse.json()).sourceRevision, 'revision-1');
+    assert.deepEqual(await queue.json(), { jobs: [] });
+  } finally { shutdown.abort(); }
   assert.equal((await api.call(statusPath, { method: 'POST' })).status, 401);
   assert.equal((await api.call(statusPath + '/media', { method: 'HEAD' })).status, 401);
   assert.equal((await api.view(jobsPath)).status, 401);

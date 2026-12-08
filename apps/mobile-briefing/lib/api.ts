@@ -1,4 +1,5 @@
 import { bridgeConnected, revisionState, workflowSnapshotVersion } from "@briefing/model";
+import { bridgeControl } from './bridge-control';
 import { env } from 'cloudflare:workers';
 import { handleDraft, isDraftRequest } from './drafts';
 import { snapshotSchema } from './contracts';
@@ -77,6 +78,7 @@ export async function handleApi(req:Request){
  const url=new URL(req.url),p=url.pathname;
  if(p.startsWith('/api/bridge/')){
   if(!service(req))return json({error:'UNAUTHORIZED'},401);
+  if(p==='/api/bridge/control')return bridgeControl(req,handleApi);
   if(isDraftRequest(req))return await handleDraft(req,db(),E().BUCKET);
   if(p==='/api/bridge/snapshot'&&req.method==='PUT')return ingest(req);
   if(p==='/api/bridge/heartbeat'&&req.method==='POST'){

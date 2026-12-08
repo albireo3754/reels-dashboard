@@ -7,6 +7,7 @@ import { handleApi, isMediaRequest, isPreviewMediaRequest } from "../lib/api";
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     // Preserve the Worker stream's fixed length and byte range through the media response.
+    if (new URL(request.url).pathname === '/api/bridge/control') return handleApi(request);
     if (isDraftRequest(request) || isPreviewMediaRequest(request) || isMediaRequest(request)) return handleApi(request);
     let binding = ctx.props?.CONNECTORS;
     // Local preview emulates the same request-scoped capability. This branch and

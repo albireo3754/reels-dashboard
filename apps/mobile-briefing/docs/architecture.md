@@ -1,6 +1,6 @@
 # Mobile briefing and local object relay
 
-The deployed application is an access-controlled Sites app. D1 stores the latest completed metadata snapshot. Original media stays in its existing local/iCloud Drive location. A local macOS service uses outbound HTTPS to sync metadata and fulfil bounded object reads; there is no inbound public port on the Mac.
+The deployed application is an access-controlled Sites app. D1 stores the latest completed metadata snapshot. Original media stays in its existing local/iCloud Drive location. A local macOS service uses outbound HTTPS and a WebSocket control connection to sync metadata and fulfil bounded object reads; there is no inbound public port on the Mac.
 
 ## Data model
 
@@ -33,6 +33,12 @@ The deployed transport works as follows:
 5. Completed chunks are deleted after consumption. Expired requests/chunks are cleaned when the bridge next polls. If the bridge is offline, residual chunks remain private until cleanup resumes; no lifecycle expiry claim is made.
 
 Mac sleep/offline affects source-file access, not the last saved briefing. Metadata is refreshed every minute and heartbeat every ten seconds while the service runs. iCloud must make the selected source readable on the Mac. This does not mount iCloud as a cloud-hosted bucket or promise access while the Mac is off.
+
+### Mac control connection
+
+The Mac opens one outbound WebSocket on `/api/bridge/control` using the same Sites service and bridge credentials as HTTPS. Heartbeats, preview job queries and original-read job queries share this connection. Other requests, including snapshot updates and media results, use HTTPS. Existing deployments and reconnecting clients use HTTP until the upgrade succeeds. The bridge checks an idle preview queue every five seconds and resumes its normal one-second loop while jobs are active. Messages use the existing D1 queues across Worker instances.
+
+The player still reads authenticated HTTP ranges through Sites. The published [Sites protocol list](https://learn.chatgpt.com/docs/sites) includes HTTPS and WebSocket. A UDP listener or TURN service for a Sites-only media relay has no documented deployment interface. Hosting-credit accounting per WebSocket message has not been verified.
 
 ### Low-resolution video previews
 
