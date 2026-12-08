@@ -11,6 +11,7 @@ import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {projectSnapshot} from '../../packages/icloud-object-sdk/index.mjs';
 import {createMediaJobPoller,createPreviewRunner} from './media-preview.mjs';
+import {createBridgeControl} from './control-socket.mjs';
 import {createOriginalReader,originalReadError} from './media-original.mjs';
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 // Local tests and E2E inject the site URL and a key file instead of the Keychain:
@@ -39,6 +40,8 @@ try{const cached=JSON.parse(await readFile(path.join(root,'registry.json'),'utf8
 // The app serves MCP over local HTTP; connect lazily so an app that is not running yet is only "unavailable".
 const mcpUrl=new URL(process.env.REELS_MCP_URL??'http://127.0.0.1:4319/mcp');let client=null;
 const shutdown=new AbortController();
+const auth={'OAI-Sites-Authorization':'Bearer '+credential.token,'X-Reels-Bridge-Key':credential.token};
+const control=createBridgeControl(origin,auth,shutdown.signal);
 const log=(message)=>console.log(new Date().toISOString(),message);
 const registry=path.join(root,'registry.json');
 const readOriginal=createOriginalReader({registry});
@@ -66,13 +69,11 @@ async function reportStatus(connected){
  await writeFile(temp,JSON.stringify(status),{mode:0o600});await rename(temp,path.join(root,'status.json'));
 }
 function rawRequest(route,options={}){
- return fetch(new URL(route,origin),{...options,headers:{'OAI-Sites-Authorization':'Bearer '+credential.token,'X-Reels-Bridge-Key':credential.token,...options.headers},redirect:'manual',signal:AbortSignal.timeout(30000)});
+ return fetch(new URL(route,origin),{...options,headers:{...auth,...options.headers},redirect:'manual',signal:AbortSignal.timeout(30000)});
 }
 async function request(route,options={}){
  const {signal,...init}=options;
- const signals=[shutdown.signal,AbortSignal.timeout(30000)];
- if(signal)signals.push(signal);
- const r=await fetch(new URL(route,origin),{...init,headers:{'OAI-Sites-Authorization':'Bearer '+credential.token,'X-Reels-Bridge-Key':credential.token,...init.headers},redirect:'manual',signal:AbortSignal.any(signals)});
+ const r=(await control(route,options))??await fetch(new URL(route,origin),{...init,headers:{...auth,...init.headers},redirect:'manual',signal:AbortSignal.any([shutdown.signal,AbortSignal.timeout(30000),...(signal?[signal]:[])])});
  if(!r.ok)throw Object.assign(new Error(`Remote request failed (${r.status})`),{status:r.status});return r;
 }
 // Sites instructions: off unless <root>/instructions.json enables them. Runs in its own

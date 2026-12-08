@@ -5,7 +5,9 @@ import { mkdir, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { createBridgeControl } from '../../../scripts/mobile-briefing/control-socket.mjs';
 import { chromium, devices } from '@playwright/test';
+import { WebSocket } from 'undici';
 import { Log, LogLevel, Miniflare } from 'miniflare';
 
 const config = JSON.parse(await readFile('dist/server/wrangler.json', 'utf8'));
@@ -92,8 +94,7 @@ function snapshot(etag) {
   };
 }
 
-function createClient(origin) {
-  const call = (route, options) => fetch(origin + route, options);
+function createClient(origin, call = (route, options) => fetch(origin + route, options)) {
   const view = (route = statusPath, options = {}) => call(route, {
     ...options, headers: { ...viewer, ...options.headers },
   });
@@ -124,6 +125,7 @@ async function until(fn, message, timeout = 8_000) {
 }
 
 const workers = [];
+const relayShutdown = new AbortController();
 let browser;
 try {
   const fixture = path.join(temp, 'synthetic.mp4');
@@ -148,7 +150,7 @@ try {
   const api = createClient(origin);
   const pendingRange = (accept = () => true) => until(async () =>
     (await api.jobs()).find(job => job.kind === 'range' && accept(job)), 'no pending byte range');
-  const upload = (job, bytes = clip) => api.complete(job, bytes.subarray(job.range_start, job.range_end + 1), {
+  const upload = (job, bytes = clip, client = api) => client.complete(job, bytes.subarray(job.range_start, job.range_end + 1), {
     'content-type': 'application/octet-stream',
   });
   const setHeartbeat = value => db.prepare("UPDATE sources SET heartbeat_at = ? WHERE id = 'primary-mac'").bind(value).run();
@@ -161,6 +163,39 @@ try {
   assert.equal(seeded.status, 200, await seeded.text());
   const heartbeat = await (await api.service('/api/bridge/heartbeat', { method: 'POST' })).json();
   assert.deepEqual([heartbeat.previewsEnabled, heartbeat.mediaEnabled, heartbeat.sourceRevision], [true, false, 'revision-1']);
+  assert.equal((await api.view('/api/bridge/control')).status, 401);
+  assert.equal((await api.service('/api/bridge/control')).status, 426);
+  const control = createBridgeControl(new URL(origin), bridge, relayShutdown.signal);
+  assert.equal(control('/api/bridge/snapshot', { method: 'PUT' }), null);
+  assert.equal(control(jobsPath), null, 'HTTP works while the handshake is pending');
+  const opened = await until(() => control(jobsPath), 'Authenticated bridge socket did not open');
+  assert.equal(opened.status, 200);
+  assert.deepEqual(await opened.json(), { jobs: [] });
+  const [pulse, queue] = await Promise.all([
+    control('/api/bridge/heartbeat', { method: 'POST', body: JSON.stringify({ instructions: { ready: true } }) }), control(jobsPath),
+  ]);
+  assert.equal((await pulse.json()).sourceRevision, 'revision-1');
+  assert.deepEqual(await queue.json(), { jobs: [] });
+  // A preview result frame reaches the same validation as its HTTPS PUT.
+  const stale = await control(jobsPath + '/00000000-0000-4000-8000-000000000000', {
+    method: 'PUT', body: new Uint8Array(4), headers: { 'content-type': 'application/octet-stream' },
+  });
+  assert.deepEqual([stale.status, await stale.json()], [409, { error: 'EXPIRED' }]);
+  const closeCode = frame => new Promise((resolve, reject) => {
+    const socket = new WebSocket(origin.replace(/^http/, 'ws') + '/api/bridge/control', { headers: bridge });
+    socket.addEventListener('open', () => socket.send(frame));
+    socket.addEventListener('close', event => resolve(event.code));
+    socket.addEventListener('error', reject);
+  });
+  const resultFrame = (path, bytes = new Uint8Array(0)) => Buffer.concat([
+    Buffer.from(JSON.stringify({ id: 1, method: 'PUT', path, headers: {} }) + '\n'), bytes,
+  ]);
+  assert.deepEqual(await Promise.all([
+    closeCode(resultFrame(jobsPath + '/../snapshot')),
+    closeCode(resultFrame('/api/bridge/snapshot')),
+    closeCode(JSON.stringify({ id: 1, method: 'GET', path: jobsPath, headers: {} })),
+    closeCode(resultFrame(jobsPath + '/' + '0'.repeat(36), new Uint8Array(chunkSize + 1025))),
+  ]), [1008, 1008, 1008, 1009], 'only listed routes, binary frames and bounded results are accepted');
   assert.equal((await api.call(statusPath, { method: 'POST' })).status, 401);
   assert.equal((await api.call(statusPath + '/media', { method: 'HEAD' })).status, 401);
   assert.equal((await api.view(jobsPath)).status, 401);
@@ -216,6 +251,17 @@ try {
   assert.equal(invalid.status, 416);
   assert.equal(invalid.headers.get('content-range'), 'bytes */' + clip.length);
   assert.deepEqual(await api.jobs(), []);
+
+  // A small seek near the end is one bounded Mac read, including its final byte.
+  const seekBytes = 384 * 1024;
+  const seekResponse = api.view(media, { headers: { range: `bytes=-${seekBytes}` } });
+  const seekJob = await pendingRange();
+  assert.deepEqual([seekJob.range_start, seekJob.range_end], [clip.length - seekBytes, clip.length - 1]);
+  assert.equal((await upload(seekJob)).status, 200);
+  const seek = await seekResponse;
+  assert.equal(seek.status, 206);
+  assert.deepEqual(Buffer.from(await seek.arrayBuffer()), clip.subarray(-seekBytes));
+  await waitForEmptyRanges();
 
   // The response and first bytes arrive while the bridge is withholding the second upload.
   const full = api.view(media);
@@ -383,6 +429,13 @@ try {
     return route.continue({ headers: { ...route.request().headers(), ...viewer } });
   });
   const page = await context.newPage();
+  // The UI relay follows bridge.mjs: socket first, HTTPS when the socket declines.
+  const transport = { socket: 0, https: 0 };
+  const relay = createClient(origin, async (route, options = {}) => {
+    const response = await control(route, options);
+    if (options.method === 'PUT') transport[response ? 'socket' : 'https']++;
+    return response ?? fetch(origin + route, options);
+  });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const originalRequests = [];
@@ -416,9 +469,9 @@ try {
   const uiRetry = await until(async () => (await api.jobs()).find(job => job.kind === 'prepare'), 'no UI retry');
   assert.notEqual(uiRetry.id, uiPrepare.id);
 
-  assert.equal((await api.prepare(uiRetry, shortClip.length)).status, 200);
+  assert.equal((await relay.prepare(uiRetry, shortClip.length)).status, 200);
   const uiMissing = await pendingRange();
-  assert.equal((await api.fail(uiMissing, 'SOURCE_CHANGED')).status, 200);
+  assert.equal((await relay.fail(uiMissing, 'SOURCE_CHANGED')).status, 200);
   await state.filter({ hasText: '원본 영상이 바뀌었어요' }).waitFor();
   await dialog.getByRole('button', { name: '다시 시도' }).click();
   const uiRecovery = await until(async () => (await api.jobs()).find(job => job.kind === 'prepare'), 'no UI range retry');
@@ -437,7 +490,7 @@ try {
   const uiFirst = await pendingRange();
   assert.deepEqual([uiFirst.range_start, uiFirst.range_end], [0, firstChunkSize - 1]);
   const firstUploadAt = performance.now();
-  assert.equal((await upload(uiFirst, shortClip)).status, 200);
+  assert.equal((await upload(uiFirst, shortClip, relay)).status, 200);
   const withheld = await pendingRange(job => job.range_start >= firstChunkSize);
   await page.waitForFunction(() => document.querySelector('video')?.dataset.playing === 'yes', null, { timeout: 5000 });
   assert.ok((await api.jobs()).some(job => job.id === withheld.id), 'the next upload is still withheld during playback');
@@ -448,10 +501,10 @@ try {
 
   // Keep polling the fake bridge while the media element seeks to both sides of the timeline.
   let relayDone = false;
-  const relay = (async () => {
+  const relayLoop = (async () => {
     while (!relayDone) {
-      for (const job of await api.jobs()) {
-        if (job.kind === 'range') assert.ok([200, 409].includes((await upload(job, shortClip)).status));
+      for (const job of await relay.jobs()) {
+        if (job.kind === 'range') assert.ok([200, 409].includes((await upload(job, shortClip, relay)).status));
       }
       await sleep(75);
     }
@@ -482,14 +535,19 @@ try {
     await open.waitFor();
   } finally {
     relayDone = true;
-    await relay;
+    await relayLoop;
   }
+  // Playback, both seeks and the source error delivered every Mac result without an HTTPS PUT.
+  assert.equal(transport.https, 0);
+  assert.ok(transport.socket >= 4, JSON.stringify(transport));
+  console.log(`Mac result uploads during UI playback, seek and error: ${transport.socket} over the control socket, ${transport.https} over HTTPS.`);
   assert.deepEqual(errors, []);
   assert.deepEqual(originalRequests, []);
   await context.close();
 
   console.log('Preview QA passed: private media access, mobile playback/seek/retry, photo aspect ratios and missing-file state, and D1/R2 cleanup.');
 } finally {
+  relayShutdown.abort();
   await browser?.close();
   await Promise.all(workers.map(worker => worker.dispose()));
   await rm(temp, { recursive: true, force: true });
