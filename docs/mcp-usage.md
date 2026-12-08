@@ -491,3 +491,11 @@ In-between frames come from Apple Vision optical flow warped and blended in Meta
 stays smooth. Defaults: speed 0.5, source fps rounded; up to 60 s of source and 600 s of result. SDR is H.264,
 HDR stays HDR as HEVC Main10; audio is removed; the source is never changed and the copy is not registered to
 a project. The board media viewer has the same action as **부드러운 슬로우 만들기**. See [GPU slow motion](slowmo.md).
+
+## Transcription & API Credits — 2026-12-06
+
+Built-in audio/video transcription and shared API credit inspection are exposed through MCP and the `reels` CLI (`reels tools --group transcription`):
+
+- `reels_get_api_credits {}`: read-only inspection of OpenAI/Claude API credit readiness, balance observation, `exclusiveSpend`, 10% reserve floor, blocking `reason` (`no-key`, `switch-off`, `shared-spend`, `no-observation`, `stale-observation`, `credit-expired`, `reserve-floor`), and per-feature switch states (`REELS_MEETING_API_ENABLED=1` for `meeting-notes` and `episode-transcript`). Never returns API keys.
+- `reels_transcribe_audio {filePath, context?, feature?, outputPath?}`: extracts mono 16 kHz audio locally via FFmpeg (stripping video, metadata, and original filename) and transcribes with OpenAI `gpt-transcribe` using the shared credit guard. Optional `outputPath` writes a new file (`O_EXCL`, never overwrites).
+- `reels_transcribe_episode {projectId, sourcePath?, workDirectory?}`: runs local `mlx_whisper` word-timed transcription (`transcript.json`, `words.json`, `transcript.md`) and aligns OpenAI `gpt-transcribe` (`transcript.api.json`, `transcript.api.md`) onto those word timestamps when OpenAI credit and `REELS_MEETING_API_ENABLED=1` are ready, attaching all outputs to the YouTube episode card. See [api-credit.md](api-credit.md) and [meeting-notes.md](meeting-notes.md).
