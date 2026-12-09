@@ -6,9 +6,10 @@
  * run.py's plain report), not a reels document. No timeout: `start` can run for over half an hour.
  */
 import { spawn as spawnProcess, type ChildProcess, type SpawnOptions } from "node:child_process";
-import { accessSync, constants, statSync } from "node:fs";
-import { constants as osConstants, homedir } from "node:os";
+import { statSync } from "node:fs";
+import { constants as osConstants } from "node:os";
 import path from "node:path";
+import { resolveBun } from "../../../scripts/find-bun.mjs";
 import { CliError, type ErrorDetails } from "./outcome";
 
 export const blogOutreachCommands = ["init", "ingest", "candidates", "score", "select", "result", "finish", "neighbor", "export", "start", "grade", "vote", "neighbor-sync"] as const;
@@ -61,14 +62,6 @@ export type BlogOutreachContext = {
 export type BlogOutreachScope = { readOnly?: boolean; inFlight?: ErrorDetails; signal: AbortSignal; settle?: Promise<unknown> };
 type Spawn = (command: string, args: readonly string[], options: SpawnOptions) => ChildProcess;
 
-function executable(file: string) {
-  try {
-    accessSync(file, constants.X_OK);
-    return statSync(file).isFile();
-  } catch {
-    return false;
-  }
-}
 function existing(file: string) {
   try {
     return statSync(file).isFile();
@@ -82,18 +75,11 @@ const missing = (message: string, hint: string) =>
 
 /** REELS_BUN, then the first bun on PATH, then ~/.bun/bin/bun. */
 export function findBun(env: NodeJS.ProcessEnv) {
-  const configured = env.REELS_BUN;
-  if (configured) {
-    if (executable(configured)) return configured;
-    throw missing(`REELS_BUN is not an executable file: ${configured}`, "Point REELS_BUN at the bun binary, or unset it to search PATH and ~/.bun/bin/bun.");
+  const { bun, invalidConfigured } = resolveBun(env);
+  if (bun) return bun;
+  if (invalidConfigured) {
+    throw missing(`REELS_BUN is not an executable file: ${invalidConfigured}`, "Point REELS_BUN at the bun binary, or unset it to search PATH and ~/.bun/bin/bun.");
   }
-  for (const folder of (env.PATH ?? "").split(path.delimiter)) {
-    if (!folder) continue;
-    const candidate = path.join(folder, "bun");
-    if (executable(candidate)) return candidate;
-  }
-  const fallback = path.join(env.HOME || homedir(), ".bun/bin/bun");
-  if (executable(fallback)) return fallback;
   throw missing("bun was not found: set REELS_BUN, put bun on PATH, or install it at ~/.bun/bin/bun.", "Install bun (https://bun.sh) or set REELS_BUN to its absolute path.");
 }
 

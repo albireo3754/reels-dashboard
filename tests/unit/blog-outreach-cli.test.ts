@@ -102,6 +102,7 @@ test("bun is found through REELS_BUN, then PATH, then ~/.bun/bin/bun", async () 
     await chmod(path.join(home, ".bun/bin/bun"), 0o755);
     assert.equal(findBun({ PATH: "/usr/bin:/bin", HOME: home }), path.join(home, ".bun/bin/bun"));
     assert.throws(() => findBun({ REELS_BUN: path.join(dir, "nope"), PATH: path.dirname(bun) }), (error: CliError) => error.code === "BUN_NOT_FOUND" && /REELS_BUN/.test(error.message));
+    assert.throws(() => findBun({ REELS_BUN: path.dirname(bun), PATH: path.dirname(bun) }), (error: CliError) => error.code === "BUN_NOT_FOUND" && /REELS_BUN/.test(error.message));
 
     const result = await reels(["blog-outreach", "candidates"], baseEnv(dir, { PATH: "/usr/bin:/bin" }));
     assert.equal(result.code, 11);
