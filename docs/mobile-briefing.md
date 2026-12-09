@@ -134,6 +134,23 @@ iPhone은 Safari의 공유 메뉴에서 홈 화면에 추가하고, ‘웹 앱�
 모바일 원본 열기는 [이슈 #13](https://github.com/albireo3754/reels-dashboard/issues/13)으로 분리했고 아직 비활성이에요. 기존 사이트의 허용 사용자 범위도 유지해요. 자세한 설치/검증은 별도 사이트 저장소의 `docs/home-screen.md`를 따라요.
 
 
+## Tailscale 직접 연결 — 2026-12-09
+
+사용자가 Vercel 이전을 검토하다가, 서버를 따로 두지 않고 Mac에 Tailscale로 바로 붙는 방식을 골랐다("어차피 서버 안올려도되잖아"). Vercel Hobby는 브리지의 상시 연결과 매분 전체 조회 때문에 무료 한도를 넘는다고 추정했다. 같은 PWA를 Mac이 직접 띄우고, Sites는 Mac이 꺼져 있을 때 볼 마지막 동기화본으로 그대로 둔다.
+
+```
+휴대폰(Tailscale) → tailscale serve(HTTPS, Tailscale-User-Login) → 게이트웨이 127.0.0.1:4330
+  → 빌드된 Worker(Miniflare, D1·R2를 user-data에 저장) 127.0.0.1:4331 ← bridge.mjs(loopback, 브리지 키)
+```
+
+- **실행**: `npm run build:site` 후 `npm --prefix apps/mobile-briefing run tailnet`. 상태는 `~/Library/Application Support/Reels Dashboard/tailnet-briefing/`(`config.json`, `bridge.key`, `state/`, 브리지 폴더 `bridge/`)에 둔다. 위치는 `REELS_TAILNET_DIR`로 바꾼다. 처음 실행하면 이 Mac의 Tailscale 로그인을 `owners`로 적는다. 지시 실행 스위치는 Sites 브리지의 `instructions.json`을 한 번 복사해 시작한다.
+- **브리지**: 호스트가 `bridge.mjs`를 자식으로 띄운다(`REELS_BRIDGE_URL`=loopback Worker). Sites로 동기화하는 기존 브리지 LaunchAgent는 그대로 두고, 두 브리지가 각자의 사이트를 맡는다.
+- **권한**: 게이트웨이만 브라우저를 받는다. 클라이언트가 보낸 `oai-*`·`tailscale-*`·브리지 키 헤더를 지우고, `tailscale serve`가 붙인 `Tailscale-User-Login`이 `owners`에 있으면 전체, `viewers`에 있으면 GET·HEAD만 허용한다. 그 밖은 403, `/api/bridge/*`는 404다. 다른 사람은 tailnet 사용자로 초대하지 않고 이 Mac만 공유해(Share) `viewers`·`owners`에 로그인을 적는다. 사용자 초대는 기본 ACL이 전체 허용이라 다른 기기까지 열린다.
+- **HTTPS**: Worker는 `http://<Host>`로 요청을 본다. 게이트웨이는 `https://<Host>` Origin만 `http://<Host>`로 바꿔 사이트의 같은 출처 쓰기 검사를 그대로 통과시키고, 다른 Origin은 손대지 않아 `CROSS_SITE`로 막힌다. 이 주소를 쓰려면 tailnet 관리 콘솔에서 HTTPS 인증서를 켜고 `tailscale serve --bg --https=443 http://127.0.0.1:4330`을 한 번 등록한다(설정은 tailscaled에 남는다).
+- **상주**: 사용자 LaunchAgent `com.rosy.reels-tailnet-briefing`이 main 폴더의 `apps/mobile-briefing/scripts/tailnet-host.mjs`를 `RunAtLoad`·`KeepAlive`로 실행한다. main에 머지한 뒤에는 main 폴더에서 `npm run build:site`를 다시 하고 LaunchAgent를 `kickstart -k`한다.
+- **검증**: `npm --prefix apps/mobile-briefing run test:tailnet`(헤더·역할 규칙). 2026-12-09 로컬에서 익명·목록 밖 403, 보기 전용 쓰기 403, `/api/bridge` 404, 브리지 동기화(콘텐츠 119·자료 1,256), 서빙 Origin 쓰기 통과·다른 Origin `CROSS_SITE`, 호스트 종료 시 자식 브리지 정리를 확인했다.
+- **한계**: Mac이 꺼지거나 잠들면 이 주소는 안 열린다(그때는 Sites). 휴대폰의 Tailscale VPN이 켜져 있어야 하고(VPN On Demand 권장), `viewers`에게도 「지시하기」 버튼은 보이지만 보내기는 게이트웨이가 막는다.
+
 ## 데스크톱 첫 화면 UX 동기화 — 2026-11-17
 
 사용자 요청으로 모바일 모니터링도 작업 중심 첫 화면으로 맞췄다. 소개 문구를 줄이고 진행 중·검토 대기·완료 요약, 이번/다음 주 채널 목표, 영상 2주 예약 현황, 퇴근 후 오늘 볼 1개를 표시한다. 콘텐츠 보드에는 진행 중 기본 보기, 채널·종류 필터, 사용자 작업 순서·날짜·제목 정렬, 목록/카드 전환과 채널별 임시저장·예약·게시 상태를 추가했다.
