@@ -326,3 +326,30 @@ test('preview and original queues use independent heartbeat flags; disconnect re
   assert.equal(originalPolls, 2);
   await poller.stop();
 });
+
+test('idle preview checks slow down and resume immediately after a job', async t => {
+  let now = Date.parse('2026-01-01T12:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  let reads = 0;
+  const poller = createMediaJobPoller({
+    request: async (_path: string, options: { method?: string }) => {
+      if (options.method === 'PUT') return {};
+      reads++;
+      return { json: async () => ({ jobs: reads === 2 ? [{ id: 'first', kind: 'prepare' }] : [] }) };
+    },
+    runPreview: async () => ({ bytes: 1, etag: 'fixture' }),
+    pollOriginal: async () => {},
+    log: () => {},
+  });
+  poller.updateHeartbeat({ previewsEnabled: true });
+  await poller.poll();
+  now += 4000;
+  await poller.poll();
+  assert.equal(reads, 1);
+  now += 1000;
+  await poller.poll();
+  now += 1000;
+  await poller.poll();
+  assert.equal(reads, 3);
+  await poller.stop();
+});

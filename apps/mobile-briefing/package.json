@@ -23,7 +23,9 @@
     "test:paseo": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-paseo-request.mjs",
     "test:paseo-copy": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-paseo-copy.mjs",
     "test:instructions": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-instructions.mjs",
-    "test:instructions-ui": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-instructions-ui.mjs"
+    "test:instructions-ui": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-instructions-ui.mjs",
+    "tailnet": "node scripts/tailnet-host.mjs",
+    "test:tailnet": "node scripts/check-tailnet-gateway.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
