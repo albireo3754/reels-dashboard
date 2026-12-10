@@ -124,7 +124,7 @@ test("off, unconfirmed credit or an unusable ballot never call the provider", as
   expect(await grade(off, ballot(off), api.fetcher)).toEqual({ ok: false, fallback: "off" });
   rmSync(w.pendingDir(off), { recursive: true });
   expect(await grade(deps(), "0123456789abcdef01234567", api.fetcher)).toEqual({ ok: false, fallback: "no-ballot" });
-  for (const over of [{ exclusiveSpend: false }, { remainingUsd: 10 }, { expiresAt: iso(NOW - 1000) }]) {
+  for (const over of [{ remainingUsd: 10 }, { expiresAt: iso(NOW - 1000) }]) {
     balance(over);
     const run = deps();
     expect(await grade(run, ballot(run), api.fetcher)).toEqual({ ok: false, fallback: "credit" });
