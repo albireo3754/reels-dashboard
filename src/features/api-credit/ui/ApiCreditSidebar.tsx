@@ -15,7 +15,6 @@ const reasonLabel: Record<ApiCreditReason, string> = {
   "invalid-ledger": "사용 기록 오류",
   "no-key": "API 키 없음",
   "switch-off": "켜진 기능 없음",
-  "shared-spend": "앱 밖 사용 있음",
   "reserve-floor": "10% 예비분 도달",
 };
 const consoleUrl: Record<CreditProvider, string> = {
@@ -30,7 +29,6 @@ function reasonDetail(credit?: ApiCredit): string {
     case "invalid-ledger": return "로컬 사용 기록(예약·정산 원장)을 읽을 수 없어 잔액을 계산하지 않았어요.";
     case "no-key": return "공식 API 키를 찾지 못했어요. ~/.config/reels-dashboard/meeting-credentials.env를 확인하세요.";
     case "switch-off": return "잔액은 준비됐지만 이 앱에서 켜진 기능이 없어요. 아래 기능별 스위치를 앱 시작 환경에 주세요.";
-    case "shared-spend": return "같은 크레딧을 앱 밖에서도 쓴다고 입력돼 있어 유료 호출은 꺼 둬요.";
     case "reserve-floor": return "잔액이 총액의 10% 예비분에 닿아 호출을 멈췄어요.";
     case "no-observation": return "아직 콘솔 잔액을 입력하지 않았어요.";
     default: return "";
@@ -101,7 +99,7 @@ function CreditDialog({ provider, credit, record, onClose }: {
         <label>남은 잔액(USD) <input inputMode="decimal" value={remaining} onChange={e => setRemaining(e.target.value)} disabled={busy} autoFocus /></label>
         <label>만료 시각 <input type="datetime-local" value={expires} onChange={e => setExpires(e.target.value)} disabled={busy} /></label>
         <label className="api-credit-check"><input type="checkbox" checked={exclusive} onChange={e => setExclusive(e.target.checked)} disabled={busy} />
-          이 크레딧은 지금부터 이 앱에서만 써요. 다른 도구와 같이 쓰면 체크하지 마세요. 체크해야 유료 호출이 켜져요.
+          이 크레딧은 이 앱에서만 써요(기록용). 체크하지 않아도 유료 호출은 켜져요. 다른 도구와 같이 쓰면 남은 잔액이 실제보다 많게 보일 수 있어요.
         </label>
         {credit && credit.features.length > 0 && (
           <table className="api-credit-features">

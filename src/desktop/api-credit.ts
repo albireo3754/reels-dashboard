@@ -179,12 +179,13 @@ export class ApiCreditGuard {
     const usable = Math.max(0, Math.floor(observation.remainingUsd * MICRO_USD) - spend);
     const reserve = Math.ceil(observation.totalUsd * MICRO_USD / 10);
     const key = await officialApiKey(provider, this.env);
-    const ready = Boolean(observation.exclusiveSpend && key && usable > reserve);
+    // exclusiveSpend is a recorded note only; it no longer gates calls (2026-12-10).
+    const ready = Boolean(key && usable > reserve);
     const states = features(ready, spentByFeature);
     const enabled = states.some(item => item.on === true && item.callable);
     // Why calls stay off, in the order the operator would fix it.
     const reason: ApiCreditReason | undefined = enabled ? undefined
-      : !key ? "no-key" : !observation.exclusiveSpend ? "shared-spend" : usable <= reserve ? "reserve-floor" : "switch-off";
+      : !key ? "no-key" : usable <= reserve ? "reserve-floor" : "switch-off";
     const credit: ApiCredit = {
       provider, status: spend > 0 ? "estimated" : "snapshot", ready, enabled,
       totalUsd: observation.totalUsd, remainingUsd: usable / MICRO_USD,

@@ -38,11 +38,10 @@ function api(f:Awaited<ReturnType<typeof credit>>,provider:(url:string,init:Requ
 }
 const live=()=>new AbortController().signal;
 
-test("stays off without the switch, an official key, a confirmed exclusive balance or spare credit",async()=>{
+test("stays off without the switch, an official key or spare credit",async()=>{
  for(const over of [
   {env:{REELS_SUGGEST_API:undefined,REELS_MEETING_API_ENABLED:"1"}},
   {env:{REELS_SUGGEST_API:"1"}},
-  {exclusiveSpend:false},
   {remainingUsd:10},
   {env:{OPENAI_API_KEY:"sk-not-a-project-key",REELS_MEETING_CREDENTIALS_FILE:undefined}},
   {env:{OPENAI_BASE_URL:"https://proxy.example/v1"}},
