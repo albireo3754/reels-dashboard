@@ -48,15 +48,15 @@ test("credits remain unknown when absent, stale, malformed or expired", async ()
   await writeFile(path.join(root, snapshotName), "{");
   assert.ok((await guard.credits()).every(item => item.status === "unknown"));
 }));
-test("fresh snapshot displays without enabling API when switch, exclusivity or credential missing", async () => fixture(async root => {
+test("fresh snapshot displays without enabling API when switch or credential missing; exclusivity does not gate", async () => fixture(async root => {
   await writeSnapshot(root, { openai: snapshot(), claude: snapshot({ exclusiveSpend: false }) });
   const off = new ApiCreditGuard(root, { ...keyEnv, REELS_MEETING_API_ENABLED: "0" }, () => NOW);
   assert.ok((await off.credits()).every(item => item.status === "snapshot" && !item.enabled));
-  assert.deepEqual((await off.credits()).map(item => item.reason), ["switch-off", "shared-spend"]);
+  assert.deepEqual((await off.credits()).map(item => item.reason), ["switch-off", "switch-off"]);
   const on = new ApiCreditGuard(root, keyEnv, () => NOW);
-  assert.deepEqual((await on.credits()).map(c => c.enabled), [true, false]);
-  assert.deepEqual((await on.credits()).map(c => c.reason), [undefined, "shared-spend"]);
-  assert.equal(await reserve(on, "claude", .01), undefined);
+  assert.deepEqual((await on.credits()).map(c => c.enabled), [true, true]);
+  assert.deepEqual((await on.credits()).map(c => c.reason), [undefined, undefined]);
+  assert.ok(await reserve(on, "claude", .01));
   const wrongOrg = new ApiCreditGuard(root, { ...keyEnv, OPENAI_BASE_URL: "https://example.invalid/v1" }, () => NOW);
   assert.equal(await reserve(wrongOrg, "openai", .01), undefined);
 }));

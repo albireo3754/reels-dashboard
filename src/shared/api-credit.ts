@@ -58,11 +58,11 @@ export function apiCreditFeatureOn(feature: ApiCreditFeatureId, env: Env, provid
 /**
  * Why the balance is unknown or a call cannot go out. Balance reasons: nothing entered, an entry
  * past its 8-day window, a credit past its expiry, a malformed entry or ledger. Call reasons: no
- * official key, no feature switched on, credit shared with other tools, the 10% reserve reached.
+ * official key, no feature switched on, the 10% reserve reached.
  */
 export type ApiCreditReason =
   | "no-observation" | "stale-observation" | "credit-expired" | "invalid-observation" | "invalid-ledger"
-  | "no-key" | "switch-off" | "shared-spend" | "reserve-floor";
+  | "no-key" | "switch-off" | "reserve-floor";
 
 export type ApiCreditFeatureState = {
   id: ApiCreditFeatureId;

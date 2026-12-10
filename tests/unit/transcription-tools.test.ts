@@ -16,7 +16,7 @@ function makeCredits(overrides: Partial<ApiCredit> = {}, featureOverrides: Parti
       totalUsd: 100,
       remainingUsd: 99.5,
       exclusiveSpend: false,
-      reason: "shared-spend",
+      reason: "reserve-floor",
       features: [
         {
           id: "meeting-notes",
@@ -147,10 +147,6 @@ test("MeetingNotes.transcribe explains why OpenAI credit is blocked", async () =
   await assert.rejects(
     mk(makeCredits({ reason: "switch-off" }, { on: false, callable: false })).transcribe("/tmp/a.m4a", ""),
     /REELS_MEETING_API_ENABLED=1/,
-  );
-  await assert.rejects(
-    mk(makeCredits({ reason: "shared-spend", exclusiveSpend: false }, { on: true, callable: false })).transcribe("/tmp/a.m4a", ""),
-    /exclusiveSpend/,
   );
   await assert.rejects(
     mk(makeCredits({ reason: "no-key" }, { on: true, callable: false })).transcribe("/tmp/a.m4a", ""),

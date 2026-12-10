@@ -120,7 +120,6 @@ function explainUnavailableCredit(credits: readonly ApiCredit[], feature: "meeti
   const reasonDetail: Record<string, string> = {
     "no-key": "OpenAI 공식 API 키(sk-proj-)가 없어요. ~/.config/reels-dashboard/meeting-credentials.env 또는 OPENAI_API_KEY를 확인하세요.",
     "switch-off": `앱 실행 스위치 ${state?.switchName ?? "REELS_MEETING_API_ENABLED=1"}이 꺼져 있어요.`,
-    "shared-spend": "OpenAI 크레딧의 '앱 밖 사용 없음(exclusiveSpend)'이 꺼져 있어요. 사이드바 크레딧 링에서 확인하세요.",
     "no-observation": "OpenAI 크레딧 잔액이 입력되지 않았어요. 사이드바 크레딧 링에서 잔액을 입력하세요.",
     "stale-observation": "OpenAI 크레딧 잔액 입력이 8일을 지났어요. 사이드바 크레딧 링에서 잔액을 갱신하세요.",
     "credit-expired": "OpenAI 크레딧 만료일이 지났어요.",
