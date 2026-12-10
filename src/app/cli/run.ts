@@ -7,9 +7,6 @@ import {
 } from "./warehouse";
 import { InstagramInsightsStore, instagramFailure } from "../../shared/lib/instagram-insights-store";
 import { instagramCollectionSource } from "../../shared/instagram-insights";
-import { stat } from "node:fs/promises";
-import { homedir } from "node:os";
-import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import {
@@ -17,22 +14,10 @@ import {
   toolDefinitions,
   type ToolName,
 } from "../../features/agent-tools";
-import {
-  ContentLibrary,
-  LocalMediaRejected,
-  mediaExtensions,
-  prepareLocalMedia,
-} from "../../features/content-library";
-import {
-  AgentCallError,
-  agentRoot,
-  callAgent,
-} from "../../shared/lib/agent-socket";
+import { callAgent } from "../../shared/lib/agent-socket";
 import type { RenderJob } from "../../shared/editor";
 import { errorMessage } from "../../shared/lib/errors";
-import { localPathSchema } from "../../shared/local-resources";
-import { LocalStore, StoreUnreadable } from "../../shared/lib/storage";
-import { engines, version } from "../../../package.json";
+import { version } from "../../../package.json";
 import { agentGuide, agentTopics } from "./agent-guide";
 import {
   autopilotCommand,
@@ -55,8 +40,25 @@ import {
   briefingDraftValueWords,
   briefingDraftWords,
 } from "./briefing-draft";
-import { runtimeCheck, setupChecks, type Check } from "./doctor";
+import {
+  prepareMediaHelp,
+  prepareMediaOptions,
+  prepareMediaUsage,
+  runPrepareMediaCommand,
+} from "./prepare-media";
 import { reportCommand, reportHelp, reportOptions, reportUsage } from "./report";
+import {
+  doctorHelp,
+  doctorUsage,
+  maxCallSeconds,
+  openApp,
+  profileRoot,
+  runDoctorCommand,
+  runStatusCommand,
+  statusHelp,
+  statusOptions,
+  statusUsage,
+} from "./status";
 import { storeCommand, storeHelp, storeUsage, storeWords } from "./store";
 import {
   completionScript,
@@ -84,13 +86,9 @@ import {
   closest,
   didYouMean,
   issueSummary,
-  localPath,
   maxWaitSeconds,
-  parseJson,
   parseOptions,
   parseToolArgs,
-  readInputFile,
-  readStdin,
   readToolInput,
   resolveTool,
   secondsOption,
@@ -113,17 +111,7 @@ import {
   type ToolGroup,
 } from "./tool-groups";
 
-const statusOptions = { timeout: { type: "string" } } as const;
-const prepareMediaOptions = {
-  "project-id": { type: "string" },
-  selection: { type: "string" },
-  destination: { type: "string" },
-  list: { type: "boolean" },
-} as const;
-const openApp = "Open Reels Dashboard; this CLI never launches it.";
 const defaultCallSeconds = 180;
-const defaultStatusSeconds = 5;
-const maxCallSeconds = 180;
 const defaultPollMs = 1000;
 
 type JobWait = ErrorDetails & { jobId: string; job: RenderJob };
@@ -252,195 +240,6 @@ function guidance(code: string, input: Input, tool: ToolName): Guidance {
 }
 
 /** A relative REELS_USER_DATA needs the working folder, which may be gone. */
-function profileRoot(io: CliIO) {
-  const value = io.env.REELS_USER_DATA;
-  return value && !path.isAbsolute(value)
-    ? localPath(value, "REELS_USER_DATA", io)
-    : agentRoot(io.env);
-}
-
-function offlineReason(error: unknown) {
-  if (errorMessage(error) === "Unauthorized agent request")
-    return "unresponsive";
-  if (!(error instanceof AgentCallError)) return undefined;
-  return error.code === "APP_OFFLINE" ? error.reason : "unresponsive";
-}
-
-type AppStatus = {
-  app: Record<string, unknown> & { online: boolean; reason?: string };
-  userData: string | null;
-  hint?: string;
-};
-
-/** The one verdict on whether the app can be called; `status` and `doctor` both report it. */
-async function appStatus(
-  io: CliIO,
-  scope: Scope,
-  timeoutMs: number,
-): Promise<AppStatus> {
-  let root: string;
-  try {
-    root = profileRoot(io);
-  } catch (error) {
-    return {
-      app: { online: false, reason: "user_data_unresolved" },
-      userData: null,
-      hint: errorMessage(error),
-    };
-  }
-  scope.inFlight = { retry: "safe" };
-  try {
-    const state = await callAgent(
-      root,
-      "reels_get_app_state",
-      {},
-      { timeoutMs, signal: scope.signal },
-    );
-    return { app: { online: true, ...state }, userData: root };
-  } catch (error) {
-    const reason = offlineReason(error);
-    if (reason)
-      return { app: { online: false, reason }, userData: root, hint: openApp };
-    // It answered, so it is online; only its state could not be read.
-    const { code, message } = agentFailure(error, () => ({}));
-    return {
-      app: { online: true, stateError: { code, message } },
-      userData: root,
-    };
-  }
-}
-
-function statusTimeout(args: string[], usage: string) {
-  const { timeout } = parseOptions(args, statusOptions, usage);
-  return (
-    secondsOption(timeout, "--timeout", maxCallSeconds) ??
-    defaultStatusSeconds * 1000
-  );
-}
-
-async function status(
-  args: string[],
-  io: CliIO,
-  scope: Scope,
-): Promise<Success> {
-  scope.readOnly = true;
-  if (wantsHelp(args, statusOptions)) return showHelp(statusCommand.help);
-  const timeoutMs = statusTimeout(args, statusCommand.usage);
-  const { app, userData, hint } = await appStatus(io, scope, timeoutMs);
-  return {
-    data: {
-      app,
-      cli: { version },
-      userData,
-      ...(hint === undefined ? {} : { hint }),
-    },
-  };
-}
-
-/** The app check of `reels doctor`, read off the same verdict `reels status` prints. */
-function appCheck({ app }: AppStatus): Check {
-  if (app.online) {
-    const stateError = app.stateError as { code: string } | undefined;
-    return stateError
-      ? {
-          id: "app",
-          ok: false,
-          detail: `Reels Dashboard answers, but its state could not be read (${stateError.code}).`,
-          fix: "Restart Reels Dashboard; see .data.app.stateError.",
-        }
-      : { id: "app", ok: true, detail: "Reels Dashboard answers." };
-  }
-  if (app.reason === "user_data_unresolved")
-    return {
-      id: "app",
-      ok: null,
-      detail: "Not checked: the profile folder is unresolved.",
-    };
-  return {
-    id: "app",
-    ok: false,
-    detail: `Reels Dashboard cannot be called (${app.reason}).`,
-    fix:
-      app.reason === "unresponsive"
-        ? "Reels Dashboard did not answer in time; wait for it to finish starting, or restart it. This CLI never launches it."
-        : openApp,
-  };
-}
-
-async function profileCheck({ userData, hint }: AppStatus, io: CliIO) {
-  const source = io.env.REELS_USER_DATA
-    ? "REELS_USER_DATA"
-    : "the default profile";
-  if (userData === null)
-    return {
-      id: "profile",
-      ok: false,
-      detail: hint ?? "REELS_USER_DATA could not be resolved.",
-      fix: "Set REELS_USER_DATA to an absolute path.",
-    } satisfies Check;
-  const folder = await stat(userData).catch(() => undefined);
-  return folder?.isDirectory()
-    ? ({
-        id: "profile",
-        ok: true,
-        detail: `${userData} (${source}) exists.`,
-      } satisfies Check)
-    : ({
-        id: "profile",
-        ok: false,
-        detail: `${userData} (${source}) is not a folder.`,
-        fix: "Check REELS_USER_DATA, or open Reels Dashboard once so it creates its profile folder.",
-      } satisfies Check);
-}
-
-async function doctor(
-  args: string[],
-  io: CliIO,
-  scope: Scope,
-): Promise<Success> {
-  scope.readOnly = true;
-  if (wantsHelp(args, statusOptions)) return showHelp(doctorCommand.help);
-  const timeoutMs = statusTimeout(args, doctorCommand.usage);
-  const versions = io.versions ?? {
-    node: process.versions.node,
-    electron: process.versions.electron,
-  };
-  const reported = await appStatus(io, scope, timeoutMs);
-  const setup = await setupChecks({
-    home: io.env.HOME || homedir(),
-    pathEnv: io.env.PATH,
-    script: io.script,
-  });
-  const checks: Check[] = [
-    runtimeCheck(versions, engines?.node),
-    await profileCheck(reported, io),
-    appCheck(reported),
-    {
-      id: "app_version",
-      ok: null,
-      detail:
-        "Unknown: the app does not report its version to the CLI. The app's launcher runs the bundle shipped with the app.",
-    },
-    ...setup.checks,
-  ];
-  return {
-    data: {
-      healthy: checks.every(({ ok }) => ok !== false),
-      checks,
-      cli: {
-        version,
-        ...(io.script ? { bundle: io.script } : {}),
-        node: versions.node,
-        ...(versions.electron ? { electron: versions.electron } : {}),
-      },
-      userData: reported.userData,
-      app: reported.app,
-      launcher: setup.launcher,
-      command: setup.command,
-    },
-  };
-}
-
 const firstSentence = (text: string) =>
   text.split(/(?<=[.!?])(?<!\b(?:e\.g|i\.e)\.)\s/)[0];
 
@@ -752,121 +551,6 @@ async function waitForJob(value: unknown, options: WaitOptions) {
   );
 }
 
-const storeFailure = (error: StoreUnreadable) =>
-  new CliError(
-    "STORE_UNREADABLE",
-    `Could not read the app's saved data at ${error.file}: ${error.message}`,
-    {
-      hint: "Neither retrying nor changing the input helps. The file is damaged, unreadable, or written by a newer app; in that last case update the CLI.",
-    },
-  );
-
-/** Read-only: lets an agent find a project and its paths while the app is closed. */
-async function listMedia(root: string, projectId: string | undefined) {
-  const store = new LocalStore(root);
-  try {
-    if (projectId === undefined)
-      return {
-        projects: (await store.load()).projects.map(
-          ({ id, title, resources }) => ({
-            id,
-            title,
-            resources: resources?.length ?? 0,
-          }),
-        ),
-      };
-    const { project, resources } = await new ContentLibrary(store).get(
-      projectId,
-    );
-    return { id: project.id, title: project.title, resources };
-  } catch (error) {
-    if (error instanceof StoreUnreadable) throw storeFailure(error);
-    throw agentFailure(error, () => ({ next: ["reels prepare-media --list"] }));
-  }
-}
-
-async function prepareMedia(
-  args: string[],
-  io: CliIO,
-  scope: Scope,
-): Promise<Success> {
-  // Before parsing, so a bad option in a read-only listing also reads as one.
-  scope.readOnly = args.includes("--list");
-  if (wantsHelp(args, prepareMediaOptions))
-    return showHelp(prepareMediaCommand.help);
-  const usage = prepareMediaCommand.usage;
-  const options = parseOptions(args, prepareMediaOptions, usage);
-  const projectId = options["project-id"];
-  const { selection, destination, list } = options;
-  if (list) {
-    if (selection !== undefined || destination !== undefined)
-      throw new CliError("USAGE", "--list only takes --project-id.", { usage });
-    return { data: await listMedia(profileRoot(io), projectId) };
-  }
-  if (!projectId || !selection || !destination)
-    throw new CliError(
-      "USAGE",
-      "--project-id, --selection and --destination are all required.",
-      { usage },
-    );
-  if (
-    !path.isAbsolute(destination) ||
-    path.resolve(destination) !== destination
-  )
-    throw new CliError(
-      "USAGE",
-      "--destination must be a normalized absolute path, without a trailing slash.",
-      { usage },
-    );
-  const text =
-    selection === "-"
-      ? await readStdin(io)
-      : await readInputFile(selection, "--selection", io);
-  const paths = z
-    .array(localPathSchema)
-    .safeParse(parseJson(text, selection === "-" ? "stdin" : selection));
-  if (!paths.success)
-    throw new CliError(
-      "INVALID_INPUT",
-      "--selection must be a JSON array of registered absolute media paths.",
-      { usage },
-    );
-  // load() only reads, so this never writes to the app's store.
-  const library = new ContentLibrary(new LocalStore(profileRoot(io)));
-  const hint = `Inspect ${destination} before retrying; it may be incomplete.`;
-  scope.inFlight = { retry: "inspect_first", writeOutcome: "unknown", hint };
-  try {
-    return {
-      data: await prepareLocalMedia(library, {
-        projectId,
-        sources: paths.data,
-        destination,
-      }),
-    };
-  } catch (error) {
-    if (error instanceof StoreUnreadable) throw storeFailure(error);
-    const message = errorMessage(error);
-    if (error instanceof LocalMediaRejected)
-      throw new CliError("INVALID_INPUT", message, {
-        usage,
-        ...(error.issues.length
-          ? {
-              issues: error.issues,
-              next: [
-                `reels prepare-media --list --project-id ${shellArg(projectId)}`,
-              ],
-            }
-          : {}),
-        ...(/parent must not be a symlink/.test(message)
-          ? {
-              hint: "Use the real path of the parent folder. On macOS /tmp is a symlink to /private/tmp.",
-            }
-          : {}),
-      });
-    throw new CliError("PREPARE_FAILED", message, { hint });
-  }
-}
-
 function exitCodeHelp(plain: boolean): Success {
   const rows = Object.entries(exitCodes).map(([name, code]) => ({
     code,
@@ -959,31 +643,23 @@ const versionFlag = {
   name: "--version",
   run: () => ({ data: { version } }),
 } satisfies Builtin;
-const statusUsage = "reels status [--timeout <s>]";
 const statusCommand = {
   name: "status",
   usage: statusUsage,
-  help: `Usage: ${statusUsage}
-Reports whether the app can be called. Exit 0 even when it cannot.
-Example: reels status --timeout 2`,
+  help: statusHelp,
   summary: "Whether the app can be called.",
   completions: () => optionWords(statusOptions),
   completionValues: () => valueWords(statusOptions),
-  run: (args, { io, scope }) => status(args, io, scope),
+  run: (args, { io, scope }) => runStatusCommand(args, io, scope),
 } satisfies Builtin;
-const doctorUsage = "reels doctor [--timeout <s>]";
 const doctorCommand = {
   name: "doctor",
   usage: doctorUsage,
-  help: `Usage: ${doctorUsage}
-Read-only checks of why reels cannot be used right now: runtime, profile, app,
-~/.local/bin/reels launcher and PATH. Each check has ok true, false or null (unknown),
-and fix advice that the CLI never applies. Exit 0 whatever it finds.
-Example: reels doctor`,
+  help: doctorHelp,
   summary: "Read-only checks of runtime, profile, app, launcher and PATH.",
   completions: () => optionWords(statusOptions),
   completionValues: () => valueWords(statusOptions),
-  run: (args, { io, scope }) => doctor(args, io, scope),
+  run: (args, { io, scope }) => runDoctorCommand(args, io, scope),
 } satisfies Builtin;
 const toolsUsage = "reels tools [<name|slug> | --group <id>]";
 const toolsOptions = { group: { type: "string" } } as const;
@@ -1013,21 +689,12 @@ Example: reels call reels_update_project --input - < input.json`,
 } satisfies Builtin;
 const prepareMediaCommand = {
   name: "prepare-media",
-  usage:
-    "reels prepare-media --project-id <id> --selection <file|-> --destination <abs> | --list [--project-id <id>]",
-  help: `Usage: reels prepare-media --project-id <id> --selection <file|-> --destination <abs>
-       reels prepare-media --list [--project-id <id>]
-Copies registered media to a new folder with receipt.json. Works without the app.
---selection    File holding a JSON array of absolute registered paths, or - for stdin.
---destination  New folder: it must not exist, and its parent must exist and not be a symlink.
---list         Read-only. Projects, or one project's registered paths. Works without the app.
-Select files, not folders; for a folder resource list the files inside it. Media: ${mediaExtensions.join(" ")}
-Example: reels prepare-media --list --project-id sample
-Example: echo '["/abs/clip.mov"]' | reels prepare-media --project-id sample --selection - --destination /abs/new-dir`,
+  usage: prepareMediaUsage,
+  help: prepareMediaHelp,
   summary: "Copy registered media to a new folder. Works without the app.",
   completions: () => optionWords(prepareMediaOptions),
   completionValues: () => valueWords(prepareMediaOptions),
-  run: (args, { io, scope }) => prepareMedia(args, io, scope),
+  run: (args, { io, scope }) => runPrepareMediaCommand(args, io, scope),
 } satisfies Builtin;
 const collectInstagramOptions = { source: { type: "string" } } as const;
 const collectInstagramCommand = {
