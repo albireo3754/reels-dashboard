@@ -217,17 +217,17 @@ test("cap includes failed makeup and same day (test_cap_includes_failed_makeup_a
   expect(w.selectSlot(db, comments, SLOT, [URL])[0]).toBeNull();
 });
 
-test("boost mode every 30 minutes until 3000 mutual or 30 pending (test_boost_mode_30min_until_200_mutual_or_20_pending)", () => {
+test("boost mode every 30 minutes until 3000 mutual or 100 pending (test_boost_mode_30min_until_200_mutual_or_20_pending)", () => {
   seed();
   const halfSlot = Date.UTC(2026, 10, 28, 0, 30); // 09:30 KST
   expect(w.scheduled(iso(halfSlot), halfSlot + 5 * MINUTE)).toBe(halfSlot);
   for (let index = 0; index < w.BOOST_PENDING_CAP; index++) outreach.setNeighbor(db, `req${index}`, "requested");
-  expect(w.selectSlot(db, comments, halfSlot, [URL])[1]).toContain("신청 대기 30명");
+  expect(w.selectSlot(db, comments, halfSlot, [URL])[1]).toContain("신청 대기 100명");
   outreach.setNeighbor(db, "req0", "none");
   expect(w.selectSlot(db, comments, halfSlot, [URL])[0]).not.toBeNull();
 });
 
-test("stale requests are blacklisted before the 30-person pending cap is checked", () => {
+test("stale requests are blacklisted before the 100-person pending cap is checked", () => {
   try {
     seed();
     clock.now = () => Date.parse("2026-11-01T00:00:00Z");
