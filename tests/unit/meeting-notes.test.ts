@@ -107,7 +107,7 @@ test("raw audio is sent only to OpenAI after the duration-based reservation", as
   const disabled = new MeetingNotes(leaser({
     credits: async () => [makeCredit("claude", true)], reserve: async () => assert.fail("must not reserve"),
   }), { audio: async () => assert.fail("must not read audio"), fetch: async () => assert.fail("must not send audio") });
-  await assert.rejects(disabled.transcribe("/local/audio.mp3", ""), /크레딧을 확인/);
+  await assert.rejects(disabled.transcribe("/local/audio.mp3", ""), /호출할 수 없어요/);
 });
 
 test("synthetic WAV converts to an anonymous audio upload against a local mock", async t => fixture(async root => {
@@ -167,5 +167,5 @@ test("the episode card transcribes as its own feature on the shared credit", asy
   }), { audio: async () => ({ bytes: new ArrayBuffer(32), seconds: 30 }), fetch: async () => Response.json({ text: "회차" }) });
   assert.equal((await episode.transcribe("/local/a.mov", "", "episode-transcript")).text, "회차");
   assert.deepEqual(seen, ["episode-transcript"]);
-  await assert.rejects(episode.transcribe("/local/a.mov", ""), /크레딧을 확인/, "the meeting switch is not the episode switch");
+  await assert.rejects(episode.transcribe("/local/a.mov", ""), /호출할 수 없어요/, "the meeting switch is not the episode switch");
 });

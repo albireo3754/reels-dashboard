@@ -16,7 +16,7 @@ function makeCredits(overrides: Partial<ApiCredit> = {}, featureOverrides: Parti
       totalUsd: 100,
       remainingUsd: 99.5,
       exclusiveSpend: false,
-      reason: "reserve-floor",
+      reason: "switch-off",
       features: [
         {
           id: "meeting-notes",

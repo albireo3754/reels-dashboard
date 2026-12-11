@@ -1,8 +1,8 @@
 /**
  * `grade <token>`: an optional API-credit grading of one ballot, in place of the agent's own grading.
  * It never votes: it prints one JSON line with the grades, or says why the agent should grade itself.
- * One provider and one request per ballot, behind the app's credit guard (official key, fresh exclusive
- * balance, 10% reserve). Off unless workflow-config.json has "gradeApi". Only the ballot's public post
+ * One provider and one request per ballot, with the app's official key. No balance check comes first:
+ * the provider's answer decides. Off unless workflow-config.json has "gradeApi". Only the ballot's public post
  * cards are sent, never chat text or account settings.
  */
 import { mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -98,9 +98,9 @@ async function grade(token: string, deps: Deps, options: GradeOptions): Promise<
   const upperUsd = creditReserveUsd(prompt, maxOutput, prices);
   const root = expandUser(profilePath(deps.env), deps.env);
   const guard = new ApiCreditGuard(root, deps.env as NodeJS.ProcessEnv, () => deps.now());
-  // This command checked its own switch above; the shared credit checks key, balance and reserve.
+  // This command checked its own switch above; the shared credit only needs the official key.
   const lease = await guard.reserveLease(provider, upperUsd, "blog-outreach").catch(() => undefined);
-  if (!lease) return { fallback: "credit" };
+  if (!lease) return { fallback: "no-key" };
 
   let reason = "network";
   try {

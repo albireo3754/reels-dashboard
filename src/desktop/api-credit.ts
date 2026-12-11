@@ -12,7 +12,7 @@ import {
 } from "../shared/api-credit";
 import { isPrivateFile, readPrivateFile } from "../shared/lib/private-file";
 
-// Weekly console sync + 1-day buffer; local reservations & usage settlements track interim spend.
+// A reading older than this is shown as stale. It does not stop calls.
 const MAX_AGE = 8 * 24 * 60 * 60 * 1000;
 /** The credit journal is one small JSON line per reservation; anything larger is not ours. */
 const JOURNAL_LIMIT = 4 * 1024 * 1024;
@@ -113,30 +113,36 @@ export class ApiCreditGuard {
     };
   }
   /**
-   * One provider's balance and the per-feature view of it. A feature state's `callable` is the
-   * gate a reservation for that feature uses.
+   * One provider's balance and the per-feature view of it. Calls depend only on the official key and
+   * the feature's own switch (2026-12-11): the balance reading, its age and expiry, the ledger and the
+   * 10% reserve are shown for analysis and never stop a call. The provider answers whether it works.
    */
   private async inspect(provider: CreditProvider) {
     const now = this.now();
     const { observations, journal } = this.files();
-    const features = (ready: boolean, spent = new Map<string, number>()): ApiCreditFeatureState[] =>
-      (Object.keys(apiCreditFeatures) as ApiCreditFeatureId[])
+    const key = await officialApiKey(provider, this.env);
+    const ready = Boolean(key);
+    const build = (balance: Partial<ApiCredit>, balanceReason?: ApiCreditReason, spent = new Map<string, number>()) => {
+      const features: ApiCreditFeatureState[] = (Object.keys(apiCreditFeatures) as ApiCreditFeatureId[])
         .filter(id => (apiCreditFeatures[id].providers as readonly string[]).includes(provider))
         .map(id => {
           const on = apiCreditFeatureOn(id, this.env, provider);
           return { id, label: apiCreditFeatures[id].label, switchName: apiCreditFeatures[id].switchName,
             on, callable: ready && on !== false, spentUsd: (spent.get(id) ?? 0) / MICRO_USD };
         });
+      const enabled = features.some(item => item.on === true && item.callable);
+      // Why calls are off first; otherwise why the balance is unknown (information only).
+      const reason: ApiCreditReason | undefined = !key ? "no-key" : !enabled ? "switch-off" : balanceReason;
+      const credit: ApiCredit = { provider, status: "unknown", ready, enabled, ...balance, ...(reason ? { reason } : {}), features };
+      return { credit, key };
+    };
     const data = await readPrivateFile(observations, 16_384).then(s => JSON.parse(s)).catch(() => null);
     const read = readObservation(data?.[provider], now);
     if (!("value" in read)) {
       const { reason, observedAt, expiresAt } = read;
-      const credit: ApiCredit = { provider, status: "unknown", ready: false, enabled: false, reason, features: features(false) };
-      if (observedAt) Object.assign(credit, { observedAt, expiresAt });
-      return { credit };
+      return build(observedAt ? { observedAt, expiresAt } : {}, reason);
     }
     const observation = read.value;
-    const unknown: ApiCredit = { provider, status: "unknown", ready: false, enabled: false, reason: "invalid-ledger", features: features(false) };
     let spend = 0;
     const spentByFeature = new Map<string, number>();
     try {
@@ -152,11 +158,10 @@ export class ApiCreditGuard {
         const isSettle = item.type === "settle";
         if (!providerList.includes(item.provider) || !Number.isSafeInteger(item.at) ||
           !Number.isSafeInteger(item.microUsd) || (isSettle ? item.microUsd < 0 : item.microUsd <= 0)) {
-          return { credit: unknown };
+          return build({}, "invalid-ledger");
         }
-        if (isSettle && (typeof item.id !== "string" || !item.id)) return { credit: unknown };
-        // Reservations stay counted even on ambiguous failures. Only an explicit
-        // settlement line for the same reservation ID replaces its reserved upper bound.
+        if (isSettle && (typeof item.id !== "string" || !item.id)) return build({}, "invalid-ledger");
+        // An unsettled reservation counts at its reserved upper bound; a settle line replaces it.
         if (item.provider !== provider || item.at < observedMs) continue;
         if (isSettle) {
           settledById.set(item.id, item.microUsd);
@@ -175,26 +180,14 @@ export class ApiCreditGuard {
         const feature = featureById.get(id);
         if (feature) spentByFeature.set(feature, (spentByFeature.get(feature) ?? 0) + used);
       }
-    } catch { return { credit: unknown }; }
+    } catch { return build({}, "invalid-ledger"); }
     const usable = Math.max(0, Math.floor(observation.remainingUsd * MICRO_USD) - spend);
-    const reserve = Math.ceil(observation.totalUsd * MICRO_USD / 10);
-    const key = await officialApiKey(provider, this.env);
-    // exclusiveSpend is a recorded note only; it no longer gates calls (2026-12-10).
-    const ready = Boolean(key && usable > reserve);
-    const states = features(ready, spentByFeature);
-    const enabled = states.some(item => item.on === true && item.callable);
-    // Why calls stay off, in the order the operator would fix it.
-    const reason: ApiCreditReason | undefined = enabled ? undefined
-      : !key ? "no-key" : usable <= reserve ? "reserve-floor" : "switch-off";
-    const credit: ApiCredit = {
-      provider, status: spend > 0 ? "estimated" : "snapshot", ready, enabled,
+    return build({
+      status: spend > 0 ? "estimated" : "snapshot",
       totalUsd: observation.totalUsd, remainingUsd: usable / MICRO_USD,
       observedAt: observation.observedAt, expiresAt: observation.expiresAt,
       exclusiveSpend: observation.exclusiveSpend,
-      ...(reason ? { reason } : {}),
-      features: states,
-    };
-    return { credit, key, usable, reserve };
+    }, undefined, spentByFeature);
   }
   async credits(): Promise<ApiCredit[]> {
     return Promise.all(providerList.map(async provider => (await this.inspect(provider)).credit));
@@ -267,9 +260,9 @@ export class ApiCreditGuard {
     } finally { await handle.close(); }
   }
   /**
-   * Check and append under a lock: the blog CLI is a second process on the same ledger. On macOS the
-   * kernel holds it (O_EXLOCK) and drops it when the process dies, so nothing is ever removed by hand.
-   * Elsewhere an exclusive file is used and a leftover one keeps the API off (fails closed).
+   * Write under a lock: the blog CLI is a second process on the same ledger. On macOS the kernel
+   * holds it (O_EXLOCK) and drops it when the process dies, so nothing is ever removed by hand.
+   * Elsewhere an exclusive file is used; a leftover one only leaves spend unrecorded.
    */
   private async locked<T>(work: () => Promise<T>): Promise<T | undefined> {
     const file = path.join(this.root, ledgerFiles.lock);
@@ -293,23 +286,24 @@ export class ApiCreditGuard {
     }
   }
   /**
-   * Reserve an upper bound for one call of `feature` and hand out the key. Refused unless the credit
-   * is ready and that feature's own switch is on (a CLI feature has checked its switch already).
-   * The journal line names the feature so the sidebar can show who spent what.
+   * Hand out the key for one call of `feature` and note its upper-bound cost in the journal so the
+   * sidebar can show who spent what. Refused only without the official key or with that feature's
+   * switch off. Nothing about the balance is checked, and a journal that cannot be written (lock
+   * busy, unsafe folder) does not stop the call: the spend then just goes unrecorded.
    */
   reserveLease(provider: CreditProvider, upperUsd: number, feature: ApiCreditFeatureId): Promise<{ key: string; id: string } | undefined> {
-    const operation = this.queue.then(() => this.locked(async () => {
-      if (!validUsd(upperUsd) || upperUsd <= 0 || !isApiCreditFeature(feature)) return;
-      const { credit, key, usable, reserve } = await this.inspect(provider);
-      const microUsd = Math.ceil(upperUsd * MICRO_USD);
-      const gate = credit.features.find(item => item.id === feature);
-      if (!gate?.callable || !key || usable === undefined || reserve === undefined ||
-        usable - microUsd <= reserve) return;
+    const operation = this.queue.then(async () => {
+      if (!isApiCreditFeature(feature)) return;
+      const { credit, key } = await this.inspect(provider);
+      if (!key || !credit.features.find(item => item.id === feature)?.callable) return;
       const id = randomUUID();
-      const wrote = await this.appendJournal({ type: "reserve", id, provider, feature, microUsd, at: this.now() });
-      if (!wrote) return;
+      if (validUsd(upperUsd) && upperUsd > 0) {
+        const microUsd = Math.ceil(upperUsd * MICRO_USD);
+        await this.locked(() => this.appendJournal({ type: "reserve", id, provider, feature, microUsd, at: this.now() }))
+          .catch(() => false);
+      }
       return { key, id };
-    }));
+    });
     this.queue = operation.then(() => {}, () => {});
     return operation.catch(() => undefined);
   }
