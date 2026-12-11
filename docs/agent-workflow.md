@@ -1,6 +1,14 @@
 # 에이전트 작업 흐름: develop → main(라이브)
 
-이 문서가 Claude·Codex 공통 정본이다(`CLAUDE.md`가 불러온다). 저장소 루트의 `AGENTS.md`는 로컬 전용 비공개 지침이라 추적하지 않는다. 리모트 Codex 세션에는 지시문에 이 문서 경로를 적어 넘긴다. 공개 저장소에서 확인할 수 있는 규칙은 이 문서와 [README](../README.md)다.
+이 문서가 Claude·Codex 공통 정본이다(`CLAUDE.md`가 이 문서만 불러온다). 저장소 루트의 `AGENTS.md`는 로컬 전용 비공개 지침이라 추적하지 않는다. 리모트 Codex 세션에는 지시문에 이 문서 경로를 적어 넘긴다. 공개 저장소에서 확인할 수 있는 규칙은 이 문서와 [README](../README.md)다. 세 파일의 역할은 나눠 둔다: 규칙은 여기, 화면·구조·검증 명령의 지도는 README, 기기별 경로는 로컬 `AGENTS.md`이며 서로 복사하지 않는다.
+
+## 로컬 AGENTS.md — 추적하지 않는 기기별 지침
+
+`/AGENTS.md`는 이 Mac에서만 쓰는 파일이라 `.gitignore`에 있고 git 이력에 없다. 공개 감사(`node scripts/audit-public.mjs`)도 `AGENTS.md` 경로를 거부하므로 추적하거나 `git add -f`하지 않는다.
+
+- **두는 것**: 콘텐츠 작업 폴더와 라우팅, 프로필 경로(`REELS_USER_DATA`), 브리지·LaunchAgent 경로, worktree 위치처럼 그 기기에만 맞는 값.
+- **두지 않는 것**: 토큰·키·비밀번호·운영 데이터. 그런 값은 Keychain이나 소유자 전용 파일에 둔다.
+- **여기에만 두면 안 되는 것**: 다른 에이전트나 리모트 세션이 따라야 하는 규칙. 그런 규칙은 이 문서에 적는다. 로컬 파일에만 있는 규칙은 공개 저장소에 없는 규칙이다.
 
 ## 브랜치 두 단계
 
@@ -14,7 +22,7 @@
 - **개발·임시 빌드는 worktree에서 한다.** `git worktree add ~/side/worktrees/reels-dashboard-<작업> -b <브랜치> origin/develop`로 따서 작업하고 develop으로 PR한다. 확인용 앱 빌드도 그 worktree에서 한다.
 - **LaunchAgent 경로를 옮기지 않는다.** `~/side/reels-live`·`releases/<sha>`·`current` 심링크 구조는 쓰지 않는다(이를 만들던 `scripts/live-install.mjs`는 2026-11-28 삭제)(2026-11-28 사용자: "런치에이전트를 왜 옮기는데 … 항상 메인빌드 해서 쓰는거 기준으로만"). plist 경로 전환을 제안·실행하지 않는다.
 
-## 지금 저장소의 모양 — 2026-12-06
+## 지금 저장소의 모양 — 2026-12-11
 
 - **스택**: Electron 45 + React 19.3 + TypeScript 5.9, Vite 8, ESM, Node 22.12+. 앱 패키지는 `reels-dashboard`, CLI bin은 `reels`(`dist-cli/reels.mjs`)다. 패키징 대상은 Apple Silicon·macOS 15+이고, 소스 빌드에는 Swift 6과 에디터 빌드 의존성이 필요하다.
 - **레이어**: `src/shared` ← `src/entities` ← `src/features` ← `src/app`·`src/desktop`·`src/renderer`. `npm run check:architecture`가 위반(상위 레이어 역참조, `packages/briefing`의 React·Zod 외 의존, 모바일 사이트의 데스크톱 역참조)을 막는다.
@@ -25,25 +33,25 @@
 - **사이트·공용 패키지**: `apps/mobile-briefing`(Next.js on Cloudflare Workers + D1)과 `packages/briefing`(같은 생산 현황 뷰·데이터 계약), `packages/instagram-insights`, `packages/icloud-object-sdk`.
 - **문서·스키마**: `docs/`가 계약과 설계 기록의 정본, `schemas/`가 JSON Schema, `workflows/`가 YAML 예, `skills/`가 에이전트 스킬이다. `TASKS.md`는 남은 일과 과거 결정 기록이다.
 - **스크립트**: `scripts/build-desktop.mjs`·`build-cli.mjs`가 앱과 `dist-cli` 번들을, `build-native.mjs`·`build-editor.mjs`·`build-edits-native.mjs`가 네이티브 3종을 빌드한다. `audit-public.mjs`(공개 감사)·`verify-spec.mjs`(이관 테스트 바이트 보존)·`check-architecture.mjs`(레이어 경계)가 검증을 맡고, `scripts/mobile-briefing/`이 브리지·사이트 내보내기·지시 실행기를 가진다.
-- 2026-12-06 기준 `develop`과 `main`의 **트리는 같고**, main은 `develop → main` 릴리스 머지 커밋만 앞선다. 그래도 폴더 역할은 그대로다: main 폴더는 main, 개발은 develop worktree.
+- `main`은 `develop → main` 릴리스 머지 커밋만 앞서고, 릴리스 PR 전에는 develop이 그만큼 앞선다. 두 브랜치의 트리 차이는 그 사이 릴리스 PR뿐이고, 폴더 역할은 그대로다: main 폴더는 main, 개발은 develop worktree.
 
 ## 에이전트가 쓰는 표면
 
 - **MCP(앱이 켜져 있을 때만)**: `http://127.0.0.1:4319/mcp`에 `reels_*` 도구, 같은 포트의 `/workflow/mcp`에 `reels_workflow_*`·`reels_form_*` 도구. 포트는 `REELS_MCP_PORT`, 실제 주소는 프로필의 `agent/mcp.json`에도 쓰인다. 앱을 닫으면 엔드포인트도 닫힌다([MCP](mcp-usage.md)).
-- **`reels` CLI**: MCP와 같은 도구 정의·같은 소켓을 쓰는 얇은 클라이언트다. 모든 MCP 도구가 `reels <tool-slug>`로 있고, `reels tools --group <id>`의 12개 그룹은 `editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `scheduler`다. 출력은 stdout JSON 한 줄, 쓰기 결과가 불확실하면 재시도하지 말고 상태를 먼저 읽는다([CLI](cli-usage.md)).
+- **`reels` CLI**: MCP와 같은 도구 정의·같은 소켓을 쓰는 얇은 클라이언트다. 모든 MCP 도구가 `reels <tool-slug>`로 있고, `reels tools --group <id>`의 13개 그룹은 `editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription`, `scheduler`다. 출력은 stdout JSON 한 줄, 쓰기 결과가 불확실하면 재시도하지 말고 상태를 먼저 읽는다([CLI](cli-usage.md)).
 - **앱 없이 되는 명령**: `reels report`, `reels autopilot`, `reels blog-outreach`, `reels briefing-draft`(카드의 웹 초안을 브리핑 사이트에 업로드, 카드 연결만 앱 필요), `reels store`, `reels warehouse`, `reels collect-instagram-insights`. 연결 문제는 `reels status`·`reels doctor`로 본다.
-- **에이전트 안내**: `reels help agent`가 공통 안내와 주제 목록이고, `reels help agent <topic>`이 직무별 안내다. 주제는 `analysis`, `autopilot`, `blog`, `blog-outreach`, `content`, `delivery`, `editing`, `edits`, `forms`, `insights`, `photos`, `scheduler`, `store`, `workflow`. 역할별로 읽을 주제는 [에이전트 역할](agent-roles.md)에 있다.
+- **에이전트 안내**: `reels help agent`가 공통 안내와 주제 목록이고, `reels help agent <topic>`이 직무별 안내다. 주제는 `analysis`, `autopilot`, `blog`, `blog-outreach`, `content`, `delivery`, `editing`, `edits`, `forms`, `insights`, `photos`, `scheduler`, `store`, `warehouse`, `workflow`. 역할마다 읽을 주제는 [에이전트 역할](agent-roles.md)에 있다.
 - **워크플로**: YAML DSL(`workflows/`, [workflow-dsl](workflow-dsl.md))과 LangGraph 편집 워크플로([workflows](workflows.md), `npm run start:server`), 공통 입력폼(`npm run forms`, [shared-input-forms](shared-input-forms.md)). 대시보드 실행과 Codex 세션이 같은 폼·답변·결과를 쓴다.
 - **경계**: revision(`--expected-updated-at`·`--expected-revision`)과 `*_BUSY`가 두 에이전트의 덮어쓰기를 막는다. 게시·업로드·전송·`run-schedule-now` 같은 바깥 행동은 그 항목에 대한 사용자의 명시적 요청이 있을 때만 한다.
 
-## 최근 기능 지도 — 2026-12-06
+## 최근 기능 지도 — 2026-12-11
 
 에이전트가 "지금 무엇이 있나"를 확인할 때 먼저 보는 목록이다. 각 항목의 계약은 괄호 안 문서가 정본이다.
 
 - **통합 저장소**: 카드·output·run·폼·레퍼런스가 `reels.sqlite` 하나에 있고 `reels store migrate|status|link-run`으로 다룬다([unified-store](unified-store.md)).
 - **로컬 분석 창고**: `reels warehouse sync|status|schema|search|query|ingest-ref`가 생산 메타데이터·lake 관측·참조·Claude/Codex 사용량을 비공개 SQLite로 모은다. 원본 DB는 읽기 전용이고 앱이 필요 없다([warehouse](warehouse.md)).
 - **계획·자동화**: 주간 목표와 게시 대기열([weekly-goals](weekly-goals.md)), 소재 선정 후보([topic-selection](topic-selection.md)), 내장 스케줄러([scheduler](scheduler.md)), 퇴근 후 autopilot([autopilot](autopilot.md)).
-- **모바일 브리핑**: 사이트 스냅샷·미디어 미리보기·저화질 영상, 그리고 휴대폰에서 보낸 자유 문장 지시를 Paseo 에이전트가 실행하는 지시 큐(`scripts/mobile-briefing/instructions.ts`, `scripts/mobile-briefing/instruction-runner/`)([mobile-briefing](mobile-briefing.md)).
+- **모바일 브리핑**: 사이트 스냅샷·미디어 미리보기·저화질 영상, 그리고 휴대폰에서 보낸 자유 문장 지시를 Paseo 에이전트가 실행하는 지시 큐(`scripts/mobile-briefing/instructions.ts`, `scripts/mobile-briefing/instruction-runner/`). 2026-12-09부터는 Mac이 `tailscale serve`로 같은 PWA를 직접 띄우고(`npm --prefix apps/mobile-briefing run tailnet`), Sites+D1은 Mac이 꺼져 있을 때의 마지막 동기화본으로 남는다. 스노우볼 전략 판본과 원띵 애드포스트 규칙 화면도 이 사이트에 있다([mobile-briefing](mobile-briefing.md)).
 - **블로그**: 정본 마크다운(blog-markup v1)과 앱 내 편집 창, 비공개 주석, 스티커, V3 음성 입력, 발행 요청·예약 공개 확인·웹훅, 댓글 기록([blog-workspace](blog-workspace.md), [markup-editor-integration](markup-editor-integration.md), [blog-v3-voice-intake](blog-v3-voice-intake.md)).
 - **이웃 소통**: `reels blog-outreach`는 Bun 실행기가 정본이다. 카톡 수집은 구간 시작 `log_id`부터 읽고, 7일 블랙리스트·게이트·공감 판정·주간 이웃 동기화를 지킨다([blog-outreach](../pipelines/blog-outreach-bun/README.md)).
 - **미디어**: GPU 슬로우 모션([slowmo](slowmo.md)), 무음 GIF([gif-convert](gif-convert.md)), 촬영 지도([route-map](route-map.md)), 메타데이터 분석([media-analysis](media-analysis.md)), 카드뉴스([card-news](card-news.md)).

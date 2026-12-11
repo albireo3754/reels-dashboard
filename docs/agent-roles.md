@@ -7,7 +7,7 @@ Reels Dashboard is used by the user and by several assistant agents at once, eac
 The guide lives in the CLI, not in each agent:
 
 - `reels help agent`: the core every agent needs (start, ids, the revision table, sharing the app with other agents, the output contract) and the list of topics.
-- `reels help agent <topic>`: one job's guide. Topics: `analysis`, `autopilot`, `blog`, `blog-outreach`, `content`, `delivery`, `editing`, `edits`, `forms`, `insights`, `photos`, `scheduler`, `store`, `workflow`.
+- `reels help agent <topic>`: one job's guide. Topics: `analysis`, `autopilot`, `blog`, `blog-outreach`, `content`, `delivery`, `editing`, `edits`, `forms`, `insights`, `photos`, `scheduler`, `store`, `warehouse`, `workflow`.
 
 Both are embedded in the installed CLI, so they always match the app version the agent is calling. The files are `skills/reels-cli/SKILL.md` and `skills/reels-cli/topics/<topic>.md`; see [CLI usage](cli-usage.md#agent-guide).
 
@@ -35,8 +35,8 @@ If an older app answers `reels help agent <topic>` with exit 2, read the full `r
 | Blog writing and publishing | `content`, `blog`, `photos`, `forms` |
 | Blog neighbor outreach (scheduled) | `blog-outreach` |
 | Reels / short-video editing | `content`, `editing`, `photos`, `delivery`, `edits` |
-| YouTube and long video | `content`, `editing`, `insights`, `edits` |
-| Analysis and reporting (reads only) | `insights`, `content` |
+| YouTube and long video | `content`, `editing`, `insights`, `transcription`, `edits` |
+| Analysis and reporting (reads only) | `insights`, `content`, `warehouse` |
 | Workflow and schedule management | `workflow`, `forms`, `scheduler`, `autopilot` |
 | Dashboard development | all topics, plus [CLI usage](cli-usage.md) and [MCP usage](mcp-usage.md) |
 

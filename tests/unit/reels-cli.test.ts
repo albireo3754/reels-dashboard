@@ -40,6 +40,7 @@ import {
   helpTopics,
   run,
 } from "../../src/app/cli/run";
+import { agentTopics } from "../../src/app/cli/agent-guide";
 import {
   cliOptions,
   parseToolArgs,
@@ -310,6 +311,20 @@ test("the CLI docs name every tool group, in the CLI's order", async () => {
   assert.deepEqual([...sentence[1].matchAll(/`([a-z]+)`/g)].map((m) => m[1]), [
     ...toolGroupIds,
   ]);
+});
+
+test("the public agent docs name every tool group and agent topic", async () => {
+  const read = (file: string) =>
+    readFile(new URL(`../../${file}`, import.meta.url), "utf8");
+  const topics = agentTopics().map(({ id }) => id);
+  for (const file of ["README.md", "docs/agent-workflow.md"]) {
+    const text = await read(file);
+    for (const id of [...toolGroupIds, ...topics])
+      assert.ok(text.includes(`\`${id}\``), `${file}: ${id}`);
+  }
+  const roles = await read("docs/agent-roles.md");
+  for (const id of topics)
+    assert.ok(roles.includes(`\`${id}\``), `docs/agent-roles.md: ${id}`);
 });
 
 test("reels tools lists groups and filters by --group", async () => {
