@@ -116,7 +116,7 @@ test("claude answers through the same contract", async () => {
   expect(api.calls[0].url).toBe("https://api.anthropic.com/v1/messages");
 });
 
-test("off, unconfirmed credit or an unusable ballot never call the provider", async () => {
+test("off or an unusable ballot never call the provider; a low or expired balance reading still does", async () => {
   const api = provider(openai());
   balance();
   const off = deps(undefined);
@@ -127,7 +127,9 @@ test("off, unconfirmed credit or an unusable ballot never call the provider", as
   for (const over of [{ remainingUsd: 10 }, { expiresAt: iso(NOW - 1000) }]) {
     balance(over);
     const run = deps();
-    expect(await grade(run, ballot(run), api.fetcher)).toEqual({ ok: false, fallback: "credit" });
+    const sent = provider(openai());
+    expect(await grade(run, ballot(run), sent.fetcher)).toEqual({ ok: true, grades: "43H 00H" });
+    expect(sent.calls.length).toBe(1);
     rmSync(w.pendingDir(run), { recursive: true });
   }
   balance();
@@ -135,7 +137,6 @@ test("off, unconfirmed credit or an unusable ballot never call the provider", as
   const token = ballot(late);
   expect(await grade({ ...late, now: () => SLOT + 3 * 3_600_000 }, token, api.fetcher)).toEqual({ ok: false, fallback: "expired" });
   expect(api.calls).toEqual([]);
-  expect(journal()).toEqual([]);
 });
 
 test("every provider failure leaves the ballot for the agent after exactly one call", async () => {

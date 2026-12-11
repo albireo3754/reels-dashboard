@@ -55,7 +55,7 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 
 `grade <토큰>`은 평가표 한 장의 채점을 API 1회로 대신한다. **vote는 하지 않는다.** 항상 exit 0으로 JSON 한 줄을 낸다: `{"ok": true, "grades": "54E 00H"}` 또는 `{"ok": false, "fallback": "<off|no-ballot|expired|already-tried|credit|http NNN|network|bad-response|error>"}`. `ok`가 아니면 지금처럼 에이전트가 직접 채점한다.
 
-- 켜는 조건(모두): `workflow-config.json`의 `"gradeApi": "openai"` 또는 `"claude"`(환경변수 `REELS_OUTREACH_GRADE_API`가 우선), 앱 공통 [API 크레딧](../../docs/api-credit.md)의 `blog-outreach` 기능(공식 키, 8일 안의 잔액 관측, 10% 예비분). 켜져 있을 때 만든 평가표만 채점할 수 있다(글 카드를 평가표 파일에 함께 저장).
+- 켜는 조건(모두): `workflow-config.json`의 `"gradeApi": "openai"` 또는 `"claude"`(환경변수 `REELS_OUTREACH_GRADE_API`가 우선), 앱 공통 [API 크레딧](../../docs/api-credit.md)의 `blog-outreach` 기능의 공식 키(잔액 관측·10% 예비분 사전 검사는 2026-12-11에 없앴다). 켜져 있을 때 만든 평가표만 채점할 수 있다(글 카드를 평가표 파일에 함께 저장).
 - 평가표 하나당 제공자 하나에 한 번만 보낸다(`graded-<토큰>` 표시). 재시도 없음. 전송 내용은 공개 글 카드(번호·제목·발췌·영상 수)와 채점 지시뿐이고 카톡 원문·계정 설정은 보내지 않는다.
 - 잔액 장부는 앱과 같은 파일이며 `meeting-credit.lock`으로 두 프로세스의 예약을 직렬화한다. 설치된 앱도 이 변경을 담은 빌드여야 양쪽이 잠금을 지킨다.
 - 에이전트 단계는 그대로 필요하다. 줄어드는 것은 에이전트의 채점 판단이고, 에이전트 실행 비용 자체가 없어지지는 않는다.

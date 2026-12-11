@@ -80,9 +80,9 @@ test("크레딧이 꺼져 있으면 Whisper 결과만 두고 이유를 돌려준
   try {
     await writeFile(path.join(root, "words.json"), JSON.stringify(words));
     const result = await attachApiTranscript({ source: "/x.mov", cache: root, hint: "", transcribe: async () => {
-      throw new Error("전사용 OpenAI 크레딧을 확인할 수 없어요.");
+      throw new Error("OpenAI 전사를 호출할 수 없어요.");
     } });
-    assert.deepEqual(result, { status: "skipped", reason: "전사용 OpenAI 크레딧을 확인할 수 없어요." });
+    assert.deepEqual(result, { status: "skipped", reason: "OpenAI 전사를 호출할 수 없어요." });
     await assert.rejects(stat(path.join(root, "transcript.api.json")));
   } finally { await rm(root, { recursive: true, force: true }); }
 });

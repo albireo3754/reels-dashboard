@@ -34,14 +34,14 @@ async function setup() {
   };
   return { root, recording, credits, options };
 }
-test("double opt-in and grant threshold fail closed without provider dispatch", async () => fixture(async ({ recording, credits, options }) => {
+test("the switch and an official key are required; no balance reading stops a dispatch", async () => fixture(async ({ recording, credits, options }) => {
   const no = { ...options, fetch: async () => assert.fail("unexpected dispatch") };
   await assert.rejects(apiIntake(recording, false, no), /꺼져/);
-  await assert.rejects(apiIntake(recording, true, { ...no, env: { ...options.env, OPENAI_BASE_URL: "https://example.invalid/v1" } }), /크레딧/);
-  await credits(10.012, 90);
-  await assert.rejects(apiIntake(recording, true, no), /10%/);
-  await credits(90, 90, false);
-  await assert.rejects(apiIntake(recording, true, no), /크레딧/);
+  await assert.rejects(apiIntake(recording, true, { ...no, env: { ...options.env, OPENAI_BASE_URL: "https://example.invalid/v1" } }), /API 키/);
+  await credits(0, 0, false);
+  let sent = 0;
+  await assert.rejects(apiIntake(recording, true, { ...options, fetch: async () => { sent++; throw new Error("mock timeout"); } }), /응답을 확인/);
+  assert.equal(sent, 1, "an empty, shared balance reading does not stop the call");
 }));
 test("OpenAI transcribes, then Claude receives only text after OpenAI review rejection; no downstream artifacts or repeats", async () => fixture(async ({ recording, options }) => {
   const calls: string[] = [];
@@ -78,20 +78,6 @@ test("OpenAI transcribes, then Claude receives only text after OpenAI review rej
   assert.equal(calls.length, 3);
   assert.deepEqual(await apiIntake(recording, true, { ...options, fetch: fake }), result);
   assert.equal(calls.length, 3);
-}));
-test("saved raw resumes review without transcribing twice when credit was blocked", async () => fixture(async ({ recording, credits, options }) => {
-  await credits(10.014, 0);
-  const first: typeof fetch = async url => {
-    assert.equal(String(url), "https://api.openai.com/v1/audio/transcriptions");
-    return new Response(raw);
-  };
-  await assert.rejects(apiIntake(recording, true, { ...options, fetch: first }), /원문은 저장/);
-  await credits(90, 90);
-  const result = await apiIntake(recording, true, { ...options, fetch: async url => {
-    assert.equal(String(url), "https://api.openai.com/v1/responses");
-    return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: mockReview }] }] });
-  } });
-  assert.equal(await readFile(result.rawFile, "utf8"), raw);
 }));
 test("ambiguous transcription failure is never sent automatically again", async () => fixture(async ({ recording, options }) => {
   let count = 0;

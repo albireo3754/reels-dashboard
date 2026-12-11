@@ -532,7 +532,7 @@ export const toolDefinitions = {
   },
   reels_get_api_credits: {
     description:
-      "Check the desktop app's shared OpenAI and Claude API credit status: configured official key readiness, balance observation, exclusiveSpend note (informational, does not block calls), 10% reserve floor, blocking reason (no-key, switch-off, no-observation, stale-observation, credit-expired, reserve-floor), and per-feature switch state including REELS_MEETING_API_ENABLED=1 for meeting-notes and episode-transcript transcription. Never returns API keys or makes network requests. Call this first to diagnose why OpenAI transcription is unavailable.",
+      "Check the desktop app's shared OpenAI and Claude API credit status: configured official key readiness, balance observation and exclusiveSpend note (both informational: calls go out whenever the official key and the feature switch are present, with no balance, freshness, expiry or reserve check), reason (blocking: no-key, switch-off; informational: no-observation, stale-observation, credit-expired), and per-feature switch state including REELS_MEETING_API_ENABLED=1 for meeting-notes and episode-transcript transcription. Never returns API keys or makes network requests. Call this first to diagnose why OpenAI transcription is unavailable.",
     input: z.strictObject({}),
     readOnly: true,
   },

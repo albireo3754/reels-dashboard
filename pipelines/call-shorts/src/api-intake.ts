@@ -17,7 +17,6 @@ type Options = { env?: NodeJS.ProcessEnv; now?: () => number; fetch?: typeof fet
 const USD = 1_000_000;
 const MAX_AUDIO = 24_000_000;
 const MAX_TEXT = 48_000;
-const DAY = 86_400_000;
 const MAX_OUTPUT = 2048;
 const MODELS = {
   openai: { model: "gpt-4.1-mini-2025-04-14", input: 0.4, output: 1.6, base: "https://api.openai.com" },
@@ -101,36 +100,20 @@ const usd = (value: unknown): value is number =>
 async function reserve(root: string, provider: Provider, usdCost: number, now: number, env: NodeJS.ProcessEnv) {
   const key = await credentials(provider, env);
   if (!key || !usd(usdCost) || !usdCost) return;
-  const observation = (await json(path.join(root, "credit-observations.json"), 16_384).catch(() => null))?.[provider];
-  const observed = Date.parse(observation?.observedAt);
-  const expires = Date.parse(observation?.expiresAt);
-  if (!observation || observation.exclusiveSpend !== true || !usd(observation.totalUsd) || !observation.totalUsd ||
-    !usd(observation.remainingUsd) || observation.remainingUsd > observation.totalUsd ||
-    !Number.isFinite(observed) || !Number.isFinite(expires) || observed > now || now - observed > DAY || expires <= now) return;
-  const journal = path.join(root, "credit-reservations.jsonl");
-  const records = await regular(journal, 4_000_000, true).catch((e: NodeJS.ErrnoException) => {
-    if (e.code === "ENOENT") return Buffer.alloc(0);
-    throw new ConfigError("크레딧 예약 기록을 검증할 수 없습니다.");
-  });
-  let spent = 0;
-  try {
-    for (const line of records.toString().split("\n").filter(Boolean)) {
-      const item = JSON.parse(line);
-      if (!["openai", "claude"].includes(item.provider) || !Number.isSafeInteger(item.at) || item.at > now ||
-        !Number.isSafeInteger(item.units) || item.units <= 0) throw new Error();
-      if (item.provider === provider && item.at >= observed) spent += item.units;
-    }
-  } catch { throw new ConfigError("크레딧 예약 기록이 유효하지 않습니다."); }
+  // No balance check before a call (2026-12-11): the provider answers whether it works. The cost is
+  // noted for analysis, and a journal that cannot be written does not stop the call.
   const units = Math.ceil(usdCost * USD);
-  if (Math.floor(observation.remainingUsd * USD) - spent - units <= Math.ceil(observation.totalUsd * USD / 10)) return;
-  const h = await open(journal, constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | constants.O_NOFOLLOW, 0o600);
-  try {
-    const s = await h.stat();
-    if (!s.isFile() || (s.mode & 0o077) || s.size > 3_990_000) throw new ConfigError("크레딧 기록 파일 확인 필요");
-    await h.appendFile(JSON.stringify({ at: now, provider, units }) + "\n");
-    await h.sync();
-    return key;
-  } finally { await h.close(); }
+  await (async () => {
+    const h = await open(path.join(root, "credit-reservations.jsonl"),
+      constants.O_WRONLY | constants.O_CREAT | constants.O_APPEND | constants.O_NOFOLLOW, 0o600);
+    try {
+      const s = await h.stat();
+      if (!s.isFile() || (s.mode & 0o077) || s.size > 3_990_000) return;
+      await h.appendFile(JSON.stringify({ at: now, provider, units }) + "\n");
+      await h.sync();
+    } finally { await h.close(); }
+  })().catch(() => {});
+  return key;
 }
 async function atomic(file: string, value: string) {
   const temporary = path.join(path.dirname(file), ".tmp-" + randomUUID());
@@ -220,7 +203,7 @@ export async function apiIntake(file: string, live: boolean, options: Options = 
       if (!Number.isFinite(audio.seconds) || audio.seconds <= 0 || audio.seconds > 7200 ||
         !audio.bytes.byteLength || audio.bytes.byteLength >= MAX_AUDIO) throw new UsageError("정규화된 음성의 길이·용량을 확인하세요.");
       const key = await reserve(root, "openai", Math.ceil(audio.seconds / 60) * .006, now(), env);
-      if (!key) throw new BudgetExceededError("OpenAI 크레딧 확인이 필요하거나 예상 잔액이 10% 이하입니다.");
+      if (!key) throw new BudgetExceededError("OpenAI 공식 API 키 확인이 필요합니다.");
       await start("asr");
       const form = new FormData();
       form.set("file", new Blob([audio.bytes], { type: "audio/mp4" }), "recording.m4a");
@@ -266,6 +249,6 @@ export async function apiIntake(file: string, live: boolean, options: Options = 
     }
     if ((await attempted("review-openai")) || (await attempted("review-claude")))
       throw new NeedsHumanError("원문은 저장했습니다. 완료한 API 검수가 없어 사람 확인이 필요합니다.");
-    throw new BudgetExceededError("원문은 저장했습니다. 검수용 크레딧이 확인되면 같은 파일로 이어갈 수 있습니다.");
+    throw new BudgetExceededError("원문은 저장했습니다. 검수용 API 키가 확인되면 같은 파일로 이어갈 수 있습니다.");
   } finally { lock.release(); }
 }

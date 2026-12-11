@@ -117,7 +117,7 @@ test("크레딧이 꺼져 있으면 건너뛴 이유를 카드에 표시하고 W
     await card.getByRole("button", { name: "원본 전사", exact: true }).click();
     const status = card.getByRole("status");
     await expect(status).toContainText("OpenAI 전사는 건너뛰었어요", { timeout: 120_000 });
-    await expect(status).toContainText("크레딧을 확인할 수 없어요");
+    await expect(status).toContainText("호출할 수 없어요");
 
     const saved = JSON.parse(await readFile(path.join(setup.profile, "dashboard.json"), "utf8"));
     const resources: { label: string }[] = saved.projects[0].resources;
