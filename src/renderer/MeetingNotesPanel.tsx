@@ -38,7 +38,7 @@ export function MeetingNotesPanel({ bridge, credits, load }: { bridge: MeetingNo
         <span className="meeting-panel-title">전사·회의록</span>
       </summary>
       <div className="meeting-panel-body">
-        <p>음성은 OpenAI로만 전사해요. 기록은 OpenAI → Claude 순서로 시도하며, 잔액이 확인되지 않거나 10% 선을 넘을 요청은 건너뛰어요.</p>
+        <p>음성은 OpenAI로만 전사해요. 기록은 OpenAI → Claude 순서로 시도해요. 잔액은 미리 확인하지 않고 키가 있으면 바로 보내요.</p>
         <label>회의 맥락·용어 <input value={context} maxLength={4000} onChange={event => setContext(event.target.value)} disabled={!!busy} /></label>
         <label>전사 원문 <textarea value={transcript} rows={5} placeholder="전사된 텍스트를 붙여넣거나 음성 파일을 선택하세요" onChange={event => setTranscript(event.target.value)} disabled={!!busy} /></label>
         {transcript.length > 48_000 && <p role="status">요약하려면 전사 원문을 48,000자 이하로 나눠주세요.</p>}

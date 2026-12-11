@@ -56,13 +56,13 @@ export function apiCreditFeatureOn(feature: ApiCreditFeatureId, env: Env, provid
 }
 
 /**
- * Why the balance is unknown or a call cannot go out. Balance reasons: nothing entered, an entry
- * past its 8-day window, a credit past its expiry, a malformed entry or ledger. Call reasons: no
- * official key, no feature switched on, the 10% reserve reached.
+ * Why a call cannot go out, or (calls on) why the balance is unknown. Call reasons: no official key,
+ * no feature switched on. Balance reasons are information only and never stop a call: nothing
+ * entered, an entry past its 8-day window, a credit past its expiry, a malformed entry or ledger.
  */
 export type ApiCreditReason =
   | "no-observation" | "stale-observation" | "credit-expired" | "invalid-observation" | "invalid-ledger"
-  | "no-key" | "switch-off" | "reserve-floor";
+  | "no-key" | "switch-off";
 
 export type ApiCreditFeatureState = {
   id: ApiCreditFeatureId;
@@ -70,7 +70,7 @@ export type ApiCreditFeatureState = {
   switchName: string;
   /** This process's switch; null for a feature another process switches (the CLI). */
   on: boolean | null;
-  /** Can call right now: the credit is ready and the switch is on (external: ready). */
+  /** Can call right now: the official key is there and the switch is on (external: key). */
   callable: boolean;
   /** Spend since the current observation, settled cost or the reserved upper bound. */
   spentUsd: number;
@@ -79,7 +79,7 @@ export type ApiCreditFeatureState = {
 export type ApiCredit = {
   provider: CreditProvider;
   status: "unknown" | "snapshot" | "estimated";
-  /** Key, exclusive balance and 10% reserve all pass, independent of any feature switch. */
+  /** The official key is configured. The balance is not part of this. */
   ready: boolean;
   /** At least one feature in this process can call. */
   enabled: boolean;

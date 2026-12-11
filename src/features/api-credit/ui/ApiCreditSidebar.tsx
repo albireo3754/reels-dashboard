@@ -15,7 +15,6 @@ const reasonLabel: Record<ApiCreditReason, string> = {
   "invalid-ledger": "사용 기록 오류",
   "no-key": "API 키 없음",
   "switch-off": "켜진 기능 없음",
-  "reserve-floor": "10% 예비분 도달",
 };
 const consoleUrl: Record<CreditProvider, string> = {
   openai: "platform.openai.com/settings/organization/billing",
@@ -23,13 +22,12 @@ const consoleUrl: Record<CreditProvider, string> = {
 };
 function reasonDetail(credit?: ApiCredit): string {
   switch (credit?.reason) {
-    case "stale-observation": return `${day(credit.observedAt)}에 입력한 잔액이 8일을 넘겨 더는 쓰지 않아요. 콘솔에서 지금 잔액을 확인해 다시 입력하세요.`;
+    case "stale-observation": return `${day(credit.observedAt)}에 입력한 잔액이 8일을 넘겨 표시하지 않아요. 호출은 그대로 나가요. 콘솔에서 지금 잔액을 확인해 다시 입력하면 다시 보여요.`;
     case "credit-expired": return `${day(credit.expiresAt)}에 크레딧이 만료됐어요. 새 크레딧을 받았으면 그 잔액과 만료 시각을 입력하세요.`;
     case "invalid-observation": return "저장된 잔액 입력을 읽을 수 없어요. 콘솔 잔액을 다시 입력하면 바로잡혀요.";
     case "invalid-ledger": return "로컬 사용 기록(예약·정산 원장)을 읽을 수 없어 잔액을 계산하지 않았어요.";
     case "no-key": return "공식 API 키를 찾지 못했어요. ~/.config/reels-dashboard/meeting-credentials.env를 확인하세요.";
     case "switch-off": return "잔액은 준비됐지만 이 앱에서 켜진 기능이 없어요. 아래 기능별 스위치를 앱 시작 환경에 주세요.";
-    case "reserve-floor": return "잔액이 총액의 10% 예비분에 닿아 호출을 멈췄어요.";
     case "no-observation": return "아직 콘솔 잔액을 입력하지 않았어요.";
     default: return "";
   }
@@ -41,7 +39,7 @@ function CreditRing({ credit, provider }: { credit?: ApiCredit; provider: Credit
   const reason = credit?.reason ? reasonLabel[credit.reason] : "";
   const caption = percent === null ? `잔액 확인 안 됨${reason ? " · " + reason : ""}` :
     `${credit?.status === "estimated" ? "로컬 추정" : "입력한 잔액"} · ${money(remaining!)} / ${money(total!)}`;
-  const off = credit?.enabled ? "" : percent === null || !reason ? " · 호출 꺼짐" : ` · 호출 꺼짐(${reason})`;
+  const off = credit?.enabled ? "" : !reason ? " · 호출 꺼짐" : percent === null ? "" : ` · 호출 꺼짐(${reason})`;
   return (
     <span className="api-credit" title={`${labels[provider]} · ${caption}${credit?.observedAt ? " · " + new Date(credit.observedAt).toLocaleString() : ""}`}>
       <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
@@ -99,7 +97,7 @@ function CreditDialog({ provider, credit, record, onClose }: {
         <label>남은 잔액(USD) <input inputMode="decimal" value={remaining} onChange={e => setRemaining(e.target.value)} disabled={busy} autoFocus /></label>
         <label>만료 시각 <input type="datetime-local" value={expires} onChange={e => setExpires(e.target.value)} disabled={busy} /></label>
         <label className="api-credit-check"><input type="checkbox" checked={exclusive} onChange={e => setExclusive(e.target.checked)} disabled={busy} />
-          이 크레딧은 이 앱에서만 써요(기록용). 체크하지 않아도 유료 호출은 켜져요. 다른 도구와 같이 쓰면 남은 잔액이 실제보다 많게 보일 수 있어요.
+          이 크레딧은 이 앱에서만 써요(기록용). 체크나 잔액 입력과 상관없이 유료 호출은 나가요. 다른 도구와 같이 쓰면 남은 잔액이 실제보다 많게 보일 수 있어요.
         </label>
         {credit && credit.features.length > 0 && (
           <table className="api-credit-features">
@@ -110,7 +108,7 @@ function CreditDialog({ provider, credit, record, onClose }: {
                 <tr key={feature.id}>
                   <th scope="row">{feature.label}</th>
                   <td title={feature.switchName}>{feature.on === null ? (feature.callable ? "CLI에서 켬" : "꺼짐")
-                    : feature.callable ? "켜짐" : feature.on ? "잔액·키 대기" : `꺼짐 · ${feature.switchName}`}</td>
+                    : feature.callable ? "켜짐" : feature.on ? "키 없음" : `꺼짐 · ${feature.switchName}`}</td>
                   <td>{money(feature.spentUsd)}</td>
                 </tr>
               ))}

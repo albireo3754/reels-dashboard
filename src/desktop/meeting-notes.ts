@@ -115,17 +115,11 @@ export function meetingSummaryReserve(provider: CreditProvider, input: SummaryIn
 function explainUnavailableCredit(credits: readonly ApiCredit[], feature: "meeting-notes" | "episode-transcript"): string {
   const openai = credits.find(item => item.provider === "openai");
   const state = openai?.features.find(item => item.id === feature);
-  const base = "전사용 OpenAI 크레딧을 확인할 수 없어요.";
+  const base = "OpenAI 전사를 호출할 수 없어요.";
   if (!openai) return `${base} 이미 전사한 텍스트를 붙여넣을 수 있어요.`;
   const reasonDetail: Record<string, string> = {
     "no-key": "OpenAI 공식 API 키(sk-proj-)가 없어요. ~/.config/reels-dashboard/meeting-credentials.env 또는 OPENAI_API_KEY를 확인하세요.",
     "switch-off": `앱 실행 스위치 ${state?.switchName ?? "REELS_MEETING_API_ENABLED=1"}이 꺼져 있어요.`,
-    "no-observation": "OpenAI 크레딧 잔액이 입력되지 않았어요. 사이드바 크레딧 링에서 잔액을 입력하세요.",
-    "stale-observation": "OpenAI 크레딧 잔액 입력이 8일을 지났어요. 사이드바 크레딧 링에서 잔액을 갱신하세요.",
-    "credit-expired": "OpenAI 크레딧 만료일이 지났어요.",
-    "invalid-observation": "OpenAI 크레딧 잔액 관측값이 올바르지 않아요.",
-    "invalid-ledger": "OpenAI 크레딧 원장 파일을 읽지 못했어요.",
-    "reserve-floor": "남은 OpenAI 크레딧이 총액의 10% 예비분 이하예요.",
   };
   if (state && state.on === false) return `${base} (${reasonDetail["switch-off"]})`;
   const detail = openai.reason ? reasonDetail[openai.reason] : undefined;
