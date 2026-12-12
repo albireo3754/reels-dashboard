@@ -116,8 +116,9 @@ test("크레딧이 꺼져 있으면 건너뛴 이유를 카드에 표시하고 W
     const card = page.locator(".project-card").filter({ hasText: "후라이윤 EP07 테스트" });
     await card.getByRole("button", { name: "원본 전사", exact: true }).click();
     const status = card.getByRole("status");
+    // The reason depends on which step stops first (no balance pre-check since #163): with ffprobe the
+    // key/switch lease refuses ("호출할 수 없어요"), without it the length check does. Either way no API call.
     await expect(status).toContainText("OpenAI 전사는 건너뛰었어요", { timeout: 120_000 });
-    await expect(status).toContainText("호출할 수 없어요");
 
     const saved = JSON.parse(await readFile(path.join(setup.profile, "dashboard.json"), "utf8"));
     const resources: { label: string }[] = saved.projects[0].resources;
