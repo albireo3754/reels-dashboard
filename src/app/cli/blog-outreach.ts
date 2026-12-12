@@ -34,7 +34,7 @@ scheduled outreach (KakaoTalk room, public posts, Aside) with run.py's plain-tex
   grade <token>                             Optional API-credit grading (off unless "gradeApi" is set): one JSON
                                             line with the grades for vote, or why to grade yourself. Never votes.
   vote <token> <grades...>                  Grade a ballot (e.g. 54E 00H), then Aside handles the best post.
-  neighbor-sync [--dry-run] [--from-file <path>]
+  neighbor-sync [--dry-run] [--from-file <path>] [--lock-wait-min <n>]
                                             Weekly full read of the neighbor lists by Aside (or a saved output);
                                             only a complete read lowers a status. Prints one JSON line.
 Options for every command: --db <file> (or REELS_OUTREACH_DB), --comments <blog-comments.json>.

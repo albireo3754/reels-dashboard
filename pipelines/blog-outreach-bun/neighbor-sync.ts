@@ -21,7 +21,7 @@ export const neighborTask = (blog: string) => TASK.split("{blog}").join(blog);
 /** unverified: the checks a complete read failed (empty when complete). */
 export type SyncRead = [mutual: Set<string>, requested: Set<string>, complete: boolean, note: string, unverified: string[]];
 
-/** How long the read waits for an outreach run holding the Aside profile. */
+/** How long the read waits for an outreach run holding the Aside profile, unless --lock-wait-min says otherwise. */
 export const LOCK_WAIT_MS = 20 * 60_000;
 
 /** The last {"mutual"… line of the Aside output; account is the blog id the read must be logged in as. */
@@ -84,7 +84,7 @@ export function plan(db: Db, mutual: Set<string>, requested: Set<string>, comple
 }
 
 /** neighbor_sync.py's main(): one JSON line; a failure is {"ok": false, "error": …} with exit 1. */
-export async function neighborSyncMain(options: { dryRun: boolean; fromFile?: string; only?: string[] }, deps: Deps, out: (text: string) => void) {
+export async function neighborSyncMain(options: { dryRun: boolean; fromFile?: string; only?: string[]; lockWaitMin?: number }, deps: Deps, out: (text: string) => void) {
   let read: SyncRead;
   let changes: Map<string, string>;
   try {
@@ -93,6 +93,10 @@ export async function neighborSyncMain(options: { dryRun: boolean; fromFile?: st
       if (!options.only.length || !options.only.every((id) => BLOG_ID.test(id))) throw new PyError("ValueError", "bad --only");
       only = new Set(options.only);
     }
+    // The trigger sizes the wait to its interval; 0 gives up at once.
+    if (options.lockWaitMin !== undefined && !(Number.isSafeInteger(options.lockWaitMin) && options.lockWaitMin >= 0))
+      throw new PyError("ValueError", "bad --lock-wait-min");
+    const lockWaitMs = options.lockWaitMin === undefined ? LOCK_WAIT_MS : options.lockWaitMin * 60_000;
     let output: string;
     let since: string | undefined;
     if (options.fromFile) output = decodeUtf8(readFileSync(options.fromFile));
@@ -102,7 +106,7 @@ export async function neighborSyncMain(options: { dryRun: boolean; fromFile?: st
       const config = deps.config;
       const task = neighborTask(config.naverBlogId!);
       // One browser profile: wait for an outreach run to finish rather than drive it at the same time.
-      const lock = await waitAsideLock(deps, "neighbor-sync", LOCK_WAIT_MS);
+      const lock = await waitAsideLock(deps, "neighbor-sync", lockWaitMs);
       if (!("release" in lock)) throw new PyError("ValueError", `Aside 프로필 사용 중(${lock.holder})`);
       try {
         since = isoSeconds(deps.now());

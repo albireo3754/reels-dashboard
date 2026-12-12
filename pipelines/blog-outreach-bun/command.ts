@@ -105,6 +105,7 @@ const commands: Record<string, Spec> = {
       "dry-run": { type: "boolean", help: "print the changes without storing them" },
       "from-file": { type: "string", metavar: "FROM_FILE", help: "saved Aside output instead of running Aside" },
       only: { type: "string", metavar: "BLOG_IDS", help: "comma-separated blog ids: change only these" },
+      "lock-wait-min": { type: "int", metavar: "MINUTES", help: "wait this long for the Aside profile lock (default 20, 0 = give up at once)" },
     },
   },
 };
@@ -300,6 +301,7 @@ export function main(argv: string[], io: Io, driver: Driver): number | Promise<n
           dryRun: parsed.values["dry-run"] === true,
           fromFile: parsed.values["from-file"] as string | undefined,
           only: parsed.values.only === undefined ? undefined : String(parsed.values.only).split(","),
+          lockWaitMin: parsed.values["lock-wait-min"] as number | undefined,
         },
         deps,
         io.stdout,

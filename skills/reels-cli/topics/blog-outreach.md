@@ -30,6 +30,6 @@ reels blog-outreach vote <token> <grades...>
 
 ## Neighbor sync
 
-`reels blog-outreach neighbor-sync [--dry-run] [--from-file <saved Aside output>]` is the weekly full read of the neighbor lists. Only a complete read lowers a status.
+`reels blog-outreach neighbor-sync [--dry-run] [--from-file <saved Aside output>] [--only <ids>] [--lock-wait-min <n>]` is the weekly full read of the neighbor lists. Only a complete read lowers a status. It waits up to `--lock-wait-min` minutes (default 20, 0 gives up at once) for the Aside profile lock.
 
 See `pipelines/blog-outreach-bun/README.md` in the repository for the full contract.
