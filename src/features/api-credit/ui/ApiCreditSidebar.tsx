@@ -62,7 +62,7 @@ function localInput(iso?: string) {
 
 function CreditDialog({ provider, credit, record, onClose }: {
   provider: CreditProvider; credit?: ApiCredit;
-  record: (input: ApiCreditObservation) => Promise<unknown>; onClose(): void;
+  record: (input: ApiCreditObservation) => Promise<ApiCredit[]>; onClose(): void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [total, setTotal] = useState(credit?.totalUsd !== undefined ? String(credit.totalUsd) : "");
@@ -71,6 +71,7 @@ function CreditDialog({ provider, credit, record, onClose }: {
   const [exclusive, setExclusive] = useState(credit?.exclusiveSpend ?? false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   useEffect(() => { if (dialog.current && !dialog.current.open) dialog.current.showModal(); }, []);
   async function save() {
     const totalUsd = Number(total), remainingUsd = Number(remaining), at = Date.parse(expires);
@@ -79,7 +80,10 @@ function CreditDialog({ provider, credit, record, onClose }: {
     if (!Number.isFinite(at)) return setError("만료 시각을 입력하세요.");
     setBusy(true); setError("");
     try {
-      await record({ provider, totalUsd, remainingUsd, expiresAt: new Date(at).toISOString(), exclusiveSpend: exclusive });
+      const next = await record({ provider, totalUsd, remainingUsd, expiresAt: new Date(at).toISOString(), exclusiveSpend: exclusive });
+      const pending = next.find(item => item.provider === provider)?.unsettledCalls ?? 0;
+      // Saved either way; a call still in flight may be missing from the console figure.
+      if (pending > 0) return setNotice(`저장했어요. 최근 15분 안에 정산되지 않은 호출 ${pending}건이 있어 콘솔 잔액에 아직 안 잡혔을 수 있어요. 몇 분 뒤 잔액을 다시 확인해 입력하면 맞춰져요.`);
       onClose();
     } catch (e) {
       setError((e instanceof Error ? e.message : "저장하지 못했어요.").replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, ""));
@@ -89,7 +93,7 @@ function CreditDialog({ provider, credit, record, onClose }: {
   return (
     <dialog ref={dialog} className="ui-dialog api-credit-dialog" aria-labelledby="api-credit-dialog-title"
       onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
-      <form noValidate onSubmit={event => { event.preventDefault(); if (!busy) void save(); }}>
+      <form noValidate onSubmit={event => { event.preventDefault(); if (!busy && !notice) void save(); }}>
         <h2 id="api-credit-dialog-title">{labels[provider]} API 크레딧</h2>
         {detail && <p role="status">{detail}</p>}
         <p>잔액은 API로 조회할 수 없어요. <code>{consoleUrl[provider]}</code>에서 확인한 값을 넣으면 지금 시각으로 저장하고 8일 동안 써요.</p>
@@ -116,9 +120,14 @@ function CreditDialog({ provider, credit, record, onClose }: {
           </table>
         )}
         {error && <p role="alert">{error}</p>}
+        {notice && <p role="status">{notice}</p>}
         <div className="api-credit-actions">
-          <button type="button" className="secondary" onClick={onClose} disabled={busy}>취소</button>
-          <button type="submit" className="primary" disabled={busy}>{busy ? "저장 중…" : "저장"}</button>
+          {notice
+            ? <button type="button" className="primary" onClick={onClose}>닫기</button>
+            : <>
+              <button type="button" className="secondary" onClick={onClose} disabled={busy}>취소</button>
+              <button type="submit" className="primary" disabled={busy}>{busy ? "저장 중…" : "저장"}</button>
+            </>}
         </div>
       </form>
     </dialog>
@@ -127,7 +136,7 @@ function CreditDialog({ provider, credit, record, onClose }: {
 
 /** Sidebar rings for the shared credit; a ring opens the balance entry for that provider. */
 export function ApiCreditSidebar({ credits, record }: {
-  credits: ApiCredit[]; record?: (input: ApiCreditObservation) => Promise<unknown>;
+  credits: ApiCredit[]; record?: (input: ApiCreditObservation) => Promise<ApiCredit[]>;
 }) {
   const [editing, setEditing] = useState<CreditProvider | null>(null);
   return <section className="sidebar-credits" aria-label="API 크레딧 잔액">
