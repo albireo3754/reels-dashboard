@@ -14,15 +14,14 @@ import Foundation
         return w
     }
 
-    private func matching(_ root: B.Element, _ predicate: (B.Element, Attributes) throws -> Bool) throws -> [B.Element] {
+    private func matching(_ root: B.Element, _ predicate: (B.Element) throws -> Bool) throws -> [B.Element] {
         var found = [B.Element](), seen = Set<B.Element>()
         func visit(_ item: B.Element) throws {
             guard seen.insert(item).inserted else { return }
             guard seen.count <= 3500, backend.finalShareOwns(pid: pid, element: item) else {
                 throw failure("Unexpected Edits accessibility tree")
             }
-            let a = try backend.attributes(item)
-            if try predicate(item, a) { found.append(item) }
+            if try predicate(item) { found.append(item) }
             let branch = try backend.children(item, limit: 3500)
             guard !branch.truncated else { throw failure("Incomplete Edits control list") }
             for child in branch.elements { try visit(child) }
@@ -32,7 +31,7 @@ import Foundation
     }
 
     private func element(_ id: String, in window: B.Element) throws -> B.Element? {
-        let hits = try matching(window) { _, a in a.identifier == id }
+        let hits = try matching(window) { try backend.preparationIdentifier($0) == id }
         if hits.count <= 1 { return hits.first }
         // The toolbar contains a wrapper with the same ID as its button.
         let leaves = try hits.filter { try backend.children($0, limit: 1).elements.isEmpty }
@@ -88,7 +87,8 @@ import Foundation
         _ = try await waitFor("share.caption")
         let share = try focusedWindow()
         guard try backend.attributes(share).title == "Share to Instagram" else { throw failure("Unexpected share window") }
-        let accountNodes = try matching(share) { item, a in
+        let accountNodes = try matching(share) { item in
+            let a = try backend.attributes(item)
             guard a.role == "AXStaticText" else { return false }
             return try [a.title, a.description, backend.value(item).string ?? ""].contains {
                 $0.split(separator: " ").suffix(3).joined(separator: " ").lowercased() == "sharing as " + account.lowercased()
@@ -109,7 +109,8 @@ import Foundation
             try backend.key(pid: pid, key: "return")
             let panel = try await waitFor("open-panel")
             let targetURL = URL(fileURLWithPath: cover).standardizedFileURL
-            let selected = try matching(panel) { item, a in
+            let selected = try matching(panel) { item in
+                let a = try backend.attributes(item)
                 guard a.selected, let raw = try backend.finalShareLink(item), let url = URL(string: raw) else { return false }
                 return url.isFileURL && url.standardizedFileURL.path == targetURL.path
             }

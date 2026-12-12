@@ -4,6 +4,7 @@ import { readdir, realpath, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { setTimeout as delay } from "node:timers/promises";
 import type { EditsBridge } from "../shared/edits";
 import { canShareInstagramFromEdits, isEditsCaption } from "../shared/edits-final-share";
 import type { InstagramPublishInput } from "../shared/instagram-publish";
@@ -55,8 +56,18 @@ export async function publishInstagram(input: InstagramPublishInput, share: Edit
     };
     let active = await readTimeline();
     if (!active.project) {
-      await edits.request("reels_edits_open_project", { projectId: editsProjectId, dryRun: false });
-      active = await readTimeline();
+      try {
+        await edits.request("reels_edits_open_project", { projectId: editsProjectId, dryRun: false });
+      } catch (error) {
+        // The old home window can disappear during AXPress. Do not press again.
+        const deadline = Date.now() + 8_000;
+        do {
+          await delay(300);
+          active = await readTimeline().catch(() => active);
+        } while (!active.project && Date.now() < deadline);
+        if (!active.project) throw error;
+      }
+      if (!active.project) active = await readTimeline();
     }
     const projectClips = new Set(active.project?.clips.map(c => c.id));
     const witness = active.clips.find(c => projectClips.has(c.id));
