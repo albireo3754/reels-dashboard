@@ -1,0 +1,61 @@
+name: Release
+# Packages the macOS app on a GitHub runner so the Mac does not spend its own CPU on it.
+# Started by hand (Actions tab), by `npm run release:cloud`, or by any agent that can call the GitHub API.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release. Unchecked keeps it a draft that only repository members can download.
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      # The runner holds no Developer ID key. Helpers are ad-hoc signed here and re-signed on the Mac by
+      # release:install, because the Photos/Accessibility grants follow the signing identity.
+      PHOTOSINDEX_SIGNING_MODE: ci-adhoc
+    steps:
+      - name: Releases are cut from main only
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this workflow on main (got $GITHUB_REF). develop is merged to main first."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: brew install ffmpeg x264 x265 pkg-config
+      - run: npm run package:mac
+      - name: Check the packaged app
+        run: |
+          app="release/mac-arm64/Reels Dashboard.app"
+          test -x "$app/Contents/MacOS/Reels Dashboard"
+          env -i PATH=/usr/bin:/bin HOME="$HOME" "$app/Contents/Resources/editor-runtime/reels-editor" --help
+          codesign --verify --strict "$app/Contents/Resources/native/editsax"
+          codesign --verify --strict "$app/Contents/Resources/native/photosindex"
+          codesign --verify --strict --deep "$app/Contents/Resources/native/PhotosIndex.app"
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          short="${GITHUB_SHA::7}"
+          tag="build-$(date -u +%Y%m%d-%H%M)-$short"
+          asset="Reels-Dashboard-$short-mac-arm64.zip"
+          ditto -c -k --keepParent "release/mac-arm64/Reels Dashboard.app" "$asset"
+          shasum -a 256 "$asset" > "$asset.sha256"
+          draft="--draft"
+          if [ "$PUBLISH" = "true" ]; then draft=""; fi
+          gh release create "$tag" "$asset" "$asset.sha256" $draft --target "$GITHUB_SHA" \
+            --title "Reels Dashboard $short" \
+            --notes "macOS 15+ Apple Silicon build of $GITHUB_SHA, packaged by the Release workflow. The native helpers are ad-hoc signed; npm run release:install -- $tag re-signs them with the local Developer ID before use."
+          echo "Release $tag" >> "$GITHUB_STEP_SUMMARY"

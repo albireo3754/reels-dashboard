@@ -20,6 +20,7 @@
 
 - **main 폴더 `~/side/reels-dashboard`는 항상 `main`에 둔다.** 실행 앱(`release/mac-arm64/Reels Dashboard.app`), 브리지·autopilot LaunchAgent(`scripts/mobile-briefing/bridge.mjs`, `dist-cli/reels.mjs`), vault `.mcp.json`이 모두 이 폴더를 가리킨다. 이 폴더에서 브랜치를 바꾸거나 개발 커밋을 만들지 않는다.
 - **개발·임시 빌드는 worktree에서 한다.** `git worktree add ~/side/worktrees/reels-dashboard-<작업> -b <브랜치> origin/develop`로 따서 작업하고 develop으로 PR한다. 확인용 앱 빌드도 그 worktree에서 한다.
+- **패키징은 클라우드에서 할 수 있다(2026-12-12).** Release 워크플로가 main을 패키징해 GitHub Release에 올리고, main 폴더에서 `npm run release:install`로 받아 같은 `release/mac-arm64`에 놓는다. 절차와 남은 일은 [클라우드 릴리스](release.md).
 - **LaunchAgent 경로를 옮기지 않는다.** `~/side/reels-live`·`releases/<sha>`·`current` 심링크 구조는 쓰지 않는다(이를 만들던 `scripts/live-install.mjs`는 2026-11-28 삭제)(2026-11-28 사용자: "런치에이전트를 왜 옮기는데 … 항상 메인빌드 해서 쓰는거 기준으로만"). plist 경로 전환을 제안·실행하지 않는다.
 
 ## 지금 저장소의 모양 — 2026-12-11
@@ -28,7 +29,7 @@
 - **레이어**: `src/shared` ← `src/entities` ← `src/features` ← `src/app`·`src/desktop`·`src/renderer`. `npm run check:architecture`가 위반(상위 레이어 역참조, `packages/briefing`의 React·Zod 외 의존, 모바일 사이트의 데스크톱 역참조)을 막는다.
 - **실행 코드**: `src/app`(MCP 서버·`reels` CLI·워크플로 서버·블로그 편집 호스트·content evals·관측), `src/desktop`(Electron main, IPC, 스케줄러, 저장소 writer), `src/renderer`(React 셸·편집 화면).
 - **저장**: `node:sqlite`의 `reels.sqlite` 하나에 카드·채널별 output·워크플로 run·입력폼·블로그 레퍼런스를 둔다. 파일이 있으면 `dashboard.json`은 다시 읽지도 쓰지도 않으며, 전환은 `reels store migrate --apply`만 한다. 개인 DB와 `-wal`/`-shm`은 0600이다([통합 저장소](unified-store.md)).
-- **네이티브**: `native/photosindex`(Swift 6 PhotoKit 보조), `native/editor-engine`(Python/Pillow/FFmpeg 렌더 엔진), `native/editsax`(Swift 6 AX 보조).
+- **네이티브**: `native/photosindex`(Swift 6 PhotoKit 보조), `native/editor-engine`(편집 엔진 런타임: Swift 하드웨어 인코딩·슬로우 모션 도구와 FFmpeg. 렌더러는 TypeScript `src/app/editor-engine`), `native/editsax`(Swift 6 AX 보조).
 - **파이프라인**: `pipelines/call-shorts`(Node/TS 배치), `pipelines/blog-outreach-bun`(Bun + `bun:sqlite`). 둘은 `src/`와 독립적으로 실행되고 자체 테스트를 가진다.
 - **사이트·공용 패키지**: `apps/mobile-briefing`(Next.js on Cloudflare Workers + D1)과 `packages/briefing`(같은 생산 현황 뷰·데이터 계약), `packages/instagram-insights`, `packages/icloud-object-sdk`.
 - **문서·스키마**: `docs/`가 계약과 설계 기록의 정본, `schemas/`가 JSON Schema, `workflows/`가 YAML 예, `skills/`가 에이전트 스킬이다. `TASKS.md`는 남은 일과 과거 결정 기록이다.
@@ -69,7 +70,7 @@ npm test                     # unit (tests/unit/*.test.ts)
 npm run test:web             # 공통 웹 렌더러 (Playwright)
 npm run test:electron        # 실제 preload/main
 npm run test:workflow-ui     # 워크플로 화면
-npm run test:editor-engine   # 편집 엔진 (Python)
+npm run test:editor-engine   # 편집 엔진 (build:editor 뒤)
 npm run test:native          # Swift 보조
 npm run test:call-shorts     # 쇼츠 파이프라인 (ffmpeg)
 npm run test:blog-outreach   # Bun 이웃 소통 (Bun이 PATH에 있어야 한다)

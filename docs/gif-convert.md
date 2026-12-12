@@ -29,7 +29,7 @@
 
 번들 ffmpeg 8.1(`editor-runtime/bin/ffmpeg`, `.build/media`에서 빌드)만 쓴다. 새 의존성은 없다.
 
-1. ffprobe로 크기·길이·fps·HDR(HLG/PQ)·디스플레이 행렬 회전을 읽는다. 해석은 재생 사본(`editor_cli.py proxy`)과 같다.
+1. ffprobe로 크기·길이·fps·HDR(HLG/PQ)·디스플레이 행렬 회전을 읽는다. 해석은 재생 사본(`reels-editor proxy`)과 같다.
 2. **GPU 단계 (VideoToolbox):** `-hwaccel videotoolbox` 디코드 → `transpose_vt`(회전) → `scale_vt`(축소, HDR이면 BT.709 SDR 변환) → `hwdownload`. 프레임은 다운로드 직전까지 GPU에 있다.
    - **크롭(GPU 경로 유지):** `scale_vt`가 회전된 전체 프레임을 "남길 영역이 출력 크기가 되는 크기"로 줄이고(예: 1080×1920 → 480×854), `hwdownload` 직후 이미 작아진 프레임에서 `crop=w:h:x:y:exact=1`로 자른다(480×726, y=128). 디코드·회전·톤매핑·축소는 그대로 GPU에서 하고, CPU는 출력 크기만큼 행을 복사한다. 오프셋은 짝수로 맞춰 4:2:0 색차가 어긋나지 않는다. CPU 경로도 같은 지점(축소 뒤, 톤매핑 전)에서 같은 사각형을 자른다.
    - 다른 후보 실측: VideoToolbox 프레임에 `crop`을 먼저 걸고 `scale_vt`로 줄이는 방식도 이 ffmpeg 8.1에서는 같은 영역이 나왔다(PSNR 54dB). 하지만 하드웨어 프레임의 crop 필드를 `scale_vt`가 따르는 동작에 기대므로 무시되면 늘어진 영상이 조용히 나온다. 디코더 `-apply_cropping`은 비트스트림/컨테이너 크롭 정보만 적용하고 임의 사각형을 받지 않는다. 원본 해상도로 내려받아 CPU에서 자르면 같은 속도였지만 내려받는 양이 크다. 그래서 위 방식을 택했다. 8초 영상 프레임 처리만(GIF 인코딩 제외) 0.81초로 크롭 없음과 같다.
