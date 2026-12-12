@@ -154,7 +154,8 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test --
 - `start`·`vote`: run.py가 잡지 않던 예외(AttributeError·IndexError 등, Python은 traceback만 남기고 exit 1)도 같은 `처리 중단 …` 줄과 로그로 처리한다. Python 예외 이름은 같게 맞추지만 JSON 해석 오류의 메시지 문구는 런타임마다 다르다.
 - 공개 페이지 파서는 `run.py`가 읽는 범위(태그·속성·본문·script/style 원문)만 따른다. 이름 있는 문자 참조는 블로그 글에 흔한 것만 알고, 나머지는 그대로 둔다. 요청은 urllib과 같은 `User-Agent`로 보낸다.
 - 운영 값(방·블로그 ID·Aside 계정·프로필·모델 스위치 경로)은 코드 상수가 아니라 `workflow-config.json`에서 읽는다(공개 저장소라서).
-- 그대로 옮긴 run.py 한계(이식본에서도 고치지 않음). 같은 회차 평가표 두 장의 중복 선점은 2026-12-12 `actions.slot` 비교로 해소했다.
+- 회차 중복: run.py에서 넘어온 한계였던 같은 회차 평가표 두 장의 중복 선점은 2026-12-12 `actions.slot` 비교로 해소했다. 기록 명령 `select --post-url`로 직접 넣은 행은 `slot`이 없어(NULL) 회차 검사에 들어가지 않는다(같은 블로그는 `excludedBlogs`가 계속 막는다).
+- 그대로 옮긴 run.py 한계(이식본에서도 고치지 않음):
   - 중단 신호: `reels`는 SIGTERM을 bun 자식에게만 넘기고, bun은 실행 중인 Aside·카톡·reels 하위 프로세스를 끝내지 않는다. run.py가 SIGTERM을 받을 때와 같다. 선점은 pending으로 남아 재선정은 막히지만, 하위 실행기는 계속 돌 수 있다.
 - run.py에 없던 것(이식본에서 더한 것): Aside가 실패한 자리(실행·해석·확인)와 출력 끝을 `workflow-errors.log`에 남기고, 읽기 전용 `neighbor-sync`만 402면 `fallbackModel`로 한 번 재시도한다(위 「예약 실행」). 로그에는 프로필·블로그 ID·알고 있는 댓글 문구를 가려 넣고 명령줄은 넣지 않는다. `asideModelFile`은 고쳐 쓰지 않는다.
 - Aside 호출 인자: run.py는 `--account`를 넘기고 이식본은 넘기지 않는다(CLI 기본 계정). 둘 다 `--profile`·`-m`을 쓰고, 이식본만 `--permission full-access`를 하위 명령 앞에 붙인다(저장소 소유자의 상시 지침, `exec` 뒤면 exit 0으로 실패 · `src/features/scheduler/model/handoff.ts`). `handle()`의 본 호출·재확인과 `neighbor-sync`가 모두 같다. `workflow-compat`은 기록된 Aside 인자에서 이 두 차이만 빼고 비교한다.
