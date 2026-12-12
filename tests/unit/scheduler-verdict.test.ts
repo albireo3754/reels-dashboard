@@ -107,7 +107,7 @@ test("one app record confirms one post: the same post reported twice is partial"
 test("a draft record, or one not written during this run, does not confirm a comment", () => {
   assert.equal(judge({ records: new Map([[url, fact({ status: "draft" })]]) }).reason, "record-mismatch");
   assert.equal(judge({ records: new Map([[url, fact({ status: undefined })]]) }).reason, "record-mismatch");
-  // Left by an earlier run the same day (maxRunsPerDay > 1): written before this run started.
+  // Left by an earlier run the same day (e.g. a manual run before the cron run): written before this run started.
   assert.equal(judge({ records: new Map([[url, fact({ updatedAt: "2026-11-25T01:00:00.000Z" })]]) }).reason, "record-mismatch");
   assert.equal(judge({ records: new Map([[url, fact({ updatedAt: undefined })]]) }).reason, "record-mismatch");
   for (const status of ["posted", "reciprocated", "no_reply", "neighbor"])

@@ -70,8 +70,8 @@ export class Pipeline {
 
     const scanner = new InboxScanner(this.config, this.store);
     let items = (await scanner.scan(options.force ?? false)).filter((item) => item.status === "new");
-    const limit = options.limit ?? 1;
-    if (limit !== undefined) items = items.slice(0, limit);
+    // 한 번에 몇 건을 돌릴지는 트리거(launchd 템플릿의 --limit)가 정합니다. 지정이 없으면 스캔된 새 통화를 모두 처리합니다.
+    if (options.limit !== undefined) items = items.slice(0, options.limit);
     const results: RunResult[] = [];
     for (const item of items) {
       const digest = item.sha256!;

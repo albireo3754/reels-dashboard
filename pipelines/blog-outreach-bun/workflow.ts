@@ -34,15 +34,16 @@ import {
 import { dumps, pyStr } from "./pyjson";
 import { pyLen, pyReprList, pySlice, pySplit, pySplitlines } from "./pystr";
 
-export const HOURS = [12, 14, 16, 18, 20, 22];
-export const MINUTES = [0, 30];
-export const BOOST_MUTUAL_TARGET = 3000;
-export const BOOST_PENDING_CAP = 100;
+// When to run (minutes, hours, jitter, the post-3000 schedule) is the trigger's decision, not this CLI's
+// (2026-12-12): it calls start with the slot it chose. Only quantity caps and duplicate guards stay here.
+/** Sent neighbor requests still waiting: at this many, no slot picks (the user's cap, in every mode). */
+export const PENDING_CAP = 100;
 export const RETRIES = 3;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-export const WINDOW = 30 * MINUTE;
+/** How long a slot's ballot stays valid; start refuses a slot it could not vote on anymore. */
+export const BALLOT_TTL = 2 * HOUR;
 const SEOUL = 9 * HOUR;
 const ANSI_RESET = "\x1b[0m";
 export const FALLBACK_MODEL = "openai-codex/gpt-6.2-sol";
@@ -149,8 +150,6 @@ export type Deps = {
   config: WorkflowConfig;
   /** ms since the epoch. */
   now(): number;
-  /** random.randrange(n). */
-  randrange(n: number): number;
   sleep(ms: number): Promise<void>;
   exec: Exec;
   httpGet: HttpGet;
@@ -225,7 +224,6 @@ export function createDeps(options: { env: Env; dbFile: string; commentsFile: st
     ...options,
     config: loadConfig(options.env, options.dbFile),
     now: () => clock.now(),
-    randrange: (n) => Math.floor(Math.random() * n),
     sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
     exec: runProcess,
     httpGet: fetchPage,
@@ -247,17 +245,21 @@ export function parseIso(value: unknown) {
   return ms;
 }
 
-/** The slot an OpenBot scheduled time stands for, while it is still open; null otherwise. */
-export function scheduled(value: string, now: number): number | null {
+/** A slot is any ISO 8601 time with a timezone, to the minute; null for anything else (dry-run, naive times). */
+export function parseSlot(value: string): number | null {
   let parsed: { ms: number; aware: boolean };
   try {
     parsed = parseIsoformat(value);
   } catch {
     return null;
   }
-  if (!parsed.aware || !MINUTES.includes(seoul(parsed.ms).getUTCMinutes())) return null;
-  const slot = floorTo(parsed.ms, MINUTE);
-  return slot <= now && now < slot + WINDOW ? slot : null;
+  return parsed.aware ? floorTo(parsed.ms, MINUTE) : null;
+}
+
+/** The slot, while its ballot could still be voted on (not in the future, under BALLOT_TTL old); null otherwise. */
+export function scheduled(value: string, now: number): number | null {
+  const slot = parseSlot(value);
+  return slot !== null && slot <= now && now < slot + BALLOT_TTL ? slot : null;
 }
 
 // ---- collection and preview ----------------------------------------------------------------------
@@ -383,23 +385,16 @@ export function neighborCounts(db: Db): [mutual: number, requested: number] {
   return [counts.get("mutual") ?? 0, counts.get("requested") ?? 0];
 }
 
-const takenIn = "SELECT 1 FROM actions WHERE selected_at >= ? AND selected_at < ? AND action_result != 'skipped'";
+const takenSlot = "SELECT 1 FROM actions WHERE slot = ? AND action_result != 'skipped'";
 
-/** Why this slot may not pick, or undefined. 'skipped' actions (nothing done on Naver) use no quota. */
-export function slotLimit(db: Db, slot: number, manual = false): string | undefined {
-  const local = seoul(slot);
-  const day = slot - local.getUTCHours() * HOUR - local.getUTCMinutes() * MINUTE;
+/**
+ * Why this slot may not pick, or undefined: the pending-request cap, or a pick already recorded for the
+ * same slot (however many ballots or votes it had). 'skipped' actions (nothing done on Naver) use no quota.
+ */
+export function slotLimit(db: Db, slot: number): string | undefined {
   const [mutual, pending] = neighborCounts(db);
-  if (mutual < BOOST_MUTUAL_TARGET) {
-    if (pending >= BOOST_PENDING_CAP) return `서이추 신청 대기 ${pending}명(${BOOST_PENDING_CAP}명 이상)으로 대기 중 (현재 서로이웃 ${mutual}명)`;
-    if (db.get(takenIn, iso(slot), iso(slot + WINDOW))) return "이미 처리한 회차";
-    return undefined;
-  }
-  if (!manual && (!HOURS.includes(local.getUTCHours()) || local.getUTCMinutes() !== 0))
-    return `서로이웃 ${mutual}명(${BOOST_MUTUAL_TARGET}명 달성)으로 기본 예약 시간대만 실행`;
-  const today = db.get<{ n: number }>("SELECT count(*) AS n FROM actions WHERE selected_at >= ? AND selected_at < ? AND action_result != 'skipped'", iso(day), iso(day + DAY))!.n;
-  if (today >= 5) return "오늘 5건 선정 완료";
-  if (db.get(takenIn, iso(slot), iso(slot + 2 * HOUR))) return "이미 처리한 회차";
+  if (pending >= PENDING_CAP) return `서이추 신청 대기 ${pending}명(${PENDING_CAP}명 이상)으로 대기 중 (현재 서로이웃 ${mutual}명)`;
+  if (db.get(takenSlot, iso(slot))) return "이미 처리한 회차";
   return undefined;
 }
 
@@ -432,7 +427,7 @@ export function formatG(value: number) {
 
 type Selected = [actionId: string, url: string];
 
-/** Rechecks the cap, slot and eligibility inside one write transaction, then reserves the best post. */
+/** Rechecks the cap, slot and eligibility inside one write transaction, then reserves the best post for the slot. */
 export function selectSlot(db: Db, comments: string, slot: number, urls: string[]): [Selected | null, string] {
   blacklistExpiredRequests(db);
   return transaction(db, (): [Selected | null, string] => {
@@ -453,7 +448,7 @@ export function selectSlot(db: Db, comments: string, slot: number, urls: string[
       return best;
     });
     const action = randomUUID();
-    db.run("INSERT INTO actions(action_id,post_url,blog_id,selected_at) VALUES (?,?,?,?)", action, url, blog, dbNow());
+    db.run("INSERT INTO actions(action_id,post_url,blog_id,selected_at,slot) VALUES (?,?,?,?,?)", action, url, blog, dbNow(), iso(slot));
     return [[action, url], `맛집 ${formatG(food)}점·릴스 ${formatG(reels)}점`];
   });
 }
@@ -503,6 +498,29 @@ const lastLine = (output: string) => {
   if (!lines.length) throw new PyError("IndexError", "list index out of range");
   return answerLine(lines[lines.length - 1]);
 };
+/**
+ * The JSON object that ends the final line. Aside may print a short sentence and the JSON as two parts
+ * of one message with nothing between them ("재열기 확인…{"url": …}"), so the whole line is not JSON.
+ * Only the final line is read and the object must reach its end; the caller still demands every proof
+ * key. Observed 2026-12-06~12 in workflow-errors.log (tokens '!', '댓', '재'), each a posted comment
+ * left as unknown.
+ */
+const finalJson = (output: string): unknown => {
+  const line = lastLine(output);
+  try {
+    return parseJson(line);
+  } catch (error) {
+    for (let start = line.indexOf("{"); start > 0; start = line.indexOf("{", start + 1)) {
+      try {
+        const value = JSON.parse(line.slice(start));
+        if (isObject(value)) return value;
+      } catch {
+        // not the start of the answer
+      }
+    }
+    throw error;
+  }
+};
 const truthy = (value: unknown) => !(value === null || value === undefined || value === false || value === 0 || value === "");
 const fmt = (value: unknown) => (typeof value === "string" ? value : pyStr(value));
 
@@ -514,7 +532,7 @@ export type AsideResult = [status: string, states: States, comment: string, rela
  * confirmation; a reply counts only with reload, author and exact-text proof.
  */
 export function asideResult(output: string, url: string, blog: string): AsideResult {
-  const data = parseJson(lastLine(output));
+  const data = finalJson(output);
   if (!isObject(data) || requirePost(key(data, "url"))[0] !== url) throw new PyError("ValueError", "");
   const states = (["like", "reply", "request"] as const).map((name) => key(data, name)) as States;
   let comment = key(data, "comment");
@@ -570,7 +588,7 @@ export function asideResult(output: string, url: string, blog: string): AsideRes
 /** The read-only recheck of a submitted comment: [comment id, display time] when it is proven. */
 export function verifyComment(output: string, url: string, expected: string, blog: string): [unknown, unknown] | null {
   try {
-    const data = parseJson(lastLine(output));
+    const data = finalJson(output);
     if (!isObject(data) || get(data, "found") !== true || requirePost(key(data, "url"))[0] !== url || get(data, "author_blog_id") !== blog || get(data, "comment_text") !== expected)
       return null;
     return [get(data, "comment_id"), get(data, "display_time")];
@@ -654,6 +672,29 @@ export function logAsideFailure(
   return failureLog(deps, "aside", lines);
 }
 
+/** Statuses of a Dashboard comment record that mean the comment is on the post (draft does not). */
+const POSTED_RECORDS = new Set(["posted", "reciprocated", "no_reply", "neighbor"]);
+
+/**
+ * Whether the Dashboard already holds a posted record for this post. Aside's comment skill records the
+ * comment itself, so the create above is refused as DUPLICATE and every success used to read "기록 확인
+ * 필요" (2026-12-12 20:30·21:30·22:00). Read only, with an empty stdin so nothing waits on the
+ * caller's; any doubt keeps the flag.
+ */
+async function alreadyRecorded(deps: Deps, url: string) {
+  try {
+    const proc = await deps.exec([...deps.reels, "list-blog-comments", "--post-url", url], { input: "", timeoutMs: 60_000 });
+    if (proc.code !== 0) return false;
+    const answer = parseJson(decode(proc.stdout));
+    if (!isObject(answer) || get(answer, "ok") !== true) return false;
+    const data = get(answer, "data");
+    const rows = isObject(data) ? get(data, "comments") : undefined;
+    return Array.isArray(rows) && rows.some((row) => isObject(row) && get(row, "postUrl") === url && POSTED_RECORDS.has(get(row, "status") as string));
+  } catch {
+    return false;
+  }
+}
+
 /** Hands one reserved post to Aside, records what was confirmed, and returns the report line. */
 export async function handle(deps: Deps, db: Db, action: string, url: string, reason: string) {
   const config = deps.config;
@@ -727,7 +768,7 @@ export async function handle(deps: Deps, db: Db, action: string, url: string, re
       const answer = parseJson(decode(proc.stdout));
       if (!isObject(answer) || get(answer, "ok") !== true) throw new Error("not ok");
     } catch {
-      sync = " · Dashboard 기록 확인 필요";
+      if (!(await alreadyRecorded(deps, url))) sync = " · Dashboard 기록 확인 필요";
     }
   }
   const labels: Record<string, string> = { done: "완료", none: "미실행", unknown: "확인 필요" };
@@ -807,7 +848,7 @@ export async function vote(deps: Deps, token: string, grades: string) {
   const sheet = parseJson(readFileSync(file, "utf8").replace(/^\u{feff}/u, ""));
   const slot = parseIso(key(sheet, "slot"));
   const now = deps.now();
-  if (!(slot <= now && now < slot + 2 * HOUR)) throw new Stop("평가 회차 만료");
+  if (!(slot <= now && now < slot + BALLOT_TTL)) throw new Stop("평가 회차 만료");
   const pending = key(sheet, "pending") as string[];
   const parts = pySplit(grades);
   // Refused before the ballot is consumed, so the caller can correct the list and vote once more.
@@ -841,44 +882,31 @@ export async function vote(deps: Deps, token: string, grades: string) {
   });
 }
 
-/** start: "dry-run" or anything outside an open slot returns without touching the DB or any service. */
-/** `jitter: false` (start --no-jitter) skips the random wait, so a caller gets the ballot right away. */
-export async function run(deps: Deps, value: string, options: { jitter?: boolean } = {}) {
+/**
+ * start: collects, previews and returns a ballot (or picks) for the slot the caller gives, at once. When to
+ * call (minutes, hours, jitter, daily share) is the trigger's decision; this only refuses what it cannot
+ * serve: "dry-run" or another value that is not an ISO time with a timezone, and a slot that is in the
+ * future or past BALLOT_TTL. Both return without touching the DB or any service. "manual" is now, to the
+ * minute. The caps are the same for every slot: the pending-request cap and one pick per slot.
+ */
+export async function run(deps: Deps, value: string) {
   const now = deps.now();
-  if (value === "manual") {
-    // A requested run: no jitter, the same caps, the last two hours of chat.
-    const slot = floorTo(now, MINUTE);
-    const problem = configProblem(deps.config, startNeeds);
-    if (problem) throw new Stop(problem);
-    return withDb(deps, async (db) => {
-      blacklistExpiredRequests(db);
-      const limit = slotLimit(db, slot, true);
-      if (limit) return limit;
-      return prepare(deps, db, deps.commentsFile, slot, await collect(deps, slot - 2 * HOUR, now));
-    });
+  let slot: number;
+  if (value === "manual") slot = floorTo(now, MINUTE);
+  else {
+    const parsed = parseSlot(value);
+    if (parsed === null) return "슬롯 형식이 아니거나 테스트 입력으로 건너뜀";
+    if (scheduled(value, now) === null) return "슬롯 유효 시간(2시간) 밖으로 건너뜀";
+    slot = parsed;
   }
-  const slot = scheduled(value, now);
-  if (slot === null) return "예약 회차 밖이거나 테스트 입력으로 건너뜀";
   const problem = configProblem(deps.config, startNeeds);
   if (problem) throw new Stop(problem);
-  const early = await withDb(deps, (db) => {
-    blacklistExpiredRequests(db);
-    const limit = slotLimit(db, slot);
-    return limit ? { limit } : { jitter: neighborCounts(db)[0] < BOOST_MUTUAL_TARGET ? 300 : 1800 };
-  });
-  if (early.limit) return early.limit;
-  if (options.jitter !== false) {
-    const due = slot + deps.randrange(early.jitter!) * 1000;
-    await deps.sleep(Math.max(0, due - now));
-  }
-  const end = deps.now();
-  if (scheduled(value, end) === null) return "예약 후 30분 경과로 건너뜀";
   return withDb(deps, async (db) => {
     blacklistExpiredRequests(db);
     const limit = slotLimit(db, slot);
     if (limit) return limit;
-    const rows = await collect(deps, slot - 2 * HOUR, end);
-    return prepare(deps, db, deps.commentsFile, slot, rows);
+    // The last two hours of chat before the slot, up to now.
+    return prepare(deps, db, deps.commentsFile, slot, await collect(deps, slot - 2 * HOUR, now));
   });
 }
 
@@ -923,9 +951,9 @@ export function errorLog(deps: Deps, args: string[], error: unknown) {
 }
 
 /** start/vote as run.py's main(): one plain line on stdout, exit 0, or 1 after a stop or a failure. */
-export async function workflowMain(command: "start" | "vote", args: string[], deps: Deps, out: (text: string) => void, options: { jitter?: boolean } = {}) {
+export async function workflowMain(command: "start" | "vote", args: string[], deps: Deps, out: (text: string) => void) {
   try {
-    out((command === "start" ? await run(deps, args[0], options) : await vote(deps, args[0], args.slice(1).join(" "))) + "\n");
+    out((command === "start" ? await run(deps, args[0]) : await vote(deps, args[0], args.slice(1).join(" "))) + "\n");
     return 0;
   } catch (error) {
     if (error instanceof Stop) {

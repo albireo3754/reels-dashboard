@@ -135,12 +135,3 @@ export function createdSessionId(output: string) {
   const plain = output.replace(/\x1b\[[0-9;]*m/g, "");
   return /^\s*created new session:\s*([A-Za-z0-9_]{6,64})\s*$/m.exec(plain)?.[1];
 }
-
-/** True when `aside host profiles` lists a connected browser profile (the given one, when set). */
-export function hostProfileConnected(output: string, profile?: string) {
-  return output.split(/\r?\n/).some((line) => {
-    const columns = line.trim().split(/\s{2,}|\t+/);
-    if (columns.length < 2 || columns[columns.length - 1] !== "connected") return false;
-    return !profile || columns.slice(0, -1).includes(profile);
-  });
-}

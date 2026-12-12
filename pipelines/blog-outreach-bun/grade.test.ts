@@ -39,7 +39,6 @@ function deps(gradeApi: string | undefined = "openai", env: Record<string, strin
     open: openDb,
     config: { file: "-", kakaoCli: "/fake/kakao", asideCli: "/fake/aside", naverBlogId: "example_owner", asideProfile: "p", asideModelFile: "/m", model: "m", fallbackModel: "m", gradeApi },
     now: () => NOW,
-    randrange: () => 0,
     sleep: async () => {},
     exec: async (argv) => {
       external.push(argv);

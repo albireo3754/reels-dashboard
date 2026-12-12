@@ -28,13 +28,13 @@ scheduled outreach (KakaoTalk room, public posts, Aside) with run.py's plain-tex
   neighbor --blog-id <id> --status <unknown|none|requested|mutual>
                                             Correct a confirmed neighbor relation.
   export <posts|actions>                    JSON lines of an analytics view; no senders, messages or comments.
-  start <ISO time|manual|dry-run>           Scheduled run: waits 0-30 min, collects the room, previews new posts,
+  start <ISO time|manual|dry-run>           One slot the trigger chose, at once: collects the room, previews new posts,
                                             prints a ballot (JSON) or the pick's report. dry-run touches nothing.
-                                            The slot may also be --scheduled-at <ISO> (or --at); --no-jitter skips the wait.
+                                            The slot may also be --scheduled-at <ISO> (or --at); --no-jitter is ignored.
   grade <token>                             Optional API-credit grading (off unless "gradeApi" is set): one JSON
                                             line with the grades for vote, or why to grade yourself. Never votes.
   vote <token> <grades...>                  Grade a ballot (e.g. 54E 00H), then Aside handles the best post.
-  neighbor-sync [--dry-run] [--from-file <path>]
+  neighbor-sync [--dry-run] [--from-file <path>] [--lock-wait-min <n>]
                                             Weekly full read of the neighbor lists by Aside (or a saved output);
                                             only a complete read lowers a status. Prints one JSON line.
 Options for every command: --db <file> (or REELS_OUTREACH_DB), --comments <blog-comments.json>.

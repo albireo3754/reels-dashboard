@@ -233,12 +233,12 @@ export const toolDefinitions = {
     readOnly: true,
   },
   reels_set_schedule: {
-    description: "Create or change one built-in schedule by id: name, enabled (false pauses, true resumes and clears pausedReason), cron trigger, catch-up window, limits and the aside action (skill, hostProfile, model, params). A new id needs action.skill; other fields default to 10 18 * * * Asia/Seoul, catch-up 300 min, timeout 45 min, 1 run per day. A changed trigger restarts catch-up from now. There is no delete; pause instead. The aside executable is never configurable.",
+    description: "Create or change one built-in schedule by id: name, enabled (false pauses, true resumes and clears pausedReason), cron trigger, catch-up window, limits and the aside action (skill, hostProfile, model, params). A new id needs action.skill; other fields default to 10 18 * * * Asia/Seoul, catch-up 300 min, timeout 45 min. How often it runs is the cron expression alone (limits.maxRunsPerDay is accepted but ignored). A changed trigger restarts catch-up from now. There is no delete; pause instead. The aside executable is never configurable.",
     input: setScheduleInput,
     readOnly: false,
   },
   reels_run_schedule_now: {
-    description: "Queue one manual run of a schedule and tick the scheduler now. It counts toward the daily limit (DAILY_LIMIT when today's runs are used up) and is rejected with ALREADY_RUNNING while one runs. Returns runId; poll reels_get_schedule_runs for the verdict. An aside run acts on the browser profile signed in to the site; never retry an uncertain start.",
+    description: "Queue one manual run of a schedule and tick the scheduler now. There is no daily limit: every request queues a run, so call it only when the user asked for that run. When the schedule's pausedReason starts with blocked: (captcha, restricted, ...), do not run it manually until the cause is fixed. While another run of the schedule is running the queued run ends skipped/already-running. Returns runId; poll reels_get_schedule_runs for the verdict. An aside run acts on the browser profile signed in to the site; never retry an uncertain start.",
     input: runScheduleNowInput,
     readOnly: false,
   },

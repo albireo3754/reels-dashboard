@@ -83,7 +83,6 @@ function deps(overrides: Partial<w.Deps> = {}): w.Deps {
     open,
     config: { file: path.join(root, "workflow-config.json"), kakaoCli: "/fake/kakao", asideCli: "/fake/aside", kakaoRoom: ROOM, naverBlogId: BLOG, asideProfile: "profile", asideModelFile: "/fake/model.json", model: "test-model", fallbackModel: "fallback-model" },
     now: () => clock.now(),
-    randrange: () => 0,
     sleep: async () => {},
     exec: async (argv, options) => {
       calls.push({ argv, input: options.input });
@@ -117,8 +116,14 @@ async function failure(promise: Promise<unknown>) {
 
 test("outside slot and dry run have no access (test_outside_slot_and_dry_no_access)", async () => {
   const blocked = deps({ open: () => { throw new Error("DB write"); }, exec: async () => { throw new Error("live command"); } });
-  for (const value of ["dry-run", "", "2026-11-28T14:00:00", "2026-11-28T14:00:00Z", iso(SLOT - 2 * HOUR)]) expect(await w.run(blocked, value)).toContain("건너뜀");
-  expect(w.scheduled(iso(SLOT), SLOT + w.WINDOW)).toBeNull();
+  // Not a slot (dry-run, no timezone), a future slot and one past the ballot's two hours: no DB, no service.
+  for (const value of ["dry-run", "", "2026-11-28T14:00:00", "2026-11-28T14:00:00Z", iso(SLOT - 2 * HOUR), iso(SLOT + 10 * MINUTE)]) expect(await w.run(blocked, value)).toContain("건너뜀");
+  expect(await w.run(blocked, "dry-run")).toBe("슬롯 형식이 아니거나 테스트 입력으로 건너뜀");
+  expect(await w.run(blocked, iso(SLOT + 10 * MINUTE))).toBe("슬롯 유효 시간(2시간) 밖으로 건너뜀");
+  expect(await w.run(blocked, iso(SLOT - 2 * HOUR))).toBe("슬롯 유효 시간(2시간) 밖으로 건너뜀");
+  expect(w.scheduled(iso(SLOT), SLOT + w.BALLOT_TTL)).toBeNull();
+  expect(w.scheduled(iso(SLOT), SLOT + w.BALLOT_TTL - 1)).toBe(SLOT);
+  expect(w.scheduled(iso(SLOT), SLOT - 1)).toBeNull();
 });
 
 test("collect scope and paging (test_collect_scope_and_paging)", async () => {
@@ -180,8 +185,33 @@ test("a proof image printed on the same line as the final JSON is not part of th
   expect(w.asideResult("도구 로그\n" + image + response() + "\x1b[0m\n", URL, BLOG)[0]).toBe("success");
   expect(w.asideResult(image + image + " " + response() + "\n", URL, BLOG)[0]).toBe("success");
   expect(w.verifyComment(image + JSON.stringify({ found: true, url: URL, author_blog_id: BLOG, comment_text: "좋아요!" }) + "\x1b[0m\n", URL, "좋아요!", BLOG)).not.toBeNull();
-  // Any other text before the JSON still fails: only the final answer line is read.
-  expect(() => w.asideResult("완료! " + response() + "\n", URL, BLOG)).toThrow();
+});
+
+test("a sentence printed on the same line as the final JSON does not hide a posted comment", () => {
+  // workflow-errors.log 2026-12-06~12: the final line began with '!', '댓' or '재' and a confirmed
+  // comment, like and request were left as unknown (12/12 14:05 minsooke).
+  for (const lead of ["!", "댓글 등록 확인. ", "재열기 후 작성자·전문 확인함."]) {
+    const [status, states, comment] = w.asideResult("도구 로그\n" + lead + response() + "\x1b[0m\n", URL, BLOG);
+    expect([lead, status, states, comment]).toEqual([lead, "success", ["done", "done", "done"], "실제 확인한 예시"]);
+  }
+  // Braces inside the note do not start the answer early.
+  expect(w.asideResult("완료 {중간} " + response({ note: "확인 {괄호}" }) + "\n", URL, BLOG)[0]).toBe("success");
+  // Still only the final line, still every proof key.
+  expect(() => w.asideResult("재 " + response() + "\n끝", URL, BLOG)).toThrow();
+  expect(() => w.asideResult(response() + "\n재열기 후 확인", URL, BLOG)).toThrow();
+  const missing = JSON.parse(response());
+  delete missing.url;
+  expect(() => w.asideResult("재열기 후 확인 " + JSON.stringify(missing), URL, BLOG)).toThrow();
+  expect(() => w.asideResult("재 " + response({ url: OTHER }), URL, BLOG)).toThrow();
+});
+
+test("a sentence before the final JSON is read through handle and records success", async () => {
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  execute = (argv) => (argv[0] === "/fake/reels" ? done(JSON.stringify({ ok: true })) : done("도구 로그\n재열기 후 작성자 확인." + response()));
+  expect(await w.handle(deps(), db, selected![0], selected![1], reason)).toContain("공감 완료 · 댓글 완료 · 서이추 완료");
+  expect(db.get("SELECT action_result, comment_text FROM actions")).toEqual({ action_result: "success", comment_text: "실제 확인한 예시" });
+  expect(existsSync(path.join(root, "workflow-errors.log"))).toBe(false);
 });
 
 test("entire flow with isolated commands (test_entire_flow_with_isolated_commands)", async () => {
@@ -207,22 +237,27 @@ test("entire flow with isolated commands (test_entire_flow_with_isolated_command
   expect(db.get("SELECT action_result, comment_text FROM actions")).toEqual({ action_result: "success", comment_text: "실제 확인한 예시" });
 });
 
-test("cap includes failed makeup and same day (test_cap_includes_failed_makeup_and_same_day)", () => {
+test("no hour rule or daily share in the CLI, after 3000 mutual neighbors too (was test_cap_includes_failed_makeup_and_same_day)", () => {
+  // The hours, the five a day and the two-hour spacing after 3000 are the trigger's now (2026-12-12).
   seed();
-  for (let index = 0; index < w.BOOST_MUTUAL_TARGET; index++) outreach.setNeighbor(db, `m${index}`, "mutual");
+  seed(OTHER, "2");
+  for (let index = 0; index < 3000; index++) outreach.setNeighbor(db, `m${index}`, "mutual");
   for (let index = 0; index < 5; index++)
-    db.run("INSERT INTO actions(action_id,post_url,blog_id,selected_at,action_result) VALUES(?,?,?,?,?)", String(index), URL, "example", iso(SLOT - HOUR), "failed");
-  expect(w.selectSlot(db, comments, SLOT, [URL])[1]).toContain("5건");
-  db.run("DELETE FROM actions WHERE action_id != '0'");
-  expect(w.selectSlot(db, comments, SLOT, [URL])[0]).toBeNull();
+    db.run("INSERT INTO actions(action_id,post_url,blog_id,selected_at,action_result,slot) VALUES(?,?,?,?,?,?)", String(index), URL, "example", iso(SLOT - HOUR), "success", iso(SLOT - HOUR - index * MINUTE));
+  const odd = Date.UTC(2026, 10, 28, 4, 20); // 13:20 KST, not an even hour
+  expect(w.slotLimit(db, odd)).toBeUndefined();
+  expect(w.selectSlot(db, comments, odd, [URL, OTHER])[0]?.[1]).toBe(OTHER);
+  expect(w.selectSlot(db, comments, odd, [URL, OTHER])).toEqual([null, "이미 처리한 회차"]);
 });
 
-test("boost mode every 30 minutes until 3000 mutual or 100 pending (test_boost_mode_30min_until_200_mutual_or_20_pending)", () => {
+test("the 100 pending cap holds before and after 3000 mutual neighbors (was test_boost_mode_30min_until_200_mutual_or_20_pending)", () => {
   seed();
   const halfSlot = Date.UTC(2026, 10, 28, 0, 30); // 09:30 KST
   expect(w.scheduled(iso(halfSlot), halfSlot + 5 * MINUTE)).toBe(halfSlot);
-  for (let index = 0; index < w.BOOST_PENDING_CAP; index++) outreach.setNeighbor(db, `req${index}`, "requested");
+  for (let index = 0; index < w.PENDING_CAP; index++) outreach.setNeighbor(db, `req${index}`, "requested");
   expect(w.selectSlot(db, comments, halfSlot, [URL])[1]).toContain("신청 대기 100명");
+  for (let index = 0; index < 3000; index++) outreach.setNeighbor(db, `m${index}`, "mutual");
+  expect(w.slotLimit(db, halfSlot)).toBe("서이추 신청 대기 100명(100명 이상)으로 대기 중 (현재 서로이웃 3000명)");
   outreach.setNeighbor(db, "req0", "none");
   expect(w.selectSlot(db, comments, halfSlot, [URL])[0]).not.toBeNull();
 });
@@ -231,13 +266,13 @@ test("stale requests are blacklisted before the 100-person pending cap is checke
   try {
     seed();
     clock.now = () => Date.parse("2026-11-01T00:00:00Z");
-    for (let index = 0; index < w.BOOST_PENDING_CAP; index++) outreach.setNeighbor(db, `stale${index}`, "requested");
+    for (let index = 0; index < w.PENDING_CAP; index++) outreach.setNeighbor(db, `stale${index}`, "requested");
     clock.now = () => Date.parse("2026-11-08T00:00:00Z");
 
     const [selected] = w.selectSlot(db, comments, SLOT, [URL]);
     expect(selected?.[1]).toBe(URL);
     expect(w.neighborCounts(db)).toEqual([0, 0]);
-    expect(db.get<{ n: number }>("SELECT count(*) AS n FROM analytics_blacklist")!.n).toBe(w.BOOST_PENDING_CAP);
+    expect(db.get<{ n: number }>("SELECT count(*) AS n FROM analytics_blacklist")!.n).toBe(w.PENDING_CAP);
   } finally {
     clock.now = () => Date.now();
   }
@@ -352,13 +387,51 @@ test("an unconfirmed reply is rechecked read-only and a failed Dashboard record 
     return done("progress\n" + response({ reply_exact_text: false, attempt_comment: "맛있어 보여요", comment: "", note: "토스트만 봄" }));
   };
   const report = await w.handle(deps(), db, selected![0], selected![1], reason);
-  expect(calls.map((call) => call.argv[0])).toEqual(["/fake/aside", "/fake/aside", "/fake/reels"]);
+  // The failed create is followed by one read-only lookup, which cannot be read either.
+  expect(calls.map((call) => call.argv[0])).toEqual(["/fake/aside", "/fake/aside", "/fake/reels", "/fake/reels"]);
+  expect(calls[3].argv).toEqual(["/fake/reels", "list-blog-comments", "--post-url", URL]);
   expect(calls[1].argv.at(-1)).toEndWith(`검사할 데이터: {"url": "${URL}", "comment": "맛있어 보여요"}`);
   expect(calls[0].argv).toEqual(["/fake/aside", "--permission", "full-access", "exec", "--profile", "profile", "-m", "test-model", calls[0].argv.at(-1)!]);
   expect(report).toBe(
     `${URL} (맛집 4점·릴스 4점) · 공감 완료 · 댓글 완료 · 서이추 완료 · 제출 응답 미확인. 재열기에서 작성자·전문 확인 (방금, ID 7). 시도 문구: 맛있어 보여요 · 시도 ${iso(SLOT + 5 * MINUTE)} · Dashboard 기록 확인 필요`,
   );
   expect(db.get("SELECT action_result, comment_text FROM actions")).toEqual({ action_result: "success", comment_text: "맛있어 보여요" });
+});
+
+test("a comment Aside already recorded as posted is not reported as a missing Dashboard record", async () => {
+  // 2026-12-12 20:30·21:30·22:00: Aside's own skill had recorded the comment, the create was refused as
+  // DUPLICATE, and every success carried "Dashboard 기록 확인 필요".
+  const duplicate = done(JSON.stringify({ ok: false, error: { code: "DUPLICATE" } }), 1);
+  const listed = (status: string, postUrl = URL) => done(JSON.stringify({ ok: true, tool: "reels_list_blog_comments", data: { total: 1, comments: [{ postUrl, status }] } }));
+  const cases: [w.ExecResult, string][] = [
+    [listed("posted"), ""],
+    [listed("reciprocated"), ""],
+    [listed("draft"), " · Dashboard 기록 확인 필요"],
+    [listed("posted", OTHER), " · Dashboard 기록 확인 필요"],
+    [done(JSON.stringify({ ok: true, data: { total: 0, comments: [] } })), " · Dashboard 기록 확인 필요"],
+    [done("", 1), " · Dashboard 기록 확인 필요"],
+  ];
+  for (const [index, [lookup, flag]] of cases.entries()) {
+    // A fresh history each time: the first case leaves the blog excluded.
+    dbFile = path.join(root, `db-${index}`);
+    db = open(dbFile);
+    seed();
+    const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+    calls = [];
+    execute = (argv) => (argv[0] !== "/fake/reels" ? done(response()) : argv[1] === "create-blog-comment" ? duplicate : lookup);
+    const report = await w.handle(deps(), db, selected![0], selected![1], reason);
+    expect(report.endsWith(`시도 ${iso(SLOT + 5 * MINUTE)}${flag}`)).toBe(true);
+    expect(calls.map((call) => call.argv[1])).toEqual([calls[0].argv[1], "create-blog-comment", "list-blog-comments"]);
+  }
+  // A create that succeeds needs no lookup.
+  dbFile = path.join(root, "db-created");
+  db = open(dbFile);
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  calls = [];
+  execute = (argv) => (argv[0] === "/fake/reels" ? done(JSON.stringify({ ok: true })) : done(response()));
+  expect(await w.handle(deps(), db, selected![0], selected![1], reason)).not.toContain("Dashboard 기록 확인 필요");
+  expect(calls.length).toBe(2);
 });
 
 test("a post Aside leaves alone is filtered and the next candidate is tried", async () => {
@@ -592,36 +665,66 @@ test("collection stops on a failed, partial, malformed or out-of-shape answer", 
   expect((await failure(w.collect(deps(), SLOT - HOUR, SLOT))).message).toBe("수집 구간을 전부 확인하지 못함");
 });
 
-test("the start schedule: jitter, late wake-up, manual runs and the post-3000 hours", async () => {
-  // Waits a random part of the window, then gives up if the slot closed meanwhile.
-  let current = SLOT + MINUTE;
+test("start runs at once for the minute it is given (:20 and :40 too), after 3000 as well, and manual is now", async () => {
   const slept: number[] = [];
-  const late = deps({ now: () => current, randrange: (n) => (expect(n).toBe(300), 120), sleep: async (ms) => { slept.push(ms); current += 40 * MINUTE; } });
-  expect(await w.run(late, iso(SLOT))).toBe("예약 후 30분 경과로 건너뜀");
-  expect(slept).toEqual([MINUTE]);
-  for (let index = 0; index < w.BOOST_MUTUAL_TARGET; index++) outreach.setNeighbor(db, `m${index}`, "mutual");
-  const odd = Date.UTC(2026, 10, 28, 4, 30); // 13:30 KST
-  expect(w.slotLimit(db, odd)).toBe("서로이웃 3000명(3000명 달성)으로 기본 예약 시간대만 실행");
-  expect(w.slotLimit(db, odd, true)).toBeUndefined();
-  // After 3000 the jitter is the whole half hour.
-  current = SLOT + MINUTE;
-  const waits: number[] = [];
   execute = quietRoom;
-  const full = deps({ now: () => current, randrange: (n) => (waits.push(n), 0) });
-  expect(await w.run(full, iso(SLOT))).toBe("조건에 맞는 새 후보 없음");
-  expect(waits).toEqual([1800]);
-  // manual: no jitter, the last two hours of chat. Its own gate skips the hour rule, but the pick inside
-  // select_slot does not (run.py passes manual only to the first check), so after 3000 an off-hour manual
-  // run collects and then stops there.
-  execute = quietRoom;
+  const quick = deps({ sleep: async (ms) => void slept.push(ms) });
+  const at = (minute: number) => Date.UTC(2026, 10, 28, 4, minute); // 13:<minute> KST
+  for (const minute of [20, 40]) {
+    clock.now = () => at(minute) + MINUTE;
+    calls = [];
+    expect(await w.run(quick, iso(at(minute)))).toBe("조건에 맞는 새 후보 없음");
+    expect(calls.map((call) => call.argv[0])).toEqual(["/fake/kakao", "/fake/kakao"]);
+  }
+  // The CLI no longer looks at the hour after 3000 mutual neighbors: an odd minute runs.
+  for (let index = 0; index < 3000; index++) outreach.setNeighbor(db, `m${index}`, "mutual");
+  clock.now = () => at(50) + 30 * MINUTE;
   calls = [];
-  expect(await w.run(deps({ randrange: () => { throw new Error("jitter"); } }), "manual")).toBe("서로이웃 3000명(3000명 달성)으로 기본 예약 시간대만 실행");
+  expect(await w.run(quick, iso(at(50)))).toBe("조건에 맞는 새 후보 없음");
+  expect(calls.length).toBe(2);
+  // manual: now to the minute, the last two hours of chat, the same caps.
+  clock.now = () => SLOT + 5 * MINUTE;
+  calls = [];
+  expect(await w.run(quick, "manual")).toBe("조건에 맞는 새 후보 없음");
   expect(calls.map((call) => call.argv[0])).toEqual(["/fake/kakao", "/fake/kakao"]);
+  expect(slept).toEqual([]);
+});
+
+test("one pick per slot, however many ballots and whenever they are voted within two hours", async () => {
+  // Two starts of one slot hand out two ballots; the second vote, 100 minutes on, picks nothing.
+  fetchPage = () => ({ status: 200, body: bytes(page("글")) });
+  execute = (argv) => {
+    if (argv[0] === "/fake/kakao") return done(JSON.stringify([{ log_id: w.logIdAt(SLOT), sent_at: SLOT / 1000, message: `${URL} ${OTHER}` }]));
+    if (argv[0] === "/fake/aside") return done(response());
+    return done('{"ok":true}');
+  };
+  const run = deps();
+  const first = JSON.parse(await w.run(run, iso(SLOT)));
+  const second = JSON.parse(await w.run(run, iso(SLOT)));
+  expect([first.posts.length, second.posts.length]).toEqual([2, 2]);
+  clock.now = () => SLOT + 50 * MINUTE;
+  expect(await w.vote(run, first.vote, "54E 11E")).toContain("공감 완료");
+  clock.now = () => SLOT + 100 * MINUTE;
+  expect(await w.vote(run, second.vote, "54E 11E")).toBe("이미 처리한 회차");
+  expect(db.all("SELECT post_url, slot FROM actions")).toEqual([{ post_url: URL, slot: iso(SLOT) }]);
+});
+
+test("other slots pick on their own even when picked at the same instant", () => {
+  seed();
+  seed(OTHER, "2");
+  const next = SLOT + 20 * MINUTE;
+  expect(w.selectSlot(db, comments, SLOT, [URL])[0]?.[1]).toBe(URL);
+  expect(w.selectSlot(db, comments, next, [OTHER])[0]?.[1]).toBe(OTHER);
+  expect(w.selectSlot(db, comments, SLOT, [OTHER])).toEqual([null, "이미 처리한 회차"]);
+  expect(db.all("SELECT blog_id, slot FROM actions ORDER BY slot")).toEqual([{ blog_id: "example", slot: iso(SLOT) }, { blog_id: "second", slot: iso(next) }]);
+  // A 'skipped' pick (Aside left the post alone) leaves the slot free for the next candidate.
+  db.run("UPDATE actions SET action_result='skipped' WHERE slot=?", iso(next));
+  expect(w.slotLimit(db, next)).toBeUndefined();
 });
 
 test("missing settings stop a run before any access; dry-run needs none", async () => {
   const bare = deps({ config: w.loadConfig({ HOME: root }, dbFile), open: () => { throw new Error("DB"); } });
-  expect(await w.run(bare, "dry-run")).toBe("예약 회차 밖이거나 테스트 입력으로 건너뜀");
+  expect(await w.run(bare, "dry-run")).toBe("슬롯 형식이 아니거나 테스트 입력으로 건너뜀");
   const stop = await failure(w.run(bare, iso(SLOT)));
   expect([stop.name, stop.message]).toEqual(["Stop", `설정 누락: kakaoRoom, naverBlogId, asideProfile, asideModelFile (${path.join(root, "workflow-config.json")})`]);
   writeFileSync(path.join(root, "model.json"), JSON.stringify({ current: "switch-model" }));
@@ -702,12 +805,3 @@ test("a 402 is retried only when nothing shows that a session may have started",
     expect(w.creditExhausted(unsafe)).toBe(false);
 });
 
-test("--no-jitter collects at once, and the slot and cap rules still apply", async () => {
-  const slept: number[] = [];
-  execute = quietRoom;
-  const quick = deps({ randrange: () => { throw new Error("jitter"); }, sleep: async (ms) => void slept.push(ms) });
-  expect(await w.run(quick, iso(SLOT), { jitter: false })).toBe("조건에 맞는 새 후보 없음");
-  expect(slept).toEqual([]);
-  expect(calls.map((call) => call.argv[0])).toEqual(["/fake/kakao", "/fake/kakao"]);
-  expect(await w.run(quick, iso(SLOT - HOUR), { jitter: false })).toBe("예약 회차 밖이거나 테스트 입력으로 건너뜀");
-});

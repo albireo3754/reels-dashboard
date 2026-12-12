@@ -40,8 +40,8 @@ open pipelines/call-shorts/.env     # LLM_BACKEND / (API 로 돌릴 때) ANTHROP
 # 5) 키 없이 전 과정 시험 (mock 전사·mock 이미지 + 실제 ffmpeg 렌더)
 npm run call-shorts -- dry-run --render
 
-# 6) 실제 실행
-npm run call-shorts -- run-once
+# 6) 실제 실행 (--limit 없으면 inbox의 새 통화를 모두 처리하고 그만큼 과금됩니다)
+npm run call-shorts -- run-once --limit 1
 ```
 
 `doctor`가 ffmpeg·텍스트 백엔드(claude/codex CLI 또는 API 키)·이미지 키·폴더·DB를 한 번에 점검합니다.
@@ -54,7 +54,7 @@ npm run call-shorts -- doctor
 
 | 명령 | 설명 |
 |---|---|
-| `run-once` | inbox를 한 번 스캔해 새 통화 1건 처리 (`--file <경로>`, `--limit N`, `--force`) |
+| `run-once` | inbox를 한 번 스캔해 새 통화를 모두 처리. `--limit N`이면 N건까지(launchd 템플릿은 `--limit 1`) (`--file <경로>`, `--force`) |
 | `watch` | inbox 폴링 감시 (launchd 없이) |
 | `dry-run` | 네트워크·비용 없이 mock으로 전 과정 (`--render`면 렌더까지 실제 실행) |
 | `resume` | 멈춘 프로젝트를 이어서 (`--project <EP폴더> --stage <단계>`) |
