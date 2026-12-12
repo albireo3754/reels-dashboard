@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
+import { resignNativeHelpers } from "./release-resign.mjs";
 
 const args = process.argv.slice(2), swap = args.includes("--swap");
 const run = (file, argv, options = {}) => execFileSync(file, argv, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], ...options }).trim();
@@ -21,9 +22,11 @@ if (expected !== actual) throw new Error("Checksum mismatch for " + zip + "; not
 run("/usr/bin/ditto", ["-x", "-k", path.join(staging, zip), staging]);
 const app = path.join(staging, "Reels Dashboard.app");
 if (!existsSync(path.join(app, "Contents/MacOS/Reels Dashboard"))) throw new Error("The archive does not contain Reels Dashboard.app");
+// Cloud builds carry ad-hoc helpers; the grants on this Mac belong to the Developer ID identity.
+const signed = resignNativeHelpers(app);
 run(path.join(app, "Contents/Resources/editor-runtime/reels-editor"), ["--help"], { env: { PATH: "/usr/bin:/bin", HOME: process.env.HOME } });
 if (!swap) {
-  console.log(JSON.stringify({ tag, staged: app, next: "npm run release:install -- " + tag + " --swap" }));
+  console.log(JSON.stringify({ tag, staged: app, signed, next: "npm run release:install -- " + tag + " --swap" }));
   process.exit(0);
 }
 // The app is single-instance with a fixed profile: quit it, keep the previous build, then start the new one.
@@ -42,4 +45,4 @@ if (existsSync(live)) {
 mkdirSync(live, { recursive: true });
 renameSync(app, liveApp);
 run("/usr/bin/open", ["-n", "--env", "REELS_DEV_MODE=1", liveApp]);
-console.log(JSON.stringify({ tag, installed: liveApp, backup: "release/backups/mac-arm64-before-" + tag }));
+console.log(JSON.stringify({ tag, installed: liveApp, signed, backup: "release/backups/mac-arm64-before-" + tag }));

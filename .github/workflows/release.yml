@@ -17,6 +17,10 @@ jobs:
   package:
     runs-on: macos-15
     timeout-minutes: 45
+    env:
+      # The runner holds no Developer ID key. Helpers are ad-hoc signed here and re-signed on the Mac by
+      # release:install, because the Photos/Accessibility grants follow the signing identity.
+      PHOTOSINDEX_SIGNING_MODE: ci-adhoc
     steps:
       - name: Releases are cut from main only
         if: github.ref != 'refs/heads/main'
@@ -28,27 +32,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # The native helpers refuse an ad-hoc signature outside disposable CI artifacts, and the
-      # Photos/Accessibility grants on the Mac follow the signing identity.
-      - name: Import the Developer ID certificate
-        env:
-          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
-          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-        run: |
-          if [ -z "$MACOS_CERTIFICATE_P12" ] || [ -z "$MACOS_CERTIFICATE_PASSWORD" ]; then
-            echo "::error::Set the repository secrets MACOS_CERTIFICATE_P12 (base64 of the Developer ID .p12) and MACOS_CERTIFICATE_PASSWORD. See docs/release.md."
-            exit 1
-          fi
-          keychain="$RUNNER_TEMP/release.keychain-db"
-          password="$(uuidgen)"
-          security create-keychain -p "$password" "$keychain"
-          security set-keychain-settings -lut 3600 "$keychain"
-          security unlock-keychain -p "$password" "$keychain"
-          printf '%s' "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          rm -f "$RUNNER_TEMP/certificate.p12"
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
       - run: npm ci
       - run: brew install ffmpeg x264 x265 pkg-config
       - run: npm run package:mac
@@ -74,8 +57,5 @@ jobs:
           if [ "$PUBLISH" = "true" ]; then draft=""; fi
           gh release create "$tag" "$asset" "$asset.sha256" $draft --target "$GITHUB_SHA" \
             --title "Reels Dashboard $short" \
-            --notes "macOS 15+ Apple Silicon build of $GITHUB_SHA, packaged by the Release workflow. Install on the Mac with: npm run release:install -- $tag"
+            --notes "macOS 15+ Apple Silicon build of $GITHUB_SHA, packaged by the Release workflow. The native helpers are ad-hoc signed; npm run release:install -- $tag re-signs them with the local Developer ID before use."
           echo "Release $tag" >> "$GITHUB_STEP_SUMMARY"
-      - name: Remove the temporary keychain
-        if: always()
-        run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
