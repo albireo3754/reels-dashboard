@@ -180,8 +180,33 @@ test("a proof image printed on the same line as the final JSON is not part of th
   expect(w.asideResult("도구 로그\n" + image + response() + "\x1b[0m\n", URL, BLOG)[0]).toBe("success");
   expect(w.asideResult(image + image + " " + response() + "\n", URL, BLOG)[0]).toBe("success");
   expect(w.verifyComment(image + JSON.stringify({ found: true, url: URL, author_blog_id: BLOG, comment_text: "좋아요!" }) + "\x1b[0m\n", URL, "좋아요!", BLOG)).not.toBeNull();
-  // Any other text before the JSON still fails: only the final answer line is read.
-  expect(() => w.asideResult("완료! " + response() + "\n", URL, BLOG)).toThrow();
+});
+
+test("a sentence printed on the same line as the final JSON does not hide a posted comment", () => {
+  // workflow-errors.log 2026-12-06~12: the final line began with '!', '댓' or '재' and a confirmed
+  // comment, like and request were left as unknown (12/12 14:05 minsooke).
+  for (const lead of ["!", "댓글 등록 확인. ", "재열기 후 작성자·전문 확인함."]) {
+    const [status, states, comment] = w.asideResult("도구 로그\n" + lead + response() + "\x1b[0m\n", URL, BLOG);
+    expect([lead, status, states, comment]).toEqual([lead, "success", ["done", "done", "done"], "실제 확인한 예시"]);
+  }
+  // Braces inside the note do not start the answer early.
+  expect(w.asideResult("완료 {중간} " + response({ note: "확인 {괄호}" }) + "\n", URL, BLOG)[0]).toBe("success");
+  // Still only the final line, still every proof key.
+  expect(() => w.asideResult("재 " + response() + "\n끝", URL, BLOG)).toThrow();
+  expect(() => w.asideResult(response() + "\n재열기 후 확인", URL, BLOG)).toThrow();
+  const missing = JSON.parse(response());
+  delete missing.url;
+  expect(() => w.asideResult("재열기 후 확인 " + JSON.stringify(missing), URL, BLOG)).toThrow();
+  expect(() => w.asideResult("재 " + response({ url: OTHER }), URL, BLOG)).toThrow();
+});
+
+test("a sentence before the final JSON is read through handle and records success", async () => {
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  execute = (argv) => (argv[0] === "/fake/reels" ? done(JSON.stringify({ ok: true })) : done("도구 로그\n재열기 후 작성자 확인." + response()));
+  expect(await w.handle(deps(), db, selected![0], selected![1], reason)).toContain("공감 완료 · 댓글 완료 · 서이추 완료");
+  expect(db.get("SELECT action_result, comment_text FROM actions")).toEqual({ action_result: "success", comment_text: "실제 확인한 예시" });
+  expect(existsSync(path.join(root, "workflow-errors.log"))).toBe(false);
 });
 
 test("entire flow with isolated commands (test_entire_flow_with_isolated_commands)", async () => {
@@ -352,13 +377,51 @@ test("an unconfirmed reply is rechecked read-only and a failed Dashboard record 
     return done("progress\n" + response({ reply_exact_text: false, attempt_comment: "맛있어 보여요", comment: "", note: "토스트만 봄" }));
   };
   const report = await w.handle(deps(), db, selected![0], selected![1], reason);
-  expect(calls.map((call) => call.argv[0])).toEqual(["/fake/aside", "/fake/aside", "/fake/reels"]);
+  // The failed create is followed by one read-only lookup, which cannot be read either.
+  expect(calls.map((call) => call.argv[0])).toEqual(["/fake/aside", "/fake/aside", "/fake/reels", "/fake/reels"]);
+  expect(calls[3].argv).toEqual(["/fake/reels", "list-blog-comments", "--post-url", URL]);
   expect(calls[1].argv.at(-1)).toEndWith(`검사할 데이터: {"url": "${URL}", "comment": "맛있어 보여요"}`);
   expect(calls[0].argv).toEqual(["/fake/aside", "--permission", "full-access", "exec", "--profile", "profile", "-m", "test-model", calls[0].argv.at(-1)!]);
   expect(report).toBe(
     `${URL} (맛집 4점·릴스 4점) · 공감 완료 · 댓글 완료 · 서이추 완료 · 제출 응답 미확인. 재열기에서 작성자·전문 확인 (방금, ID 7). 시도 문구: 맛있어 보여요 · 시도 ${iso(SLOT + 5 * MINUTE)} · Dashboard 기록 확인 필요`,
   );
   expect(db.get("SELECT action_result, comment_text FROM actions")).toEqual({ action_result: "success", comment_text: "맛있어 보여요" });
+});
+
+test("a comment Aside already recorded as posted is not reported as a missing Dashboard record", async () => {
+  // 2026-12-12 20:30·21:30·22:00: Aside's own skill had recorded the comment, the create was refused as
+  // DUPLICATE, and every success carried "Dashboard 기록 확인 필요".
+  const duplicate = done(JSON.stringify({ ok: false, error: { code: "DUPLICATE" } }), 1);
+  const listed = (status: string, postUrl = URL) => done(JSON.stringify({ ok: true, tool: "reels_list_blog_comments", data: { total: 1, comments: [{ postUrl, status }] } }));
+  const cases: [w.ExecResult, string][] = [
+    [listed("posted"), ""],
+    [listed("reciprocated"), ""],
+    [listed("draft"), " · Dashboard 기록 확인 필요"],
+    [listed("posted", OTHER), " · Dashboard 기록 확인 필요"],
+    [done(JSON.stringify({ ok: true, data: { total: 0, comments: [] } })), " · Dashboard 기록 확인 필요"],
+    [done("", 1), " · Dashboard 기록 확인 필요"],
+  ];
+  for (const [index, [lookup, flag]] of cases.entries()) {
+    // A fresh history each time: the first case leaves the blog excluded.
+    dbFile = path.join(root, `db-${index}`);
+    db = open(dbFile);
+    seed();
+    const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+    calls = [];
+    execute = (argv) => (argv[0] !== "/fake/reels" ? done(response()) : argv[1] === "create-blog-comment" ? duplicate : lookup);
+    const report = await w.handle(deps(), db, selected![0], selected![1], reason);
+    expect(report.endsWith(`시도 ${iso(SLOT + 5 * MINUTE)}${flag}`)).toBe(true);
+    expect(calls.map((call) => call.argv[1])).toEqual([calls[0].argv[1], "create-blog-comment", "list-blog-comments"]);
+  }
+  // A create that succeeds needs no lookup.
+  dbFile = path.join(root, "db-created");
+  db = open(dbFile);
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  calls = [];
+  execute = (argv) => (argv[0] === "/fake/reels" ? done(JSON.stringify({ ok: true })) : done(response()));
+  expect(await w.handle(deps(), db, selected![0], selected![1], reason)).not.toContain("Dashboard 기록 확인 필요");
+  expect(calls.length).toBe(2);
 });
 
 test("a post Aside leaves alone is filtered and the next candidate is tried", async () => {

@@ -503,6 +503,29 @@ const lastLine = (output: string) => {
   if (!lines.length) throw new PyError("IndexError", "list index out of range");
   return answerLine(lines[lines.length - 1]);
 };
+/**
+ * The JSON object that ends the final line. Aside may print a short sentence and the JSON as two parts
+ * of one message with nothing between them ("재열기 확인…{"url": …}"), so the whole line is not JSON.
+ * Only the final line is read and the object must reach its end; the caller still demands every proof
+ * key. Observed 2026-12-06~12 in workflow-errors.log (tokens '!', '댓', '재'), each a posted comment
+ * left as unknown.
+ */
+const finalJson = (output: string): unknown => {
+  const line = lastLine(output);
+  try {
+    return parseJson(line);
+  } catch (error) {
+    for (let start = line.indexOf("{"); start > 0; start = line.indexOf("{", start + 1)) {
+      try {
+        const value = JSON.parse(line.slice(start));
+        if (isObject(value)) return value;
+      } catch {
+        // not the start of the answer
+      }
+    }
+    throw error;
+  }
+};
 const truthy = (value: unknown) => !(value === null || value === undefined || value === false || value === 0 || value === "");
 const fmt = (value: unknown) => (typeof value === "string" ? value : pyStr(value));
 
@@ -514,7 +537,7 @@ export type AsideResult = [status: string, states: States, comment: string, rela
  * confirmation; a reply counts only with reload, author and exact-text proof.
  */
 export function asideResult(output: string, url: string, blog: string): AsideResult {
-  const data = parseJson(lastLine(output));
+  const data = finalJson(output);
   if (!isObject(data) || requirePost(key(data, "url"))[0] !== url) throw new PyError("ValueError", "");
   const states = (["like", "reply", "request"] as const).map((name) => key(data, name)) as States;
   let comment = key(data, "comment");
@@ -570,7 +593,7 @@ export function asideResult(output: string, url: string, blog: string): AsideRes
 /** The read-only recheck of a submitted comment: [comment id, display time] when it is proven. */
 export function verifyComment(output: string, url: string, expected: string, blog: string): [unknown, unknown] | null {
   try {
-    const data = parseJson(lastLine(output));
+    const data = finalJson(output);
     if (!isObject(data) || get(data, "found") !== true || requirePost(key(data, "url"))[0] !== url || get(data, "author_blog_id") !== blog || get(data, "comment_text") !== expected)
       return null;
     return [get(data, "comment_id"), get(data, "display_time")];
@@ -654,6 +677,29 @@ export function logAsideFailure(
   return failureLog(deps, "aside", lines);
 }
 
+/** Statuses of a Dashboard comment record that mean the comment is on the post (draft does not). */
+const POSTED_RECORDS = new Set(["posted", "reciprocated", "no_reply", "neighbor"]);
+
+/**
+ * Whether the Dashboard already holds a posted record for this post. Aside's comment skill records the
+ * comment itself, so the create above is refused as DUPLICATE and every success used to read "기록 확인
+ * 필요" (2026-12-12 20:30·21:30·22:00). Read only, with an empty stdin so nothing waits on the
+ * caller's; any doubt keeps the flag.
+ */
+async function alreadyRecorded(deps: Deps, url: string) {
+  try {
+    const proc = await deps.exec([...deps.reels, "list-blog-comments", "--post-url", url], { input: "", timeoutMs: 60_000 });
+    if (proc.code !== 0) return false;
+    const answer = parseJson(decode(proc.stdout));
+    if (!isObject(answer) || get(answer, "ok") !== true) return false;
+    const data = get(answer, "data");
+    const rows = isObject(data) ? get(data, "comments") : undefined;
+    return Array.isArray(rows) && rows.some((row) => isObject(row) && get(row, "postUrl") === url && POSTED_RECORDS.has(get(row, "status") as string));
+  } catch {
+    return false;
+  }
+}
+
 /** Hands one reserved post to Aside, records what was confirmed, and returns the report line. */
 export async function handle(deps: Deps, db: Db, action: string, url: string, reason: string) {
   const config = deps.config;
@@ -727,7 +773,7 @@ export async function handle(deps: Deps, db: Db, action: string, url: string, re
       const answer = parseJson(decode(proc.stdout));
       if (!isObject(answer) || get(answer, "ok") !== true) throw new Error("not ok");
     } catch {
-      sync = " · Dashboard 기록 확인 필요";
+      if (!(await alreadyRecorded(deps, url))) sync = " · Dashboard 기록 확인 필요";
     }
   }
   const labels: Record<string, string> = { done: "완료", none: "미실행", unknown: "확인 필요" };
