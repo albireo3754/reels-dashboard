@@ -2,12 +2,17 @@ import CryptoKit
 import Foundation
 
 @MainActor public protocol FinalShareBackend: AccessibilityBackend {
+    func preparationIdentifier(_ element: Element) throws -> String
     func finalShareWindow(pid: Int32) throws -> Element?
     func finalShareOwns(pid: Int32, element: Element) -> Bool
     func finalShareWindowIdentity(pid: Int32, window: Element) throws -> (id: UInt32, launch: Date)
     func finalShareScreenshot(pid: Int32, window: Element) async throws -> Screenshot
     func finalShareLink(_ element: Element) throws -> String?
     func finalShareOnConsole() -> Bool
+}
+
+public extension FinalShareBackend {
+    func preparationIdentifier(_ element: Element) throws -> String { try attributes(element).identifier }
 }
 
 @MainActor public struct FinalShare<B: FinalShareBackend> {

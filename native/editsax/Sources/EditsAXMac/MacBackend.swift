@@ -231,6 +231,10 @@ public struct MacElement: Hashable {
         return window
     }
 
+    public func preparationIdentifier(_ element: MacElement) throws -> String {
+        try text(element, kAXIdentifierAttribute)
+    }
+
     public func finalShareOwns(pid: Int32, element: MacElement) -> Bool {
         var owner: pid_t = 0
         return AXUIElementGetPid(element.ax, &owner) == .success && owner == pid
