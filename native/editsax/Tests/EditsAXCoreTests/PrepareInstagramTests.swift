@@ -27,7 +27,7 @@ import Testing
         }
         let prepare = PrepareInstagram(backend: b, pid: 42, validate: {})
         if audience == "Everyone" {
-            #expect(try await prepare.run(witness: "reviewed-clip", cover: nil, account: "demo") == 10)
+            #expect(try await prepare.run(witness: "reviewed-clip", cover: nil, account: "demo").window == 10)
             #expect(b.values[15]?.number == 0)
         } else {
             await #expect(throws: AXFailure.self) {
@@ -71,7 +71,7 @@ import Testing
         let b = editsFixture()
         b.shareWindowFailures = [axRead(-25204), axRead(-25204), axRead(-25204)]
         let prepare = PrepareInstagram(backend: b, pid: 42, validate: {})
-        #expect(try await prepare.run(witness: "reviewed-clip", cover: nil, account: "demo") == 10)
+        #expect(try await prepare.run(witness: "reviewed-clip", cover: nil, account: "demo").window == 10)
         #expect(b.shareWindowFailures.isEmpty)
         for id in [4, 8, 9, 14, 16] { #expect(b.calls.filter { $0.hasPrefix("perform:\(id):") }.count == 1) }
         #expect(!b.calls.contains(where: { $0.hasPrefix("perform:17") }))
@@ -100,5 +100,71 @@ import Testing
             _ = try await prepare.run(witness: "reviewed-clip", cover: nil, account: "demo")
         }
         #expect(!b.calls.contains(where: { $0.hasPrefix("perform:") }))
+    }
+
+    /// The chooser lives in the system panel service: Edits-owned traversal must not enter it.
+    private func coverFixture(decoyOnly: Bool = false) -> FakeBackend {
+        let b = editsFixture()
+        b.add(18, parent: 10, identifier: "share.cover.import")
+        func panelNode(_ id: Int, parent: Int, role: String, identifier: String = "") {
+            b.add(id, parent: parent, role: role, identifier: identifier)
+            b.panelElements.insert(id); b.foreignShareElements.insert(id)
+        }
+        func file(_ group: Int, in list: Int, path: String) {
+            panelNode(group, parent: list, role: "AXGroup")
+            panelNode(group + 1, parent: group, role: "AXTextField")
+            b.filePaths[group + 1] = path
+        }
+        let previous = b.performHook
+        b.performHook = { [weak b] id, action in
+            previous?(id, action)
+            guard let b else { return }
+            if id == 18 {
+                panelNode(20, parent: 10, role: "AXSheet", identifier: "open-panel")
+                panelNode(21, parent: 20, role: "AXList")
+                if !decoyOnly { file(22, in: 21, path: "/FixtureRoot/a") }
+                file(24, in: 21, path: "/FixtureRoot/other/cover.png")
+                panelNode(30, parent: 20, role: "AXButton", identifier: "OKButton")
+                panelNode(31, parent: 20, role: "AXButton", identifier: "CancelButton")
+            }
+            if id == 30 || id == 31 { b.edges[10]?.removeAll { $0 == 20 } }
+        }
+        b.selectHook = { [weak b] item, _ in
+            guard let b, item == 22, b.metadata[26] == nil else { return }
+            panelNode(26, parent: 20, role: "AXList")
+            file(27, in: 26, path: "/FixtureRoot/a/cover.png")
+        }
+        return b
+    }
+
+    @Test func importsTheVerifiedCoverWithoutKeyboardInput() async throws {
+        let b = coverFixture()
+        let prepare = PrepareInstagram(backend: b, pid: 42, validate: {})
+        let result = try await prepare.run(witness: "reviewed-clip", cover: "/FixtureRoot/a/cover.png", account: "demo")
+        #expect(result.window == 10 && result.cover == "file" && result.coverFallbackReason == nil)
+        #expect(b.calls.contains("select:22") && b.calls.contains("select:27"))
+        #expect(b.calls.filter { $0.hasPrefix("perform:30:") }.count == 1)
+        #expect(!b.calls.contains(where: { $0.hasPrefix("perform:31:") || $0.hasPrefix("perform:17:") || $0.hasSuffix(":go-to-folder") }))
+        #expect(b.values[15] == nil || b.values[15] == .null)
+    }
+
+    @Test func aSameNamedFileElsewhereIsNeverOpened() async throws {
+        let b = coverFixture(decoyOnly: true)
+        let prepare = PrepareInstagram(backend: b, pid: 42, validate: {})
+        await #expect(throws: AXFailure.self) {
+            _ = try await prepare.run(witness: "reviewed-clip", cover: "/FixtureRoot/a/cover.png", account: "demo")
+        }
+        #expect(!b.calls.contains(where: { $0.hasPrefix("perform:30:") || $0.hasPrefix("select:") || $0.hasPrefix("perform:17:") }))
+    }
+
+    @Test func explicitFallbackCancelsTheChooserAndUsesTheFirstFrame() async throws {
+        let b = coverFixture(decoyOnly: true)
+        let prepare = PrepareInstagram(backend: b, pid: 42, validate: {})
+        let result = try await prepare.run(witness: "reviewed-clip", cover: "/FixtureRoot/a/cover.png", account: "demo", coverFallback: true)
+        #expect(result.cover == "first-frame")
+        #expect(result.coverFallbackReason?.isEmpty == false)
+        #expect(b.calls.filter { $0.hasPrefix("perform:31:") }.count == 1)
+        #expect(!b.calls.contains(where: { $0.hasPrefix("perform:30:") || $0.hasPrefix("perform:17:") }))
+        #expect(b.values[15]?.number == 0)
     }
 }

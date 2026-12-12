@@ -226,6 +226,37 @@ public struct MacElement: Hashable {
     public func finalShareOnConsole() -> Bool { MacStatus.finalShareOnConsole() }
     public func finalShareLockKeyAbsent() -> Bool { MacStatus.finalShareLockKeyAbsent() }
 
+    private static let openPanelService = "/System/Library/Frameworks/AppKit.framework/Versions/C/XPCServices/com.apple.appkit.xpc.openAndSavePanelService.xpc/Contents/MacOS/com.apple.appkit.xpc.openAndSavePanelService"
+
+    public func finalSharePanelOwns(pid: Int32, element: MacElement) -> Bool {
+        var owner: pid_t = 0
+        guard AXUIElementGetPid(element.ax, &owner) == .success else { return false }
+        if owner == pid { return true }
+        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        guard proc_pidpath(owner, &buffer, UInt32(buffer.count)) > 0 else { return false }
+        return String(cString: buffer) == Self.openPanelService
+    }
+
+    public func finalShareFilePath(_ element: MacElement) throws -> String? {
+        guard let raw = try copy(element, kAXURLAttribute) else { return nil }
+        let url = (raw as? URL) ?? (raw as? String).flatMap(URL.init(string:))
+        guard let url, url.isFileURL, let path = (url as NSURL).filePathURL?.path else { return nil }
+        return URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL.path
+    }
+
+    public func finalShareSelected(_ list: MacElement) throws -> [MacElement] {
+        guard let raw = try copy(list, kAXSelectedChildrenAttribute) else { return [] }
+        guard let array = raw as? [AnyObject], array.allSatisfy({ CFGetTypeID($0) == AXUIElementGetTypeID() }) else {
+            throw AXFailure("AX_TARGET_NOT_FOUND", "Malformed AXSelectedChildren")
+        }
+        return array.map { MacElement(ax: $0 as! AXUIElement) }
+    }
+
+    public func finalShareSelect(_ item: MacElement, in list: MacElement) throws {
+        let error = AXUIElementSetAttributeValue(list.ax, kAXSelectedChildrenAttribute as CFString, [item.ax] as CFArray)
+        guard error == .success else { throw DispatchFailure.notDispatched("AXSelectedChildren was not set (\(error.rawValue))") }
+    }
+
     public func finalShareWindow(pid: Int32) throws -> MacElement? {
         let app = MacElement(ax: AXUIElementCreateApplication(pid))
         guard let window = try element(copy(app, kAXFocusedWindowAttribute)), finalShareOwns(pid: pid, element: window) else { return nil }

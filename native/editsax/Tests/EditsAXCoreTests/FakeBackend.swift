@@ -14,6 +14,10 @@ import Foundation
     var shareWindowID: UInt32 = 99
     var shareOnConsole = true
     var shareLockKeyAbsent = false
+    var panelElements = Set<Int>()
+    var filePaths: [Int: String] = [:]
+    var selectedChildren: [Int: [Int]] = [:]
+    var selectHook: ((Int, Int) -> Void)?
     var foreignShareElements = Set<Int>()
     var shareImage = "before"
     var captureHook: (() -> Void)?
@@ -123,6 +127,16 @@ import Foundation
     func finalShareOnConsole() -> Bool { shareOnConsole }
     func finalShareLockKeyAbsent() -> Bool { shareLockKeyAbsent }
     func finalShareLink(_ element: Int) throws -> String? { nil }
+    func finalSharePanelOwns(pid: Int32, element: Int) -> Bool {
+        !foreignShareElements.contains(element) || panelElements.contains(element)
+    }
+    func finalShareFilePath(_ element: Int) throws -> String? { filePaths[element] }
+    func finalShareSelected(_ list: Int) throws -> [Int] { selectedChildren[list] ?? [] }
+    func finalShareSelect(_ item: Int, in list: Int) throws {
+        calls.append("select:\(item)")
+        selectedChildren[list] = [item]
+        selectHook?(item, list)
+    }
 
     func target(_ element: Int) throws -> JSON {
         let capture = try TreeReader(backend: self, budget: RequestBudget()).capture(pid: 42)
