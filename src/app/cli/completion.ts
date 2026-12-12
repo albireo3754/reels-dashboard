@@ -1,3 +1,14 @@
+import { CliError } from "./outcome";
+import {
+  closest,
+  toolFlags,
+  toolNames,
+  toolOptionDocs,
+  toolSlug,
+  wantsHelp,
+} from "./tool-command";
+import { toolGroupIds } from "./tool-groups";
+
 /**
  * `reels completion <shell>`: a static completion script for this CLI version.
  * Generated when the command runs, from the same tables the router reads, so it
@@ -163,4 +174,106 @@ ${lines.join("\n")}
 
 export function completionScript(shell: CompletionShell, spec: CompletionSpec) {
   return { bash, zsh, fish }[shell](spec);
+}
+
+export const completionUsage = "reels completion <bash|zsh|fish>";
+export const completionHelp = `Usage: ${completionUsage}
+Prints a shell completion script as text, not JSON. It installs nothing.
+The script lists this version's commands and flags: re-run it after updating the app.
+Example: reels completion zsh > ~/.zfunc/_reels
+Example: eval "$(reels completion bash)"`;
+
+export type CompletionBuiltin = {
+  name: string;
+  completions?: () => readonly string[];
+  completionValues?: () => readonly string[];
+};
+
+/** Read from the built-in table and the tool definitions each time, so it matches this version. */
+export function buildCompletionSpec(
+  version: string,
+  builtins: readonly CompletionBuiltin[],
+): CompletionSpec {
+  const builtinCommands = builtins
+    .map(({ name }) => name)
+    .filter((name) => !name.startsWith("-"));
+  return {
+    version,
+    first: [
+      ...builtinCommands,
+      ...toolNames.map(toolSlug),
+      ...builtins.flatMap(({ name }) => (name.startsWith("-") ? [name] : [])),
+    ],
+    commands: [
+      ...builtins.flatMap(({ name, completions, completionValues }) =>
+        completions && !name.startsWith("-")
+          ? [
+              {
+                names: [name],
+                words: completions(),
+                values: completionValues?.() ?? [],
+              },
+            ]
+          : [],
+      ),
+      ...toolNames.map((name) => ({
+        names: [toolSlug(name), name],
+        words: [
+          ...toolFlags(name).map(({ flag }) => flag),
+          ...toolOptionDocs(name).map(({ flag }) => flag),
+          "--help",
+        ],
+        values: [
+          ...toolFlags(name)
+            .filter(({ type }) => type !== "boolean")
+            .map(({ flag }) => flag),
+          ...toolOptionDocs(name).flatMap(({ flag, value }) =>
+            value ? [flag] : [],
+          ),
+        ],
+      })),
+    ],
+    groups: toolGroupIds,
+  };
+}
+
+export function runCompletionCommand(
+  args: string[],
+  scope: { readOnly?: boolean },
+  version: string,
+  builtins: readonly CompletionBuiltin[],
+) {
+  scope.readOnly = true;
+  if (wantsHelp(args)) return { data: { help: completionHelp } };
+  const [shell, ...extra] = args;
+  if (shell === undefined || shell.startsWith("-"))
+    throw new CliError(
+      "USAGE",
+      shell === undefined
+        ? `completion needs a shell: ${completionShells.join(", ")}.`
+        : `Unknown option '${shell}'`,
+      { didYouMean: [...completionShells], usage: completionUsage },
+    );
+  if (!(completionShells as readonly string[]).includes(shell)) {
+    const near = closest(shell, completionShells);
+    throw new CliError(
+      "USAGE",
+      `Unknown shell: ${shell}. Shells: ${completionShells.join(", ")}.`,
+      {
+        didYouMean: near.length ? near : [...completionShells],
+        usage: completionUsage,
+      },
+    );
+  }
+  if (extra.length)
+    throw new CliError("USAGE", "completion takes one shell.", {
+      usage: completionUsage,
+    });
+  return {
+    data: null,
+    raw: completionScript(
+      shell as CompletionShell,
+      buildCompletionSpec(version, builtins),
+    ),
+  };
 }
