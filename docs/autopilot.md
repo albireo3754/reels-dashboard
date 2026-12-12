@@ -38,7 +38,7 @@
 | 명령 | 동작 |
 | --- | --- |
 | `reels autopilot status` | 큐·점유·실행 중 예약·자동 slot·최신성·일시정지·마지막 tick. 읽기 전용. |
-| `reels autopilot tick [--dry-run] [--now <iso>]` | 자동 경로. 순서: 설정·상태 읽기 → 모델 0 Linear 갱신(활성 시간 밖에도, 비활성·일시정지는 제외) → 자동 작업 활성 시간 → 최신성 → 잠금 → 회수 → `queue_full` → `unchanged` → 순위·순서 기록 → admission → 예약 → 실행기 시작. `--dry-run`은 상태·파일을 바꾸지 않고 같은 계산과 오늘 볼 1개를 보여 준다(`wouldAdmit`). `offWorkAt` 이후 첫 실제 tick은 `today.md`를 갱신한다. |
+| `reels autopilot tick [--dry-run] [--refresh-only] [--now <iso>]` | 자동 경로. 순서: 설정·상태 읽기 → 모델 0 Linear 갱신(활성 시간 밖에도, 비활성·일시정지는 제외) → 자동 작업 활성 시간 → 최신성 → 잠금 → 회수 → `queue_full` → `unchanged` → 순위·순서 기록 → admission → 예약 → 실행기 시작. `--dry-run`은 상태·파일을 바꾸지 않고 같은 계산과 오늘 볼 1개를 보여 준다(`wouldAdmit`). `offWorkAt` 이후 첫 실제 tick은 `today.md`를 갱신한다. `--refresh-only`는 모델 0 Linear 갱신과 `today.md` 갱신만 하고 큐 계산·예약·실행기 시작을 하지 않는다(결과 `refresh_only`). 활성 시간과 무관하게 돌고, 비활성·일시정지·`--dry-run`은 그대로 지킨다. |
 | `reels autopilot run --manual <key>...` | 수동 시작. key는 `reels autopilot status`의 `key` 또는 Linear identifier(예: `CONTENT-12`). 개수 제한 없음(3개씩 묶음으로 나눠 묶음마다 실행기를 띄운다). |
 | `reels autopilot today` | 오늘 볼 1개(정확한 링크 또는 `project:<id>`, 왜 지금인지, 필요한 한 결정, 완료 기준)를 출력하고 `<profile>/autopilot/today.md`에 쓴다. 리뷰 큐가 비면 차단되지 않은 진행 중 1위의 다음 행동, 그것도 없으면 `null`(없음)이다. 취향·실제 경험·인증이 필요한 항목은 `userDecisionRequired`로 표시하며 자동 완료하지 않는다. 보고서 없는 리뷰 항목의 "필요한 한 가지"는 남은 채널(예 `남은 채널: 블로그 임시저장`)과 저장된 다음 행동을 그대로 보여 준다. |
 | `reels autopilot resolve <key>` | `awaiting_review` 예약을 `done`으로 닫는다. 키가 Linear/Dashboard에서 사라지면 다음 tick이 `left_queue`로 정리한다. |
@@ -141,6 +141,8 @@ Workflow 소스는 `automation/claude-workflows/afterwork-autopilot.js`다. 항�
 ### tick 연결
 
 tick의 Linear 조회는 모델 호출 없이 동작하므로 **자동 작업의 활성 시간 밖에도** 실행한다. 기존 30분 tick에서 활성 시간 gate로 반환하기 **전에** Linear 사본의 나이를 본다. 명시적 비활성·일시정지와 `--dry-run`은 자동 조회도 실행하지 않는다. `staleAfterMinutes`(기본 180분)의 **절반 이상** 지났으면 갱신을 한 번 시도하고(잠금 밖에서 하며 planning 쓰기는 `expectedUpdatedAt` 검사로 보호한다. 두 tick이 겹쳐도 한쪽은 재읽기하거나 이미 새로운 사본을 존중한다), 그보다 젊으면 API를 부르지 않는다. 실패하면 자동 실행 0건이고 `lastTick.reason`에 `freshness`와 이유 코드(예 `linear_auth_missing`)가 남는다. 성공하면 같은 tick에서 일반 gate로 이어간다. 야간이면 갱신만 마치고 `outside_hours`로 끝나며 작업 예약·실행기·모델 호출은 0건이다. `--dry-run` tick은 갱신하지 않는다. 내용이 같은 사본은 `syncedAt`만 바뀌어 fingerprint가 같으므로 다음 tick은 `unchanged`다. 커넥터 수동 sync(`reels sync-planning`, `reels_sync_planning`)도 같은 `planning.json`에 쓰므로 tick이 같은 사본을 쓴다.
+
+`tick --refresh-only`는 이 갱신과 `offWorkAt` 뒤 `today.md` 갱신만 하는 갱신 전용 경로다. 작업 시간창을 트리거(launchd)가 정하도록 옮기기 위해 추가했다([스케줄](#스케줄)). 큐를 계산하지 않으므로 예약·실행기·모델 호출은 항상 0건이다. 갱신에 실패하면 일반 tick처럼 `lastTick`에 `freshness`와 이유 코드를 남긴다. 성공하면 `lastTick`을 바꾸지 않는다(작업 tick의 마지막 판단을 덮지 않기 위해서다). 다만 직전 `lastTick`이 `freshness`였으면 그 실패를 `refresh_only`로 바꿔 Linear 인증 안내가 풀리게 한다.
 
 이 절반 경과 갱신은 캐시 사본을 신선하게 두고 상태를 보여 주기 위한 것이다. 실제 예약·모델 시작 직전의 **엄격 재확인**(항상 API를 새로 조회)은 별개이며 위 계약의 "예약 직전·실행 직전 엄격 재확인"을 따른다.
 
