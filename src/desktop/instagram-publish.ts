@@ -1,3 +1,4 @@
+import { uniqueEditsProjectTitle } from "../features/edits-automation";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readdir, realpath, stat } from "node:fs/promises";
@@ -51,6 +52,31 @@ export async function publishInstagram(input: InstagramPublishInput, share: Edit
     if (!status.installed || !status.running || status.screenLocked === true || !status.trusted || !status.screenCaptureAllowed)
       return { state: "blocked", reason: "edits-connection", status };
     if (!input.dryRun && mode === "check") return { state: "checked", projectId, editsProjectId, account, cover: cover ?? "first-frame", caption, status };
+    if (input.resumeExportPath) {
+      if (!input.dryRun) throw new Error("An existing share sheet can only be rehearsed");
+      const title = await uniqueEditsProjectTitle(editsProjectId!);
+      const dir = await realpath(local.exportDirectory);
+      const file = await realpath(input.resumeExportPath);
+      if (path.dirname(file) !== dir) throw new Error("The export must be in the Edits Exports directory");
+      const prefix = title + " ";
+      const matches = (await exportsList(dir)).filter(name => {
+        const normalized = name.normalize("NFC");
+        return normalized.startsWith(prefix) && /^\d{4}-\d{2}-\d{2} \d{2}-\d{2}\.mp4$/.test(normalized.slice(prefix.length));
+      });
+      const files = await Promise.all(matches.map(async name => {
+        const location = path.join(dir, name);
+        const info = await stat(location);
+        return { location: await realpath(location), modified: info.mtimeMs, valid: info.isFile() && info.size > 0 };
+      }));
+      files.sort((a, b) => b.modified - a.modified);
+      if (!files[0]?.valid || files[0].location.normalize("NFC") !== file.normalize("NFC") ||
+          files[1]?.modified === files[0].modified) throw new Error("Expected the latest unique export for this project");
+      const prepared = await share.prepare(undefined, account, cover, true, title);
+      if (JSON.stringify(await lookup(projectId)) !== JSON.stringify(project)) return { state: "blocked", reason: "card-changed" };
+      const review = await share.rehearse(projectId, prepared.windowKey, account, caption);
+      return { ...review, exportPath: file, resumed: true, cover: prepared.cover === "file" ? cover : prepared.cover,
+        coverFallbackReason: prepared.coverFallbackReason, sharePressed: false };
+    }
     const readTimeline = async () => await edits.request("reels_edits_clip_list", { projectId: editsProjectId }) as {
       project?: { id: string; clips: { id: string }[] }; clips: { id: string }[]
     };

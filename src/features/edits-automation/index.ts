@@ -1,6 +1,7 @@
 export { EditsAutomation } from "./model/service";
 export {
   readEditsProject,
+  uniqueEditsProjectTitle,
   decodeEditsComposition,
   readEditsMedia,
   verifyEditsMediaSource,

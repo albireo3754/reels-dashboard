@@ -25,7 +25,7 @@ const nativePreview = z.object({
 });
 const preparedShare = z.object({
   windowKey: digest,
-  cover: z.enum(["file", "first-frame"]),
+  cover: z.enum(["file", "first-frame", "existing-preview"]),
   coverFallbackReason: z.string().max(500).optional(),
 });
 const confirmedReceipt = z.object({ state: z.literal("confirmed"), url: permalink });
@@ -75,10 +75,10 @@ export class EditsFinalShare {
   }
 
   /** coverFallback lets a rehearsal continue with the first frame when the chooser cannot verify the cover. */
-  async prepare(witness: string, account: string, cover?: string, coverFallback = false) {
+  async prepare(witness: string | undefined, account: string, cover?: string, coverFallback = false, resumeTitle?: string) {
     const lease = this.session.watch();
     try {
-      const result = await this.native.invoke("final-share-prepare", { witness, account, cover, coverFallback, lease: lease.file });
+      const result = await this.native.invoke("final-share-prepare", { witness, account, cover, coverFallback, resumeTitle, lease: lease.file });
       return preparedShare.parse(result);
     } finally {
       lease.close();
@@ -124,14 +124,10 @@ export class EditsFinalShare {
           if (data.windowKey !== windowKey || !data.everyone || data.account.replace(/^@/, "").toLowerCase() !== account ||
               this.session.revision !== revision || this.session.blocked) throw new Error("REHEARSAL_TARGET_CHANGED");
         };
-        let data = nativePreview.parse(await this.native.invoke("final-share-preview", { lease: lease.file }));
+        const data = nativePreview.parse(await this.native.invoke("final-share-rehearse", {
+          lease: lease.file, windowKey, account, caption,
+        }));
         check(data);
-        if (data.caption !== caption) {
-          data = nativePreview.parse(await this.native.invoke("final-share-caption", {
-            lease: lease.file, fingerprint: data.fingerprint, expiresAt: Date.now() + 90_000, caption,
-          }));
-          check(data);
-        }
         if (data.caption !== caption) throw new Error("REHEARSAL_CAPTION_MISMATCH");
         const dir = path.join(this.dir, "previews");
         await mkdir(dir, { recursive: true, mode: 0o700 });

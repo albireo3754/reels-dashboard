@@ -32,6 +32,24 @@ import Testing
         return try await FinalShare(backend: b).execute(syntheticRequest("final-share-caption", args)) { _ in proof() }
     }
 
+    @Test func rehearsalBindsTheCaptionToTheWindowWithoutPressingShare() async throws {
+        let b = fixture()
+        b.add(6, parent: 2, identifier: "share.audience", description: "Audience, Everyone")
+        let original = try await preview(b)
+        let caption = "One\n\n🎆🫶🏻"
+        var args: [String: JSON] = ["lease": .string("synthetic"), "windowKey": original["windowKey"]!,
+                                    "account": .string("wrong_account"), "caption": .string(caption)]
+        await expectFailure("FINAL_SHARE_CHANGED") {
+            _ = try await FinalShare(backend: b).execute(syntheticRequest("final-share-rehearse", args)) { _ in false }
+        }
+        #expect(b.calls.isEmpty)
+        args["account"] = .string("fixture_reels")
+        b.shareImage = "newFrame"
+        let result = try await FinalShare(backend: b).execute(syntheticRequest("final-share-rehearse", args)) { _ in false }
+        #expect(result["caption"]?.string == caption && result["windowKey"] == original["windowKey"])
+        #expect(b.calls == ["set:4"])
+    }
+
     @Test(arguments: ["empty", "multiline", "grapheme-limit"])
     func appliesVerbatimAndReturnsTheNewPreview(_ example: String) async throws {
         let caption: String
@@ -302,7 +320,7 @@ import Testing
     }
 
     @Test func onlyStepsBeforeShareMayInferUnlock() {
-        #expect(FinalShare<FakeBackend>.inferredUnlockOperations == ["final-share-prepare", "final-share-preview", "final-share-caption"])
+        #expect(FinalShare<FakeBackend>.inferredUnlockOperations == ["final-share-prepare", "final-share-preview", "final-share-caption", "final-share-rehearse"])
     }
 
     @Test func lostDispatchAndSuccessWithoutPermalinkStayPending() async throws {

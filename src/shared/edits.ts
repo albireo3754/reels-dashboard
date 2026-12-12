@@ -312,6 +312,7 @@ export type EditsNativeOperation =
   | "key"
   | "drag"
   | "screenshot"
+  | "final-share-rehearse"
   | "final-share-prepare"
   | "final-share-preview"
   | "final-share-caption"

@@ -12,7 +12,9 @@ import Foundation
     /// after the full timeline read that precedes this step. Only reads are retried, within the step
     /// budget. A press is never repeated: every retry ends before `perform`.
     private func busy(_ error: Error) -> Bool {
-        guard let failure = error as? AXFailure, failure.code == "AX_ACTION_FAILED" else { return false }
+        guard let failure = error as? AXFailure else { return false }
+        if failure.code == "AX_TARGET_NOT_FOUND" { return true }
+        guard failure.code == "AX_ACTION_FAILED" else { return false }
         return failure.details["axErrorCode"] == .number(-25204)
     }
 
@@ -22,6 +24,14 @@ import Foundation
             do { return try read() } catch let error where busy(error) && !budget.expired {
                 try await Task.sleep(for: .milliseconds(200))
             }
+        }
+    }
+
+    private func step<T>(_ name: String, _ work: @MainActor () async throws -> T) async throws -> T {
+        do { return try await work() }
+        catch let failure as AXFailure {
+            let attr = failure.details["axAttribute"]?.string.map { " [" + $0 + "]" } ?? ""
+            throw AXFailure(failure.code, name + ": " + failure.message + attr, details: failure.details)
         }
     }
 
@@ -83,7 +93,22 @@ import Foundation
                 throw failure("Window or control changed: " + id)
             }
         }
-        try backend.perform(item, action: "AXPress")
+        do { try backend.perform(item, action: "AXPress") }
+        catch DispatchFailure.notDispatched(let message) {
+            throw AXFailure("INSTAGRAM_PREPARE_FAILED", id + ": " + message)
+        } catch DispatchFailure.uncertain(let message) {
+            // A busy Edits window can change before AXPress returns. Observe once, never press again.
+            let next: String?
+            switch id {
+            case "share.cover.done", "export.shareToInstagram": next = "share.caption"
+            case "share.editCover": next = "share.cover.done"
+            case "editor.export": next = "export.shareToInstagram"
+            default: next = nil
+            }
+            if let next, (try? await waitFor(next, seconds: 3)) != nil { return }
+            if id == "share.cover.import", let expected, (try? openPanel(in: expected)) != nil { return }
+            throw AXFailure("AX_OUTCOME_UNKNOWN", id + ": " + message)
+        }
     }
 
     private func editor(_ window: B.Element, witness: String) throws {
@@ -144,7 +169,9 @@ import Foundation
             if try backend.preparationRole(node) == "AXButton", try backend.preparationIdentifier(node) == id { hits.append(node) }
             for child in try backend.children(node, limit: 2000).elements { try visit(child, depth: depth + 1) }
         }
-        try visit(panel, depth: 0)
+        let top = try backend.children(panel, limit: 100).elements
+        hits = try top.filter { try backend.preparationRole($0) == "AXButton" && backend.preparationIdentifier($0) == id }
+        if hits.isEmpty { try visit(panel, depth: 0) }
         guard hits.count == 1, let button = hits.first else { throw coverFailure("File chooser button missing: " + id) }
         let a = try backend.attributes(button)
         guard a.enabled, a.actions.contains(where: { $0.name == "AXPress" }) else { throw coverFailure("File chooser button disabled: " + id) }
@@ -159,6 +186,23 @@ import Foundation
         }
     }
 
+    private func selectEntry(_ entry: Entry) async throws {
+        do { try backend.finalShareSelect(entry.item, in: entry.list) }
+        catch let dispatch as DispatchFailure {
+            if try await settled({ try backend.finalShareSelected(entry.list) }) == [entry.item] { return }
+            switch dispatch {
+            case .notDispatched(let detail), .uncertain(let detail): throw coverFailure("File chooser selection was not observed: " + detail)
+            }
+        }
+    }
+
+    private func dismissPanel(with button: B.Element, in share: B.Element) async throws {
+        do { try backend.perform(button, action: "AXPress") }
+        catch DispatchFailure.uncertain { try await closedPanel(share); return }
+        catch DispatchFailure.notDispatched(let detail) { throw coverFailure("File chooser button declined the press: " + detail) }
+        try await closedPanel(share)
+    }
+
     /// Opens folders along the cover path inside the chooser and selects the file without keyboard input.
     /// Open is pressed only after the selected item's AXURL resolves to the requested file.
     private func importCover(_ cover: String, in share: B.Element) async throws {
@@ -168,7 +212,7 @@ import Foundation
         while true {
             try validate()
             guard let panel = try await settled({ try openPanel(in: share) }) else { throw coverFailure("The file chooser is not open") }
-            let entries = try await settled { try columnEntries(panel) }
+            let entries = try await step("Read file chooser columns") { try await settled { try columnEntries(panel) } }
             let hits = entries.filter { $0.path == target }
             if hits.count > 1 { throw coverFailure("The cover appears more than once in the file chooser") }
             if let hit = hits.first {
@@ -180,12 +224,11 @@ import Foundation
                     guard fresh.count == 1, try backend.finalShareSelected(fresh[0].list) == [fresh[0].item] else {
                         throw coverFailure("The cover selection changed before Open")
                     }
-                    try backend.perform(open, action: "AXPress")
-                    try await closedPanel(share)
+                    try await dismissPanel(with: open, in: share)
                     return
                 }
                 guard selections < 16, !budget.expired else { throw coverFailure("The cover could not be selected") }
-                try backend.finalShareSelect(hit.item, in: hit.list)
+                try await selectEntry(hit)
                 selections += 1
             } else {
                 let ancestors = entries.filter { target.hasPrefix($0.path.hasSuffix("/") ? $0.path : $0.path + "/") }
@@ -194,7 +237,7 @@ import Foundation
                 }
                 guard selections < 16, !budget.expired else { throw coverFailure("The cover folder did not open") }
                 if try await settled({ try backend.finalShareSelected(deepest.list) }) != [deepest.item] {
-                    try backend.finalShareSelect(deepest.item, in: deepest.list)
+                    try await selectEntry(deepest)
                     selections += 1
                 }
             }
@@ -221,33 +264,70 @@ import Foundation
         _ = try await waitFor("share.caption")
         let share = try await settled { try focusedWindow() }
         guard try await settled({ try backend.attributes(share).title }) == "Share to Instagram" else { throw failure("Unexpected share window") }
+        try checkAudience(share, account)
+        return try await finish(share, account: account, cover: cover, coverFallback: coverFallback, editingCover: false, pickingFile: false)
+    }
+
+    private func checkAudience(_ share: B.Element, _ account: String) throws {
         let accountNodes = try matching(share) { item in
+            guard try backend.preparationRole(item) == "AXStaticText" else { return false }
             let a = try backend.attributes(item)
-            guard a.role == "AXStaticText" else { return false }
             return try [a.title, a.description, backend.value(item).string ?? ""].contains {
                 $0.split(separator: " ").suffix(3).joined(separator: " ").lowercased() == "sharing as " + account.lowercased()
             }
         }
         guard accountNodes.count == 1, let audience = try element("share.audience", in: share),
               try backend.attributes(audience).description == "Audience, Everyone" else { throw failure("Unexpected account or audience") }
-        try await press("share.editCover", in: share)
+    }
+
+    // A rehearsal can finish the current export without closing the project or rendering it a second time.
+    func resume(title: String, account: String, cover: String?) async throws -> Prepared {
+        try validate()
+        guard let app = try backend.root(pid: pid, kind: .application) else { throw failure("Edits is unavailable") }
+        let windows = try backend.children(app, limit: 64).elements.filter {
+            try backend.finalShareOwns(pid: pid, element: $0) && backend.preparationRole($0) == "AXWindow"
+        }
+        let editors = try windows.filter { try backend.preparationIdentifier($0) == "editor" }
+        guard editors.count == 1, let editor = editors.first, let name = try element("editor.title", in: editor),
+              try backend.value(name).string == title, try element("export.shareToInstagram", in: editor) != nil else {
+            throw failure("Expected the completed export of the selected project")
+        }
+        let sharing = try windows.filter { try backend.attributes($0).title == "Share to Instagram" }
+        guard sharing.count <= 1 else { throw failure("Ambiguous Instagram share sheet") }
+        if sharing.isEmpty { try await press("export.shareToInstagram", in: editor) }
+        let share: B.Element
+        if let existing = sharing.first { share = existing }
+        else { _ = try await waitFor("share.caption"); share = try focusedWindow() }
+        let picking = try openPanel(in: share) != nil
+        let editing = try picking || element("share.cover.done", in: share) != nil
+        if !editing {
+            try checkAudience(share, account)
+            // The existing sheet is already ready for caption review; do not replace its preview.
+            if !sharing.isEmpty { return Prepared(window: share, cover: "existing-preview", coverFallbackReason: nil) }
+        }
+        guard !picking || cover != nil else { throw failure("The open file chooser requires the requested cover path") }
+        return try await finish(share, account: account, cover: cover, coverFallback: true, editingCover: editing, pickingFile: picking)
+    }
+
+    private func finish(_ share: B.Element, account: String, cover: String?, coverFallback: Bool,
+                        editingCover: Bool, pickingFile: Bool) async throws -> Prepared {
+        if !editingCover { try await press("share.editCover", in: share) }
         var used = "first-frame"
         var fallbackReason: String?
         if let cover {
-            try await press("share.cover.import", in: share)
+            if !pickingFile { try await press("share.cover.import", in: share) }
             do {
                 let budget = RequestBudget(seconds: 10)
                 while try await settled({ try openPanel(in: share) }) == nil {
                     guard !budget.expired else { throw coverFailure("The file chooser did not open") }
                     try await Task.sleep(for: .milliseconds(200))
                 }
-                try await importCover(cover, in: share)
+                try await step("Import requested cover") { try await importCover(cover, in: share) }
                 used = "file"
             } catch let error as AXFailure where error.code == "INSTAGRAM_COVER_UNAVAILABLE" && coverFallback {
                 // Only an explicit fallback request may continue with the first frame. Nothing is opened.
                 if let panel = try await settled({ try openPanel(in: share) }) {
-                    try backend.perform(try await settled { try panelButton("CancelButton", in: panel) }, action: "AXPress")
-                    try await closedPanel(share)
+                    try await dismissPanel(with: try await settled { try panelButton("CancelButton", in: panel) }, in: share)
                 }
                 fallbackReason = error.message
             }
@@ -257,8 +337,9 @@ import Foundation
             try backend.setValue(slider, value: .number(0))
             guard try await settled({ try backend.value(slider).number }) == 0 else { throw failure("The first cover frame could not be selected") }
         }
-        try await press("share.cover.done", in: share)
+        try await step("Finish cover") { try await press("share.cover.done", in: share) }
         _ = try await waitFor("share.caption", in: share)
+        try await step("Verify share form") { try checkAudience(share, account) }
         return Prepared(window: share, cover: used, coverFallbackReason: fallbackReason)
     }
 }
