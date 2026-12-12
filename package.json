@@ -37,7 +37,7 @@
     "test:native-install": "node --import tsx scripts/test-native-install.mjs",
     "build:editor": "node scripts/build-editor.mjs",
     "check:architecture": "node scripts/check-architecture.mjs",
-    "test:editor-engine": "EDITOR_RUNTIME=\"$PWD/native/editor-engine/.build/runtime/reels-editor\" EDITOR_TEST_HDR=1 native/editor-engine/.build/venv/bin/python -m unittest discover -s native/editor-engine -p test_editor.py -v",
+    "test:editor-engine": "sh scripts/test-unit.sh tests/unit/editor-engine*.test.ts",
     "test:cli": "REELS_CLI_BUNDLE=dist-cli/reels.mjs node --import tsx --test tests/unit/reels-cli-bundle.test.ts",
     "test:mcp": "REELS_EDITOR_QA=1 playwright test --config playwright.electron.config.ts tests/electron/mcp.spec.ts",
     "workflow": "node --import tsx src/app/workflow/main.ts",
@@ -50,7 +50,9 @@
     "evals:demo": "node --import tsx scripts/content-evals-demo.ts",
     "opencut:prepare": "node --import tsx scripts/prepare-opencut.ts",
     "build:edits-native": "node scripts/build-edits-native.mjs",
-    "test:edits-native": "swift test --package-path native/editsax"
+    "test:edits-native": "swift test --package-path native/editsax",
+    "release:cloud": "node scripts/release-cloud.mjs",
+    "release:install": "node scripts/release-install.mjs"
   },
   "dependencies": {
     "@langchain/langgraph": "^1.6.0",
@@ -78,6 +80,7 @@
   "devDependencies": {
     "@electron/rebuild": "4.2.1",
     "@modelcontextprotocol/client": "2.4.0",
+    "@napi-rs/canvas": "^1.2.1",
     "@playwright/test": "1.64.1",
     "@types/node": "^22.19.0",
     "@types/react": "^19.2.0",
