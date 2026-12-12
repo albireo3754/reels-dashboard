@@ -94,7 +94,7 @@
 }
 ```
 
-모든 키가 선택이며 파일에는 바꿀 키만 적는다(`linear`는 `teamKey`·`workspaceUrlKey`를 각각 생략할 수 있다. `executor`·`execution`은 객체째 바꾼다. `execution`은 `permissionMode`·`allowedTools`를 생략하면 위 기본값이다). `execution.workdir`는 개인 경로라 코드 기본값이 없고 **이 user-data config에서만** 읽는다. 없으면 실행기는 모델을 호출하지 않고 `workdir_missing`으로 멈춘다. 시각은 KST, `activeHours`는 from 포함·to 미포함이다. `intervalMinutes`는 스케줄러 주기의 기준값으로, tick이 스스로 강제하지는 않는다. 주기를 바꾸려면 plist의 `StartInterval`(초)을 함께 바꾸고 다시 불러온다. 끄려면 `enabled:false`, 잠깐 멈추려면 `pause`.
+모든 키가 선택이며 파일에는 바꿀 키만 적는다(`linear`는 `teamKey`·`workspaceUrlKey`를 각각 생략할 수 있다. `executor`·`execution`은 객체째 바꾼다. `execution`은 `permissionMode`·`allowedTools`를 생략하면 위 기본값이다). `execution.workdir`는 개인 경로라 코드 기본값이 없고 **이 user-data config에서만** 읽는다. 없으면 실행기는 모델을 호출하지 않고 `workdir_missing`으로 멈춘다. 시각은 KST, `activeHours`는 from 포함·to 미포함이다. `intervalMinutes`는 스케줄러 주기의 기준값으로, tick이 스스로 강제하지는 않는다. 실제 시각과 주기는 LaunchAgent가 정한다(작업용 `StartCalendarInterval`, 갱신용 `StartInterval`, [스케줄](#스케줄)). 끄려면 `enabled:false`, 잠깐 멈추려면 `pause`.
 
 ## 실행기와 native Workflow
 
@@ -162,7 +162,18 @@ tick의 Linear 조회는 모델 호출 없이 동작하므로 **자동 작업의
 
 ## 스케줄
 
-`automation/launchd/com.rosy.reels-afterwork-autopilot.plist.template`은 30분마다 `node <repo>/dist-cli/reels.mjs autopilot tick`을 실행하는 템플릿이다(`REELS_AUTOPILOT_AUTOMATED=1`, 로그 `<profile>/autopilot/tick*.log`). `__REPO__`·`__USER_DATA__`·`__HOME__`을 바꾼 뒤 `~/Library/LaunchAgents/`에 두고 `<profile>/autopilot/`(0700)을 만든 다음 직접 `launchctl bootstrap gui/$(id -u) <plist>`로 설치한다. 중지는 `launchctl bootout gui/$(id -u)/com.rosy.reels-afterwork-autopilot`. 활성 시간 밖의 tick도 Linear 조회를 갱신하지만 모델 작업은 시작하지 않는다. `dist-cli`는 `npm run build:desktop`으로 갱신한다.
+작업을 언제 시작할지는 트리거(launchd)가 정한다. LaunchAgent는 둘이고 둘 다 설치한다(`REELS_AUTOPILOT_AUTOMATED=1`).
+
+| 템플릿 | Label | 실행 | 시각 | 로그 |
+| --- | --- | --- | --- | --- |
+| `automation/launchd/com.rosy.reels-afterwork-autopilot.plist.template` | `com.rosy.reels-afterwork-autopilot` | `autopilot tick`(작업) | `StartCalendarInterval` 09:00~18:00의 매 0·30분(KST, 맥 로컬 시각) | `<profile>/autopilot/tick*.log` |
+| `automation/launchd/com.rosy.reels-afterwork-autopilot-refresh.plist.template` | `com.rosy.reels-afterwork-autopilot-refresh` | `autopilot tick --refresh-only`(갱신만) | `StartInterval` 1800초, 밤낮 없이 | `<profile>/autopilot/refresh*.log` |
+
+- 작업용은 `/bin/sh`가 KST 시각을 먼저 보고 09:00~18:30 밖이면 tick 없이 끝난다. launchd는 잠자는 동안 놓친 달력 이벤트를 깨어날 때 한 번 실행하므로(시각과 무관) 이 확인이 없으면 밤에 깨어난 맥이 작업을 시작할 수 있다. 시간을 바꾸려면 `StartCalendarInterval` 목록과 `/bin/sh`의 시간창을 함께 고치고 다시 불러온다. `tests/unit/autopilot-launchd.test.ts`가 두 값과 기본 `activeHours`가 같은지 확인한다.
+- 갱신용은 Linear 사본(나이가 `staleAfterMinutes`의 절반을 넘었을 때만 API 호출)과 `offWorkAt` 뒤 `today.md`만 갱신하고 예약·실행기·모델 호출은 하지 않는다.
+- 지금은 CLI의 `outside_hours` 시간창 gate도 남아 있어 이중으로 막는다. 두 LaunchAgent 설치를 확인한 뒤에 gate를 지운다(게이트 이동 계획 U6 3단계).
+
+설치: `__REPO__`·`__USER_DATA__`·`__HOME__`을 바꾼 두 파일을 `~/Library/LaunchAgents/`에 두고 `<profile>/autopilot/`(0700)을 만든 다음, 기존 단일 LaunchAgent를 `launchctl bootout gui/$(id -u)/com.rosy.reels-afterwork-autopilot`로 내리고 두 plist를 각각 `launchctl bootstrap gui/$(id -u) <plist>`로 설치한다. 중지는 두 Label을 각각 `bootout`한다. `dist-cli`는 `npm run build:desktop`으로 갱신한다.
 
 ## 검증
 
