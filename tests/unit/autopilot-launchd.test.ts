@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { defaultAutopilotConfig } from "../../src/shared/autopilot";
 
 // The trigger decides when autopilot work may start: one LaunchAgent for work inside the hours,
 // one that only refreshes around the clock. These checks read the templates as text, without launchd.
@@ -22,12 +21,13 @@ test("launchd: the work trigger fires at :00 and :30 inside the active hours, an
   assert.doesNotMatch(xml, /<key>StartInterval<\/key>/, "work runs on the calendar, not on a period");
   const times = [...xml.matchAll(/<dict><key>Hour<\/key><integer>(\d+)<\/integer><key>Minute<\/key><integer>(\d+)<\/integer><\/dict>/g)]
     .map(m => `${m[1].padStart(2, "0")}:${m[2].padStart(2, "0")}`);
-  const { from, to } = defaultAutopilotConfig().activeHours;
+  // The work window lives only here and in the template: 09:00 inclusive to 18:30 exclusive, KST.
+  const [from, to] = ["09:00", "18:30"];
   const expected: string[] = [];
   for (let minutes = 9 * 60; minutes < 18 * 60 + 30; minutes += 30)
     expected.push(`${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`);
   assert.deepEqual(times, expected);
-  assert.ok(times.every(time => from <= time && time < to), "every calendar time lies inside activeHours");
+  assert.ok(times.every(time => from <= time && time < to), "every calendar time lies inside the window");
 
   const args = strings(xml, "ProgramArguments");
   assert.deepEqual([args[0], args[1], args[3], args[4]], ["/bin/sh", "-c", "autopilot-work", "__REPO__/dist-cli/reels.mjs"]);
@@ -39,7 +39,7 @@ test("launchd: the work trigger fires at :00 and :30 inside the active hours, an
     const probe = script.replace(clockExpr, hhmm).replace(/exec \/opt\/homebrew\/bin\/node "\$1" autopilot tick$/, 'echo "RUN $1"');
     const out = execFileSync("/bin/sh", ["-c", probe, "autopilot-work", "/repo/dist-cli/reels.mjs"], { encoding: "utf8" }).trim();
     assert.equal(out === "RUN /repo/dist-cli/reels.mjs", runs, `${hhmm}: ${out}`);
-    assert.equal(runs, from <= clock(hhmm) && clock(hhmm) < to, `${hhmm}: the guard window is activeHours`);
+    assert.equal(runs, from <= clock(hhmm) && clock(hhmm) < to, `${hhmm}: the guard window matches the calendar`);
   }
 });
 

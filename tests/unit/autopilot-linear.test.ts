@@ -431,7 +431,7 @@ test("L9. a tick refreshes a stale copy first and goes on; a failed refresh mean
   assert.equal(used.admitted, 0, "(the young copy has no issues)");
 });
 
-test("L9b. overnight ticks renew Linear without admitting work, and retain the age throttle", async t => {
+test("L9b. overnight refresh ticks renew Linear without admitting work, and retain the age throttle", async t => {
   const root = await makeRoot(t);
   const night = new Date("2026-11-16T12:00:00Z"); // 21:00 KST, outside dispatch hours
   const clock = { at: night };
@@ -441,8 +441,8 @@ test("L9b. overnight ticks renew Linear without admitting work, and retain the a
   await store.writeState({ ...await store.readState(), todayDate: "2026-11-16" });
   const api = fakeApi({ open: [candidates(2)], closed: [[]] });
   const f = fakeDeps(api, fakeKeychain(), clock);
-  const first = await tick(context(root), { dryRun: false, now: night }, f.deps);
-  assert.equal(first.result, "outside_hours");
+  const first = await tick(context(root), { dryRun: false, refreshOnly: true, now: night }, f.deps);
+  assert.equal(first.result, "refresh_only");
   assert.equal((first.refresh as { refreshed: boolean }).refreshed, true);
   assert.equal(first.modelCalls, 0); assert.equal(first.admitted, 0);
   assert.equal(f.launches.length, 0); assert.equal(f.models.length, 0);
@@ -450,15 +450,15 @@ test("L9b. overnight ticks renew Linear without admitting work, and retain the a
   const calls = api.calls.length + api.orgCalls.length;
   assert.ok(calls > 0);
   clock.at = new Date(night.getTime() + 30 * 60_000);
-  const second = await tick(context(root), { dryRun: false, now: clock.at }, f.deps);
-  assert.equal(second.result, "outside_hours");
+  const second = await tick(context(root), { dryRun: false, refreshOnly: true, now: clock.at }, f.deps);
+  assert.equal(second.result, "refresh_only");
   assert.equal(api.calls.length + api.orgCalls.length, calls, "a young copy does not cause another API read");
   assert.equal(f.launches.length, 0);
 
   // Early morning also refreshes; no off-work report is due yet and no model is admitted.
   clock.at = new Date("2026-11-16T21:00:00Z"); // next day 06:00 KST
-  const morning = await tick(context(root), { dryRun: false, now: clock.at }, f.deps);
-  assert.equal(morning.result, "outside_hours");
+  const morning = await tick(context(root), { dryRun: false, refreshOnly: true, now: clock.at }, f.deps);
+  assert.equal(morning.result, "refresh_only");
   assert.equal((await planningOf(root)).linear!.syncedAt, clock.at.toISOString());
   assert.equal(f.launches.length, 0); assert.equal(f.models.length, 0);
 });
@@ -511,7 +511,7 @@ test("L9d. --refresh-only renews Linear and today.md at any hour and never reser
   assert.equal(work.admitted, 2);
   assert.equal((await new AutopilotStore(root).readState()).lastTick?.result, "admitted");
 
-  // At night it refreshes too, and the result is not the activeHours gate.
+  // At night it refreshes too.
   const nightRoot = await makeRoot(t);
   await writeConfig(nightRoot, { linear: settings });
   await seedCopy(nightRoot, "2026-11-16T01:00:00Z");

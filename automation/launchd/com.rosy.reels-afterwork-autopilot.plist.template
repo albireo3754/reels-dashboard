@@ -7,10 +7,9 @@
                   `npm start` dev runs) unless the app runs with its own REELS_USER_DATA, then that exact path
     __HOME__     your home folder
   Create __USER_DATA__/autopilot first (mode 700): launchd does not create the log folder.
-  The work trigger: it decides when automatic work may start. StartCalendarInterval fires at :00 and :30 from
-  09:00 to 18:00 local time (KST), the same window as activeHours (09:00-18:30, end exclusive). To change the
-  hours, edit this list and the /bin/sh window below and reload; keep activeHours in autopilot/config.json covering
-  them while the CLI still has that gate.
+  The work trigger: it alone decides when automatic work may start; the tick has no hour check. StartCalendarInterval
+  fires at :00 and :30 from 09:00 to 18:00 local time (KST), inside the window 09:00-18:30 (end exclusive). To change
+  the hours, edit this list and the /bin/sh window below and reload.
   launchd runs a calendar event that was missed while the Mac slept once on wake, at whatever hour that is, so
   /bin/sh checks the KST clock first and exits without a tick outside 09:00-18:30. Keep that window and this list
   the same.

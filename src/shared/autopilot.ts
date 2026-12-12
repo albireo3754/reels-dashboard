@@ -21,8 +21,11 @@ export const autopilotConfigSchema = z.strictObject({
   enabled: z.boolean(),
   /** What the scheduler should use as its period. The tick itself is cheap and does not enforce it; the LaunchAgents set the real times. */
   intervalMinutes: z.number().int().min(5).max(1440),
-  /** KST window in which an automatic tick may start work: from inclusive, to exclusive. */
-  activeHours: z.strictObject({ from: clock, to: clock }),
+  /**
+   * Ignored. The work LaunchAgent now decides when automatic work starts (docs/autopilot.md, 스케줄); the field is
+   * still accepted so an existing config.json keeps parsing.
+   */
+  activeHours: z.strictObject({ from: clock, to: clock }).optional(),
   /** KST time after which the first tick refreshes today.md. */
   offWorkAt: clock,
   staleAfterMinutes: z.number().int().min(5).max(10080),
@@ -52,7 +55,6 @@ export const autopilotConfigFileSchema = autopilotConfigSchema.partial();
 export const defaultAutopilotConfig = (): AutopilotConfig => ({
   enabled: true,
   intervalMinutes: 30,
-  activeHours: { from: "09:00", to: "18:30" },
   offWorkAt: "18:30",
   staleAfterMinutes: 180,
   maxSlots: maxAutoSlots,
@@ -920,14 +922,10 @@ export function prune(reservations: Reservation[], now: Date): Reservation[] {
 export function seoulClock(at: Date): string {
   return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
 }
-export const inActiveHours = (config: AutopilotConfig, now: Date) => {
-  const time = seoulClock(now);
-  return config.activeHours.from <= time && time < config.activeHours.to;
-};
 export const afterOffWork = (config: AutopilotConfig, now: Date) => seoulClock(now) >= config.offWorkAt;
 
 export type TickResult =
-  | "disabled" | "paused" | "outside_hours" | "state_unreadable" | "freshness" | "busy" | "refresh_only"
+  | "disabled" | "paused" | "state_unreadable" | "freshness" | "busy" | "refresh_only"
   | "queue_full" | "unchanged" | "no_candidates" | "no_slots" | "admitted" | "spawn_failed";
 export interface TickInput {
   state: AutopilotState;

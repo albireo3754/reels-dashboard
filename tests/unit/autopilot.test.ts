@@ -540,22 +540,38 @@ test("6g. pause and resume stop and allow automatic ticks, and a missing config 
   await autopilotCommand(["resume"], context(root), {}, deps);
   assert.equal((await run(context(root), deps)).admitted, 2);
   await assert.rejects(stat(path.join(root, "autopilot", "config.json")));
-  const off = await tick(context(root), { dryRun: false, now: new Date("2026-11-16T14:00:00Z") }, deps);
-  assert.equal(off.result, "outside_hours");
+  // At night only the refresh trigger runs, and it never dispatches: the hours belong to the work LaunchAgent.
+  const before = launches.length;
+  const off = await tick(context(root), { dryRun: false, refreshOnly: true, now: new Date("2026-11-16T14:00:00Z") }, deps);
+  assert.equal(off.result, "refresh_only");
+  assert.equal(off.admitted, 0);
+  assert.equal(launches.length, before);
 });
 
-test("6h. the first tick after the off-work time writes today.md once, without the model", async t => {
+test("6j. a work tick has no hour check, and a config.json that still names activeHours parses and is ignored", async t => {
+  const root = await makeRoot(t);
+  const night = new Date("2026-11-16T14:00:00Z"); // 23:00 KST
+  await setLinear(root, candidateIssues(2), "2026-11-16T13:50:00Z");
+  await writeConfig(root, { activeHours: { from: "09:00", to: "18:30" } });
+  const { deps, launches } = fakeDeps();
+  const late = await tick(context(root), { dryRun: false, now: night }, deps);
+  assert.equal(late.admitted, 2, "the work LaunchAgent, not the tick, keeps work inside its hours");
+  assert.equal(launches.length, 1);
+  assert.equal(autopilotConfigSchema.parse({ ...defaultAutopilotConfig(), activeHours: { from: "09:00", to: "18:30" } }).enabled, true);
+});
+
+test("6h. the first refresh tick after the off-work time writes today.md once, without the model", async t => {
   const root = await makeRoot(t);
   await setLinear(root, [...reviewIssues(1)], "2026-11-16T09:40:00Z");
   const { deps, models } = fakeDeps();
   const evening = new Date("2026-11-16T09:45:00Z"); // 18:45 KST
-  const first = await tick(context(root), { dryRun: false, now: evening }, deps);
-  assert.equal(first.result, "outside_hours");
+  const first = await tick(context(root), { dryRun: false, refreshOnly: true, now: evening }, deps);
+  assert.equal(first.result, "refresh_only");
   assert.deepEqual((first.today as { refreshed: boolean }).refreshed, true);
   const text = await readFile(path.join(root, "autopilot", "today.md"), "utf8");
   assert.match(text, /# 오늘 볼 1개 - 2026-11-16/);
   assert.match(text, /linear\.app\/example\/issue\/CONTENT-100/);
-  const second = await tick(context(root), { dryRun: false, now: evening }, deps);
+  const second = await tick(context(root), { dryRun: false, refreshOnly: true, now: evening }, deps);
   assert.equal(second.today, undefined);
   assert.equal(models.length, 0);
   assert.equal((await stat(path.join(root, "autopilot", "state.json"))).mode & 0o777, 0o600);

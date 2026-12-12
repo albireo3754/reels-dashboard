@@ -5,7 +5,7 @@ import { mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import {
-  admission, afterOffWork, buildQueue, buildReviewInbox, findItem, freshnessOf, inActiveHours, inFlight, interpretRun, maxAutoSlots, pickToday,
+  admission, afterOffWork, buildQueue, buildReviewInbox, findItem, freshnessOf, inFlight, interpretRun, maxAutoSlots, pickToday,
   planManual, planTick, reclaim, renderToday, runnerAlive, selectCandidates,
   type AutopilotConfig, type AutopilotState, type Queue, type QueueItem, type Reservation, type RunOutput, type TickResult,
 } from "../../shared/autopilot";
@@ -151,7 +151,7 @@ export async function status(ctx: AutopilotContext, deps: AutopilotDeps): Promis
   const { eligible, skipped } = selectCandidates(queue, preview.state.reservations);
   return {
     enabled: config.enabled, paused: state.paused, lastTick: state.lastTick,
-    config: { intervalMinutes: config.intervalMinutes, activeHours: config.activeHours, offWorkAt: config.offWorkAt, maxSlots: limit, staleAfterMinutes: config.staleAfterMinutes },
+    config: { intervalMinutes: config.intervalMinutes, offWorkAt: config.offWorkAt, maxSlots: limit, staleAfterMinutes: config.staleAfterMinutes },
     freshness: queue.freshness,
     occupancy: queue.occupancy,
     autoSlots: queue.freshness.ok ? admission({ occupancy: queue.occupancy, runningReservations: running, mode: "auto", maxSlots: limit, candidates: eligible.length }) : 0,
@@ -169,7 +169,7 @@ export interface TickOptions {
   dryRun: boolean;
   /**
    * The model-free half of the tick for a trigger that runs around the clock: renew the Linear copy and today.md,
-   * never reserve or start work. Only an explicit disable or pause stops it; activeHours does not.
+   * never reserve or start work. Only an explicit disable or pause stops it.
    */
   refreshOnly?: boolean;
   now?: Date;
@@ -209,17 +209,14 @@ export async function tick(ctx: AutopilotContext, options: TickOptions, deps: Au
   }
   const gate: [TickResult, string] | null = !config.enabled ? ["disabled", "config.enabled가 false예요."]
     : state.paused ? ["paused", `일시정지 중: ${state.paused.reason} (reels autopilot resume으로 재개)`]
-    : !inActiveHours(config, now) ? ["outside_hours", `활성 시간(${config.activeHours.from}~${config.activeHours.to} KST) 밖이에요.`]
     : null;
-  // activeHours only decides when work may start; the model-free refresh ignores it.
-  const refreshGate = gate && gate[0] !== "outside_hours" ? gate : null;
+  // There is no hour check here: the work LaunchAgent decides when a work tick runs (docs/autopilot.md, 스케줄).
   let today: Record<string, unknown> | undefined;
   const refreshToday = !dryRun && afterOffWork(config, now) && state.todayDate !== seoulDate(now);
   // Runs outside the lock: a slow network call must not hold it. The planning store's revision check guards its write.
   const refreshHook = deps.refreshPlanning ?? (deps.linear ? linearRefreshHook(ctx, deps) : undefined);
-  // Linear reads use no model: keep the copy current overnight while dispatch stays inside activeHours.
-  // An explicit disable/pause still stops the automatic tick, including its refresh.
-  if (!refreshGate && !dryRun && refreshHook) {
+  // An explicit disable/pause stops the automatic tick, including its model-free refresh.
+  if (!gate && !dryRun && refreshHook) {
     const refreshed = await refreshHook({ now, staleAfterMinutes: config.staleAfterMinutes })
       .catch((error): PlanningRefresh => ({ ok: false, reason: "refresh_error", detail: errorMessage(error) }));
     if (!refreshed.ok)
@@ -241,7 +238,7 @@ export async function tick(ctx: AutopilotContext, options: TickOptions, deps: Au
     return out("refresh_only", reason, extra);
   };
   if (refreshOnly) {
-    if (refreshGate) return skip(refreshGate[0], refreshGate[1]);
+    if (gate) return skip(gate[0], gate[1]);
     if (!refreshToday) return refreshed();
   }
   // Once the model-free refresh is done, gated ticks only read the queue when today.md is due.
