@@ -377,13 +377,51 @@ test("an unconfirmed reply is rechecked read-only and a failed Dashboard record 
     return done("progress\n" + response({ reply_exact_text: false, attempt_comment: "맛있어 보여요", comment: "", note: "토스트만 봄" }));
   };
   const report = await w.handle(deps(), db, selected![0], selected![1], reason);
-  expect(calls.map((call) => call.argv[0])).toEqual(["/fake/aside", "/fake/aside", "/fake/reels"]);
+  // The failed create is followed by one read-only lookup, which cannot be read either.
+  expect(calls.map((call) => call.argv[0])).toEqual(["/fake/aside", "/fake/aside", "/fake/reels", "/fake/reels"]);
+  expect(calls[3].argv).toEqual(["/fake/reels", "list-blog-comments", "--post-url", URL]);
   expect(calls[1].argv.at(-1)).toEndWith(`검사할 데이터: {"url": "${URL}", "comment": "맛있어 보여요"}`);
   expect(calls[0].argv).toEqual(["/fake/aside", "--permission", "full-access", "exec", "--profile", "profile", "-m", "test-model", calls[0].argv.at(-1)!]);
   expect(report).toBe(
     `${URL} (맛집 4점·릴스 4점) · 공감 완료 · 댓글 완료 · 서이추 완료 · 제출 응답 미확인. 재열기에서 작성자·전문 확인 (방금, ID 7). 시도 문구: 맛있어 보여요 · 시도 ${iso(SLOT + 5 * MINUTE)} · Dashboard 기록 확인 필요`,
   );
   expect(db.get("SELECT action_result, comment_text FROM actions")).toEqual({ action_result: "success", comment_text: "맛있어 보여요" });
+});
+
+test("a comment Aside already recorded as posted is not reported as a missing Dashboard record", async () => {
+  // 2026-12-12 20:30·21:30·22:00: Aside's own skill had recorded the comment, the create was refused as
+  // DUPLICATE, and every success carried "Dashboard 기록 확인 필요".
+  const duplicate = done(JSON.stringify({ ok: false, error: { code: "DUPLICATE" } }), 1);
+  const listed = (status: string, postUrl = URL) => done(JSON.stringify({ ok: true, tool: "reels_list_blog_comments", data: { total: 1, comments: [{ postUrl, status }] } }));
+  const cases: [w.ExecResult, string][] = [
+    [listed("posted"), ""],
+    [listed("reciprocated"), ""],
+    [listed("draft"), " · Dashboard 기록 확인 필요"],
+    [listed("posted", OTHER), " · Dashboard 기록 확인 필요"],
+    [done(JSON.stringify({ ok: true, data: { total: 0, comments: [] } })), " · Dashboard 기록 확인 필요"],
+    [done("", 1), " · Dashboard 기록 확인 필요"],
+  ];
+  for (const [index, [lookup, flag]] of cases.entries()) {
+    // A fresh history each time: the first case leaves the blog excluded.
+    dbFile = path.join(root, `db-${index}`);
+    db = open(dbFile);
+    seed();
+    const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+    calls = [];
+    execute = (argv) => (argv[0] !== "/fake/reels" ? done(response()) : argv[1] === "create-blog-comment" ? duplicate : lookup);
+    const report = await w.handle(deps(), db, selected![0], selected![1], reason);
+    expect(report.endsWith(`시도 ${iso(SLOT + 5 * MINUTE)}${flag}`)).toBe(true);
+    expect(calls.map((call) => call.argv[1])).toEqual([calls[0].argv[1], "create-blog-comment", "list-blog-comments"]);
+  }
+  // A create that succeeds needs no lookup.
+  dbFile = path.join(root, "db-created");
+  db = open(dbFile);
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  calls = [];
+  execute = (argv) => (argv[0] === "/fake/reels" ? done(JSON.stringify({ ok: true })) : done(response()));
+  expect(await w.handle(deps(), db, selected![0], selected![1], reason)).not.toContain("Dashboard 기록 확인 필요");
+  expect(calls.length).toBe(2);
 });
 
 test("a post Aside leaves alone is filtered and the next candidate is tried", async () => {

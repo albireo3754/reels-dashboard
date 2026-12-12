@@ -677,6 +677,29 @@ export function logAsideFailure(
   return failureLog(deps, "aside", lines);
 }
 
+/** Statuses of a Dashboard comment record that mean the comment is on the post (draft does not). */
+const POSTED_RECORDS = new Set(["posted", "reciprocated", "no_reply", "neighbor"]);
+
+/**
+ * Whether the Dashboard already holds a posted record for this post. Aside's comment skill records the
+ * comment itself, so the create above is refused as DUPLICATE and every success used to read "기록 확인
+ * 필요" (2026-12-12 20:30·21:30·22:00). Read only, with an empty stdin so nothing waits on the
+ * caller's; any doubt keeps the flag.
+ */
+async function alreadyRecorded(deps: Deps, url: string) {
+  try {
+    const proc = await deps.exec([...deps.reels, "list-blog-comments", "--post-url", url], { input: "", timeoutMs: 60_000 });
+    if (proc.code !== 0) return false;
+    const answer = parseJson(decode(proc.stdout));
+    if (!isObject(answer) || get(answer, "ok") !== true) return false;
+    const data = get(answer, "data");
+    const rows = isObject(data) ? get(data, "comments") : undefined;
+    return Array.isArray(rows) && rows.some((row) => isObject(row) && get(row, "postUrl") === url && POSTED_RECORDS.has(get(row, "status") as string));
+  } catch {
+    return false;
+  }
+}
+
 /** Hands one reserved post to Aside, records what was confirmed, and returns the report line. */
 export async function handle(deps: Deps, db: Db, action: string, url: string, reason: string) {
   const config = deps.config;
@@ -750,7 +773,7 @@ export async function handle(deps: Deps, db: Db, action: string, url: string, re
       const answer = parseJson(decode(proc.stdout));
       if (!isObject(answer) || get(answer, "ok") !== true) throw new Error("not ok");
     } catch {
-      sync = " · Dashboard 기록 확인 필요";
+      if (!(await alreadyRecorded(deps, url))) sync = " · Dashboard 기록 확인 필요";
     }
   }
   const labels: Record<string, string> = { done: "완료", none: "미실행", unknown: "확인 필요" };
