@@ -43,7 +43,7 @@ export class EditsNativeClient implements EditsNativePort {
             ),
           );
         },
-        operation === "final-share-confirm"
+        operation === "final-share-prepare" ? Math.max(150_000, this.timeoutMs) : operation === "final-share-confirm"
           ? Math.max(60_000, this.timeoutMs)
           : operation === "screenshot"
             ? Math.max(30_000, this.timeoutMs)

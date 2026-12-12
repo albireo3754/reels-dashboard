@@ -18,6 +18,7 @@ import { downloadStartInput, downloadIdInput, downloadGetInput, downloadCleanupI
 import { configureOutboundInput, icloudDeliveryInput, icloudStatusInput } from "../../../shared/icloud-delivery";
 import { publishReadinessInput } from "../../../shared/publish-readiness";
 import { blogExtractInput } from "../../../shared/blog-restore";
+import { instagramPublishInput } from "../../../shared/instagram-publish";
 import { blogPublishCliInput } from "../../../shared/blog-publication";
 import { blogCommentCreate, blogCommentDelete, blogCommentList, blogCommentUpdate } from "../../../shared/blog-comments";
 import {
@@ -173,6 +174,12 @@ export const toolDefinitions = {
     readOnly: false,
   },
 
+  reels_publish_instagram: {
+    description: "Publish one reviewed Edits project through the local Mac UI. check validates inputs and permissions; now exports and shares once to Everyone; status only checks the receipt. Use now only for an explicitly authorized publication. If pending, use status.",
+    input: instagramPublishInput,
+    readOnly: false,
+    cliOnly: true,
+  },
   reels_publish_blog: {
     description: "Start a Herdr task to publish one project's saved manuscript on Naver through Aside. Use only with explicit authorization for the selected project and mode. Set mode now for immediate publication or scheduled with scheduledAt in Korean time (+09:00). An overdue existing booking only triggers verification. The response identifies the Herdr task. Read the task's verified result before claiming publication or booking, and do not retry an uncertain launch.",
     input: blogPublishCliInput,

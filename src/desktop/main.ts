@@ -1,9 +1,11 @@
+import { instagramCode } from "../shared/instagram-insights";
 import { blogPublishWebhook } from "./blog-publish-webhook";
 import { progressSnapshot } from "../shared/project-progress";
 import { blogBookingChecker } from "./scheduled-blog-publications";
 import { AnalysisSelection } from "./analysis-selection";
 import { EditsAutomation } from "../features/edits-automation";
 import { EditsNativeClient } from "./edits-native";
+import { publishInstagram } from "./instagram-publish";
 import { EditsFinalShare } from "./edits-final-share";
 import { EditsShareSession } from "./edits-share-session";
 import { constants as fsConstants, watch as watchFiles } from "node:fs";
@@ -856,6 +858,7 @@ async function awaitReady() {
   let runEpisodeTranscriptionForAgent:
     | import("../shared/transcription").TranscriptionPort["transcribeEpisode"]
     | undefined;
+  let instagramPublisher: ((input: import("../shared/instagram-publish").InstagramPublishInput) => Promise<unknown>) | undefined;
   if (!fixture && process.platform === "darwin") {
     let transcribingEpisode = false;
     // QA only (`tests/electron/episode-api-transcript.spec.ts`): the file holds what OpenAI
@@ -985,6 +988,17 @@ async function awaitReady() {
     const session = new EditsShareSession(powerMonitor);
     const share = new EditsFinalShare(root, editsNative,
       async (id) => (await store.load()).projects.find((project) => project.id === id), session);
+    instagramPublisher = input => shutdown.track(async () => {
+      const result = await publishInstagram(input, share, edits,
+        async id => (await store.load()).projects.find(project => project.id === id));
+      if (!("url" in result) || !result.url || result.state !== "confirmed") return result;
+      // A delayed insights snapshot never invalidates an Edits publication receipt.
+      try {
+        const insights = input.mode === "now" ? await refreshInstagramInsights() : await instagramInsights.get();
+        const post = insights.snapshot?.media.find(item => instagramCode(item.permalink) === instagramCode(result.url!));
+        return { ...result, permalink: post?.permalink ?? result.url, publishedAt: post?.publishedAt ?? null };
+      } catch { return { ...result, permalink: result.url, publishedAt: null }; }
+    });
     const textArgument = (value: unknown) => {
       if (typeof value !== "string" || !value || value.length > 256) throw new Error("Invalid Edits Share argument");
       return value;
@@ -1680,6 +1694,7 @@ async function awaitReady() {
   app.on("second-instance", showWindow);
   if (!fixture) {
     const agent = await connectAgent(root, {
+      publishInstagram: instagramPublisher,
       edits: { request: (name, input) => shutdown.track(() => edits.request(name, input)) },
       coverPreferences,
       planning,
