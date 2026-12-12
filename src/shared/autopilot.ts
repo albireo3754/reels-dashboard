@@ -927,7 +927,7 @@ export const inActiveHours = (config: AutopilotConfig, now: Date) => {
 export const afterOffWork = (config: AutopilotConfig, now: Date) => seoulClock(now) >= config.offWorkAt;
 
 export type TickResult =
-  | "disabled" | "paused" | "outside_hours" | "state_unreadable" | "freshness" | "busy"
+  | "disabled" | "paused" | "outside_hours" | "state_unreadable" | "freshness" | "busy" | "refresh_only"
   | "queue_full" | "unchanged" | "no_candidates" | "no_slots" | "admitted" | "spawn_failed";
 export interface TickInput {
   state: AutopilotState;
