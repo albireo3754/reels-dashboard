@@ -54,7 +54,8 @@ export interface AutopilotDeps {
    */
   linear?: { runner: SecurityRunner; fetch: FetchLike };
 }
-export type PlanningRefresh = { ok: true; refreshed: boolean; summary?: Record<string, unknown> } | { ok: false; reason: string; detail?: string };
+/** `checked`: this call read Linear and it answered; a young copy is not read and leaves it false. */
+export type PlanningRefresh = { ok: true; refreshed: boolean; checked?: boolean; summary?: Record<string, unknown> } | { ok: false; reason: string; detail?: string };
 export type CommandScope = { readOnly?: boolean; inFlight?: ErrorDetails };
 export type CommandResult = { data: unknown };
 
@@ -181,6 +182,8 @@ export async function tick(ctx: AutopilotContext, options: TickOptions, deps: Au
   const store = storeOf(ctx, deps, clock);
   const { dryRun, refreshOnly = false } = options;
   let refreshInfo: Record<string, unknown> | undefined;
+  // True only when this tick read Linear and it answered: only then is an earlier Linear failure known to be past.
+  let linearChecked = false;
   const out = (result: TickResult, reason: string, extra: Record<string, unknown> = {}) => ({
     result, reason, dryRun, modelCalls: 0, admitted: 0, admittedKeys: [] as string[], ...(refreshInfo ? { refresh: refreshInfo } : {}), ...extra,
   });
@@ -222,15 +225,18 @@ export async function tick(ctx: AutopilotContext, options: TickOptions, deps: Au
     if (!refreshed.ok)
       return skip("freshness", `Linear 갱신에 실패해 자동 실행을 시작하지 않았어요: ${refreshed.reason}${refreshed.detail ? ` (${refreshed.detail})` : ""}`, { refresh: refreshed });
     if (refreshed.refreshed) refreshInfo = { refreshed: true, ...refreshed.summary };
+    linearChecked = refreshed.checked ?? refreshed.refreshed;
   }
   // A refresh-only tick ends here unless today.md is due: it never reads the queue for work.
   const refreshed = async (extra: Record<string, unknown> = {}) => {
     const reason = dryRun ? "갱신 전용 tick이에요. dry-run이라 Linear·today.md도 갱신하지 않았어요." : "갱신 전용 tick이라 작업을 예약하지 않았어요.";
-    // The work tick's last decision stays in lastTick; only a Linear failure that this refresh just got past is replaced.
-    if (!dryRun) await store.withLock(async () => {
+    // The work tick's last decision stays in lastTick. A freshness failure is replaced only when this tick read Linear
+    // and it answered: a young copy is not read, so a failure such as linear_auth_invalid from the work tick's
+    // recheck stays on the card until Linear is actually read again.
+    if (!dryRun && linearChecked) await store.withLock(async () => {
       const current = await store.readState();
       if (current.lastTick?.result !== "freshness") return;
-      await store.writeState({ ...current, lastTick: { at: now.toISOString(), ...(current.lastTick.fingerprint ? { fingerprint: current.lastTick.fingerprint } : {}), result: "refresh_only", reason } });
+      await store.writeState({ ...current, lastTick: { at: now.toISOString(), ...(current.lastTick.fingerprint ? { fingerprint: current.lastTick.fingerprint } : {}), result: "refresh_only", reason: "Linear 갱신에 성공했어요. 작업 예약은 다음 작업 tick이 정해요." } });
     }).catch(() => {});
     return out("refresh_only", reason, extra);
   };
@@ -393,10 +399,10 @@ export function linearRefreshHook(ctx: AutopilotContext, deps: AutopilotDeps): N
   return async ({ now, staleAfterMinutes }) => {
     const planning = await new PlanningStore(ctx.root).get();
     const syncedAt = planning.linear ? Date.parse(planning.linear.syncedAt) : Number.NEGATIVE_INFINITY;
-    if (now.getTime() - syncedAt < (staleAfterMinutes * 60_000) / 2) return { ok: true, refreshed: false };
+    if (now.getTime() - syncedAt < (staleAfterMinutes * 60_000) / 2) return { ok: true, refreshed: false, checked: false };
     const result = await refreshLinear(ctx.root, await readLinearSettings(ctx, deps), linearDepsOf(deps), { dryRun: false });
     if (!result.ok) return { ok: false, reason: result.reason, detail: [result.detail, linearFailureHint[result.reason]].filter(Boolean).join(" — ") };
-    return { ok: true, refreshed: result.saved, summary: { ...result.summary } };
+    return { ok: true, refreshed: result.saved, checked: true, summary: { ...result.summary } };
   };
 }
 

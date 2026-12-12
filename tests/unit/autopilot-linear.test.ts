@@ -561,6 +561,25 @@ test("L9e. --refresh-only keeps disabled, pause and dry-run, records a failed re
   assert.equal(fixed.launches.length, 0); assert.equal(fixed.models.length, 0);
 });
 
+test("L9f. --refresh-only keeps a Linear failure on the card when the copy is young and Linear was not read", async t => {
+  // A work tick's recheck failed with linear_auth_invalid while the copy was still young. The refresh-only tick that
+  // follows does not read Linear for a young copy, so it has not seen the key work and must not clear the failure.
+  const night = new Date("2026-11-16T12:00:00Z");
+  const root = await makeRoot(t);
+  await writeConfig(root, { linear: settings });
+  await seedCopy(root, new Date(night.getTime() - 10 * 60_000).toISOString());
+  const store = new AutopilotStore(root);
+  const failure = { at: new Date(night.getTime() - 20 * 60_000).toISOString(), result: "freshness", reason: "예약 직전 Linear 재확인에 실패했어요: linear_auth_invalid" };
+  await store.writeState({ ...await store.readState(), todayDate: "2026-11-16", lastTick: failure });
+  const api = fakeApi({ open: [candidates(2)], closed: [[]] });
+  const f = fakeDeps(api, fakeKeychain(), { at: night });
+  const result = await tick(context(root), { dryRun: false, refreshOnly: true, now: night }, f.deps);
+  assert.equal(result.result, "refresh_only");
+  assert.equal(api.calls.length + api.orgCalls.length, 0, "a young copy is not read");
+  assert.deepEqual((await store.readState()).lastTick, failure, "the Linear failure stays until Linear is read again");
+  assert.equal(f.launches.length, 0); assert.equal(f.models.length, 0);
+});
+
 test("L10. a refresh with the same content only moves syncedAt: the next tick is unchanged and starts nothing", async t => {
   const root = await makeRoot(t);
   await writeConfig(root, { linear: { teamKey: "P", workspaceUrlKey: "example-ws" } });
