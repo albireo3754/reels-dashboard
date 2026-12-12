@@ -74,7 +74,13 @@ export async function publishInstagram(input: InstagramPublishInput, share: Edit
     if (!witness || active.project?.id.toLowerCase() !== editsProjectId!.toLowerCase())
       return { state: "blocked", reason: "wrong-timeline" };
     const before = new Set(await exportsList(local.exportDirectory));
-    const windowKey = await share.prepare(witness.id, account, cover);
+    // Only a rehearsal may fall back to the first frame when the chooser cannot verify the cover.
+    const prepared = await share.prepare(witness.id, account, cover, Boolean(input.dryRun));
+    const windowKey = prepared.windowKey;
+    const coverUsed = {
+      cover: prepared.cover === "file" ? cover! : "first-frame",
+      ...(prepared.coverFallbackReason ? { coverFallbackReason: prepared.coverFallbackReason } : {}),
+    };
     const files = (await exportsList(local.exportDirectory)).filter(f => !before.has(f) && /\.mp4$/i.test(f));
     if (files.length !== 1) return { state: "blocked", reason: "ambiguous-export" };
     const exportPath = path.join(local.exportDirectory, files[0]);
@@ -82,7 +88,7 @@ export async function publishInstagram(input: InstagramPublishInput, share: Edit
     if (JSON.stringify(await lookup(projectId)) !== JSON.stringify(project)) return { state: "blocked", reason: "card-changed" };
     if (input.dryRun) {
       const review = await share.rehearse(projectId, windowKey, account, caption);
-      return { ...review, exportPath, cover: cover ?? "first-frame", sharePressed: false };
+      return { ...review, exportPath, ...coverUsed, sharePressed: false };
     }
     let preview = await share.preview(projectId, windowKey);
     if (preview.state !== "ready") return preview;
@@ -92,7 +98,7 @@ export async function publishInstagram(input: InstagramPublishInput, share: Edit
     if (!preview.everyone || acct(preview.account) !== account || preview.caption !== caption)
       return { state: "blocked", reason: "share-fields-changed" };
     const result = await share.confirm(projectId, preview.token);
-    return { ...result, exportPath, cover: cover ?? "first-frame" };
+    return { ...result, exportPath, ...coverUsed };
   } finally {
     await local.lock("release", "--owner", owner);
   }

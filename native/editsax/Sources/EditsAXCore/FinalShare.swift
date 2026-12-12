@@ -3,26 +3,49 @@ import Foundation
 
 @MainActor public protocol FinalShareBackend: AccessibilityBackend {
     func preparationIdentifier(_ element: Element) throws -> String
+    func preparationRole(_ element: Element) throws -> String
     func finalShareWindow(pid: Int32) throws -> Element?
     func finalShareOwns(pid: Int32, element: Element) -> Bool
     func finalShareWindowIdentity(pid: Int32, window: Element) throws -> (id: UInt32, launch: Date)
     func finalShareScreenshot(pid: Int32, window: Element) async throws -> Screenshot
     func finalShareLink(_ element: Element) throws -> String?
     func finalShareOnConsole() -> Bool
+    /// The current console session has finished login and carries no CGSSessionScreenIsLocked key.
+    /// macOS adds that key only while the screen is locked; this is never treated as proof for Share.
+    func finalShareLockKeyAbsent() -> Bool
+    /// The element belongs to Edits or to the system Open panel service that hosts Edits' file chooser.
+    func finalSharePanelOwns(pid: Int32, element: Element) -> Bool
+    /// The real file path behind an Open panel item's AXURL (a file reference URL), symlinks resolved.
+    func finalShareFilePath(_ element: Element) throws -> String?
+    func finalShareSelected(_ list: Element) throws -> [Element]
+    func finalShareSelect(_ item: Element, in list: Element) throws
 }
 
 public extension FinalShareBackend {
+    func preparationRole(_ element: Element) throws -> String { try attributes(element).role }
     func preparationIdentifier(_ element: Element) throws -> String { try attributes(element).identifier }
 }
 
 @MainActor public struct FinalShare<B: FinalShareBackend> {
     private let backend: B
-    public init(backend: B) { self.backend = backend }
+    private let inferredUnlock: Bool
+    public init(backend: B) { self.init(backend: backend, inferredUnlock: false) }
+    private init(backend: B, inferredUnlock: Bool) { self.backend = backend; self.inferredUnlock = inferredUnlock }
+
+    /// Operations that stop before Share. Only these may accept an unlocked session inferred from the
+    /// absent lock key. final-share-confirm and final-share-recheck keep the explicit proof.
+    static var inferredUnlockOperations: Set<String> { ["final-share-prepare", "final-share-preview", "final-share-caption"] }
 
     public func execute(_ request: Wire.Request, pollSeconds: Double = 45,
                         observation: (String) -> Bool?) async throws -> JSON {
+        let scoped = FinalShare(backend: backend, inferredUnlock: Self.inferredUnlockOperations.contains(request.operation))
+        return try await scoped.run(request, pollSeconds: pollSeconds, observation: observation)
+    }
+
+    private func run(_ request: Wire.Request, pollSeconds: Double,
+                     observation: (String) -> Bool?) async throws -> JSON {
         if request.operation == "final-share-prepare" {
-            let args = try Arguments(request.args, allowed: ["lease", "witness", "cover", "account"])
+            let args = try Arguments(request.args, allowed: ["lease", "witness", "cover", "account", "coverFallback"])
             let lease = try args.string("lease")!
             let pid = try requireSession(lease, observation)
             return try await withoutActuallyEscaping(observation) { observe in
@@ -31,9 +54,12 @@ public extension FinalShareBackend {
                         throw AXFailure("FINAL_SHARE_CHANGED", "Edits process changed")
                     }
                 }
-                let window = try await prepare.run(witness: args.string("witness")!, cover: args.string("cover", required: false),
-                                                   account: args.string("account")!)
-                return .object(["windowKey": .string(try windowIdentity(pid: pid, window: window).key)])
+                let result = try await prepare.run(witness: args.string("witness")!, cover: args.string("cover", required: false),
+                                                   account: args.string("account")!, coverFallback: args.bool("coverFallback"))
+                var reply: [String: JSON] = ["windowKey": .string(try windowIdentity(pid: pid, window: result.window).key),
+                                             "cover": .string(result.cover)]
+                if let reason = result.coverFallbackReason { reply["coverFallbackReason"] = .string(reason) }
+                return .object(reply)
             }
         }
         if request.operation == "final-share-recheck" {
@@ -209,7 +235,8 @@ public extension FinalShareBackend {
         let status = try backend.status()
         guard status.screenLocked != .locked else { throw AXFailure("FINAL_SHARE_LOCKED", "Screen is locked") }
         guard backend.finalShareOnConsole(), let observedUnlock = observe(lease),
-              status.screenLocked == .unlocked || observedUnlock else {
+              status.screenLocked == .unlocked || observedUnlock ||
+                (inferredUnlock && status.screenLocked == .unknown && backend.finalShareLockKeyAbsent()) else {
             throw AXFailure("FINAL_SHARE_SESSION_UNKNOWN", "An active and unlocked console session could not be confirmed")
         }
         guard status.trusted && (!needsPreview || status.screenCaptureAllowed) else {

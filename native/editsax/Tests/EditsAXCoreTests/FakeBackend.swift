@@ -10,8 +10,14 @@ import Foundation
     var edges: [Int: [Int]] = [:]
     var focus: Int?
     var shareWindow: Int? = 2
+    var shareWindowFailures: [AXFailure] = []
     var shareWindowID: UInt32 = 99
     var shareOnConsole = true
+    var shareLockKeyAbsent = false
+    var panelElements = Set<Int>()
+    var filePaths: [Int: String] = [:]
+    var selectedChildren: [Int: [Int]] = [:]
+    var selectHook: ((Int, Int) -> Void)?
     var foreignShareElements = Set<Int>()
     var shareImage = "before"
     var captureHook: (() -> Void)?
@@ -106,7 +112,10 @@ import Foundation
         calls.append("screenshot:\(pid)")
         return Screenshot(image: "data:image/png;base64,synthetic", width: 100, height: 80, windowId: 99)
     }
-    func finalShareWindow(pid: Int32) throws -> Int? { shareWindow }
+    func finalShareWindow(pid: Int32) throws -> Int? {
+        if !shareWindowFailures.isEmpty { throw shareWindowFailures.removeFirst() }
+        return shareWindow
+    }
     func finalShareOwns(pid: Int32, element: Int) -> Bool { !foreignShareElements.contains(element) }
     func finalShareWindowIdentity(pid: Int32, window: Int) throws -> (id: UInt32, launch: Date) {
         (shareWindowID, Date(timeIntervalSinceReferenceDate: 23))
@@ -116,7 +125,22 @@ import Foundation
         return Screenshot(image: "data:image/png;base64," + shareImage, width: 100, height: 80, windowId: shareWindowID)
     }
     func finalShareOnConsole() -> Bool { shareOnConsole }
+    func finalShareLockKeyAbsent() -> Bool { shareLockKeyAbsent }
     func finalShareLink(_ element: Int) throws -> String? { nil }
+    func preparationRole(_ element: Int) throws -> String {
+        guard let value = metadata[element]?.role else { throw AXFailure("AX_TARGET_NOT_FOUND", "Missing fixture") }
+        return value
+    }
+    func finalSharePanelOwns(pid: Int32, element: Int) -> Bool {
+        !foreignShareElements.contains(element) || panelElements.contains(element)
+    }
+    func finalShareFilePath(_ element: Int) throws -> String? { filePaths[element] }
+    func finalShareSelected(_ list: Int) throws -> [Int] { selectedChildren[list] ?? [] }
+    func finalShareSelect(_ item: Int, in list: Int) throws {
+        calls.append("select:\(item)")
+        selectedChildren[list] = [item]
+        selectHook?(item, list)
+    }
 
     func target(_ element: Int) throws -> JSON {
         let capture = try TreeReader(backend: self, budget: RequestBudget()).capture(pid: 42)

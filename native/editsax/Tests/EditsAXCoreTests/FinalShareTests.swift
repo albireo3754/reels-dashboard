@@ -266,6 +266,45 @@ import Testing
         #expect(b.calls.isEmpty)
     }
 
+    /// 2026-12-12: an unlocked Mac reported no CGSSessionScreenIsLocked key, so the strict state stayed
+    /// unknown and the rehearsal never reached the share window. Only pre-Share steps may infer unlock.
+    @Test func absentLockKeyUnblocksPreShareStepsButNeverShare() async throws {
+        let b = fixture()
+        b.appStatus.screenLocked = .unknown
+        b.shareLockKeyAbsent = true
+        let approved = try await preview(b)
+        let applied = try await apply(b, approved, caption: .string("New"))
+        #expect(applied["caption"] == .string("New"))
+        let refreshed = try await preview(b)
+        await expectFailure("FINAL_SHARE_SESSION_UNKNOWN") { _ = try await confirm(b, refreshed) }
+        let recheck = try syntheticRequest("final-share-recheck", ["lease": .string("synthetic"), "windowKey": refreshed["windowKey"]!])
+        await expectFailure("FINAL_SHARE_SESSION_UNKNOWN") {
+            _ = try await FinalShare(backend: b).execute(recheck) { _ in false }
+        }
+        #expect(!b.calls.contains(where: { $0.hasPrefix("perform:") }))
+    }
+
+    @Test(arguments: ["locked", "keyPresent", "offConsole", "noLease"])
+    func inferredUnlockNeverOverridesLockOrMissingEvidence(_ reason: String) async throws {
+        let b = fixture()
+        b.appStatus.screenLocked = .unknown
+        b.shareLockKeyAbsent = true
+        var lease: Bool? = false
+        let code: String
+        switch reason {
+        case "locked": b.appStatus.screenLocked = .locked; code = "FINAL_SHARE_LOCKED"
+        case "keyPresent": b.shareLockKeyAbsent = false; code = "FINAL_SHARE_SESSION_UNKNOWN"
+        case "offConsole": b.shareOnConsole = false; code = "FINAL_SHARE_SESSION_UNKNOWN"
+        default: lease = nil; code = "FINAL_SHARE_SESSION_UNKNOWN"
+        }
+        await expectFailure(code) { _ = try await preview(b, observed: lease) }
+        #expect(b.calls.isEmpty)
+    }
+
+    @Test func onlyStepsBeforeShareMayInferUnlock() {
+        #expect(FinalShare<FakeBackend>.inferredUnlockOperations == ["final-share-prepare", "final-share-preview", "final-share-caption"])
+    }
+
     @Test func lostDispatchAndSuccessWithoutPermalinkStayPending() async throws {
         let b = fixture()
         let approved = try await preview(b)

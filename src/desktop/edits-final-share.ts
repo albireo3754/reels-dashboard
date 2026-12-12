@@ -23,6 +23,11 @@ const nativePreview = z.object({
   account: z.string().min(1).max(300),
   caption: z.string().max(1_048_576),
 });
+const preparedShare = z.object({
+  windowKey: digest,
+  cover: z.enum(["file", "first-frame"]),
+  coverFallbackReason: z.string().max(500).optional(),
+});
 const confirmedReceipt = z.object({ state: z.literal("confirmed"), url: permalink });
 const outcome = z.discriminatedUnion("state", [
   z.object({ state: z.literal("pending") }),
@@ -69,11 +74,12 @@ export class EditsFinalShare {
     return previous && outcome.parse(previous);
   }
 
-  async prepare(witness: string, account: string, cover?: string): Promise<string> {
+  /** coverFallback lets a rehearsal continue with the first frame when the chooser cannot verify the cover. */
+  async prepare(witness: string, account: string, cover?: string, coverFallback = false) {
     const lease = this.session.watch();
     try {
-      const result = await this.native.invoke("final-share-prepare", { witness, account, cover, lease: lease.file });
-      return digest.parse(result.windowKey);
+      const result = await this.native.invoke("final-share-prepare", { witness, account, cover, coverFallback, lease: lease.file });
+      return preparedShare.parse(result);
     } finally {
       lease.close();
     }
