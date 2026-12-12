@@ -111,7 +111,7 @@ test("waking from sleep ticks at once and catches up", async (t) => {
 });
 
 test("while a run is running the next occurrence is skipped", async (t) => {
-  const { make, set } = await setup(t, exampleSchedule({ trigger: { type: "cron", expr: "* * * * *", timezone: "Asia/Seoul" }, limits: { timeoutMinutes: 45, maxRunsPerDay: 24 } }));
+  const { make, set } = await setup(t, exampleSchedule({ trigger: { type: "cron", expr: "* * * * *", timezone: "Asia/Seoul" } }));
   const runner = new FakeRunner();
   const scheduler = make(runner);
   set("2026-11-25T09:00:30Z");
@@ -147,56 +147,87 @@ test("timeout stops the run and records failed/timeout", async (t) => {
   assert.match(notices.at(-1)!.title, /실패/);
 });
 
-test("preflight failure waits, rechecks every 10 minutes, notifies once and ends blocked", async (t) => {
-  const { make, set, notices } = await setup(t);
-  const runner = new FakeRunner(ok);
-  runner.preflightFailure = "host-disconnected";
-  const scheduler = make(runner);
-  await scheduler.tick();
-  set("2026-11-25T09:10:20Z");
-  await scheduler.tick();
-  assert.deepEqual(scheduler.db.list({ limit: 1 }).map((r) => [r.status, r.reason]), [["pending", "host-disconnected"]]);
-  set("2026-11-25T09:15:00Z");
-  await scheduler.tick();
-  assert.equal(runner.preflights, 1);
-  set("2026-11-25T09:21:00Z");
-  await scheduler.tick();
-  assert.equal(runner.preflights, 2);
-  assert.equal(notices.length, 1);
-  set("2026-11-25T14:11:00Z"); // past the 23:10 KST deadline
-  await scheduler.tick();
-  assert.equal(runner.starts.length, 0);
-  assert.deepEqual(scheduler.db.list({ limit: 1 }).map((r) => [r.status, r.reason]), [["blocked", "host-disconnected"]]);
-  assert.equal(notices.length, 2);
-  assert.match(notices[1].title, /막힘/);
-  assert.doesNotMatch(JSON.stringify(notices), /example-blog/);
-});
-
-test("a manual run uses up the day: the 18:10 run is skipped with daily-limit", async (t) => {
+test("a manual run does not use up the day: a second manual run and the 18:10 run both start", async (t) => {
   const { make, set } = await setup(t);
   const runner = new FakeRunner(ok);
   const scheduler = make(runner);
   await scheduler.tick();
-  const { runId } = await scheduler.runNow({ id: "example-loop" });
+  const first = await scheduler.runNow({ id: "example-loop" });
   await scheduler.tick();
   await scheduler.idle();
-  assert.equal(scheduler.db.get(runId)?.status, "ok");
-  await assert.rejects(scheduler.runNow({ id: "example-loop" }), /DAILY_LIMIT/);
+  set("2026-11-25T03:30:00Z");
+  const second = await scheduler.runNow({ id: "example-loop" });
+  await scheduler.tick();
+  await scheduler.idle();
+  assert.deepEqual([scheduler.db.get(first.runId)?.status, scheduler.db.get(second.runId)?.status], ["ok", "ok"]);
   set("2026-11-25T09:10:20Z");
   await scheduler.tick();
-  assert.equal(runner.starts.length, 1);
-  assert.deepEqual(scheduler.db.list({ limit: 1 }).map((r) => [r.trigger, r.status, r.reason]), [["cron", "skipped", "daily-limit"]]);
+  await scheduler.idle();
+  assert.equal(runner.starts.length, 3);
+  assert.deepEqual(scheduler.db.list({ limit: 1 }).map((r) => [r.trigger, r.status]), [["cron", "ok"]]);
 });
 
-test("run now while running is ALREADY_RUNNING", async (t) => {
-  const { make } = await setup(t, exampleSchedule({ limits: { timeoutMinutes: 45, maxRunsPerDay: 3 } }));
+test("run now while running is queued and then closed by claim as skipped/already-running", async (t) => {
+  const { make } = await setup(t);
   const runner = new FakeRunner();
   const scheduler = make(runner);
   await scheduler.runNow({ id: "example-loop" });
   await scheduler.tick();
-  await assert.rejects(scheduler.runNow({ id: "example-loop" }), /ALREADY_RUNNING/);
+  const { runId } = await scheduler.runNow({ id: "example-loop" });
+  await scheduler.tick();
+  assert.equal(runner.starts.length, 1);
+  assert.deepEqual([scheduler.db.get(runId)?.status, scheduler.db.get(runId)?.reason], ["skipped", "already-running"]);
   runner.handles[0].finish(ok());
   await scheduler.idle();
+});
+
+test("a pending run while another schedule holds the aside lock stays pending, then starts", async (t) => {
+  const { make, set, live, root } = await setup(t);
+  const runner = new FakeRunner(ok);
+  const scheduler = make(runner);
+  set("2026-11-25T09:30:00Z");
+  const db = new SchedulerDb(root);
+  t.after(() => db.close());
+  live.add(4000); // another live app instance runs another schedule with the aside lock
+  db.db
+    .prepare(
+      `INSERT INTO runs(run_id, schedule_id, occurrence_key, trigger, scheduled_at, deadline_at, status, lock_key, host_pid, host_pid_started, created_at, started_at)
+       VALUES('r_other', 'other-loop', 'manual:r_other', 'manual', ?, ?, 'running', 'aside', 4000, 'start-4000', ?, ?)`,
+    )
+    .run("2026-11-25T09:25:00Z", "2026-11-25T09:35:00Z", "2026-11-25T09:25:00Z", "2026-11-25T09:25:00Z");
+  const { runId } = await scheduler.runNow({ id: "example-loop" });
+  await scheduler.tick();
+  assert.equal(runner.starts.length, 0);
+  assert.deepEqual([scheduler.db.get(runId)?.status, scheduler.db.get(runId)?.reason], ["pending", null]);
+  db.finish("r_other", { status: "ok" }, new Date("2026-11-25T09:31:00Z"));
+  set("2026-11-25T09:31:00Z");
+  await scheduler.tick();
+  await scheduler.idle();
+  assert.equal(runner.starts.length, 1);
+  assert.equal(scheduler.db.get(runId)?.status, "ok");
+});
+
+test("a pending run that never got the aside lock ends missed/deadline without a notice", async (t) => {
+  const { make, set, live, root, notices } = await setup(t);
+  const runner = new FakeRunner(ok);
+  const scheduler = make(runner);
+  set("2026-11-25T09:30:00Z");
+  const db = new SchedulerDb(root);
+  t.after(() => db.close());
+  live.add(4000);
+  db.db
+    .prepare(
+      `INSERT INTO runs(run_id, schedule_id, occurrence_key, trigger, scheduled_at, deadline_at, status, lock_key, host_pid, host_pid_started, created_at, started_at)
+       VALUES('r_other', 'other-loop', 'manual:r_other', 'manual', ?, ?, 'running', 'aside', 4000, 'start-4000', ?, ?)`,
+    )
+    .run("2026-11-25T09:25:00Z", "2026-11-25T09:35:00Z", "2026-11-25T09:25:00Z", "2026-11-25T09:25:00Z");
+  const { runId } = await scheduler.runNow({ id: "example-loop" });
+  await scheduler.tick();
+  set("2026-11-25T09:41:00Z"); // past the 10-minute manual deadline
+  await scheduler.tick();
+  assert.equal(runner.starts.length, 0);
+  assert.deepEqual([scheduler.db.get(runId)?.status, scheduler.db.get(runId)?.reason], ["missed", "deadline"]);
+  assert.equal(notices.length, 0);
 });
 
 test("a captcha stop pauses the schedule; the next day has no run", async (t) => {
@@ -311,7 +342,7 @@ test("set_schedule rejects executable paths and path pieces in skill, and needs 
   const created = (await scheduler.setSchedule({ id: "example-loop", action: { skill: "example-skill", params: { maxVisit: 2 } } })) as { schedule: Schedule; nextRunAt: string };
   assert.deepEqual(created.schedule.trigger, { type: "cron", expr: "10 18 * * *", timezone: "Asia/Seoul" });
   assert.deepEqual(created.schedule.misfire, { catchUpWithinMinutes: 300 });
-  assert.deepEqual(created.schedule.limits, { timeoutMinutes: 45, maxRunsPerDay: 1 });
+  assert.deepEqual(created.schedule.limits, { timeoutMinutes: 45 });
   assert.equal(created.nextRunAt, "2026-11-25T09:10:00.000Z");
   const changed = (await scheduler.setSchedule({ id: "example-loop", trigger: { expr: "30 18 * * *" }, action: { hostProfile: "abc-123" } })) as { schedule: Schedule };
   assert.equal(changed.schedule.trigger.expr, "30 18 * * *");
@@ -335,60 +366,24 @@ test("a trigger change restarts catch-up at now instead of replaying", async (t)
   assert.equal(runner.starts.length, 0);
 });
 
+test("an old definition with limits.maxRunsPerDay still parses, and the field limits nothing", async (t) => {
+  const { make, set } = await setup(t, exampleSchedule({ trigger: { type: "cron", expr: "*/20 * * * *", timezone: "Asia/Seoul" }, limits: { timeoutMinutes: 45, maxRunsPerDay: 1 } }));
+  const runner = new FakeRunner(ok);
+  const scheduler = make(runner);
+  for (const iso of ["2026-11-25T02:55:00Z", "2026-11-25T03:00:30Z", "2026-11-25T03:20:30Z", "2026-11-25T03:40:30Z"]) {
+    set(iso);
+    await scheduler.tick();
+    await scheduler.idle();
+  }
+  assert.equal(runner.starts.length, 3, "every cron time runs");
+  assert.ok(setScheduleInput.safeParse({ id: "example-loop", limits: { maxRunsPerDay: 3 } }).success);
+});
+
 test("the repository example is a valid set_schedule input with public values only", async () => {
   const raw = await readFile("automation/scheduler/blog-neighbor-loop.example.json", "utf8");
   const input = setScheduleInput.parse(JSON.parse(raw));
   assert.equal(input.trigger?.expr, "10 18 * * *");
   assert.equal(input.action?.params?.expectedBlogId, "example-blog");
-});
-
-/** A runner whose preflight waits until the test opens the gate. */
-class GatedRunner extends FakeRunner {
-  private open!: () => void;
-  private gate = new Promise<void>((resolve) => (this.open = resolve));
-  private enter!: () => void;
-  entered = new Promise<void>((resolve) => (this.enter = resolve));
-  release() {
-    this.open();
-  }
-  override async preflight() {
-    this.enter();
-    await this.gate;
-    return super.preflight();
-  }
-}
-
-test("quitting while the preflight runs starts nothing and leaves the occurrence pending", async (t) => {
-  const { make, set, root } = await setup(t);
-  const runner = new GatedRunner(ok);
-  const scheduler = make(runner);
-  set("2026-11-25T09:10:30Z");
-  const run = scheduler.db.insertManual("example-loop", new Date("2026-11-25T09:10:30Z"), new Date("2026-11-25T09:20:30Z"));
-  const ticking = scheduler.tick();
-  await runner.entered;
-  const disposing = scheduler.dispose();
-  runner.release();
-  await Promise.all([ticking, disposing]);
-  assert.equal(runner.starts.length, 0, "no aside process after the quit began");
-  const db = new SchedulerDb(root);
-  t.after(() => db.close());
-  assert.deepEqual([db.get(run)?.status, db.get(run)?.started_at], ["pending", null]);
-});
-
-test("pausing while the preflight runs closes the occurrence instead of starting it", async (t) => {
-  const { make, set } = await setup(t);
-  const runner = new GatedRunner(ok);
-  const scheduler = make(runner);
-  await scheduler.tick();
-  set("2026-11-25T09:10:20Z");
-  const ticking = scheduler.tick();
-  await runner.entered;
-  await scheduler.setSchedule({ id: "example-loop", enabled: false });
-  runner.release();
-  await ticking;
-  await scheduler.idle();
-  assert.equal(runner.starts.length, 0);
-  assert.deepEqual(scheduler.db.list({ limit: 5 }).map((r) => [r.trigger, r.status, r.reason]), [["cron", "skipped", "disabled"]]);
 });
 
 test("a catch-up after midnight belongs to its own day and does not use up the next day's run", async (t) => {
@@ -482,21 +477,31 @@ test("an unreadable schedules.json at start leaves pending runs pending until it
 });
 
 test("a newer occurrence supersedes an older one still pending", async (t) => {
-  const hourly = exampleSchedule({ trigger: { type: "cron", expr: "0 * * * *", timezone: "Asia/Seoul" }, limits: { timeoutMinutes: 45, maxRunsPerDay: 24 } });
-  const { make, set } = await setup(t, hourly);
+  const hourly = exampleSchedule({ trigger: { type: "cron", expr: "0 * * * *", timezone: "Asia/Seoul" } });
+  const { make, set, live, root } = await setup(t, hourly);
   const runner = new FakeRunner(ok);
   const scheduler = make(runner);
   set("2026-11-25T08:30:00Z");
   await scheduler.tick();
-  runner.preflightFailure = "host-disconnected";
-  set("2026-11-25T09:00:30Z"); // 18:00 KST, the host is not connected
+  // 18:00 KST: another instance's aside run holds the lock, so the occurrence waits pending.
+  const db = new SchedulerDb(root);
+  t.after(() => db.close());
+  live.add(4000);
+  db.db
+    .prepare(
+      `INSERT INTO runs(run_id, schedule_id, occurrence_key, trigger, scheduled_at, deadline_at, status, lock_key, host_pid, host_pid_started, created_at, started_at)
+       VALUES('r_other', 'other-loop', 'manual:r_other', 'manual', ?, ?, 'running', 'aside', 4000, 'start-4000', ?, ?)`,
+    )
+    .run("2026-11-25T08:59:00Z", "2026-11-25T09:09:00Z", "2026-11-25T08:59:00Z", "2026-11-25T08:59:00Z");
+  set("2026-11-25T09:00:30Z");
   await scheduler.tick();
-  runner.preflightFailure = undefined;
+  assert.equal(runner.starts.length, 0);
+  db.finish("r_other", { status: "ok" }, new Date("2026-11-25T09:30:00Z"));
   set("2026-11-25T10:30:00Z"); // asleep until 19:30 KST
   await scheduler.wake();
   await scheduler.idle();
   assert.deepEqual(
-    scheduler.db.list({ limit: 5 }).map((r) => [r.scheduled_at, r.status, r.reason]),
+    scheduler.db.list({ scheduleId: "example-loop", limit: 5 }).map((r) => [r.scheduled_at, r.status, r.reason]),
     [
       ["2026-11-25T10:00:00.000Z", "ok", null],
       ["2026-11-25T09:00:00.000Z", "missed", "superseded"],
@@ -505,7 +510,7 @@ test("a newer occurrence supersedes an older one still pending", async (t) => {
 });
 
 test("lastRun is the last finished run even while a newer one is running", async (t) => {
-  const { make, set } = await setup(t, exampleSchedule({ limits: { timeoutMinutes: 45, maxRunsPerDay: 2 } }));
+  const { make, set } = await setup(t);
   const runner = new FakeRunner();
   const scheduler = make(runner);
   await scheduler.tick();
@@ -523,7 +528,7 @@ test("lastRun is the last finished run even while a newer one is running", async
 });
 
 test("a run that another instance's finish unblocks is never claimed and then dropped", async (t) => {
-  const { make, set } = await setup(t, exampleSchedule({ limits: { timeoutMinutes: 45, maxRunsPerDay: 3 } }));
+  const { make, set } = await setup(t);
   const runner = new FakeRunner(ok);
   const scheduler = make(runner);
   set("2026-11-25T09:30:00Z");

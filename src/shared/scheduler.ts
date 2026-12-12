@@ -48,8 +48,9 @@ export const misfireSchema = z.strictObject({
 });
 export const limitsSchema = z.strictObject({
   timeoutMinutes: z.number().int().min(1).max(120).default(DEFAULT_TIMEOUT_MINUTES),
-  maxRunsPerDay: z.number().int().min(1).max(24).default(1)
-    .describe("Started runs per calendar day in the schedule's timezone, manual runs included."),
+  /** Ignored since 2026-12-12: how often a schedule runs is its cron expression. Kept so existing schedules.json files still parse. */
+  maxRunsPerDay: z.number().int().min(1).max(24).optional()
+    .describe("Ignored: the cron expression decides how often the schedule runs. Accepted only so older definitions keep parsing."),
 });
 
 const paramKey = z.string().regex(/^[A-Za-z][A-Za-z0-9_]{0,39}$/);
@@ -79,7 +80,7 @@ export const scheduleSchema = z.strictObject({
   pausedReason: z.string().max(200).optional(),
   trigger: triggerSchema,
   misfire: misfireSchema.default({ catchUpWithinMinutes: DEFAULT_CATCH_UP_MINUTES }),
-  limits: limitsSchema.default({ timeoutMinutes: DEFAULT_TIMEOUT_MINUTES, maxRunsPerDay: 1 }),
+  limits: limitsSchema.default({ timeoutMinutes: DEFAULT_TIMEOUT_MINUTES }),
   action: actionSchema,
   createdAt: iso,
   updatedAt: iso,
@@ -106,7 +107,7 @@ export const runStatusSchema = z.enum([
 export type RunStatus = z.infer<typeof runStatusSchema>;
 export const runTriggerSchema = z.enum(["cron", "catchup", "manual"]);
 export type RunTrigger = z.infer<typeof runTriggerSchema>;
-/** Statuses that count as a started run for the daily limit. */
+/** Statuses that count as a started run for startedToday (get_schedules). */
 export const startedStatuses = ["running", "ok", "partial", "failed", "interrupted"] as const satisfies readonly RunStatus[];
 
 // ---- Tool inputs (MCP and `reels` CLI). Every object is strict, so an executable path or unknown key is rejected.
@@ -128,7 +129,7 @@ export const setScheduleInput = z.strictObject({
   limits: z
     .strictObject({
       timeoutMinutes: limitsSchema.shape.timeoutMinutes.removeDefault().optional(),
-      maxRunsPerDay: limitsSchema.shape.maxRunsPerDay.removeDefault().optional(),
+      maxRunsPerDay: limitsSchema.shape.maxRunsPerDay,
     })
     .optional(),
   action: z
@@ -159,7 +160,7 @@ export function mergeSchedule(current: Schedule | undefined, input: SetScheduleI
     enabled: true,
     trigger: { type: "cron", expr: DEFAULT_CRON, timezone: DEFAULT_TIMEZONE },
     misfire: { catchUpWithinMinutes: DEFAULT_CATCH_UP_MINUTES },
-    limits: { timeoutMinutes: DEFAULT_TIMEOUT_MINUTES, maxRunsPerDay: 1 },
+    limits: { timeoutMinutes: DEFAULT_TIMEOUT_MINUTES },
     action: { kind: "aside", skill: input.action!.skill!, params: {} },
     createdAt: stamp,
     updatedAt: stamp,

@@ -34,8 +34,7 @@ export interface ActionHandle {
   stop(): Promise<void>;
 }
 export interface ActionRunner {
-  /** A failure code when the run cannot start yet (nothing was done on the site). */
-  preflight(schedule: Schedule): Promise<string | undefined>;
+  /** Fails fast (throws, or a handle whose outcome is already decided) when the run cannot start. */
   start(context: { schedule: Schedule; run: RunRow; onSession(id: string): void; log(message: string): void }): Promise<ActionHandle>;
   stopSession(sessionId: string): Promise<void>;
   stopOrphan(pid: number, sessionId: string | null): Promise<void>;
@@ -56,7 +55,6 @@ export interface SchedulerOptions {
   log?: (message: string) => void;
   intervalMs?: number;
   startDelayMs?: number;
-  preflightRetryMs?: number;
 }
 
 /**
@@ -209,7 +207,7 @@ export class Scheduler {
     await this.reclaim();
     this.checkTimeouts(now);
     for (const schedule of schedules ?? []) this.planSchedule(schedule, now);
-    this.expire(now, byId);
+    this.expire(now);
     // Unreadable definitions are not an empty list: pending runs wait for the file to be fixed.
     if (schedules) await this.dispatch(byId);
     const today = dayIn(now, "UTC");
@@ -244,13 +242,11 @@ export class Scheduler {
     );
   }
 
-  /** pending past its deadline: blocked when its preflight kept failing, otherwise missed. */
-  private expire(now: Date, byId: Map<string, Schedule>) {
+  /** pending past its deadline (e.g. the aside lock was held until then): missed. */
+  private expire(now: Date) {
     for (const row of this.db.byStatus("pending")) {
       if (Date.parse(row.deadline_at) > now.getTime()) continue;
-      const blocked = !!row.preflight_failed_at;
-      if (!this.db.closePending(row.run_id, blocked ? "blocked" : "missed", blocked ? (row.reason ?? "preflight") : "deadline", now)) continue;
-      if (blocked) this.notifyRun(byId.get(row.schedule_id), "blocked", row.reason ?? "preflight");
+      this.db.closePending(row.run_id, "missed", "deadline", now);
     }
   }
 
@@ -261,41 +257,25 @@ export class Scheduler {
     return false;
   }
 
-  private claimOptions(schedule: Schedule, now: Date) {
-    return {
-      now,
-      timezone: schedule.trigger.timezone,
-      maxRunsPerDay: schedule.limits.maxRunsPerDay,
-      hostPid: this.hostPid,
-      hostPidStarted: this.hostPidStarted,
-    };
+  private claimOptions(now: Date) {
+    return { now, hostPid: this.hostPid, hostPidStarted: this.hostPidStarted };
   }
 
+  /**
+   * closeUnwanted → skipIfBlocked → claim → launch, with no await in between: whether a run may
+   * start is decided by the database (deadline, already-running, the aside lock), not by checks of
+   * the environment ahead of it. A run that cannot start fails fast in the runner instead.
+   */
   private async dispatch(byId: Map<string, Schedule>) {
     for (const row of this.db.byStatus("pending")) {
       if (this.disposed) return;
       const now = this.now();
       const schedule = byId.get(row.schedule_id);
       if (this.closeUnwanted(row, schedule, now) || !schedule) continue;
-      const retryMs = this.options.preflightRetryMs ?? 10 * 60_000;
-      if (row.preflight_failed_at && now.getTime() - Date.parse(row.preflight_failed_at) < retryMs) continue;
-      // Decided without a preflight, in one transaction; a run that may start stays pending.
-      if (this.db.skipIfBlocked(row.run_id, this.claimOptions(schedule, now))) continue;
-      if (row.lock_key && this.db.byStatus("running").some((r) => r.lock_key === row.lock_key)) continue;
-      const failure = await this.options.runner.preflight(schedule).catch((error) => `preflight-error:${String(error).slice(0, 80)}`);
-      // The preflight can take seconds: a quit or a pause that came meanwhile wins over this run.
-      if (this.disposed) return;
-      const latest = await this.schedules();
-      if (!latest) continue;
-      const current = latest.find((s) => s.id === row.schedule_id);
-      if (this.closeUnwanted(row, current, this.now()) || !current) continue;
-      if (failure) {
-        if (this.db.preflightFailed(row.run_id, failure, now))
-          this.notify({ title: `예약 대기: ${current.name}`, body: `실행 전 확인 실패(${failure}). 마감 전까지 10분마다 다시 확인해요.` });
-        continue;
-      }
-      const claim = this.db.claim(row.run_id, this.claimOptions(current, this.now()));
-      if (claim.kind === "claimed") this.launch(row.run_id, current);
+      if (this.db.skipIfBlocked(row.run_id, this.claimOptions(now))) continue;
+      // locked (another aside run holds the lock): stays pending for a later tick.
+      const claim = this.db.claim(row.run_id, this.claimOptions(now));
+      if (claim.kind === "claimed") this.launch(row.run_id, schedule);
     }
   }
 
@@ -445,12 +425,14 @@ export class Scheduler {
     const schedule = (await this.file.read()).find((s) => s.id === id);
     if (!schedule) throw new Error("SCHEDULE_NOT_FOUND: 예약을 찾지 못했어요.");
     const now = this.now();
-    if (this.db.runningFor(id)) throw new Error("ALREADY_RUNNING: 이 예약은 이미 실행 중이에요.");
-    if (this.db.startedToday(id, now, schedule.trigger.timezone) >= schedule.limits.maxRunsPerDay)
-      throw new Error("DAILY_LIMIT: 오늘 이미 실행한 예약이에요. 내일 다시 실행돼요.");
+    // No daily count and no running check here: claim decides (already-running, the aside lock).
     const runId = this.db.insertManual(id, now, new Date(now.getTime() + MANUAL_DEADLINE_MS));
     void this.tick();
-    return { runId, status: "pending", note: "Poll reels_get_schedule_runs for the verdict; a run can take up to timeoutMinutes." };
+    return {
+      runId,
+      status: "pending",
+      note: "Poll reels_get_schedule_runs for the verdict; a run can take up to timeoutMinutes. While another run of this schedule runs it ends skipped/already-running.",
+    };
   }
 
   async runs(input: unknown) {
