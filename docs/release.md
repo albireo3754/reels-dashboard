@@ -1,6 +1,6 @@
 # 클라우드 릴리스
 
-앱 패키징(`package:mac`)을 Mac에서 돌리지 않고 GitHub Actions의 macOS 러너에서 돌린다. Mac은 만들어진 zip을 받아 바꿔 끼우기만 한다. 2026-12-12에 추가했고, **아직 실제로 한 번도 끝까지 돌리지 못했다**(아래 「남은 일」의 인증서 secret이 없어서다).
+앱 패키징(`package:mac`)을 Mac에서 돌리지 않고 GitHub Actions의 macOS 러너에서 돌린다. Mac은 만들어진 zip을 받아 바꿔 끼우기만 한다. 2026-12-12에 추가했다. 검증 상태는 아래 「남은 일」에 적는다.
 
 ## 흐름
 
@@ -20,19 +20,10 @@ monitor에 실리는 값이 바뀐 릴리스는 지금처럼 모바일 사이트
 
 ## 서명
 
-네이티브 보조(`editsax`, PhotosIndex)는 Developer ID 서명이 아니면 빌드가 멈춘다. Mac의 사진·손쉬운 사용 권한이 서명 주체를 따라가기 때문이다. 그래서 워크플로는 저장소 secret 두 개가 없으면 첫 단계에서 실패한다.
+네이티브 보조(`editsax`, PhotosIndex.app)는 Developer ID로 서명돼야 한다. Mac의 사진·손쉬운 사용 권한이 서명 주체를 따라가기 때문이다. 인증서 개인 키는 GitHub에 올리지 않는다. 대신 둘로 나눴다.
 
-- `MACOS_CERTIFICATE_P12`: Developer ID Application 인증서와 개인 키를 내보낸 `.p12`의 base64.
-- `MACOS_CERTIFICATE_PASSWORD`: 그 `.p12`의 암호.
-
-넣는 법(키체인 접근에서 인증서를 `.p12`로 내보낸 뒤):
-
-```sh
-base64 -i DeveloperID.p12 | gh secret set MACOS_CERTIFICATE_P12
-gh secret set MACOS_CERTIFICATE_PASSWORD
-```
-
-개인 키를 GitHub에 올리는 일이므로 사람이 직접 한다. 에이전트는 인증서를 내보내거나 secret을 넣지 않는다.
+- **러너**: `PHOTOSINDEX_SIGNING_MODE=ci-adhoc`으로 패키징한다. 릴리스에 올라가는 zip의 보조는 ad-hoc 서명이라 그대로는 권한을 받지 못한다.
+- **Mac**: `release:install`이 받은 앱을 풀고 `scripts/release-resign.mjs`로 두 보조를 로컬 키체인의 Developer ID로 다시 서명한다. PhotosIndex.app은 로컬 빌드와 같은 `sign-app.sh`·entitlements를 쓰고, `editsax`는 `build-edits-native.mjs`와 같은 identifier·옵션을 쓴다. 서명 주체가 Developer ID가 아니면 설치를 멈춘다. 서명은 몇 초면 끝나고 컴파일은 하지 않는다.
 
 ## 에이전트에게 시킬 때
 
@@ -45,6 +36,5 @@ gh secret set MACOS_CERTIFICATE_PASSWORD
 
 ## 남은 일
 
-- [ ] 저장소 secret 두 개 등록(사람).
 - [ ] 첫 실행으로 워크플로와 `release:install`을 끝까지 확인. `--swap`은 실행 중인 앱을 끄고 바꾸므로 첫 번째는 사람이 보는 앞에서 한다.
 - [ ] Pickle·Muse의 GitHub 접근 확인.
