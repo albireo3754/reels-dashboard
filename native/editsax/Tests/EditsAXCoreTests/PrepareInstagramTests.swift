@@ -151,6 +151,20 @@ import Testing
         #expect(b.values[15] == nil || b.values[15] == .null)
     }
 
+    @Test func resumesOnlyTheNamedExportWithoutClosingOrDispatching() async throws {
+        let b = editsFixture()
+        b.add(40, parent: 2, role: "AXStaticText", identifier: "editor.title", value: .string("Fixture"))
+        b.add(9, parent: 2, identifier: "export.shareToInstagram")
+        b.edges[1, default: []].append(10)
+        b.shareWindow = 10
+        let prepare = PrepareInstagram(backend: b, pid: 42, validate: {})
+        await #expect(throws: AXFailure.self) { _ = try await prepare.resume(title: "Other", account: "demo", cover: nil) }
+        #expect(b.calls.isEmpty)
+        let ready = try await prepare.resume(title: "Fixture", account: "demo", cover: nil)
+        #expect(ready.window == 10 && ready.cover == "first-frame")
+        #expect(!b.calls.contains(where: { $0.hasPrefix("perform:8:") || $0.hasPrefix("perform:17:") }))
+    }
+
     @Test func aSameNamedFileElsewhereIsNeverOpened() async throws {
         let b = coverFixture(decoyOnly: true)
         let prepare = PrepareInstagram(backend: b, pid: 42, validate: {})

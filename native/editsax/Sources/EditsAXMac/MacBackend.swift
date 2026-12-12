@@ -263,6 +263,14 @@ public struct MacElement: Hashable {
         return window
     }
 
+    public func finalShareCaptionEditable(_ element: MacElement, attributes: Attributes) throws -> Bool {
+        guard attributes.settable else { return false }
+        if attributes.enabled { return true }
+        // NSTextView may omit AXEnabled entirely. An explicit disabled value still blocks a write.
+        guard attributes.role == "AXTextArea", attributes.identifier == "share.caption" else { return false }
+        return try copy(element, kAXEnabledAttribute) == nil
+    }
+
     public func preparationRole(_ element: MacElement) throws -> String {
         try text(element, kAXRoleAttribute)
     }

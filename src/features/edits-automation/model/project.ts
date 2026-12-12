@@ -250,3 +250,27 @@ export async function verifyEditsMediaSource(
     return null;
   return { method: "managed-copy-sha256", bytes: media.bytes };
 }
+
+// The export/share UI hides the clip IDs. A rehearsal may reattach to an unambiguous
+// library title only after its UUID, most recent export and visible editor title agree.
+export async function uniqueEditsProjectTitle(id: string, root = path.join(os.homedir(), "Movies/Edits/Libraries")) {
+  if (!uuid.test(id)) throw new Error("EDITS_PROJECT_ID");
+  const projects: { id: string; name: string }[] = [];
+  for (const dir of await readdir(root, { withFileTypes: true })) {
+    if (!dir.isDirectory() || !dir.name.endsWith(".bsledits")) continue;
+    const file = path.join(root, dir.name, "Library.db");
+    if (!(await lstat(file)).isFile()) throw new Error("EDITS_LIBRARY_UNVERIFIED");
+    const db = new DatabaseSync(file, { readOnly: true });
+    try {
+      for (const row of db.prepare("SELECT id, name FROM project_refs").all()) {
+        if (typeof row.id !== "string" || typeof row.name !== "string") throw new Error("EDITS_LIBRARY_UNVERIFIED");
+        projects.push({ id: row.id, name: row.name.normalize("NFC") });
+      }
+    } finally { db.close(); }
+  }
+  const matches = projects.filter(row => row.id.toUpperCase() === id.toUpperCase());
+  const title = matches[0]?.name;
+  if (matches.length !== 1 || !title || projects.filter(row => row.name === title).length !== 1)
+    throw new Error("EDITS_PROJECT_AMBIGUOUS");
+  return title;
+}

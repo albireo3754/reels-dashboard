@@ -198,7 +198,7 @@ test("scripted export applies copy to the prepared window and a repeated now reu
       await writeFile(path.join(root, "new-" + ++exports + ".mp4"), "synthetic export");
       return { windowKey: String(exports).padStart(64, "a"), cover: args.cover ? "file" : "first-frame" };
     }
-    if (op === "final-share-caption") caption = String(args.caption);
+    if (op === "final-share-caption" || op === "final-share-rehearse") caption = String(args.caption);
     if (op === "final-share-confirm") { presses++; return confirmed; }
     return { ...preview, windowKey: String(exports).padStart(64, "a"), everyone: true, caption };
   } }, async () => storeProject, session().value);
@@ -227,4 +227,28 @@ test("scripted export applies copy to the prepared window and a repeated now reu
   assert.deepEqual(locks, ["acquire", "release", "acquire", "release", "acquire", "release"]);
   // Only rehearsals may fall back to the first frame; publication never does.
   assert.deepEqual(fallbacks, [true, false, true]);
+});
+
+test("existing exports are rehearsal-only and cannot identify two projects by the same title", async t => {
+  const { instagramPublishInput } = await import("../../src/shared/instagram-publish");
+  const { uniqueEditsProjectTitle } = await import("../../src/features/edits-automation");
+  const { DatabaseSync } = await import("node:sqlite");
+  const { mkdir } = await import("node:fs/promises");
+  const id = "12345678-1234-4123-8123-123456789012";
+  const input = { projectId: "fixture", editsProjectId: id, account: "fixture", mode: "now", resumeExportPath: "/example/reel.mp4" };
+  assert.equal(instagramPublishInput.safeParse(input).success, false);
+  assert.equal(instagramPublishInput.safeParse({ ...input, dryRun: true }).success, true);
+  const root = await mkdtemp(path.join(tmpdir(), "edits-rehearsal-library-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = path.join(root, "Fixture.bsledits");
+  await mkdir(dir);
+  const db = new DatabaseSync(path.join(dir, "Library.db"));
+  try {
+    db.exec("CREATE TABLE project_refs (id TEXT, name TEXT)");
+    const add = db.prepare("INSERT INTO project_refs VALUES (?, ?)");
+    add.run(id, "Fixture");
+    assert.equal(await uniqueEditsProjectTitle(id, root), "Fixture");
+    add.run("other", "Fixture");
+    await assert.rejects(uniqueEditsProjectTitle(id, root), /AMBIGUOUS/);
+  } finally { db.close(); }
 });
