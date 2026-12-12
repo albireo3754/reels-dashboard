@@ -230,6 +230,47 @@ test("a pending run that never got the aside lock ends missed/deadline without a
   assert.equal(notices.length, 0);
 });
 
+test("pausing while reclaim waits on aside closes the pending run instead of starting it", async (t) => {
+  const { make, set, live, root } = await setup(t);
+  class HeldRunner extends FakeRunner {
+    entered!: () => void;
+    release!: () => void;
+    readonly reached = new Promise<void>((resolve) => (this.entered = resolve));
+    private readonly gate = new Promise<void>((resolve) => (this.release = resolve));
+    override async stopSession(id: string) {
+      this.entered();
+      await this.gate;
+      return super.stopSession(id);
+    }
+  }
+  const runner = new HeldRunner(ok);
+  const scheduler = make(runner);
+  await scheduler.tick();
+  const db = new SchedulerDb(root);
+  t.after(() => db.close());
+  live.add(4000); // another instance holds the aside lock at 18:10, so the cron run stays pending
+  db.db
+    .prepare(
+      `INSERT INTO runs(run_id, schedule_id, occurrence_key, trigger, scheduled_at, deadline_at, status, lock_key, host_pid, host_pid_started, session_id, created_at, started_at)
+       VALUES('r_other', 'other-loop', 'manual:r_other', 'manual', ?, ?, 'running', 'aside', 4000, 'start-4000', 'SessOther', ?, ?)`,
+    )
+    .run("2026-11-25T09:05:00Z", "2026-11-25T09:15:00Z", "2026-11-25T09:05:00Z", "2026-11-25T09:05:00Z");
+  set("2026-11-25T09:10:20Z");
+  await scheduler.tick();
+  assert.deepEqual(scheduler.db.list({ limit: 5 }).filter((r) => r.schedule_id === "example-loop").map((r) => [r.trigger, r.status]), [["cron", "pending"]]);
+  live.delete(4000); // that instance died: the next tick reclaims its run and waits on aside session stop
+  set("2026-11-25T09:11:00Z");
+  const ticking = scheduler.tick();
+  await runner.reached;
+  await scheduler.setSchedule({ id: "example-loop", enabled: false });
+  runner.release();
+  await ticking;
+  await scheduler.idle();
+  assert.equal(runner.starts.length, 0);
+  assert.deepEqual(runner.stoppedSessions, ["SessOther"]);
+  assert.deepEqual(scheduler.db.list({ limit: 5 }).filter((r) => r.schedule_id === "example-loop").map((r) => [r.trigger, r.status, r.reason]), [["cron", "skipped", "disabled"]]);
+});
+
 test("a captcha stop pauses the schedule; the next day has no run", async (t) => {
   const { make, set, notices, root } = await setup(t);
   const runner = new FakeRunner(() => ({ status: "failed", reason: "blocked:captcha", pause: "captcha" }));
@@ -386,7 +427,7 @@ test("the repository example is a valid set_schedule input with public values on
   assert.equal(input.action?.params?.expectedBlogId, "example-blog");
 });
 
-test("a catch-up after midnight belongs to its own day and does not use up the next day's run", async (t) => {
+test("a catch-up after midnight and the next day's occurrence both run", async (t) => {
   const { make, set } = await setup(t, exampleSchedule({ trigger: { type: "cron", expr: "0 22 * * *", timezone: "Asia/Seoul" } }));
   const runner = new FakeRunner(ok);
   const scheduler = make(runner);

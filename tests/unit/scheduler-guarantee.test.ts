@@ -181,7 +181,14 @@ for (const config of configs)
 
       const db = new SchedulerDb(root);
       t.after(() => db.close());
-      const rows = db.db.prepare("SELECT * FROM runs").all() as unknown as { trigger: string; status: string; started_at: string | null; scheduled_at: string }[];
+      const rows = db.db.prepare("SELECT * FROM runs").all() as unknown as {
+        trigger: string;
+        status: string;
+        reason: string | null;
+        started_at: string | null;
+        finished_at: string | null;
+        scheduled_at: string;
+      }[];
       assert.ok(!rows.some((r) => r.status === "running" || r.status === "pending"), "every run ended");
       // There is no daily limit: manual runs come on top. The cron (or catch-up) run of an occurrence
       // starts at most once, counted on the day it was due (a catch-up after midnight belongs to the day before).
@@ -195,7 +202,18 @@ for (const config of configs)
       for (const day of windowTicks) {
         const started = startedByDay.get(day) ?? [];
         // A manual run still running at the occurrence skips it (already-running); otherwise it runs.
-        if (manualDays.has(day)) continue;
+        // A manual run never takes the day's cron run away.
+        if (manualDays.has(day) && !started.length) {
+          const skipped = rows.find((r) => r.trigger !== "manual" && Date.parse(r.scheduled_at) === occurrence(day));
+          assert.ok(skipped, `${day}: manual day, ticked in the window but no cron row`);
+          assert.deepEqual([skipped.status, skipped.reason], ["skipped", "already-running"], `${day}: manual day, the cron run neither started nor met a running run`);
+          const at = Date.parse(skipped.finished_at!);
+          const manualRunning = rows.some(
+            (r) => r.trigger === "manual" && r.started_at && Date.parse(r.started_at) <= at && (!r.finished_at || Date.parse(r.finished_at) >= at),
+          );
+          assert.ok(manualRunning, `${day}: the cron run was skipped as already-running but no manual run was running then`);
+          continue;
+        }
         assert.equal(started.length, 1, `${day}: ticked in the window but no cron run`);
         assert.equal(Date.parse(started[0].scheduled_at), occurrence(day), `${day}: the run is that day's occurrence`);
         cronDays++;

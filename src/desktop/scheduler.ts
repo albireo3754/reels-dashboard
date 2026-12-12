@@ -202,9 +202,11 @@ export class Scheduler {
 
   private async tickOnce() {
     const now = this.now();
+    await this.reclaim();
+    // Read the definitions after the last await of the tick: plan, expire and dispatch are synchronous,
+    // so a pause that lands while reclaim waits on aside is still seen before any claim.
     const schedules = await this.schedules();
     const byId = new Map((schedules ?? []).map((s) => [s.id, s]));
-    await this.reclaim();
     this.checkTimeouts(now);
     for (const schedule of schedules ?? []) this.planSchedule(schedule, now);
     this.expire(now);

@@ -238,7 +238,7 @@ export const toolDefinitions = {
     readOnly: false,
   },
   reels_run_schedule_now: {
-    description: "Queue one manual run of a schedule and tick the scheduler now. There is no daily limit: every request queues a run, so call it only when the user asked for that run. While another run of the schedule is running the queued run ends skipped/already-running. Returns runId; poll reels_get_schedule_runs for the verdict. An aside run acts on the browser profile signed in to the site; never retry an uncertain start.",
+    description: "Queue one manual run of a schedule and tick the scheduler now. There is no daily limit: every request queues a run, so call it only when the user asked for that run. When the schedule's pausedReason starts with blocked: (captcha, restricted, ...), do not run it manually until the cause is fixed. While another run of the schedule is running the queued run ends skipped/already-running. Returns runId; poll reels_get_schedule_runs for the verdict. An aside run acts on the browser profile signed in to the site; never retry an uncertain start.",
     input: runScheduleNowInput,
     readOnly: false,
   },

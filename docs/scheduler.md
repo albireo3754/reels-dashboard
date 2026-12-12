@@ -100,6 +100,7 @@ tick 한 번은 회수 → timeout 검사 → 스케줄별 회차 계산 → 마
 | 23:10 이후에 처음 켬 | `missed/expired`, 실행 없음 |
 | 사흘 꺼져 있다가 사흘째 19:00에 켬 | 그날 1회 실행, 앞의 이틀은 `missed/superseded` |
 | 오전에 수동 실행함 | 18:10 회차도 그대로 실행(18:10에 수동 실행이 아직 돌고 있으면 `skipped/already-running`) |
+| 18:10 회차가 끝난 뒤 같은 날 trigger를 18:30으로 바꿈 | 새 식의 남은 회차(18:30)가 그날 또 돈다. 하루 횟수는 cron 식이 정하고 하루 상한은 없다 |
 
 ## 실행, timeout, 회수
 
@@ -142,7 +143,7 @@ tick 한 번은 회수 → timeout 검사 → 스케줄별 회차 계산 → 마
 | --- | --- | --- | --- |
 | `reels_get_schedules` | `reels get-schedules [--id <id>]` | ✓ | 정의, 다음 실행 시각, 커서, 오늘 시작한 회차 수, 마지막으로 끝난 회차(진행 중인 회차가 있어도 그 앞의 기록), 대기·실행 중 회차, `fileError` |
 | `reels_set_schedule` | `reels set-schedule --input '<json>'` | | 추가·수정. 새 id는 `action.skill`이 필요하고 나머지는 기본값. `enabled:false`로 일시정지, `true`로 재개. trigger를 바꾸면 커서를 now부터 다시 센다. `hostProfile`·`model`은 `null`로 지운다. `params`는 통째로 바꾼다 |
-| `reels_run_schedule_now` | `reels run-schedule-now --id <id>` | | 수동 회차 1개를 넣고 즉시 tick한다. 꺼진(일시정지된) 스케줄도 사람이 명시하면 실행한다. runId를 돌려준다. 하루 상한은 없다. 같은 예약이 실행 중이면 넣은 회차는 claim에서 `skipped/already-running`으로 닫힌다. 수동 회차는 10분 안에 시작하지 못하면(aside 잠금) `missed/deadline`이다 |
+| `reels_run_schedule_now` | `reels run-schedule-now --id <id>` | | 수동 회차 1개를 넣고 즉시 tick한다. 꺼진(일시정지된) 스케줄도 사람이 명시하면 실행한다. runId를 돌려준다. 하루 상한은 없다. 같은 예약이 실행 중이면 넣은 회차는 claim에서 `skipped/already-running`으로 닫힌다. 수동 회차는 10분 안에 시작하지 못하면(aside 잠금) `missed/deadline`이다. `pausedReason`이 `blocked:`(captcha·restricted 등)로 멈춘 예약은 원인을 해결하기 전에는 수동 실행하지 않는다 |
 | `reels_get_schedule_runs` | `reels get-schedule-runs [--id <id>] [--status <s>] [--limit <n>]` | ✓ | 실행 기록(최신순): trigger, status, reason, 세션 ID, 종료 코드, 결과 요약, 실행 폴더 |
 
 등록은 저장소의 예시 `automation/scheduler/blog-neighbor-loop.example.json`(`reels_set_schedule` 입력 형식)을 저장소 밖에 복사하고 `expectedBlogId`를 내 블로그 ID로 바꾼 뒤 `reels set-schedule --input-file <복사본>`으로 한다. 예시 파일 자체에는 개인 값을 넣지 않는다.
@@ -188,7 +189,8 @@ v1은 보정만 한다. 18:10~23:10 사이에 앱이 한 번도 켜져 있지 �
 ### preflight·하루 상한 제거 — 2026-12-12
 
 - 바뀐 것: `dispatch`의 preflight 호출·10분 재확인·lock 앞단 검사·preflight 뒤 정의 재확인, `expire`와 claim의 `blocked` 분기, `closeIfBlocked`의 `daily-limit`, `runNow`의 `ALREADY_RUNNING`·`DAILY_LIMIT` 거절을 지웠다. `already-running`, 마감 재확인, partial unique index 두 개, aside 잠금(`claim`의 `locked`)은 남겼다. `schedules.json`의 `maxRunsPerDay`는 읽되 무시한다. DB의 `preflight_failed_at`·`notified` 열은 기존 DB 때문에 남겼고 쓰지 않는다.
-- 테스트: preflight 10분 재확인·`blocked`·`DAILY_LIMIT`·`daily-limit` 단언을 지우고, aside 없음 `failed/spawn`, 스킬 없음 `failed/skill-missing`(aside 호출 0), 잠금 중인 `pending`이 `claim`에서 남았다가 잠금이 풀리면 시작, 같은 날 수동 2회와 18:10 회차 모두 시작, 실행 중 수동 요청은 `skipped/already-running`, `maxRunsPerDay`가 남은 옛 정의도 매 cron 시각 실행을 더했다. `scheduler-guarantee`의 단언은 "예정일마다 cron/catchup 시작 1개 이하"로 바꿨다(수동 실행은 상한 밖). 아래 11-25 기록은 그때의 계약 기준이다.
+- 테스트: preflight 10분 재확인·`blocked`·`DAILY_LIMIT`·`daily-limit` 단언을 지우고, aside 없음 `failed/spawn`, 스킬 없음 `failed/skill-missing`(aside 호출 0), 잠금 중인 `pending`이 `claim`에서 남았다가 잠금이 풀리면 시작, 같은 날 수동 2회와 18:10 회차 모두 시작, 실행 중 수동 요청은 `skipped/already-running`, `maxRunsPerDay`가 남은 옛 정의도 매 cron 시각 실행을 더했다. `scheduler-guarantee`의 단언은 "예정일마다 cron/catchup 시작 1개 이하"로 바꿨다(수동 실행은 상한 밖). 수동 실행을 넣은 날도 그날 cron 회차가 시작됐거나, 수동 실행이 돌던 중이라 `skipped/already-running`으로 닫혔는지 확인한다.
+- 정지 신호 틈: preflight 뒤 정의 재확인을 지운 대신, tick은 `reclaim`(aside `session stop`을 기다릴 수 있다)을 마친 뒤에 정의를 읽는다. 그 뒤 계획·만료·dispatch는 동기라 정의 읽기와 claim 사이에 await이 없다. reclaim이 `session stop`을 기다리는 동안 일시정지하면 `pending` 회차가 `skipped/disabled`로 닫히는 회귀 테스트를 더했다. 아래 11-25 기록은 그때의 계약 기준이다.
 
 ### 2026-11-25
 
