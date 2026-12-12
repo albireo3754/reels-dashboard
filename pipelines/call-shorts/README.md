@@ -40,8 +40,8 @@ open pipelines/call-shorts/.env     # LLM_BACKEND / (API 로 돌릴 때) ANTHROP
 # 5) 키 없이 전 과정 시험 (mock 전사·mock 이미지 + 실제 ffmpeg 렌더)
 npm run call-shorts -- dry-run --render
 
-# 6) 실제 실행
-npm run call-shorts -- run-once
+# 6) 실제 실행 (--limit 없으면 inbox의 새 통화를 모두 처리하고 그만큼 과금됩니다)
+npm run call-shorts -- run-once --limit 1
 ```
 
 `doctor`가 ffmpeg·텍스트 백엔드(claude/codex CLI 또는 API 키)·이미지 키·폴더·DB를 한 번에 점검합니다.
