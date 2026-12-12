@@ -16,6 +16,21 @@ import Foundation
 
     public func execute(_ request: Wire.Request, pollSeconds: Double = 45,
                         observation: (String) -> Bool?) async throws -> JSON {
+        if request.operation == "final-share-prepare" {
+            let args = try Arguments(request.args, allowed: ["lease", "witness", "cover", "account"])
+            let lease = try args.string("lease")!
+            let pid = try requireSession(lease, observation)
+            return try await withoutActuallyEscaping(observation) { observe in
+                let prepare = PrepareInstagram(backend: backend, pid: pid) {
+                    guard try requireSession(lease, observe) == pid else {
+                        throw AXFailure("FINAL_SHARE_CHANGED", "Edits process changed")
+                    }
+                }
+                let window = try await prepare.run(witness: args.string("witness")!, cover: args.string("cover", required: false),
+                                                   account: args.string("account")!)
+                return .object(["windowKey": .string(try windowIdentity(pid: pid, window: window).key)])
+            }
+        }
         if request.operation == "final-share-recheck" {
             let args = try Arguments(request.args, allowed: ["lease", "windowKey"])
             return try recheck(lease: args.string("lease")!, windowKey: args.string("windowKey")!, observe: observation)
@@ -101,6 +116,7 @@ import Foundation
         let window, button, captionField: B.Element
         let windowID: UInt32
         let windowKey, seal, account, caption: String
+        let everyone: Bool
         let canSetCaption: Bool
 
         func matches(_ other: Target) -> Bool {
@@ -117,7 +133,7 @@ import Foundation
         var json: JSON {
             .object(["fingerprint": .string(fingerprint), "windowKey": .string(target.windowKey),
                      "image": .string(screenshot.image), "account": .string(target.account),
-                     "caption": .string(target.caption)])
+                     "caption": .string(target.caption), "everyone": .bool(target.everyone)])
         }
     }
 
@@ -248,7 +264,9 @@ import Foundation
         }
         return Target(pid: pid, window: window, button: button.element, captionField: field.element,
                       windowID: identity.id, windowKey: identity.key, seal: digest(try encoder.encode(state)),
-                      account: "@\(account)", caption: caption, canSetCaption: field.attributes.enabled && field.attributes.settable)
+                      account: "@\(account)", caption: caption,
+                      everyone: nodes.filter { $0.attributes.identifier == "share.audience" }.map(\.attributes.description) == ["Audience, Everyone"],
+                      canSetCaption: field.attributes.enabled && field.attributes.settable)
     }
 
     private func isCaptionRole(_ role: String) -> Bool { role == "AXTextArea" || role == "AXTextField" }

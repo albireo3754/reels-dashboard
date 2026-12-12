@@ -16,3 +16,15 @@ There is one Edits app on this Mac. Before any Edits call, take the shared Edits
 4. `reels edits-export --output-path <new path>`: waits for Edits' own export and copies the result to a new path.
 
 `edits-ax-tree`, `edits-ax-find` and `edits-screenshot` read the window; `edits-ax-press`, `edits-ax-set-value` and `edits-menu` act on one concrete observed control. `edits-ax-find` returns every match and never chooses an ambiguous control for you. Look at `edits-screenshot` before claiming a visual result.
+
+### Instagram 릴스 게시
+
+검토한 릴스의 Dashboard 카드 ID, Edits 프로젝트 UUID, Instagram 계정을 준비한다. 캡션은 카드의 연결 문서에서 가져온다. 특정 판본은 입력 JSON의 `caption`으로 전문(줄바꿈 포함)을 지정한다. `coverPath`에 로컬 PNG/JPEG 절대 경로를 넣으면 표지 가져오기를 수행하고, 생략하면 영상의 첫 화면을 쓴다.
+
+```sh
+reels publish-instagram --project-id "$CARD_ID" --edits-project-id "$EDITS_UUID" --account "$IG_ACCOUNT" --mode check
+reels publish-instagram --input-file publish-now.json
+reels publish-instagram --project-id "$CARD_ID" --mode status
+```
+
+`publish-now.json`에는 `projectId`, `editsProjectId`, `account`, `mode: "now"`를 넣는다. `check`는 문안·파일·앱 권한을 조회한다. `now`는 Edits 점유권을 받아 FHD/30/SDR로 내보내고, 전체 공개·계정·문안을 확인한 뒤 Share를 한 번 누른다. 공개 성공은 `state: "confirmed"`와 `url`로 확인한다. `pending`이면 같은 공유 창을 열어 둔 채 `status`로 조회한다.

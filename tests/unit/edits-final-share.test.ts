@@ -179,3 +179,37 @@ test("unverified caption, different sharing window or invalid body cannot author
     reply = { ...reply, windowKey: "e".repeat(64) };
   }
 });
+
+test("scripted export applies copy to the prepared window and a repeated now reuses its receipt", async t => {
+  const { publishInstagram } = await import("../../src/desktop/instagram-publish");
+  const { writeFile } = await import("node:fs/promises");
+  const root = await mkdtemp(path.join(tmpdir(), "reels-ig-script-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  let caption = "";
+  let presses = 0;
+  const locks: string[] = [];
+  const local = { exportDirectory: root, lock: async (action: string) => { locks.push(action); } };
+  const share = new EditsFinalShare(root, { async invoke(op, args) {
+    if (op === "final-share-prepare") {
+      assert.equal(args.witness, "visible-clip");
+      await writeFile(path.join(root, "new.mp4"), "synthetic export");
+      return { windowKey: preview.windowKey };
+    }
+    if (op === "final-share-caption") caption = String(args.caption);
+    if (op === "final-share-confirm") { presses++; return confirmed; }
+    return { ...preview, everyone: true, caption };
+  } }, async () => storeProject, session().value);
+  const input = { projectId: storeProject.id, mode: "now" as const, account: "fixture",
+    editsProjectId: "ABCD", caption: "hello\n🎆" };
+  const edits = { async request(name: string) {
+    if (name === "reels_edits_status") return { installed: true, running: true, trusted: true, screenCaptureAllowed: true };
+    assert.equal(name, "reels_edits_clip_list");
+    const clips = [{ id: "visible-clip" }];
+    return { clips, project: { clips, id: input.editsProjectId } };
+  } };
+  assert.equal((await publishInstagram(input, share, edits, async () => storeProject, local)).state, "confirmed");
+  assert.deepEqual(await publishInstagram(input, share, edits, async () => storeProject, local), confirmed);
+  assert.equal(caption, input.caption);
+  assert.equal(presses, 1);
+  assert.deepEqual(locks, ["acquire", "release"]);
+});

@@ -19,6 +19,7 @@ const nativePreview = z.object({
   fingerprint: digest,
   windowKey: digest,
   image: z.string().max(9_000_000).regex(/^data:image\/png;base64,[a-zA-Z0-9+/=]+$/),
+  everyone: z.boolean().optional(),
   account: z.string().min(1).max(300),
   caption: z.string().max(1_048_576),
 });
@@ -63,7 +64,22 @@ export class EditsFinalShare {
     this.dir = path.join(root, "edits-final-share");
   }
 
-  async preview(projectId: string): Promise<EditsShareResult> {
+  async previous(projectId: string) {
+    const previous = await this.read(this.projectFile(projectId));
+    return previous && outcome.parse(previous);
+  }
+
+  async prepare(witness: string, account: string, cover?: string): Promise<string> {
+    const lease = this.session.watch();
+    try {
+      const result = await this.native.invoke("final-share-prepare", { witness, account, cover, lease: lease.file });
+      return digest.parse(result.windowKey);
+    } finally {
+      lease.close();
+    }
+  }
+
+  async preview(projectId: string, expectedWindow?: string): Promise<EditsShareResult> {
     return this.run(async () => {
       this.approval = undefined;
       const project = await this.project(projectId);
@@ -76,7 +92,7 @@ export class EditsFinalShare {
       const lease = this.session.watch();
       try {
         const data = nativePreview.parse(await this.native.invoke("final-share-preview", { lease: lease.file }));
-        if (this.session.revision !== revision) return blocked("changed");
+        if (this.session.revision !== revision || (expectedWindow && data.windowKey !== expectedWindow)) return blocked("changed");
         if (await this.read(this.windowFile(data.windowKey))) return blocked("target-used");
         const documentCaption = await this.documentCaption(project);
         if (this.session.revision !== revision) return blocked("changed");
@@ -87,7 +103,7 @@ export class EditsFinalShare {
     });
   }
 
-  private async documentCaption(project: Project): Promise<string | undefined> {
+  async documentCaption(project: Project): Promise<string | undefined> {
     const documents = new Set((project.resources ?? [])
       .filter(resource => resource.role === "document" && path.isAbsolute(resource.path) && /\.md$/i.test(resource.path))
       .map(resource => resource.path));
