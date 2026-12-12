@@ -30,6 +30,11 @@ import EditsAXCore
         }
     }
 
+    static func finalShareLockKeyAbsent() -> Bool {
+        guard finalShareOnConsole(), let session = CGSessionCopyCurrentDictionary() as NSDictionary? else { return false }
+        return session.object(forKey: "CGSSessionScreenIsLocked") == nil
+    }
+
     public static func read() throws -> AppStatus {
         let candidates = NSRunningApplication.runningApplications(withBundleIdentifier: EditsApp.bundleId).map {
             AppCandidate(pid: $0.processIdentifier, path: $0.bundleURL?.path ?? "", bundleId: $0.bundleIdentifier ?? "")

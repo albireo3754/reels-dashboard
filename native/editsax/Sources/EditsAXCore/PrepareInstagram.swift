@@ -8,6 +8,23 @@ import Foundation
 
     private func failure(_ message: String) -> AXFailure { AXFailure("INSTAGRAM_PREPARE_FAILED", message) }
 
+    /// Edits answers AX reads with kAXErrorCannotComplete (-25204) while it is busy, for example right
+    /// after the full timeline read that precedes this step. Only reads are retried, within the step
+    /// budget. A press is never repeated: every retry ends before `perform`.
+    private func busy(_ error: Error) -> Bool {
+        guard let failure = error as? AXFailure, failure.code == "AX_ACTION_FAILED" else { return false }
+        return failure.details["axErrorCode"] == .number(-25204)
+    }
+
+    private func settled<T>(seconds: Double = 8, _ read: () throws -> T) async throws -> T {
+        let budget = RequestBudget(seconds: seconds)
+        while true {
+            do { return try read() } catch let error where busy(error) && !budget.expired {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+        }
+    }
+
     private func focusedWindow() throws -> B.Element {
         try validate()
         guard let w = try backend.finalShareWindow(pid: pid) else { throw failure("Edits window unavailable") }
@@ -46,8 +63,10 @@ import Foundation
     private func waitFor(_ id: String, seconds: Double = 8, in expected: B.Element? = nil) async throws -> B.Element {
         let budget = RequestBudget(seconds: seconds)
         repeat {
-            let w = try focusedWindow()
-            if expected == nil || expected == w, let node = try element(id, in: w) { return node }
+            do {
+                let w = try focusedWindow()
+                if expected == nil || expected == w, let node = try element(id, in: w) { return node }
+            } catch let error where busy(error) && !budget.expired {}
             try await Task.sleep(for: .milliseconds(200))
         } while !budget.expired
         throw failure("Edits did not show " + id)
@@ -55,12 +74,14 @@ import Foundation
 
     private func press(_ id: String, in expected: B.Element? = nil) async throws {
         let item = try await waitFor(id, in: expected)
-        try validate()
-        let a = try backend.attributes(item)
-        guard a.enabled, a.actions.contains(where: { $0.name == "AXPress" }) else { throw failure("Disabled control: " + id) }
-        let window = try focusedWindow()
-        guard expected == nil || expected == window, try element(id, in: window) == item else {
-            throw failure("Window or control changed: " + id)
+        try await settled {
+            try validate()
+            let a = try backend.attributes(item)
+            guard a.enabled, a.actions.contains(where: { $0.name == "AXPress" }) else { throw failure("Disabled control: " + id) }
+            let window = try focusedWindow()
+            guard expected == nil || expected == window, try element(id, in: window) == item else {
+                throw failure("Window or control changed: " + id)
+            }
         }
         try backend.perform(item, action: "AXPress")
     }
@@ -71,22 +92,22 @@ import Foundation
     }
 
     func run(witness: String, cover: String?, account: String) async throws -> B.Element {
-        let editorWindow = try focusedWindow()
-        try editor(editorWindow, witness: witness)
+        let editorWindow = try await settled { try focusedWindow() }
+        try await settled { try editor(editorWindow, witness: witness) }
         try await press("editor.resolution", in: editorWindow)
         for id in ["editor.resolution.HD", "editor.frameRate.30", "editor.dynamicRange.sdr"] {
             let item = try await waitFor(id, in: editorWindow)
-            if try !backend.attributes(item).selected { try await press(id, in: editorWindow) }
-            guard try backend.attributes(item).selected else { throw failure("Export setting did not apply: " + id) }
+            if try await settled({ try !backend.attributes(item).selected }) { try await press(id, in: editorWindow) }
+            guard try await settled({ try backend.attributes(item).selected }) else { throw failure("Export setting did not apply: " + id) }
         }
         try backend.key(pid: pid, key: "escape")
-        try editor(editorWindow, witness: witness)
+        try await settled { try editor(editorWindow, witness: witness) }
         try await press("editor.export", in: editorWindow)
         _ = try await waitFor("export.shareToInstagram", seconds: 90, in: editorWindow)
         try await press("export.shareToInstagram", in: editorWindow)
         _ = try await waitFor("share.caption")
-        let share = try focusedWindow()
-        guard try backend.attributes(share).title == "Share to Instagram" else { throw failure("Unexpected share window") }
+        let share = try await settled { try focusedWindow() }
+        guard try await settled({ try backend.attributes(share).title }) == "Share to Instagram" else { throw failure("Unexpected share window") }
         let accountNodes = try matching(share) { item in
             let a = try backend.attributes(item)
             guard a.role == "AXStaticText" else { return false }

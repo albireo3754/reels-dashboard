@@ -224,6 +224,7 @@ public struct MacElement: Hashable {
     }
 
     public func finalShareOnConsole() -> Bool { MacStatus.finalShareOnConsole() }
+    public func finalShareLockKeyAbsent() -> Bool { MacStatus.finalShareLockKeyAbsent() }
 
     public func finalShareWindow(pid: Int32) throws -> MacElement? {
         let app = MacElement(ax: AXUIElementCreateApplication(pid))
