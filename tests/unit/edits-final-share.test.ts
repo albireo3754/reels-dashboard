@@ -187,17 +187,18 @@ test("scripted export applies copy to the prepared window and a repeated now reu
   t.after(() => rm(root, { recursive: true, force: true }));
   let caption = "";
   let presses = 0;
+  let exports = 0;
   const locks: string[] = [];
   const local = { exportDirectory: root, lock: async (action: string) => { locks.push(action); } };
   const share = new EditsFinalShare(root, { async invoke(op, args) {
     if (op === "final-share-prepare") {
       assert.equal(args.witness, "visible-clip");
-      await writeFile(path.join(root, "new.mp4"), "synthetic export");
-      return { windowKey: preview.windowKey };
+      await writeFile(path.join(root, "new-" + ++exports + ".mp4"), "synthetic export");
+      return { windowKey: String(exports).padStart(64, "a") };
     }
     if (op === "final-share-caption") caption = String(args.caption);
     if (op === "final-share-confirm") { presses++; return confirmed; }
-    return { ...preview, everyone: true, caption };
+    return { ...preview, windowKey: String(exports).padStart(64, "a"), everyone: true, caption };
   } }, async () => storeProject, session().value);
   const input = { projectId: storeProject.id, mode: "now" as const, account: "fixture",
     editsProjectId: "ABCD", caption: "hello\n🎆" };
@@ -207,9 +208,19 @@ test("scripted export applies copy to the prepared window and a repeated now reu
     const clips = [{ id: "visible-clip" }];
     return { clips, project: { clips, id: input.editsProjectId } };
   } };
+  const rehearse = () => publishInstagram({ ...input, mode: "now", dryRun: true }, share, edits, async () => storeProject, local);
+  const first = await rehearse();
+  assert.equal(first.state, "prepared");
+  assert("previewPath" in first && !("token" in first) && "sharePressed" in first && !first.sharePressed);
+  assert.equal((await readFile(first.previewPath)).length, Buffer.from("AAA=", "base64").length);
+  assert.equal(await share.previous(storeProject.id), undefined);
+  assert.equal(presses, 0);
   assert.equal((await publishInstagram(input, share, edits, async () => storeProject, local)).state, "confirmed");
   assert.deepEqual(await publishInstagram(input, share, edits, async () => storeProject, local), confirmed);
   assert.equal(caption, input.caption);
   assert.equal(presses, 1);
-  assert.deepEqual(locks, ["acquire", "release"]);
+  assert.equal((await rehearse()).state, "prepared");
+  assert.deepEqual(await share.previous(storeProject.id), confirmed);
+  assert.equal(presses, 1);
+  assert.deepEqual(locks, ["acquire", "release", "acquire", "release", "acquire", "release"]);
 });

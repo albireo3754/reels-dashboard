@@ -175,7 +175,7 @@ export const toolDefinitions = {
   },
 
   reels_publish_instagram: {
-    description: "Publish one reviewed Edits project through the local Mac UI. check validates inputs and permissions; now exports and shares once to Everyone; status only checks the receipt. Use now only for an explicitly authorized publication. If pending, use status.",
+    description: "Publish one reviewed Edits project through the local Mac UI. check validates inputs and permissions; --dry-run exports and fills the actual share window, returning its screenshot without publishing; now exports and shares once to Everyone; status only checks the receipt. Use now only for an explicitly authorized publication. If pending, use status.",
     input: instagramPublishInput,
     readOnly: false,
     cliOnly: true,

@@ -28,3 +28,5 @@ reels publish-instagram --project-id "$CARD_ID" --mode status
 ```
 
 `publish-now.json`에는 `projectId`, `editsProjectId`, `account`, `mode: "now"`를 넣는다. `check`는 문안·파일·앱 권한을 조회한다. `now`는 Edits 점유권을 받아 FHD/30/SDR로 내보내고, 전체 공개·계정·문안을 확인한 뒤 Share를 한 번 누른다. 공개 성공은 `state: "confirmed"`와 `url`로 확인한다. `pending`이면 같은 공유 창을 열어 둔 채 `status`로 조회한다.
+
+실제 화면 검수에는 같은 입력에 `--dry-run`을 붙인다(`--input-file` 사용 시 JSON 안에 `"dryRun": true`). 캡션·표지를 넣은 공유 창에서 멈추며 `state: "prepared"`, `previewPath`, 다시 읽은 캡션과 계정을 반환한다. 이미 공개한 카드도 검수할 수 있다. 게시 결과 대기 중인 창은 그대로 보존한다.

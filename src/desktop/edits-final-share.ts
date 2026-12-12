@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, rename, unlink, readFile, stat } from "node:fs/promises";
+import { mkdir, open, rename, unlink, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { z } from "zod";
@@ -101,6 +101,44 @@ export class EditsFinalShare {
         lease.close();
       }
     });
+  }
+
+  // A rehearsal never issues a confirmation token or writes a publication receipt.
+  async rehearse(projectId: string, windowKey: string, account: string, caption: string) {
+    if (!isEditsCaption(caption) || this.inFlight || this.session.blocked) throw new Error("REHEARSAL_UNAVAILABLE");
+    this.inFlight = true;
+    this.approval = undefined;
+    try {
+      if ((await this.previous(projectId))?.state === "pending" || await this.read(this.windowFile(windowKey)))
+        throw new Error("REHEARSAL_TARGET_USED");
+      const revision = this.session.revision;
+      const lease = this.session.watch();
+      try {
+        const check = (data: z.infer<typeof nativePreview>) => {
+          if (data.windowKey !== windowKey || !data.everyone || data.account.replace(/^@/, "").toLowerCase() !== account ||
+              this.session.revision !== revision || this.session.blocked) throw new Error("REHEARSAL_TARGET_CHANGED");
+        };
+        let data = nativePreview.parse(await this.native.invoke("final-share-preview", { lease: lease.file }));
+        check(data);
+        if (data.caption !== caption) {
+          data = nativePreview.parse(await this.native.invoke("final-share-caption", {
+            lease: lease.file, fingerprint: data.fingerprint, expiresAt: Date.now() + 90_000, caption,
+          }));
+          check(data);
+        }
+        if (data.caption !== caption) throw new Error("REHEARSAL_CAPTION_MISMATCH");
+        const dir = path.join(this.dir, "previews");
+        await mkdir(dir, { recursive: true, mode: 0o700 });
+        const previewPath = path.join(dir, randomUUID() + ".png");
+        await writeFile(previewPath, Buffer.from(data.image.slice("data:image/png;base64,".length), "base64"),
+          { flag: "wx", mode: 0o600 });
+        return { state: "prepared" as const, previewPath, account: data.account, audience: "Everyone", caption: data.caption };
+      } finally {
+        lease.close();
+      }
+    } finally {
+      this.inFlight = false;
+    }
   }
 
   async documentCaption(project: Project): Promise<string | undefined> {

@@ -224,7 +224,7 @@ export function createAgentDispatch(ports: AgentPorts) {
         if(!ports.inputForms)throw new Error("UNSUPPORTED");
         return ports.inputForms.open(input);
       case "reels_publish_instagram":
-        if (input.mode === "now") session.assertWritable();
+        if (input.dryRun || input.mode === "now") session.assertWritable();
         if (!ports.publishInstagram) throw new Error("UNSUPPORTED");
         return ports.publishInstagram(input);
       case "reels_publish_blog": {

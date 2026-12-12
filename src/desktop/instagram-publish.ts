@@ -24,20 +24,21 @@ export async function publishInstagram(input: InstagramPublishInput, share: Edit
   const { projectId, mode } = input;
   const editsProjectId = input.editsProjectId?.toUpperCase();
   const prior = await share.previous(projectId);
-  if (prior?.state === "confirmed") return prior;
-  if (!prior && mode === "status") return { state: "not-requested" };
+  if (input.dryRun && prior?.state === "pending") return { state: "blocked", reason: "unresolved-publication" };
+  if (!input.dryRun && prior?.state === "confirmed") return prior;
+  if (!input.dryRun && !prior && mode === "status") return { state: "not-requested" };
   const owner = "instagram-" + randomUUID();
   try {
-    await local.lock("acquire", "--owner", owner, "--purpose", "Instagram " + mode, "--project", projectId);
+    await local.lock("acquire", "--owner", owner, "--purpose", "Instagram " + (input.dryRun ? "dry-run" : mode), "--project", projectId);
   } catch (error) {
     if ((error as { code?: number }).code !== 3) throw error;
     await local.lock("cancel", "--owner", owner);
     return { state: "blocked", reason: "edits-busy" };
   }
   try {
-    if (prior) return await share.recheck(projectId);
+    if (prior && !input.dryRun) return await share.recheck(projectId);
     const project = await lookup(projectId);
-    if (!project || !canShareInstagramFromEdits(project)) return { state: "blocked", reason: "card-not-publishable" };
+    if (!project || (input.dryRun ? (project.kind ?? "content") !== "content" || !project.publications?.some(p => p.channel === "instagram") : !canShareInstagramFromEdits(project))) return { state: "blocked", reason: "card-not-publishable" };
     const account = acct(input.account!);
     const caption = input.caption ?? await share.documentCaption(project);
     if (!caption || !isEditsCaption(caption)) return { state: "blocked", reason: "caption" };
@@ -48,7 +49,7 @@ export async function publishInstagram(input: InstagramPublishInput, share: Edit
     };
     if (!status.installed || !status.running || status.screenLocked === true || !status.trusted || !status.screenCaptureAllowed)
       return { state: "blocked", reason: "edits-connection", status };
-    if (mode === "check") return { state: "checked", projectId, editsProjectId, account, cover: cover ?? "first-frame", caption, status };
+    if (!input.dryRun && mode === "check") return { state: "checked", projectId, editsProjectId, account, cover: cover ?? "first-frame", caption, status };
     const readTimeline = async () => await edits.request("reels_edits_clip_list", { projectId: editsProjectId }) as {
       project?: { id: string; clips: { id: string }[] }; clips: { id: string }[]
     };
@@ -68,6 +69,10 @@ export async function publishInstagram(input: InstagramPublishInput, share: Edit
     const exportPath = path.join(local.exportDirectory, files[0]);
     if (!(await stat(exportPath)).size) return { state: "blocked", reason: "empty-export" };
     if (JSON.stringify(await lookup(projectId)) !== JSON.stringify(project)) return { state: "blocked", reason: "card-changed" };
+    if (input.dryRun) {
+      const review = await share.rehearse(projectId, windowKey, account, caption);
+      return { ...review, exportPath, cover: cover ?? "first-frame", sharePressed: false };
+    }
     let preview = await share.preview(projectId, windowKey);
     if (preview.state !== "ready") return preview;
     if (!preview.everyone || acct(preview.account) !== account) return { state: "blocked", reason: "account-or-audience" };
