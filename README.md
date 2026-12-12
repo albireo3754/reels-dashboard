@@ -180,6 +180,7 @@ CI (`.github/workflows/verify.yml`) runs the public-source audit over history (`
 | Area | Start here |
 | --- | --- |
 | Branch, worktree and release flow | [agent-workflow](docs/agent-workflow.md) |
+| Cloud packaging and install (GitHub Release) | [release](docs/release.md) |
 | App boundary and module contract | [architecture](docs/architecture.md), [agent interface](docs/agent-interface.md) |
 | Agents: MCP, CLI, roles, workflows | [mcp-usage](docs/mcp-usage.md), [cli-usage](docs/cli-usage.md), [agent-roles](docs/agent-roles.md), [workflow-dsl](docs/workflow-dsl.md) |
 | Projects, storage, planning | [production-projects](docs/production-projects.md), [unified-store](docs/unified-store.md), [weekly-goals](docs/weekly-goals.md), [publication-calendar](docs/publication-calendar.md) |

@@ -50,7 +50,9 @@
     "evals:demo": "node --import tsx scripts/content-evals-demo.ts",
     "opencut:prepare": "node --import tsx scripts/prepare-opencut.ts",
     "build:edits-native": "node scripts/build-edits-native.mjs",
-    "test:edits-native": "swift test --package-path native/editsax"
+    "test:edits-native": "swift test --package-path native/editsax",
+    "release:cloud": "node scripts/release-cloud.mjs",
+    "release:install": "node scripts/release-install.mjs"
   },
   "dependencies": {
     "@langchain/langgraph": "^1.6.0",

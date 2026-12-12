@@ -1,0 +1,81 @@
+name: Release
+# Packages the macOS app on a GitHub runner so the Mac does not spend its own CPU on it.
+# Started by hand (Actions tab), by `npm run release:cloud`, or by any agent that can call the GitHub API.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release. Unchecked keeps it a draft that only repository members can download.
+        type: boolean
+        default: false
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Releases are cut from main only
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this workflow on main (got $GITHUB_REF). develop is merged to main first."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # The native helpers refuse an ad-hoc signature outside disposable CI artifacts, and the
+      # Photos/Accessibility grants on the Mac follow the signing identity.
+      - name: Import the Developer ID certificate
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$MACOS_CERTIFICATE_P12" ] || [ -z "$MACOS_CERTIFICATE_PASSWORD" ]; then
+            echo "::error::Set the repository secrets MACOS_CERTIFICATE_P12 (base64 of the Developer ID .p12) and MACOS_CERTIFICATE_PASSWORD. See docs/release.md."
+            exit 1
+          fi
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          password="$(uuidgen)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+      - run: npm ci
+      - run: brew install ffmpeg x264 x265 pkg-config
+      - run: npm run package:mac
+      - name: Check the packaged app
+        run: |
+          app="release/mac-arm64/Reels Dashboard.app"
+          test -x "$app/Contents/MacOS/Reels Dashboard"
+          env -i PATH=/usr/bin:/bin HOME="$HOME" "$app/Contents/Resources/editor-runtime/reels-editor" --help
+          codesign --verify --strict "$app/Contents/Resources/native/editsax"
+          codesign --verify --strict "$app/Contents/Resources/native/photosindex"
+          codesign --verify --strict --deep "$app/Contents/Resources/native/PhotosIndex.app"
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          short="${GITHUB_SHA::7}"
+          tag="build-$(date -u +%Y%m%d-%H%M)-$short"
+          asset="Reels-Dashboard-$short-mac-arm64.zip"
+          ditto -c -k --keepParent "release/mac-arm64/Reels Dashboard.app" "$asset"
+          shasum -a 256 "$asset" > "$asset.sha256"
+          draft="--draft"
+          if [ "$PUBLISH" = "true" ]; then draft=""; fi
+          gh release create "$tag" "$asset" "$asset.sha256" $draft --target "$GITHUB_SHA" \
+            --title "Reels Dashboard $short" \
+            --notes "macOS 15+ Apple Silicon build of $GITHUB_SHA, packaged by the Release workflow. Install on the Mac with: npm run release:install -- $tag"
+          echo "Release $tag" >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the temporary keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true
