@@ -54,7 +54,7 @@ npm run call-shorts -- doctor
 
 | 명령 | 설명 |
 |---|---|
-| `run-once` | inbox를 한 번 스캔해 새 통화 1건 처리 (`--file <경로>`, `--limit N`, `--force`) |
+| `run-once` | inbox를 한 번 스캔해 새 통화를 모두 처리. `--limit N`이면 N건까지(launchd 템플릿은 `--limit 1`) (`--file <경로>`, `--force`) |
 | `watch` | inbox 폴링 감시 (launchd 없이) |
 | `dry-run` | 네트워크·비용 없이 mock으로 전 과정 (`--render`면 렌더까지 실제 실행) |
 | `resume` | 멈춘 프로젝트를 이어서 (`--project <EP폴더> --stage <단계>`) |
