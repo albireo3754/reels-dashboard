@@ -21,7 +21,7 @@ import EditsAXMac
             let result = try await HostedRequest.execute(request, observe: { MacParentHost.observe() }) { authorized in
                 let backend = MacBackend()
                 switch authorized.operation {
-                case "final-share-preview", "final-share-caption", "final-share-confirm", "final-share-recheck":
+                case "final-share-rehearse", "final-share-prepare", "final-share-preview", "final-share-caption", "final-share-confirm", "final-share-recheck":
                     return try await FinalShare(backend: backend).execute(authorized, observation: MacStatus.finalShareObservation)
                 default:
                     return try await Engine(backend: backend).execute(authorized)
@@ -30,6 +30,13 @@ import EditsAXMac
             response = Wire.response(id: request.id, result: result)
         } catch let error as AXFailure {
             failed = true; response = Wire.response(id: id, error: error)
+        } catch let dispatch as DispatchFailure {
+            let failure: AXFailure
+            switch dispatch {
+            case .notDispatched(let detail): failure = AXFailure("AX_ACTION_NOT_DISPATCHED", detail)
+            case .uncertain(let detail): failure = AXFailure("AX_OUTCOME_UNKNOWN", detail)
+            }
+            failed = true; response = Wire.response(id: id, error: failure)
         } catch {
             failed = true; response = Wire.response(id: id, error: AXFailure("INVALID_REQUEST", "Unable to read or process request"))
         }

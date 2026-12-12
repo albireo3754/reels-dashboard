@@ -11,7 +11,14 @@ struct PolicyContext {
     let unrelatedDialog: Bool
     var a: Attributes { chain.last! }
     var editor: Bool { chain.contains { $0.role == "AXWindow" && $0.identifier == "editor" } }
-    var home: Bool { chain.contains { $0.role == "AXWindow" && $0.identifier == "home" } }
+    var home: Bool { chain.contains {
+        $0.role == "AXWindow" && ($0.identifier == "home" ||
+            $0.identifier.range(of: #"^home-AppWindow-[0-9]+$"#, options: .regularExpression) != nil)
+    } }
+    var projectCard: Bool {
+        home && a.identifier.hasPrefix("home.project.") &&
+            UUID(uuidString: String(a.identifier.dropFirst("home.project.".count))) != nil
+    }
     var timeline: Bool {
         chain.dropLast().contains {
             $0.identifier == "editor.timeline" || $0.identifier.hasPrefix("editor.timeline.") || $0.labels.contains("Timeline")
@@ -105,7 +112,8 @@ public enum SafetyPolicy {
 
     static func press(_ intent: String, action: String, context c: PolicyContext) throws {
         try requireSafe(c, permitsDialog: ["import-confirm", "duration-confirm"].contains(intent))
-        guard c.target.root == .application, c.a.role == "AXButton" else { throw denied("Press requires an allowed application button") }
+        let homeGroup = intent == "timeline-select" && action == "AXPress" && c.projectCard && c.a.role == "AXGroup"
+        guard c.target.root == .application, c.a.role == "AXButton" || homeGroup else { throw denied("Press requires an allowed application control") }
         let isTimecode = c.editor && c.a.identifier == "editor.timecode" &&
             action != "AXDelete" &&
             c.a.actions.contains { $0.name == action && ($0.name == "Edit timecode" || $0.description == "Edit timecode") }
@@ -125,7 +133,7 @@ public enum SafetyPolicy {
         case "timeline-select":
             allowed = action == "AXPress" && (
                 (c.editor && c.timeline && UUID(uuidString: c.a.identifier) != nil) ||
-                (c.home && c.a.identifier.hasPrefix("home.project.") && UUID(uuidString: String(c.a.identifier.dropFirst("home.project.".count))) != nil)
+                c.projectCard
             )
         case "library-result":
             let list = c.chain.dropLast().contains { ["AXList", "AXTable", "AXOutline"].contains($0.role) }

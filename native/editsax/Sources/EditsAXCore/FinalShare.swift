@@ -2,20 +2,94 @@ import CryptoKit
 import Foundation
 
 @MainActor public protocol FinalShareBackend: AccessibilityBackend {
+    func preparationIdentifier(_ element: Element) throws -> String
+    func preparationRole(_ element: Element) throws -> String
+    func finalShareCaptionEditable(_ element: Element, attributes: Attributes) throws -> Bool
     func finalShareWindow(pid: Int32) throws -> Element?
     func finalShareOwns(pid: Int32, element: Element) -> Bool
     func finalShareWindowIdentity(pid: Int32, window: Element) throws -> (id: UInt32, launch: Date)
     func finalShareScreenshot(pid: Int32, window: Element) async throws -> Screenshot
     func finalShareLink(_ element: Element) throws -> String?
     func finalShareOnConsole() -> Bool
+    /// The current console session has finished login and carries no CGSSessionScreenIsLocked key.
+    /// macOS adds that key only while the screen is locked; this is never treated as proof for Share.
+    func finalShareLockKeyAbsent() -> Bool
+    /// The element belongs to Edits or to the system Open panel service that hosts Edits' file chooser.
+    func finalSharePanelOwns(pid: Int32, element: Element) -> Bool
+    /// The real file path behind an Open panel item's AXURL (a file reference URL), symlinks resolved.
+    func finalShareFilePath(_ element: Element) throws -> String?
+    func finalShareSelected(_ list: Element) throws -> [Element]
+    func finalShareSelect(_ item: Element, in list: Element) throws
+}
+
+public extension FinalShareBackend {
+    func finalShareCaptionEditable(_ element: Element, attributes: Attributes) throws -> Bool { attributes.enabled && attributes.settable }
+    func preparationRole(_ element: Element) throws -> String { try attributes(element).role }
+    func preparationIdentifier(_ element: Element) throws -> String { try attributes(element).identifier }
 }
 
 @MainActor public struct FinalShare<B: FinalShareBackend> {
     private let backend: B
-    public init(backend: B) { self.backend = backend }
+    private let inferredUnlock: Bool
+    public init(backend: B) { self.init(backend: backend, inferredUnlock: false) }
+    private init(backend: B, inferredUnlock: Bool) { self.backend = backend; self.inferredUnlock = inferredUnlock }
+
+    /// Operations that stop before Share. Only these may accept an unlocked session inferred from the
+    /// absent lock key. final-share-confirm and final-share-recheck keep the explicit proof.
+    static var inferredUnlockOperations: Set<String> { ["final-share-prepare", "final-share-preview", "final-share-caption", "final-share-rehearse"] }
 
     public func execute(_ request: Wire.Request, pollSeconds: Double = 45,
                         observation: (String) -> Bool?) async throws -> JSON {
+        let scoped = FinalShare(backend: backend, inferredUnlock: Self.inferredUnlockOperations.contains(request.operation))
+        return try await scoped.run(request, pollSeconds: pollSeconds, observation: observation)
+    }
+
+    private func run(_ request: Wire.Request, pollSeconds: Double,
+                     observation: (String) -> Bool?) async throws -> JSON {
+        if request.operation == "final-share-rehearse" {
+            let args = try Arguments(request.args, allowed: ["lease", "windowKey", "account", "caption"])
+            let lease = try args.string("lease")!
+            let caption = try captionArgument(args.values["caption"])
+            let expectedWindow = try args.string("windowKey")!
+            let account = try args.string("account")!.lowercased()
+            let budget = RequestBudget(seconds: 12)
+            let target = try inspect(lease, observation, budget: budget, editCaption: true)
+            guard target.windowKey == expectedWindow, target.account == "@" + account, target.everyone else {
+                throw AXFailure("FINAL_SHARE_CHANGED", "Rehearsal window, account or audience changed")
+            }
+            try requireCurrentWindow(target, lease, observation, budget: budget)
+            if target.caption.utf8.elementsEqual(caption.utf8) {
+                return try await capture(lease, observation, budget: budget, editCaption: true, initial: target).json
+            }
+            // A video preview may animate between calls. This operation can only write the
+            // verified caption field. It never accepts, issues or consumes a Share approval.
+            return try await applyCaption(caption, to: target, lease: lease, observation: observation, budget: budget)
+        }
+        if request.operation == "final-share-prepare" {
+            let args = try Arguments(request.args, allowed: ["lease", "witness", "cover", "account", "coverFallback", "resumeTitle"])
+            let lease = try args.string("lease")!
+            let pid = try requireSession(lease, observation)
+            return try await withoutActuallyEscaping(observation) { observe in
+                let prepare = PrepareInstagram(backend: backend, pid: pid) {
+                    guard try requireSession(lease, observe) == pid else {
+                        throw AXFailure("FINAL_SHARE_CHANGED", "Edits process changed")
+                    }
+                }
+                let cover = try args.string("cover", required: false), account = try args.string("account")!
+                let fallback = try args.bool("coverFallback")
+                let result: PrepareInstagram<B>.Prepared
+                if let title = try args.string("resumeTitle", required: false) {
+                    guard fallback, args.values["witness"] == nil else { throw AXFailure.invalid("Resume is rehearsal only") }
+                    result = try await prepare.resume(title: title, account: account, cover: cover)
+                } else {
+                    result = try await prepare.run(witness: args.string("witness")!, cover: cover, account: account, coverFallback: fallback)
+                }
+                var reply: [String: JSON] = ["windowKey": .string(try windowIdentity(pid: pid, window: result.window).key),
+                                             "cover": .string(result.cover)]
+                if let reason = result.coverFallbackReason { reply["coverFallbackReason"] = .string(reason) }
+                return .object(reply)
+            }
+        }
         if request.operation == "final-share-recheck" {
             let args = try Arguments(request.args, allowed: ["lease", "windowKey"])
             return try recheck(lease: args.string("lease")!, windowKey: args.string("windowKey")!, observe: observation)
@@ -101,6 +175,7 @@ import Foundation
         let window, button, captionField: B.Element
         let windowID: UInt32
         let windowKey, seal, account, caption: String
+        let everyone: Bool
         let canSetCaption: Bool
 
         func matches(_ other: Target) -> Bool {
@@ -117,7 +192,7 @@ import Foundation
         var json: JSON {
             .object(["fingerprint": .string(fingerprint), "windowKey": .string(target.windowKey),
                      "image": .string(screenshot.image), "account": .string(target.account),
-                     "caption": .string(target.caption)])
+                     "caption": .string(target.caption), "everyone": .bool(target.everyone)])
         }
     }
 
@@ -188,7 +263,8 @@ import Foundation
         let status = try backend.status()
         guard status.screenLocked != .locked else { throw AXFailure("FINAL_SHARE_LOCKED", "Screen is locked") }
         guard backend.finalShareOnConsole(), let observedUnlock = observe(lease),
-              status.screenLocked == .unlocked || observedUnlock else {
+              status.screenLocked == .unlocked || observedUnlock ||
+                (inferredUnlock && status.screenLocked == .unknown && backend.finalShareLockKeyAbsent()) else {
             throw AXFailure("FINAL_SHARE_SESSION_UNKNOWN", "An active and unlocked console session could not be confirmed")
         }
         guard status.trusted && (!needsPreview || status.screenCaptureAllowed) else {
@@ -248,7 +324,9 @@ import Foundation
         }
         return Target(pid: pid, window: window, button: button.element, captionField: field.element,
                       windowID: identity.id, windowKey: identity.key, seal: digest(try encoder.encode(state)),
-                      account: "@\(account)", caption: caption, canSetCaption: field.attributes.enabled && field.attributes.settable)
+                      account: "@\(account)", caption: caption,
+                      everyone: nodes.filter { $0.attributes.identifier == "share.audience" }.map(\.attributes.description) == ["Audience, Everyone"],
+                      canSetCaption: try backend.finalShareCaptionEditable(field.element, attributes: field.attributes))
     }
 
     private func isCaptionRole(_ role: String) -> Bool { role == "AXTextArea" || role == "AXTextField" }

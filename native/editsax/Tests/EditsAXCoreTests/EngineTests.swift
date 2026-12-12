@@ -186,6 +186,10 @@ import Testing
         _ = try await call(b, "press", pressArgs(b, 5, intent: "timeline-select", dry: true))
         b.metadata[2]?.identifier = "home"; b.add(6, parent: 2, identifier: "home.project." + id)
         _ = try await call(b, "press", pressArgs(b, 6, intent: "timeline-select", dry: true))
+        b.metadata[2]?.identifier = "home-AppWindow-1"; b.metadata[6]?.role = "AXGroup"
+        _ = try await call(b, "press", pressArgs(b, 6, intent: "timeline-select", dry: true))
+        b.metadata[6]?.identifier += ".name"
+        #expect(await failure(b, "press", try pressArgs(b, 6, intent: "timeline-select")).code == "AX_ACTION_FORBIDDEN")
         #expect(b.calls.isEmpty)
     }
 

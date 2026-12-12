@@ -18,7 +18,7 @@ export type EditsShareBlock = "locked" | "session-unknown" | "permission" | "win
   "caption" | "changed" | "cancelled" | "target-used" | "busy" | "unavailable";
 
 export type EditsShareResult =
-  | { state: "ready"; token: string; image: string; account: string; caption: string; documentCaption?: string }
+  | { state: "ready"; token: string; image: string; everyone?: boolean; account: string; caption: string; documentCaption?: string }
   | { state: "blocked"; reason: EditsShareBlock }
   | { state: "pending"; reason?: "locked" | "session-unknown" }
   | { state: "confirmed"; url: string };

@@ -59,6 +59,7 @@ async function progressList(ports: Pick<AgentPorts, "runRecords">) {
   return [...projectProgress((await ports.runRecords?.()) ?? []).values()];
 }
 export interface AgentPorts {
+  publishInstagram?: (input: import("../../../shared/instagram-publish").InstagramPublishInput) => Promise<unknown>;
   edits?: EditsBridge;
   youtubeMetrics?: Pick<import("../../../shared/youtube-metrics").YoutubeMetricsBridge, "get" | "refresh" | "setWatch">;
   instagramInsights?: Pick<import("../../../shared/instagram-insights").InstagramInsightsBridge, "get" | "refresh" | "setTopics">;
@@ -222,6 +223,10 @@ export function createAgentDispatch(ports: AgentPorts) {
       case "reels_open_input_form":
         if(!ports.inputForms)throw new Error("UNSUPPORTED");
         return ports.inputForms.open(input);
+      case "reels_publish_instagram":
+        if (input.dryRun || input.mode === "now") session.assertWritable();
+        if (!ports.publishInstagram) throw new Error("UNSUPPORTED");
+        return ports.publishInstagram(input);
       case "reels_publish_blog": {
         const blog = port("blog");
         if (!blog.publish) throw new Error("UNSUPPORTED");

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, rename, unlink, readFile, stat } from "node:fs/promises";
+import { mkdir, open, rename, unlink, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { z } from "zod";
@@ -19,8 +19,14 @@ const nativePreview = z.object({
   fingerprint: digest,
   windowKey: digest,
   image: z.string().max(9_000_000).regex(/^data:image\/png;base64,[a-zA-Z0-9+/=]+$/),
+  everyone: z.boolean().optional(),
   account: z.string().min(1).max(300),
   caption: z.string().max(1_048_576),
+});
+const preparedShare = z.object({
+  windowKey: digest,
+  cover: z.enum(["file", "first-frame", "existing-preview"]),
+  coverFallbackReason: z.string().max(500).optional(),
 });
 const confirmedReceipt = z.object({ state: z.literal("confirmed"), url: permalink });
 const outcome = z.discriminatedUnion("state", [
@@ -63,7 +69,23 @@ export class EditsFinalShare {
     this.dir = path.join(root, "edits-final-share");
   }
 
-  async preview(projectId: string): Promise<EditsShareResult> {
+  async previous(projectId: string) {
+    const previous = await this.read(this.projectFile(projectId));
+    return previous && outcome.parse(previous);
+  }
+
+  /** coverFallback lets a rehearsal continue with the first frame when the chooser cannot verify the cover. */
+  async prepare(witness: string | undefined, account: string, cover?: string, coverFallback = false, resumeTitle?: string) {
+    const lease = this.session.watch();
+    try {
+      const result = await this.native.invoke("final-share-prepare", { witness, account, cover, coverFallback, resumeTitle, lease: lease.file });
+      return preparedShare.parse(result);
+    } finally {
+      lease.close();
+    }
+  }
+
+  async preview(projectId: string, expectedWindow?: string): Promise<EditsShareResult> {
     return this.run(async () => {
       this.approval = undefined;
       const project = await this.project(projectId);
@@ -76,7 +98,7 @@ export class EditsFinalShare {
       const lease = this.session.watch();
       try {
         const data = nativePreview.parse(await this.native.invoke("final-share-preview", { lease: lease.file }));
-        if (this.session.revision !== revision) return blocked("changed");
+        if (this.session.revision !== revision || (expectedWindow && data.windowKey !== expectedWindow)) return blocked("changed");
         if (await this.read(this.windowFile(data.windowKey))) return blocked("target-used");
         const documentCaption = await this.documentCaption(project);
         if (this.session.revision !== revision) return blocked("changed");
@@ -87,7 +109,41 @@ export class EditsFinalShare {
     });
   }
 
-  private async documentCaption(project: Project): Promise<string | undefined> {
+  // A rehearsal never issues a confirmation token or writes a publication receipt.
+  async rehearse(projectId: string, windowKey: string, account: string, caption: string) {
+    if (!isEditsCaption(caption) || this.inFlight || this.session.blocked) throw new Error("REHEARSAL_UNAVAILABLE");
+    this.inFlight = true;
+    this.approval = undefined;
+    try {
+      if ((await this.previous(projectId))?.state === "pending" || await this.read(this.windowFile(windowKey)))
+        throw new Error("REHEARSAL_TARGET_USED");
+      const revision = this.session.revision;
+      const lease = this.session.watch();
+      try {
+        const check = (data: z.infer<typeof nativePreview>) => {
+          if (data.windowKey !== windowKey || !data.everyone || data.account.replace(/^@/, "").toLowerCase() !== account ||
+              this.session.revision !== revision || this.session.blocked) throw new Error("REHEARSAL_TARGET_CHANGED");
+        };
+        const data = nativePreview.parse(await this.native.invoke("final-share-rehearse", {
+          lease: lease.file, windowKey, account, caption,
+        }));
+        check(data);
+        if (data.caption !== caption) throw new Error("REHEARSAL_CAPTION_MISMATCH");
+        const dir = path.join(this.dir, "previews");
+        await mkdir(dir, { recursive: true, mode: 0o700 });
+        const previewPath = path.join(dir, randomUUID() + ".png");
+        await writeFile(previewPath, Buffer.from(data.image.slice("data:image/png;base64,".length), "base64"),
+          { flag: "wx", mode: 0o600 });
+        return { state: "prepared" as const, previewPath, account: data.account, audience: "Everyone", caption: data.caption };
+      } finally {
+        lease.close();
+      }
+    } finally {
+      this.inFlight = false;
+    }
+  }
+
+  async documentCaption(project: Project): Promise<string | undefined> {
     const documents = new Set((project.resources ?? [])
       .filter(resource => resource.role === "document" && path.isAbsolute(resource.path) && /\.md$/i.test(resource.path))
       .map(resource => resource.path));
