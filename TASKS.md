@@ -1,5 +1,13 @@
 # Reels Dashboard 진행 상태
 
+## 편집 엔진 TypeScript 이식 — 2026-12-12
+
+- [x] Python·Pillow·PyInstaller 편집 엔진(`native/editor-engine/*.py`, `reels_editor/`)을 TypeScript(`src/app/editor-engine`, `@napi-rs/canvas`)로 옮기고 Python 소스를 지웠다. 요청·결과 계약(`probe`·`proxy`·`preview`·`cover`·`render`·`card-frames`·`face-mosaic`)은 그대로다. FFmpeg 사설 빌드 스크립트도 `scripts/build-media.mjs`로 옮겼다. [엔진 문서](docs/editor-engine.md#typescript-engine--2026-12-12)
+- [x] `build:editor`는 FFmpeg 캐시가 있을 때 약 9초(Swift 도구 2개는 소스가 바뀔 때만 다시 컴파일). 이전에는 빌드마다 PyInstaller가 Python을 다시 얼렸다.
+- [x] 검증: 기존 Python 런타임과 같은 요청으로 출력 비교(평균 채널 차 0.2~1.2/255, 좌표 차 최대 3px), `tests/unit/editor-engine.test.ts` 16개를 개발 런타임과 패키징된 앱 런타임에서 통과, typecheck·check:architecture·audit-public·verify:spec 통과. `npm test`는 1303개 중 실패 3개(`notes-recordings`, 이 Mac의 메모 접근 문제로 엔진과 무관).
+- [ ] 옮기지 않은 검사: 실제 Dolby Vision 입력 내보내기, 합성 HDR proxy/export(`EDITOR_TEST_HDR`). Dolby 경로를 고치면 손으로 확인한다.
+- [ ] 설치 앱에서 표지·핀·테이프 모양 확인(develop→main 반영 뒤). 글자 가장자리가 Pillow와 화소 단위로 같지는 않다.
+
 ## 대시보드 "지금 제작 중" — 2026-11-30
 
 - [x] 지금 제작 중·콘텐츠 카드·자료 상세에서 통합 저장소의 최근 워크플로 진행과 수동 카드 단계를 함께 표시한다. Electron 개발 실행에서 최종 검토가 끝난 run과 초기 수동 단계가 공존하는 경우를 세 화면으로 검증했다. [저장 계약](docs/unified-store.md#파생-상태-카드에-되쓰지-않음) · [회귀 검사](tests/electron/dashboard-run-progress.spec.ts)

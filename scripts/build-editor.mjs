@@ -3,6 +3,8 @@ import { mkdirSync, existsSync, copyFileSync, cpSync, readdirSync, realpathSync,
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { buildEditorBundle } from './build-editor-bundle.mjs';
+import { buildMedia } from './build-media.mjs';
 
 if (process.platform !== 'darwin') throw new Error('The editor runtime currently targets macOS.');
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -12,35 +14,60 @@ const runtime = path.join(build, 'runtime-staging');
 mkdirSync(build, { recursive: true });
 const command = (file, args, options = {}) => execFileSync(file, args, { cwd: engine, ...options });
 const text = (file, args) => command(file, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-const uv = process.env.UV_BIN || text('/usr/bin/which', ['uv']);
-const python = path.join(build, 'venv/bin/python');
-if (!existsSync(python)) command(uv, ['venv', '--python', '3.12', path.join(build, 'venv')], { stdio: 'inherit' });
-command(uv, ['pip', 'install', '--python', python, '-r', path.join(engine, 'requirements-build.txt')], { stdio: 'inherit' });
-command(python, [path.join(engine, 'check_reels_architecture.py')], { stdio: 'inherit' });
-command(python, ['-m', 'PyInstaller', '--noconfirm', '--clean', '--onedir', '--name', 'reels-editor',
-  '--distpath', path.join(build, 'dist'), '--workpath', path.join(build, 'pyinstaller'), '--specpath', build,
-  '--add-data', path.join(repo, 'src/shared/card-template-presets.json') + ':.',
-  '--paths', engine, path.join(engine, 'editor_cli.py')], { stdio: 'inherit' });
+const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
 rmSync(runtime, { recursive: true, force: true });
-cpSync(path.join(build, 'dist/reels-editor'), runtime, { recursive: true, verbatimSymlinks: true });
-for (const directory of ['bin', 'lib', 'licenses']) mkdirSync(path.join(runtime, directory), { recursive: true });
+for (const directory of ['bin', 'lib', 'licenses', 'vendor']) mkdirSync(path.join(runtime, directory), { recursive: true });
+
+// The engine is TypeScript: one bundle, run by the app's own Electron binary as Node (or by Node in development).
+await buildEditorBundle(path.join(runtime, 'reels-editor.cjs'));
+const canvasPackages = ['canvas', 'canvas-darwin-' + process.arch];
+const canvasSource = (name) => path.join(repo, 'node_modules/@napi-rs', name);
+for (const name of canvasPackages)
+  if (!existsSync(canvasSource(name))) throw new Error('Missing @napi-rs/' + name + '; run npm ci on macOS ' + process.arch + '.');
+// vendor/, not node_modules/: electron-builder leaves node_modules out of extraResources.
+cpSync(canvasSource(canvasPackages[0]), path.join(runtime, 'vendor/canvas'), { recursive: true, dereference: true });
+// The binding looks for its platform binary beside itself before it tries the platform package.
+const canvasBinary = 'skia.darwin-' + process.arch + '.node';
+copyFileSync(path.join(canvasSource(canvasPackages[1]), canvasBinary), path.join(runtime, 'vendor/canvas', canvasBinary));
+const productName = JSON.parse(readFileSync(path.join(repo, 'package.json'), 'utf8')).build.productName;
+// Packaged: <App>.app/Contents/Resources/editor-runtime -> <App>.app/Contents/MacOS/<App>. Otherwise the Node that built it.
+writeFileSync(path.join(runtime, 'reels-editor'), [
+  '#!/bin/sh',
+  '# Launches the bundled TypeScript editor engine. Callers pass a minimal PATH, so no PATH lookup happens here.',
+  'dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)',
+  'app="$dir/../../MacOS/' + productName + '"',
+  'if [ -x "$app" ]; then',
+  '  ELECTRON_RUN_AS_NODE=1 exec "$app" "$dir/reels-editor.cjs" "$@"',
+  'fi',
+  'node="@@{REELS_EDITOR_NODE:-' + process.execPath + '}"',
+  'if [ ! -x "$node" ]; then',
+  '  echo "Editor error: Node runtime not found at $node; rebuild the editor runtime (npm run build:editor)." >&2',
+  '  exit 1',
+  'fi',
+  'exec "$node" "$dir/reels-editor.cjs" "$@"',
+  '',
+].join('\n').replace('@@{', '$' + '{'));
+chmodSync(path.join(runtime, 'reels-editor'), 0o755);
+
+/** Compiles a single-file Swift tool, reusing the last binary while its source is unchanged. */
+function swiftTool(source, name) {
+  const binary = path.join(build, name), stamp = binary + '.source-sha256', digest = sha256(path.join(engine, source));
+  if (!existsSync(binary) || !existsSync(stamp) || readFileSync(stamp, 'utf8').trim() !== digest) {
+    command('/usr/bin/xcrun', ['swiftc', '-O', '-parse-as-library', '-target', 'arm64-apple-macos15.0',
+      path.join(engine, source), '-o', binary], { stdio: 'inherit' });
+    writeFileSync(stamp, digest + '\n');
+  }
+  copyFileSync(binary, path.join(runtime, 'bin', name));
+  command('/usr/bin/codesign', ['--force', '--sign', '-', path.join(runtime, 'bin', name)], { stdio: 'inherit' });
+}
 // A bundled native exporter regenerates Dolby Vision metadata using hardware only.
-const hardwareRenderer = path.join(build, 'reels-hardware-render');
-command('/usr/bin/xcrun', ['swiftc', '-O', '-parse-as-library', '-target', 'arm64-apple-macos15.0',
-  path.join(engine, 'hardware_render.swift'), '-o', hardwareRenderer], { stdio: 'inherit' });
-copyFileSync(hardwareRenderer, path.join(runtime, 'bin/reels-hardware-render'));
-command('/usr/bin/codesign', ['--force', '--sign', '-', path.join(runtime, 'bin/reels-hardware-render')], { stdio: 'inherit' });
+swiftTool('hardware_render.swift', 'reels-hardware-render');
 // GPU slow motion: Vision optical flow + Metal frame interpolation, hardware encoding only.
-const slowmo = path.join(build, 'reels-slowmo');
-command('/usr/bin/xcrun', ['swiftc', '-O', '-parse-as-library', '-target', 'arm64-apple-macos15.0',
-  path.join(engine, 'slowmo_render.swift'), '-o', slowmo], { stdio: 'inherit' });
-copyFileSync(slowmo, path.join(runtime, 'bin/reels-slowmo'));
-command('/usr/bin/codesign', ['--force', '--sign', '-', path.join(runtime, 'bin/reels-slowmo')], { stdio: 'inherit' });
+swiftTool('slowmo_render.swift', 'reels-slowmo');
 
 const installedFFmpeg = realpathSync(process.env.FFMPEG_BIN || text('/usr/bin/which', ['ffmpeg']));
 const installedFFprobe = realpathSync(process.env.FFPROBE_BIN || text('/usr/bin/which', ['ffprobe']));
-const media = JSON.parse(command(python, [path.join(engine, 'build_media.py'), '--ffmpeg', installedFFmpeg, '--ffprobe', installedFFprobe],
-  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }));
+const media = await buildMedia({ build, ffmpeg: installedFFmpeg, ffprobe: installedFFprobe });
 const ffmpeg = realpathSync(media.ffmpeg);
 const ffprobe = realpathSync(media.ffprobe);
 const copied = new Map();
@@ -141,25 +168,18 @@ for (const root of roots) {
   if (existsSync(vendored)) for (const entry of readdirSync(vendored, { withFileTypes: true }))
     if (entry.isDirectory()) copyLicenses(path.join(vendored, entry.name), entry.name);
 }
-const pythonLicenses = JSON.parse(text(python, ['-c', `import json,sysconfig,importlib.metadata as m
-from pathlib import Path
-out=[]
-for name in ('pillow','pyinstaller','pyinstaller-hooks-contrib','altgraph','macholib','packaging','setuptools'):
- d=m.distribution(name)
- for p in d.files or []:
-  if p.name.upper().startswith(('LICENSE','COPYING','NOTICE')):
-   out.append([name+'-'+d.version,str(d.locate_file(p))])
-p=Path(sysconfig.get_paths()['stdlib'])/'LICENSE.txt'
-if p.is_file(): out.append(['python',str(p)])
-print(json.dumps(out))`]));
-for (const [component, file] of pythonLicenses) {
-  const directory = path.join(runtime, 'licenses', component); mkdirSync(directory, { recursive: true });
-  copyFileSync(file, path.join(directory, path.basename(file)));
+for (const name of canvasPackages) {
+  const source = canvasSource(name), version = JSON.parse(readFileSync(path.join(source, 'package.json'), 'utf8')).version;
+  const directory = path.join(runtime, 'licenses', 'napi-rs-' + name + '-' + version); mkdirSync(directory, { recursive: true });
+  let count = 0;
+  for (const entry of readdirSync(source)) if (/^(LICENSE|COPYING|NOTICE)/i.test(entry)) { copyFileSync(path.join(source, entry), path.join(directory, entry)); count++; }
+  if (!count) writeFileSync(path.join(directory, 'LICENSE.txt'), 'MIT License. See https://github.com/Brooooooklyn/canvas/blob/main/LICENSE. Skia is BSD-3-Clause: https://skia.org/license/.\n');
+  licenseIndex.push({ component: '@napi-rs/' + name + '-' + version, licenseFiles: Math.max(1, count) });
 }
 writeFileSync(path.join(runtime, 'licenses/components.json'), JSON.stringify(licenseIndex, null, 2) + '\n');
-writeFileSync(path.join(runtime, 'licenses/README.txt'), 'This runtime includes Python, Pillow, the PyInstaller bootloader (with its exception), FFmpeg, and linked libraries. Their licenses are included per component. The app source license does not replace these licenses. Before distributing binaries, satisfy corresponding-source and notice requirements for the exact bundled GPL/LGPL components. No Apple fonts are bundled.\n');
+writeFileSync(path.join(runtime, 'licenses/README.txt'), 'This runtime includes the bundled editor engine (JavaScript), @napi-rs/canvas with Skia, FFmpeg, and linked libraries. Their licenses are included per component. The app source license does not replace these licenses. Before distributing binaries, satisfy corresponding-source and notice requirements for the exact bundled GPL/LGPL components. No Apple fonts are bundled.\n');
 writeFileSync(path.join(runtime, 'build-info.json'), JSON.stringify({
-  architecture: process.arch, ffmpeg: text(ffmpeg, ['-version']).split('\n')[0],
+  architecture: process.arch, engine: 'typescript', bundleSha256: sha256(path.join(runtime, 'reels-editor.cjs')), ffmpeg: text(ffmpeg, ['-version']).split('\n')[0],
   libraries: [...new Set(copied.values())].map(item => ({ name: path.basename(item.destination), sourceSha256: item.digest })),
 }, null, 2) + '\n');
 const minimal = { PATH: '/usr/bin:/bin', HOME: process.env.HOME, TMPDIR: process.env.TMPDIR || '/tmp' };
@@ -174,7 +194,9 @@ function auditRuntime(directory) {
     else if (entry.isFile()) {
       const magic = readFileSync(file).subarray(0, 4).toString('hex');
       if (['cffaedfe', 'cefaedfe', 'cafebabe', 'bebafeca'].includes(magic)) {
-        const external = dependencies(file).filter(value => value.startsWith('/') && !isSystem(value));
+        // A prebuilt module keeps its build-machine install ID; that is its own name, not a dependency.
+        const own = text('/usr/bin/otool', ['-D', file]).split('\n')[1]?.trim();
+        const external = dependencies(file).filter(value => value.startsWith('/') && !isSystem(value) && value !== own);
         if (external.length) throw new Error(`Runtime binary links outside the bundle: ${path.relative(runtime, file)}`);
       }
     }

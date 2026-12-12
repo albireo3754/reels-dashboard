@@ -15,7 +15,7 @@ The desktop app is **Electron + React**. The owner-private mobile briefing in `a
 
 ## Run locally
 
-The packaged editor targets Apple Silicon and macOS 15+. A source build needs Swift 6, Node 22.12+ and the editor build dependencies; the packaged app ships its own Python/Pillow/media runtime.
+The packaged editor targets Apple Silicon and macOS 15+. A source build needs Swift 6, Node 22.12+ and the editor build dependencies; the packaged app ships its own editor engine and media runtime.
 
 ```sh
 npm ci
@@ -63,7 +63,7 @@ npm start
 - Apple Photos functionality remains macOS-specific, and the native component does not depend on a separately installed PhotosIndex app.
 - Photos originals stay untouched by default: indexing and inspection only read, video import copies into app storage, and export copies to iCloud. Verified iCloud move (source deletion) and interrupted-move recovery remain an explicit desktop choice, retaining PhotosIndex's integrity checks and recovery journals.
 - The integrated editor selects a Photos or local video, edits timed captions and a place-guide bundle, chooses a cover frame and two-line hook, then exports video/audio and a PNG cover. Previews come from the real engine; originals play first (HDR originals stream as they are; an SDR playback copy is made only when an original cannot be played or is not downloaded from iCloud). See [original-first playback](docs/editor-workflow.md#원본-직접-재생--2026-11-12).
-- A bundled Python/Pillow/FFmpeg runtime (`native/editor-engine`) runs the editor; SDR exports and card-news videos use hardware `h264_videotoolbox`, with no silent CPU fallback. Hardware encoding, bundled licenses and the runtime contract are in [editor engine](docs/editor-engine.md).
+- A bundled TypeScript engine (`src/app/editor-engine`, Skia canvas) with FFmpeg (`native/editor-engine` runtime) runs the editor; SDR exports and card-news videos use hardware `h264_videotoolbox`, with no silent CPU fallback. Hardware encoding, bundled licenses and the runtime contract are in [editor engine](docs/editor-engine.md).
 - Five video/cover template cards sit beside playback with independent grouped position offsets and explicit cover sizing. Signed follow cards are preset **6 — 서명 있는 팔로우 마지막 장** with an editable message, CTA, account signature and darkness, and a standalone 1080×1920 PNG export.
 - Reviewed UTF-8 SRT and plain WebVTT caption import, plus SRT export, use an attributed MIT parser adaptation from OpenCut Classic. See [adoption notes](docs/opencut-adoption.md).
 - **부드러운 슬로우** interpolates frames on the GPU (optical flow) to 0.5/0.25/0.75×, and **무음 GIF 만들기** converts a clip to a looping, silent GIF of its full length by default. Both are MCP/CLI jobs and board buttons; neither registers the result as project material. See [slow motion](docs/slowmo.md) and [GIF conversion](docs/gif-convert.md).
@@ -133,7 +133,7 @@ The desktop app combines an Electron host, a shared React renderer and bundled m
 | `packages/briefing` | Shared production overview, source board and topic board views plus their data contract. |
 | `packages/instagram-insights`, `packages/icloud-object-sdk` | Standalone SDKs for private insight collection and S3-shaped read-only iCloud object access. |
 | `native/photosindex` | Swift 6 PhotoKit helper: indexing, search, capture groups, previews. |
-| `native/editor-engine` | Python/Pillow/FFmpeg render engine, card templates, hardware encoding, slow motion. |
+| `native/editor-engine` | Runtime of the editor engine: Swift hardware-encode and slow-motion tools, bundled FFmpeg. The renderer itself is `src/app/editor-engine`. |
 | `native/editsax` | Swift 6 AX helper for the Meta Edits app. |
 | `pipelines/call-shorts`, `pipelines/blog-outreach-bun` | Independent Node/Bun batch pipelines with their own tests. |
 | `scripts` | Build, packaging, signing, audit, verification, the mobile bridge and the Tailscale briefing host. |
@@ -152,7 +152,7 @@ npm run typecheck            # tsc --noEmit + the Bun outreach pipeline
 npm test                     # unit suite
 npm run verify:spec          # migrated PhotosIndex tests are byte-identical
 npm run test:native          # Swift helper tests
-npm run test:editor-engine   # Python editor-engine tests
+npm run test:editor-engine   # editor-engine tests (needs npm run build:editor)
 npm run test:call-shorts     # call-shorts pipeline (+ real FFmpeg render when available)
 npm run test:blog-outreach   # Bun outreach pipeline
 npm run build
