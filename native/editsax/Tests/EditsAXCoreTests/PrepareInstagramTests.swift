@@ -73,7 +73,8 @@ import Testing
         let prepare = PrepareInstagram(backend: b, pid: 42, validate: {})
         #expect(try await prepare.run(witness: "reviewed-clip", cover: nil, account: "demo").window == 10)
         #expect(b.shareWindowFailures.isEmpty)
-        for id in [4, 8, 9, 14, 16] { #expect(b.calls.filter { $0.hasPrefix("perform:\(id):") }.count == 1) }
+        #expect(!b.calls.contains("perform:4:AXPress")) // The fixture already exposes the quality choices.
+        for id in [8, 9, 14, 16] { #expect(b.calls.filter { $0.hasPrefix("perform:\(id):") }.count == 1) }
         #expect(!b.calls.contains(where: { $0.hasPrefix("perform:17") }))
     }
 
@@ -139,6 +140,8 @@ import Testing
 
     @Test func importsTheVerifiedCoverWithoutKeyboardInput() async throws {
         let b = coverFixture()
+        // AppKit can refuse AXDescription on a file-name cell that still exposes its role and file URL.
+        b.attributeFailures[23] = AXFailure("AX_ACTION_FAILED", "AXDescription unavailable")
         let prepare = PrepareInstagram(backend: b, pid: 42, validate: {})
         let result = try await prepare.run(witness: "reviewed-clip", cover: "/FixtureRoot/a/cover.png", account: "demo")
         #expect(result.window == 10 && result.cover == "file" && result.coverFallbackReason == nil)

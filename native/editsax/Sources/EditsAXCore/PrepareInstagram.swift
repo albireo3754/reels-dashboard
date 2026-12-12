@@ -104,8 +104,7 @@ import Foundation
     private func openPanel(in share: B.Element) throws -> B.Element? {
         var found: [B.Element] = []
         for child in try backend.children(share, limit: 64).elements where backend.finalSharePanelOwns(pid: pid, element: child) {
-            let a = try backend.attributes(child)
-            if a.role == "AXSheet" && a.identifier == "open-panel" { found.append(child) }
+            if try backend.preparationRole(child) == "AXSheet", try backend.preparationIdentifier(child) == "open-panel" { found.append(child) }
         }
         guard found.count <= 1 else { throw coverFailure("More than one file chooser is open") }
         return found.first
@@ -123,9 +122,9 @@ import Foundation
             }
             let branch = try backend.children(node, limit: 2000)
             guard !branch.truncated else { throw coverFailure("Incomplete file chooser list") }
-            if try backend.attributes(node).role == "AXList" {
+            if try backend.preparationRole(node) == "AXList" {
                 for item in branch.elements {
-                    let fields = try backend.children(item, limit: 8).elements.filter { try backend.attributes($0).role == "AXTextField" }
+                    let fields = try backend.children(item, limit: 8).elements.filter { try backend.preparationRole($0) == "AXTextField" }
                     if fields.count == 1, let path = try backend.finalShareFilePath(fields[0]) {
                         entries.append(Entry(list: node, item: item, path: path))
                     }
@@ -142,8 +141,7 @@ import Foundation
         var hits: [B.Element] = []
         func visit(_ node: B.Element, depth: Int) throws {
             guard depth < 12, backend.finalSharePanelOwns(pid: pid, element: node) else { return }
-            let a = try backend.attributes(node)
-            if a.role == "AXButton" && a.identifier == id { hits.append(node) }
+            if try backend.preparationRole(node) == "AXButton", try backend.preparationIdentifier(node) == id { hits.append(node) }
             for child in try backend.children(node, limit: 2000).elements { try visit(child, depth: depth + 1) }
         }
         try visit(panel, depth: 0)
@@ -207,7 +205,9 @@ import Foundation
     func run(witness: String, cover: String?, account: String, coverFallback: Bool = false) async throws -> Prepared {
         let editorWindow = try await settled { try focusedWindow() }
         try await settled { try editor(editorWindow, witness: witness) }
-        try await press("editor.resolution", in: editorWindow)
+        if try await settled({ try element("editor.resolution.HD", in: editorWindow) == nil }) {
+            try await press("editor.resolution", in: editorWindow)
+        }
         for id in ["editor.resolution.HD", "editor.frameRate.30", "editor.dynamicRange.sdr"] {
             let item = try await waitFor(id, in: editorWindow)
             if try await settled({ try !backend.attributes(item).selected }) { try await press(id, in: editorWindow) }

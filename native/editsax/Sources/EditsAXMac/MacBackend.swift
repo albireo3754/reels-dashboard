@@ -263,6 +263,10 @@ public struct MacElement: Hashable {
         return window
     }
 
+    public func preparationRole(_ element: MacElement) throws -> String {
+        try text(element, kAXRoleAttribute)
+    }
+
     public func preparationIdentifier(_ element: MacElement) throws -> String {
         try text(element, kAXIdentifierAttribute)
     }

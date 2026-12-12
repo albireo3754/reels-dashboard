@@ -127,6 +127,10 @@ import Foundation
     func finalShareOnConsole() -> Bool { shareOnConsole }
     func finalShareLockKeyAbsent() -> Bool { shareLockKeyAbsent }
     func finalShareLink(_ element: Int) throws -> String? { nil }
+    func preparationRole(_ element: Int) throws -> String {
+        guard let value = metadata[element]?.role else { throw AXFailure("AX_TARGET_NOT_FOUND", "Missing fixture") }
+        return value
+    }
     func finalSharePanelOwns(pid: Int32, element: Int) -> Bool {
         !foreignShareElements.contains(element) || panelElements.contains(element)
     }
