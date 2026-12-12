@@ -34,7 +34,12 @@ monitor에 실리는 값이 바뀐 릴리스는 지금처럼 모바일 사이트
 - 슬랙 「로지 릴스」의 Pickle·Muse가 GitHub에 접근할 수 있는지는 2026-12-12에 확인하지 못했다. 접근할 수 없으면 워크플로를 시작할 수 없다.
 - `develop → main` 머지와 Mac 설치(4번)는 계속 로컬 Mac 세션의 일이다.
 
+## 검증 기록
+
+- 2026-12-13: main `3358197`에서 Release 워크플로 첫 실행 성공(약 18분, 초안 릴리스 `build-20261212-1830-3358197`). Mac에서 `npm run release:install -- build-20261212-1830-3358197`이 내려받기·체크섬·압축 해제·재서명·편집 엔진 실행 확인까지 약 20초에 끝났다. 재서명 뒤 PhotosIndex.app과 `editsax`는 Developer ID·hardened runtime·로컬 빌드와 같은 identifier였고, 스테이징된 앱의 편집 엔진으로 `tests/unit/editor-engine.test.ts` 16개가 통과했다.
+
 ## 남은 일
 
-- [ ] 첫 실행으로 워크플로와 `release:install`을 끝까지 확인. `--swap`은 실행 중인 앱을 끄고 바꾸므로 첫 번째는 사람이 보는 앞에서 한다.
+- [ ] `--swap`은 아직 돌려 보지 않았다. 실행 중인 앱을 끄고 바꾸므로 첫 번째는 사람이 보는 앞에서 한다. 클라우드에서 만든 앱을 실제로 띄워 사진·손쉬운 사용 권한이 유지되는지도 그때 확인한다.
+- [ ] main 폴더(`~/side/reels-dashboard`)가 origin/main과 갈라져 있으면 먼저 맞춘다. `release:install`은 그 폴더의 스크립트와 entitlements로 재서명한다.
 - [ ] Pickle·Muse의 GitHub 접근 확인.
