@@ -11,7 +11,7 @@ import {
   creditUsageUsd,
 } from "../shared/lib/credit-provider";
 import type { MeetingResult } from "../shared/meeting-notes";
-import { featureCredit, type ApiCredit, type ApiCreditFeatureId, type CreditProvider } from "../shared/api-credit";
+import { type ApiCredit, type ApiCreditFeatureId, type CreditProvider } from "../shared/api-credit";
 import { analysisCodexEnvironment, analysisCodexSettings } from "./analysis-codex-isolation";
 import { runFile } from "./analysis-provider";
 import type { ApiCreditGuard } from "./api-credit";
@@ -156,13 +156,12 @@ export class MeetingNotes {
   /** `feature` is who spends the credit: the meeting panel, or a caller reusing this transcription. */
   async transcribe(file: string, context: string, feature: "meeting-notes" | "episode-transcript" = "meeting-notes"): Promise<MeetingResult> {
     const hint = meetingContext.parse(context);
-    const credits = await this.guard.credits();
-    if (!featureCredit(credits, "openai", feature)?.callable) throw new Error(explainUnavailableCredit(credits, feature));
     const audio = await this.audio(file);
     // The documented gpt-transcribe rate is $0.0045/min. Keep a conservative
     // $0.006/min local estimate rounded up, then settle from actual duration on success.
     const lease = await this.acquire("openai", Math.ceil(audio.seconds / 60) * 0.006, feature);
-    if (!lease) throw new Error("OpenAI 크레딧이 10% 아래로 내려갈 수 있어 전송하지 않았어요.");
+    // The lease is the only gate (official key and the feature's switch); the credit list only words the reason.
+    if (!lease) throw new Error(explainUnavailableCredit(await this.guard.credits().catch(() => []), feature));
     try {
       const body = new FormData();
       body.set("model", "gpt-transcribe");
@@ -217,6 +216,6 @@ export class MeetingNotes {
       const text = await this.session(input).catch(() => "");
       if (text) return { provider: "codex-session", text };
     }
-    throw new Error("사용 가능한 API 크레딧이나 Codex 세션이 없어요. 전사 원문은 그대로 남아 있어요.");
+    throw new Error("사용 가능한 API 키·스위치나 Codex 세션이 없어요. 전사 원문은 그대로 남아 있어요.");
   }
 }

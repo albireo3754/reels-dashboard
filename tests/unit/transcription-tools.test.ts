@@ -134,12 +134,11 @@ test("MeetingNotes.transcribe explains why OpenAI credit is blocked", async () =
     new MeetingNotes(
       {
         credits: async () => credits,
-        reserveLease: async (_p: CreditProvider, _u: number, _f: ApiCreditFeatureId) => {
-          assert.fail("must not reserve when credit is unavailable");
-        },
+        // The guard refuses the lease (no key or switch off); the credit list only words the reason.
+        reserveLease: async (_p: CreditProvider, _u: number, _f: ApiCreditFeatureId) => undefined,
       },
       {
-        audio: async () => assert.fail("must not read audio"),
+        audio: async () => ({ bytes: new ArrayBuffer(32), seconds: 10 }),
         fetch: async () => assert.fail("must not call network"),
       },
     );

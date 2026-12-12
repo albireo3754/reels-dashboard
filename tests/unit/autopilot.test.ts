@@ -653,6 +653,10 @@ test("8. the CLI builtin works without the app and keeps its exit codes", async 
   assert.equal(dry.code, 0);
   assert.equal(dry.document.data.wouldAdmit, 2);
   assert.equal(dry.document.data.modelCalls, 0);
+  const refreshDry = await cli(["autopilot", "tick", "--refresh-only", "--dry-run", "--now", now.toISOString()]);
+  assert.equal(refreshDry.code, 0);
+  assert.equal(refreshDry.document.data.result, "refresh_only");
+  assert.equal(refreshDry.document.data.modelCalls, 0);
   const help = await cli(["help", "autopilot"]);
   assert.match(help.document.data.help, /Example: reels autopilot tick --dry-run/);
   const posing = await cli(["autopilot", "run", "--manual", "linear:i1"], { REELS_AUTOPILOT_AUTOMATED: "1" });

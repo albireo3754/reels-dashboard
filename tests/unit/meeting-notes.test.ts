@@ -104,10 +104,33 @@ test("raw audio is sent only to OpenAI after the duration-based reservation", as
     },
   });
   assert.deepEqual(await openai.transcribe("/local/audio.mp3", "테스트 주제"), { provider: "openai", text: "전사" });
+  // The lease alone decides: no separate check of the credit list before the reservation.
+  const order: string[] = [];
   const disabled = new MeetingNotes(leaser({
-    credits: async () => [makeCredit("claude", true)], reserve: async () => assert.fail("must not reserve"),
-  }), { audio: async () => assert.fail("must not read audio"), fetch: async () => assert.fail("must not send audio") });
-  await assert.rejects(disabled.transcribe("/local/audio.mp3", ""), /호출할 수 없어요/);
+    credits: async () => { order.push("credits"); return [makeCredit("claude", true)]; },
+    reserve: async () => { order.push("reserve"); return undefined; },
+  }), {
+    audio: async () => { order.push("audio"); return { bytes: new ArrayBuffer(32), seconds: 61 }; },
+    fetch: async () => assert.fail("must not send audio"),
+  });
+  await assert.rejects(disabled.transcribe("/local/audio.mp3", ""), error => {
+    assert.match((error as Error).message, /호출할 수 없어요/);
+    assert.doesNotMatch((error as Error).message, /10%|크레딧이/, "no balance wording: the balance never stops a call");
+    return true;
+  });
+  assert.deepEqual(order, ["audio", "reserve", "credits"], "the credit list is read only to explain a refused lease");
+});
+test("a lease is not withheld by a credit list that says the feature is off", async () => {
+  const sent: string[] = [];
+  const meeting = new MeetingNotes(leaser({
+    credits: async () => [makeCredit("openai", false)],
+    reserve: async () => keyEnv.OPENAI_API_KEY,
+  }), {
+    audio: async () => ({ bytes: new ArrayBuffer(32), seconds: 30 }),
+    fetch: async url => { sent.push(String(url)); return Response.json({ text: "전사" }); },
+  });
+  assert.equal((await meeting.transcribe("/local/a.m4a", "")).text, "전사");
+  assert.deepEqual(sent, ["https://api.openai.com/v1/audio/transcriptions"]);
 });
 
 test("synthetic WAV converts to an anonymous audio upload against a local mock", async t => fixture(async root => {
@@ -163,9 +186,10 @@ test("the episode card transcribes as its own feature on the shared credit", asy
   const seen: string[] = [];
   const episode = new MeetingNotes(leaser({
     credits: async () => [makeCredit("openai", true, "episode-transcript")],
-    reserve: async (_provider, _usd, feature) => { seen.push(feature); return keyEnv.OPENAI_API_KEY; },
+    // Only the episode switch is on: the guard hands out a key for that feature alone.
+    reserve: async (_provider, _usd, feature) => { seen.push(feature); return feature === "episode-transcript" ? keyEnv.OPENAI_API_KEY : undefined; },
   }), { audio: async () => ({ bytes: new ArrayBuffer(32), seconds: 30 }), fetch: async () => Response.json({ text: "회차" }) });
   assert.equal((await episode.transcribe("/local/a.mov", "", "episode-transcript")).text, "회차");
-  assert.deepEqual(seen, ["episode-transcript"]);
   await assert.rejects(episode.transcribe("/local/a.mov", ""), /호출할 수 없어요/, "the meeting switch is not the episode switch");
+  assert.deepEqual(seen, ["episode-transcript", "meeting-notes"]);
 });

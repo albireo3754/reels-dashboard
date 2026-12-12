@@ -111,7 +111,6 @@ const isAlive = (pid: number) => {
 test("ok: report matches the app records; global options precede exec", async (t) => {
   const { runner, calls, root } = await setup(t, "ok");
   const schedule = exampleSchedule({ action: { kind: "aside", skill: "example-skill", hostProfile: "abc-123", model: "example/model", params: { maxVisit: 2, expectedBlogId: "example-blog" } } });
-  assert.equal(await runner.preflight(schedule), undefined);
   const { outcome, sessions } = await runOnce(runner, schedule);
   assert.deepEqual([outcome.status, outcome.reason, outcome.exitCode], ["ok", undefined, 0]);
   assert.equal(sessions.length, 1);
@@ -163,17 +162,21 @@ test("two new sessions at once: the session id stays unknown", async (t) => {
   assert.deepEqual(sessions, []);
 });
 
-test("preflight: disconnected host, missing skill and missing aside", async (t) => {
-  const { runner } = await setup(t, "disconnected");
-  assert.equal(await runner.preflight(exampleSchedule()), "host-disconnected");
-  const connected = await setup(t, "ok");
-  assert.equal(await connected.runner.preflight(exampleSchedule({ action: { kind: "aside", skill: "absent-skill", params: {} } })), "skill-missing");
-  assert.equal(
-    await connected.runner.preflight(exampleSchedule({ action: { kind: "aside", skill: "example-skill", hostProfile: "other-profile", params: {} } })),
-    "host-disconnected",
+test("a missing skill ends the run at once as failed/skill-missing without calling aside", async (t) => {
+  const { runner, calls } = await setup(t, "ok");
+  const { outcome, logs } = await runOnce(runner, exampleSchedule({ action: { kind: "aside", skill: "absent-skill", params: {} } }));
+  assert.deepEqual([outcome.status, outcome.reason], ["failed", "skill-missing"]);
+  assert.deepEqual(await calls(), [], "no aside call at all");
+  assert.ok(logs.some((message) => /skill-missing/.test(message)));
+});
+
+test("a missing aside executable fails the start before anything runs", async (t) => {
+  const { root } = await setup(t, "ok");
+  const missing = new AsideRunner({ root, asideBin: path.join(root, "nope"), skillsDir: path.join(root, "skills"), reelsCli: "reels", env: {}, comments: { list: async () => ({ comments: [] }) } });
+  await assert.rejects(
+    missing.start({ schedule: exampleSchedule(), run: runRow(), onSession: () => {}, log: () => {} }),
+    /aside-missing/,
   );
-  const missing = new AsideRunner({ root: connected.root, asideBin: path.join(connected.root, "nope"), skillsDir: connected.root, reelsCli: "reels", env: {}, comments: { list: async () => ({ comments: [] }) } });
-  assert.equal(await missing.preflight(exampleSchedule()), "aside-missing");
 });
 
 test("aside path: ~/.local/bin by default, REELS_ASIDE_BIN override; PATH gains the user bin folders", () => {
@@ -197,16 +200,33 @@ const waitFor = async (check: () => boolean, ms = 5000) => {
   assert.ok(check(), "condition not reached");
 };
 
-test("aside not connected: the run stays pending, then ends blocked", async (t) => {
-  const { scheduler, clock, calls, notices } = await withScheduler(t, "disconnected");
-  const { runId } = await scheduler.runNow({ id: "example-loop" });
+test("through the scheduler: no aside is failed/spawn and no skill is failed/skill-missing, nothing executed", async (t) => {
+  const env = await setup(t, "ok");
+  await new ScheduleFileStore(env.root).update(() => ({
+    schedules: [exampleSchedule(), exampleSchedule({ id: "absent-loop", action: { kind: "aside", skill: "absent-skill", params: {} } })],
+    result: undefined,
+  }));
+  const notices: string[] = [];
+  const make = (runner: AsideRunner) => {
+    const scheduler = new Scheduler({ root: env.root, runner, notify: (n) => notices.push(n.title), log: () => {}, startDelayMs: 0 });
+    t.after(() => scheduler.dispose());
+    return scheduler;
+  };
+  const scheduler = make(env.runner);
+  const { runId: absent } = await scheduler.runNow({ id: "absent-loop" });
   await scheduler.tick();
-  assert.deepEqual([scheduler.db.get(runId)?.status, scheduler.db.get(runId)?.reason], ["pending", "host-disconnected"]);
-  clock.now = new Date(clock.now.getTime() + 11 * 60_000);
-  await scheduler.tick();
-  assert.deepEqual([scheduler.db.get(runId)?.status, scheduler.db.get(runId)?.reason], ["blocked", "host-disconnected"]);
-  assert.ok(!(await calls()).some((args) => args.includes("exec")), "never executed");
-  assert.equal(notices.length, 2);
+  await scheduler.idle();
+  assert.deepEqual([scheduler.db.get(absent)?.status, scheduler.db.get(absent)?.reason], ["failed", "skill-missing"]);
+  await scheduler.dispose();
+  const noAside = make(
+    new AsideRunner({ root: env.root, asideBin: path.join(env.root, "nope"), skillsDir: path.join(env.root, "skills"), reelsCli: "reels", env: {}, comments: { list: async () => ({ comments: [] }) } }),
+  );
+  const { runId: spawn } = await noAside.runNow({ id: "example-loop" });
+  await noAside.tick();
+  await noAside.idle();
+  assert.deepEqual([noAside.db.get(spawn)?.status, noAside.db.get(spawn)?.reason], ["failed", "spawn"]);
+  assert.deepEqual(await env.calls(), [], "never executed");
+  assert.equal(notices.filter((title) => /실패/.test(title)).length, 2);
 });
 
 test("a hanging run hits the timeout: SIGTERM, then aside session stop, then failed/timeout", async (t) => {

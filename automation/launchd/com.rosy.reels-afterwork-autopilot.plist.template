@@ -7,8 +7,15 @@
                   `npm start` dev runs) unless the app runs with its own REELS_USER_DATA, then that exact path
     __HOME__     your home folder
   Create __USER_DATA__/autopilot first (mode 700): launchd does not create the log folder.
-  Linear refresh also runs outside activeHours; model dispatch still observes activeHours.
-  Period: StartInterval is seconds; keep it equal to intervalMinutes * 60 in autopilot/config.json.
+  The work trigger: it decides when automatic work may start. StartCalendarInterval fires at :00 and :30 from
+  09:00 to 18:00 local time (KST), the same window as activeHours (09:00-18:30, end exclusive). To change the
+  hours, edit this list and the /bin/sh window below and reload; keep activeHours in autopilot/config.json covering
+  them while the CLI still has that gate.
+  launchd runs a calendar event that was missed while the Mac slept once on wake, at whatever hour that is, so
+  /bin/sh checks the KST clock first and exits without a tick outside 09:00-18:30. Keep that window and this list
+  the same.
+  The Linear copy and today.md are kept current around the clock by the companion
+  com.rosy.reels-afterwork-autopilot-refresh.plist.template (tick --refresh-only); install both.
   See docs/autopilot.md before running launchctl bootstrap.
 -->
 <plist version="1.0">
@@ -17,13 +24,34 @@
   <string>com.rosy.reels-afterwork-autopilot</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/opt/homebrew/bin/node</string>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>now=$(TZ=Asia/Seoul /bin/date +%H%M); if [ "$now" -lt 0900 ] || [ "$now" -ge 1830 ]; then echo "work trigger: $now KST is outside 09:00-18:30, no tick"; exit 0; fi; exec /opt/homebrew/bin/node "$1" autopilot tick</string>
+    <string>autopilot-work</string>
     <string>__REPO__/dist-cli/reels.mjs</string>
-    <string>autopilot</string>
-    <string>tick</string>
   </array>
-  <key>StartInterval</key>
-  <integer>1800</integer>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>9</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>17</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Hour</key><integer>17</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>0</integer></dict>
+  </array>
   <key>RunAtLoad</key>
   <false/>
   <key>EnvironmentVariables</key>

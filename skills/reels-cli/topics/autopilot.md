@@ -9,7 +9,7 @@ The after-work queue read from the Linear copy and the dashboard: what to look a
 | `status` | Queue, occupancy, running reservations, freshness, pause and the last tick. Reads only. |
 | `today` | The one item to look at today, with why now, the one decision needed and when it is done. |
 | `inbox` | Every review item with what holds it, where it closes and what a local `resolve` would leave; `data.text` is a short phone summary. Reads only. |
-| `tick [--dry-run]` | The automatic path: at most 3 automatic reservations, nothing starts while 3 or more items wait for review. `--dry-run` changes nothing. |
+| `tick [--dry-run] [--refresh-only]` | The automatic path: at most 3 automatic reservations, nothing starts while 3 or more items wait for review. `--dry-run` changes nothing. `--refresh-only` renews the Linear copy and `today.md` only, at any hour, and never reserves or starts work. |
 | `run --manual <key>...` | Start items now, outside the 3-slot limit. Keys come from `status` or are Linear identifiers. |
 | `resolve <key>` | Close an `awaiting_review` reservation. |
 | `pause [--reason <text>]`, `resume` | Stop or allow automatic starts; manual runs are not affected. |

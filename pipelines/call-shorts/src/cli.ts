@@ -282,7 +282,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
         file: values.file,
         startStage: stage,
         force: Boolean(values.force),
-        limit: values.limit ? Number(values.limit) : 1,
+        limit: values.limit ? Number(values.limit) : undefined,
       });
       if (!results.length) {
         const processing = pipeline.store.listFiles(1000).filter((record) => record.status === "processing");
@@ -339,7 +339,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
 function printHelp(): void {
   console.log(`통화 녹음 → 손그림 9:16 숏폼 파이프라인
 
-  npm run call-shorts -- run-once [--file <경로>] [--stage <단계>] [--force] [--limit N]
+  npm run call-shorts -- run-once [--file <경로>] [--stage <단계>] [--force] [--limit N]   (--limit 없으면 새 통화 전부)
   npm run call-shorts -- watch [--interval 초]
   npm run call-shorts -- dry-run [--file <경로>] [--render]
   npm run call-shorts -- api-intake --file <로컬 절대경로> --live

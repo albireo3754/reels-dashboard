@@ -32,7 +32,7 @@ for (let i = 0; i < count; i++) {
     if (runId) created.push(runId);
     const row = db.db.prepare("SELECT run_id FROM runs WHERE schedule_id = ?").get(scheduleId) as { run_id: string };
     for (;;) {
-      const result = db.claim(row.run_id, { now, timezone: "Asia/Seoul", maxRunsPerDay: 1, hostPid: process.pid, hostPidStarted: "worker" });
+      const result = db.claim(row.run_id, { now, hostPid: process.pid, hostPidStarted: "worker" });
       if (result.kind === "locked") {
         pause(2 + (process.pid % 5)); // another process holds the aside lock for a moment
         continue;

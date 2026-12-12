@@ -51,7 +51,7 @@ test("private file and repeatable migration", () => {
   expect(statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
   const again = openDb(file);
   opened.push(again);
-  expect(again.all<{ version: number }>("SELECT version FROM schema_migrations ORDER BY version").map((row) => row.version)).toEqual([1, 2, 3]);
+  expect(again.all<{ version: number }>("SELECT version FROM schema_migrations ORDER BY version").map((row) => row.version)).toEqual([1, 2, 3, 4]);
 });
 
 test("migration keeps version one actions", () => {
@@ -228,7 +228,7 @@ test("start takes its slot as the argument, --at or --scheduled-at, but only onc
     expect(() => parseArguments(bad)).toThrow();
 });
 
-test("start takes --no-jitter beside the slot; other commands do not", () => {
+test("start still takes --no-jitter beside the slot (ignored, for older callers); other commands do not", () => {
   const slot = "2026-11-30T09:30:00+09:00";
   for (const argv of [["start", slot, "--no-jitter"], ["start", "--no-jitter", "--scheduled-at", slot]]) {
     const parsed = parseArguments(argv);
@@ -239,7 +239,8 @@ test("start takes --no-jitter beside the slot; other commands do not", () => {
 
 test("embedded migrations are the Python files byte for byte", () => {
   if (!existsSync(path.join(pythonDir, "migrations"))) return;
-  for (const migration of migrations)
+  // The Python pipeline retired at version 3; later versions exist only here.
+  for (const migration of migrations.filter((each) => each.version <= 3))
     expect(migration.sql).toBe(readFileSync(path.join(pythonDir, "migrations", migration.name), "utf8"));
 });
 

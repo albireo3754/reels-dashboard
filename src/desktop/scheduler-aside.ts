@@ -14,7 +14,6 @@ import {
   canonicalPostUrl,
   createdSessionId,
   dayIn,
-  hostProfileConnected,
   judgeAsideRun,
   lastJsonBlock,
   parseSessionRows,
@@ -81,15 +80,6 @@ export class AsideRunner implements ActionRunner {
     });
   }
 
-  async preflight(schedule: Schedule): Promise<string | undefined> {
-    if (!(await access(this.options.asideBin, constants.X_OK).then(() => true, () => false))) return "aside-missing";
-    const skill = path.join(this.options.skillsDir, schedule.action.skill, "SKILL.md");
-    if (!(await access(skill, constants.R_OK).then(() => true, () => false))) return "skill-missing";
-    const profiles = await this.command(["host", "profiles"]).catch(() => "");
-    if (!hostProfileConnected(profiles, schedule.action.hostProfile)) return "host-disconnected";
-    return undefined;
-  }
-
   private async sessions() {
     return parseSessionRows(await this.command(["session", "list"]));
   }
@@ -104,8 +94,20 @@ export class AsideRunner implements ActionRunner {
     if (sessionId) await this.stopSession(sessionId);
   }
 
+  /**
+   * Nothing is checked ahead of the run (no host probe, no retry): a missing aside fails the start
+   * (failed/spawn) and a missing skill ends the run at once as failed/skill-missing, both before
+   * any aside call.
+   */
   async start(context: { schedule: Schedule; run: RunRow; onSession(id: string): void; log(message: string): void }): Promise<ActionHandle> {
     const { schedule, run } = context;
+    if (!(await access(this.options.asideBin, constants.X_OK).then(() => true, () => false)))
+      throw new Error(`aside-missing: ${this.options.asideBin}`);
+    const skill = path.join(this.options.skillsDir, schedule.action.skill, "SKILL.md");
+    if (!(await access(skill, constants.R_OK).then(() => true, () => false))) {
+      context.log(`skill-missing: ${schedule.action.skill}`);
+      return { done: Promise.resolve({ status: "failed", reason: "skill-missing" }), stop: async () => {} };
+    }
     const dir = runDir(this.options.root, run.run_id);
     await mkdir(dir, { recursive: true, mode: 0o700 });
     const startedAt = new Date(run.started_at ?? this.now().toISOString());

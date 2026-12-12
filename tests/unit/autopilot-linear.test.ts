@@ -490,6 +490,96 @@ test("L9c. overnight refresh preserves dry-run, disabled/pause and failure behav
   assert.equal(f.launches.length, 0); assert.equal(f.models.length, 0);
 });
 
+test("L9d. --refresh-only renews Linear and today.md at any hour and never reserves, launches or calls a model", async t => {
+  // Inside the active hours with two candidates: a plain tick would admit both (L9); refresh-only admits none.
+  const root = await makeRoot(t);
+  await writeConfig(root, { linear: settings });
+  await seedCopy(root, "2026-11-16T01:00:00Z");
+  const api = fakeApi({ open: [candidates(2)], closed: [[]] });
+  const day = fakeDeps(api);
+  const refreshed = await tick(context(root), { dryRun: false, refreshOnly: true, now }, day.deps);
+  assert.equal(refreshed.result, "refresh_only");
+  assert.equal((refreshed.refresh as { refreshed: boolean; issues: number }).issues, 2);
+  assert.equal(refreshed.admitted, 0); assert.equal(refreshed.modelCalls, 0);
+  assert.equal(day.launches.length, 0); assert.equal(day.models.length, 0);
+  assert.equal((await planningOf(root)).linear!.syncedAt, now.toISOString());
+  const kept = await new AutopilotStore(root).readState();
+  assert.equal(kept.reservations.length, 0);
+  assert.equal(kept.lastTick, null, "a refresh does not stand in for the work tick's decision");
+  // The work trigger's tick still decides and starts work from the renewed copy.
+  const work = await tick(context(root), { dryRun: false, now }, day.deps);
+  assert.equal(work.admitted, 2);
+  assert.equal((await new AutopilotStore(root).readState()).lastTick?.result, "admitted");
+
+  // At night it refreshes too, and the result is not the activeHours gate.
+  const nightRoot = await makeRoot(t);
+  await writeConfig(nightRoot, { linear: settings });
+  await seedCopy(nightRoot, "2026-11-16T01:00:00Z");
+  const night = new Date("2026-11-16T12:00:00Z"); // 21:00 KST, after offWorkAt
+  const n = fakeDeps(fakeApi({ open: [candidates(2)], closed: [[]] }), fakeKeychain(), { at: night });
+  const overnight = await tick(context(nightRoot), { dryRun: false, refreshOnly: true, now: night }, n.deps);
+  assert.equal(overnight.result, "refresh_only");
+  assert.equal((await planningOf(nightRoot)).linear!.syncedAt, night.toISOString());
+  assert.equal((overnight.today as { refreshed: boolean }).refreshed, true, "the first tick after offWorkAt writes today.md");
+  assert.match(await readFile(path.join(nightRoot, "autopilot", "today.md"), "utf8"), /2026-11-16/);
+  const again = await tick(context(nightRoot), { dryRun: false, refreshOnly: true, now: night }, n.deps);
+  assert.equal(again.today, undefined, "today.md is written once a day");
+  assert.equal(n.launches.length, 0); assert.equal(n.models.length, 0);
+  assert.equal((await new AutopilotStore(nightRoot).readState()).reservations.length, 0);
+});
+
+test("L9e. --refresh-only keeps disabled, pause and dry-run, records a failed refresh and clears it once it works", async t => {
+  const night = new Date("2026-11-16T12:00:00Z");
+  for (const gate of ["dry", "disabled", "paused"] as const) {
+    const root = await makeRoot(t);
+    await writeConfig(root, { linear: settings, ...(gate === "disabled" ? { enabled: false } : {}) });
+    await seedCopy(root, "2026-11-16T01:00:00Z");
+    const store = new AutopilotStore(root);
+    await store.writeState({ ...await store.readState(), ...(gate === "paused" ? { paused: { at: night.toISOString(), reason: "user pause" } } : {}) });
+    const before = await planningOf(root);
+    const api = fakeApi({ open: [candidates(2)], closed: [[]] });
+    const f = fakeDeps(api, fakeKeychain(), { at: night });
+    const result = await tick(context(root), { dryRun: gate === "dry", refreshOnly: true, now: night }, f.deps);
+    assert.equal(result.result, gate === "dry" ? "refresh_only" : gate, gate);
+    assert.equal(api.calls.length + api.orgCalls.length, 0, gate);
+    assert.deepEqual(await planningOf(root), before, gate);
+    assert.equal(f.launches.length, 0, gate); assert.equal(f.models.length, 0, gate);
+  }
+  const root = await makeRoot(t);
+  await writeConfig(root, { linear: settings });
+  await seedCopy(root, "2026-11-16T01:00:00Z");
+  const store = new AutopilotStore(root);
+  await store.writeState({ ...await store.readState(), todayDate: "2026-11-16" });
+  const failing = fakeDeps(fakeApi({ org: () => reply(401, {}) }), fakeKeychain(), { at: night });
+  const failed = await tick(context(root), { dryRun: false, refreshOnly: true, now: night }, failing.deps);
+  assert.equal(failed.result, "freshness");
+  assert.match((await store.readState()).lastTick?.reason ?? "", /linear_auth_invalid/, "the card can say Linear needs auth");
+  const later = new Date(night.getTime() + 30 * 60_000);
+  const fixed = fakeDeps(fakeApi({ open: [candidates(1)], closed: [[]] }), fakeKeychain(), { at: later });
+  assert.equal((await tick(context(root), { dryRun: false, refreshOnly: true, now: later }, fixed.deps)).result, "refresh_only");
+  assert.equal((await store.readState()).lastTick?.result, "refresh_only", "a refresh that works clears the failure it got past");
+  assert.equal(fixed.launches.length, 0); assert.equal(fixed.models.length, 0);
+});
+
+test("L9f. --refresh-only keeps a Linear failure on the card when the copy is young and Linear was not read", async t => {
+  // A work tick's recheck failed with linear_auth_invalid while the copy was still young. The refresh-only tick that
+  // follows does not read Linear for a young copy, so it has not seen the key work and must not clear the failure.
+  const night = new Date("2026-11-16T12:00:00Z");
+  const root = await makeRoot(t);
+  await writeConfig(root, { linear: settings });
+  await seedCopy(root, new Date(night.getTime() - 10 * 60_000).toISOString());
+  const store = new AutopilotStore(root);
+  const failure = { at: new Date(night.getTime() - 20 * 60_000).toISOString(), result: "freshness", reason: "예약 직전 Linear 재확인에 실패했어요: linear_auth_invalid" };
+  await store.writeState({ ...await store.readState(), todayDate: "2026-11-16", lastTick: failure });
+  const api = fakeApi({ open: [candidates(2)], closed: [[]] });
+  const f = fakeDeps(api, fakeKeychain(), { at: night });
+  const result = await tick(context(root), { dryRun: false, refreshOnly: true, now: night }, f.deps);
+  assert.equal(result.result, "refresh_only");
+  assert.equal(api.calls.length + api.orgCalls.length, 0, "a young copy is not read");
+  assert.deepEqual((await store.readState()).lastTick, failure, "the Linear failure stays until Linear is read again");
+  assert.equal(f.launches.length, 0); assert.equal(f.models.length, 0);
+});
+
 test("L10. a refresh with the same content only moves syncedAt: the next tick is unchanged and starts nothing", async t => {
   const root = await makeRoot(t);
   await writeConfig(root, { linear: { teamKey: "P", workspaceUrlKey: "example-ws" } });

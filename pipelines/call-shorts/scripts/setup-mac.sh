@@ -100,7 +100,7 @@ cat <<'NEXT'
   1) claude/codex CLI 에 로그인했으면 텍스트는 키 없이 돕니다. 이미지에는 GEMINI_API_KEY 가 필요합니다 (dry-run 은 전부 키 없이 동작)
   2) 아이폰: 통화 녹음 → 파일 앱에서 오디오만 위 inbox 폴더로 저장
   3) 시험:   npm run call-shorts -- dry-run --render
-  4) 첫 실행: npm run call-shorts -- run-once
+  4) 첫 실행: npm run call-shorts -- run-once --limit 1   (--limit 없으면 새 통화 전부 처리·과금)
   5) 맥이 잠자기 상태면 launchd가 못 돕니다: 시스템 설정 > 배터리 > '잠자기 방지' 또는
      'sudo pmset repeat wakeorpoweron MTWRFSU 07:25:00' 로 아침에 깨우세요.
   6) launchd가 inbox를 읽으려면 '전체 디스크 접근 권한'이 필요할 수 있습니다:

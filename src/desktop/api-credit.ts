@@ -86,7 +86,7 @@ function readObservation(raw: unknown, now: number): ObservationRead {
   if (now - observed > MAX_AGE) return { reason: "stale-observation", observedAt: o.observedAt, expiresAt: o.expiresAt };
   return { value: { ...o, exclusiveSpend: o.exclusiveSpend === true } as CreditValue };
 }
-/** A reservation this recent without a settle line may still be in flight; its charge could miss a new reading. */
+/** A reservation this recent without a settle line may still be in flight; its charge could miss a new reading (a warning only). */
 const IN_FLIGHT = 15 * 60 * 1000;
 
 /** IPC input for `ApiCreditGuard.recordObservation`; the guard checks the ranges again. */
@@ -194,9 +194,10 @@ export class ApiCreditGuard {
   }
   /**
    * Store a balance the operator just read in the provider console, observed now. Only this
-   * provider's entry changes. Refused while a recent reservation has no settle line, because
-   * that call may not be in the console figure yet. The amounts are the operator's reading;
-   * nothing is fetched from the provider.
+   * provider's entry changes. A recent reservation without a settle line may not be in the console
+   * figure yet; it does not stop the entry (the balance is shown, never gates a call) and is
+   * returned as `unsettledCalls` on this provider's entry so the operator can re-read later.
+   * The amounts are the operator's reading; nothing is fetched from the provider.
    */
   recordObservation(input: ApiCreditObservation): Promise<ApiCredit[]> {
     const operation = this.queue.then(() => this.locked(async () => {
@@ -218,8 +219,7 @@ export class ApiCreditGuard {
         if (item.type === "settle") unsettled.delete(item.id);
         else unsettled.set(item.id, item.at);
       }
-      if ([...unsettled.values()].some(at => Number.isSafeInteger(at) && now - at < IN_FLIGHT))
-        throw new Error("정산되지 않은 최근 호출이 있어요. 몇 분 뒤 콘솔 잔액을 다시 확인하고 입력해 주세요.");
+      const unsettledCalls = [...unsettled.values()].filter(at => Number.isSafeInteger(at) && now - at < IN_FLIGHT).length;
       const current = await readPrivateFile(observations, 16_384).then(s => JSON.parse(s))
         .catch((error: NodeJS.ErrnoException) => { if (error.code === "ENOENT") return {}; throw error; });
       const next = {
@@ -235,12 +235,15 @@ export class ApiCreditGuard {
         await handle.sync();
       } finally { await handle.close(); }
       await rename(temp, observations).catch(async error => { await unlink(temp).catch(() => {}); throw error; });
-      return true;
+      return { unsettledCalls };
     }));
     this.queue = operation.then(() => {}, () => {});
     return operation.then(async done => {
       if (!done) throw new Error("잔액 기록이 잠겨 있어요. 잠시 뒤 다시 시도해 주세요.");
-      return this.credits();
+      const credits = await this.credits();
+      return done.unsettledCalls > 0
+        ? credits.map(item => item.provider === input.provider ? { ...item, unsettledCalls: done.unsettledCalls } : item)
+        : credits;
     });
   }
   private async appendJournal(entry: Record<string, unknown>): Promise<boolean> {

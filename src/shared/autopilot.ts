@@ -19,7 +19,7 @@ export const defaultAllowedTools = ["Workflow", "Read", "Edit", "Write", "Glob",
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use HH:MM");
 export const autopilotConfigSchema = z.strictObject({
   enabled: z.boolean(),
-  /** What the scheduler should use as its period. The tick itself is cheap and does not enforce it. */
+  /** What the scheduler should use as its period. The tick itself is cheap and does not enforce it; the LaunchAgents set the real times. */
   intervalMinutes: z.number().int().min(5).max(1440),
   /** KST window in which an automatic tick may start work: from inclusive, to exclusive. */
   activeHours: z.strictObject({ from: clock, to: clock }),
@@ -927,7 +927,7 @@ export const inActiveHours = (config: AutopilotConfig, now: Date) => {
 export const afterOffWork = (config: AutopilotConfig, now: Date) => seoulClock(now) >= config.offWorkAt;
 
 export type TickResult =
-  | "disabled" | "paused" | "outside_hours" | "state_unreadable" | "freshness" | "busy"
+  | "disabled" | "paused" | "outside_hours" | "state_unreadable" | "freshness" | "busy" | "refresh_only"
   | "queue_full" | "unchanged" | "no_candidates" | "no_slots" | "admitted" | "spawn_failed";
 export interface TickInput {
   state: AutopilotState;

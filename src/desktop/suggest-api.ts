@@ -12,8 +12,9 @@ import type { ApiCreditGuard } from "./api-credit";
 /**
  * Optional API-credit path for "✦ 추천 받기". It answers with the same `{suggestions:[{text}]}` shape as
  * the Codex call, or `undefined` so the caller uses the Codex path unchanged. Off unless
- * REELS_SUGGEST_API names a provider and the credit guard confirms an official key and a fresh,
- * exclusive credit balance. One provider, one attempt per request: no retry and no second provider.
+ * REELS_SUGGEST_API names a provider and the credit guard hands out a lease (official key and this
+ * feature's switch; the balance is never checked). One provider, one attempt per request: no retry
+ * and no second provider.
  */
 const MAX_OUTPUT_TOKENS = 800;
 const COOLDOWN_MS = 10 * 60_000;
@@ -55,8 +56,8 @@ export function createSuggestApi(
     const provider = env.REELS_SUGGEST_API;
     if (provider !== "openai" && provider !== "claude") return;
     signal.throwIfAborted();
-    // The same request id is never billed twice, and a failing provider is left alone for a while so
-    // retained reservations cannot drain the local balance estimate.
+    // The same request id is never billed twice. After a failure the provider is left alone for a while
+    // so that, while it is down, each suggestion does not wait up to the 20 s timeout before the Codex path.
     if (billed.has(input.id) || now() < pausedUntil) return;
     billed.add(input.id);
     if (billed.size > REMEMBERED_IDS) billed.delete(billed.values().next().value!);
@@ -99,7 +100,7 @@ export function createSuggestApi(
     } catch { /* Provider details can carry credential-dependent text: only the reason below is logged. */ }
     // A cancelled or timed-out suggestion must not start the Codex path as a second paid call.
     signal.throwIfAborted();
-    pausedUntil = now() + COOLDOWN_MS;
+    pausedUntil = now() + COOLDOWN_MS; // circuit breaker: Codex answers alone until the cooldown ends
     warn(`Inline suggestion API (${provider}) failed: ${reason}. Using the Codex path.`);
     return;
   };

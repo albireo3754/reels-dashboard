@@ -25,7 +25,7 @@ const planOnce = (db: SchedulerDb, key: string, now: Date) =>
     }),
     now,
   );
-const claimOptions = (now: Date, hostPid = 1) => ({ now, timezone: "Asia/Seoul", maxRunsPerDay: 1, hostPid, hostPidStarted: "s" });
+const claimOptions = (now: Date, hostPid = 1) => ({ now, hostPid, hostPidStarted: "s" });
 
 test("two connections inserting the same occurrence: exactly one wins", async (t) => {
   const dir = await root(t);
@@ -48,8 +48,8 @@ test("a second running run of a schedule is skipped; the aside lock keeps others
   const now = at("2026-11-25T09:10:30Z");
   const first = planOnce(db, "cron:a", now)!;
   const second = planOnce(db, "cron:b", now)!;
-  assert.equal(db.claim(first, { ...claimOptions(now), maxRunsPerDay: 5 }).kind, "claimed");
-  assert.deepEqual(db.claim(second, { ...claimOptions(now), maxRunsPerDay: 5 }), { kind: "skipped", reason: "already-running" });
+  assert.equal(db.claim(first, claimOptions(now)).kind, "claimed");
+  assert.deepEqual(db.claim(second, claimOptions(now)), { kind: "skipped", reason: "already-running" });
   const other = db.insertManual("other-loop", now, at("2026-11-25T09:20:30Z"));
   assert.equal(db.claim(other, claimOptions(now)).kind, "locked");
   assert.equal(db.get(other)?.status, "pending");
@@ -70,20 +70,21 @@ test("the partial unique indexes reject two running rows even without the checks
   assert.throws(() => db.db.prepare("UPDATE runs SET status = 'running' WHERE run_id = ?").run(c), /UNIQUE/);
 });
 
-test("the daily limit counts started runs on the schedule's calendar day, manual included", async (t) => {
+test("claim keeps no daily count: a morning manual run, a second manual run and the evening cron run all start", async (t) => {
   const dir = await root(t);
   const db = new SchedulerDb(dir);
   t.after(() => db.close());
   const morning = at("2026-11-25T01:00:00Z"); // 10:00 KST
-  const manual = db.insertManual("example-loop", morning, at("2026-11-25T01:10:00Z"));
-  assert.equal(db.claim(manual, claimOptions(morning)).kind, "claimed");
-  db.finish(manual, { status: "failed", reason: "exit" }, morning);
+  for (const minute of [0, 20]) {
+    const when = new Date(morning.getTime() + minute * 60_000);
+    const manual = db.insertManual("example-loop", when, new Date(when.getTime() + 10 * 60_000));
+    assert.equal(db.claim(manual, claimOptions(when)).kind, "claimed");
+    db.finish(manual, { status: "failed", reason: "exit" }, when);
+  }
   const evening = at("2026-11-25T09:10:30Z");
   const cron = planOnce(db, "cron:2026-11-25T09:10:00.000Z", evening)!;
-  assert.deepEqual(db.claim(cron, claimOptions(evening)), { kind: "skipped", reason: "daily-limit" });
-  // 00:30 KST next day is a new day.
-  const nextDay = db.insertManual("example-loop", at("2026-11-25T15:30:00Z"), at("2026-11-25T15:40:00Z"));
-  assert.equal(db.claim(nextDay, claimOptions(at("2026-11-25T15:30:00Z"))).kind, "claimed");
+  assert.equal(db.claim(cron, claimOptions(evening)).kind, "claimed");
+  assert.equal(db.startedToday("example-loop", evening, "Asia/Seoul"), 3, "still counted for get_schedules");
 });
 
 test("files are private: directory 0700, database and schedules 0600", async (t) => {
@@ -99,7 +100,7 @@ test("files are private: directory 0700, database and schedules 0600", async (t)
         enabled: true,
         trigger,
         misfire: { catchUpWithinMinutes: 300 },
-        limits: { timeoutMinutes: 45, maxRunsPerDay: 1 },
+        limits: { timeoutMinutes: 45 },
         action: { kind: "aside", skill: "example-skill", params: {} },
         createdAt: "2026-11-25T00:00:00.000Z",
         updatedAt: "2026-11-25T00:00:00.000Z",
@@ -159,18 +160,18 @@ test("retention keeps 200 rows per schedule and drops old missed/skipped rows", 
   assert.equal(db.db.prepare("SELECT 1 FROM runs WHERE status = 'missed'").get(), undefined);
 });
 
-test("retention never drops a started run the daily limit still counts (a frequent cron with many skips)", async (t) => {
+test("retention never drops a started run startedToday still counts (a frequent cron with many skips)", async (t) => {
   const dir = await root(t);
   const db = new SchedulerDb(dir);
   t.after(() => db.close());
   const now = at("2026-11-25T09:00:00Z"); // 18:00 KST
-  const options = { ...claimOptions(now), maxRunsPerDay: 1 };
+  const options = claimOptions(now);
   const first = db.insertManual("example-loop", at("2026-11-25T00:00:00Z"), at("2026-11-25T00:10:00Z"));
   assert.equal(db.claim(first, { ...options, now: at("2026-11-25T00:00:00Z") }).kind, "claimed");
   db.finish(first, { status: "ok" }, at("2026-11-25T00:05:00Z"));
-  // Every minute since: skipped/daily-limit rows, more than the 200 kept per schedule.
+  // Every minute since: skipped/already-running rows, more than the 200 kept per schedule.
   const insert = db.db.prepare(
-    "INSERT INTO runs(run_id, schedule_id, occurrence_key, trigger, scheduled_at, deadline_at, status, reason, created_at) VALUES(?, 'example-loop', ?, 'cron', ?, ?, 'skipped', 'daily-limit', ?)",
+    "INSERT INTO runs(run_id, schedule_id, occurrence_key, trigger, scheduled_at, deadline_at, status, reason, created_at) VALUES(?, 'example-loop', ?, 'cron', ?, ?, 'skipped', 'already-running', ?)",
   );
   for (let i = 1; i <= 300; i++) {
     const when = new Date(Date.parse("2026-11-25T00:00:00Z") + i * 60_000).toISOString();
@@ -181,7 +182,7 @@ test("retention never drops a started run the daily limit still counts (a freque
   assert.equal(db.get(first)?.status, "ok", "the started run is kept");
   assert.equal(db.startedToday("example-loop", now, "Asia/Seoul"), 1);
   const next = planOnce(db, "cron:2026-11-25T09:00:00.000Z", now)!;
-  assert.deepEqual(db.claim(next, options), { kind: "skipped", reason: "daily-limit" });
+  assert.equal(db.claim(next, options).kind, "claimed");
 });
 
 test("prune removes the run folders of the rows it deletes", async (t) => {
@@ -205,7 +206,7 @@ test("prune removes the run folders of the rows it deletes", async (t) => {
   assert.equal(await stat(runDir(dir, "r_204")).then(() => true, () => false), true);
 });
 
-test("a claim after the deadline (a slow preflight) closes the run instead of starting it", async (t) => {
+test("a claim after the deadline closes the run as missed instead of starting it", async (t) => {
   const dir = await root(t);
   const db = new SchedulerDb(dir);
   t.after(() => db.close());
@@ -214,9 +215,8 @@ test("a claim after the deadline (a slow preflight) closes the run instead of st
   assert.deepEqual(db.claim(run, claimOptions(late)), { kind: "expired" });
   assert.deepEqual([db.get(run)?.status, db.get(run)?.reason, db.get(run)?.started_at], ["missed", "deadline", null]);
   const manual = db.insertManual("example-loop", at("2026-11-25T14:00:00Z"), at("2026-11-25T14:10:00Z"));
-  db.preflightFailed(manual, "host-disconnected", at("2026-11-25T14:01:00Z"));
   assert.deepEqual(db.claim(manual, claimOptions(late)), { kind: "expired" });
-  assert.deepEqual([db.get(manual)?.status, db.get(manual)?.reason], ["blocked", "host-disconnected"]);
+  assert.deepEqual([db.get(manual)?.status, db.get(manual)?.reason], ["missed", "deadline"]);
 });
 
 test("separate OS processes racing on one database: each occurrence is created once and claimed once", async (t) => {

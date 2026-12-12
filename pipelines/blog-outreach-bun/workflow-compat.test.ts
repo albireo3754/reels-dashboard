@@ -87,7 +87,6 @@ async function bun(f: Fakes, argv: string[]): Promise<Outcome> {
     open: openDb,
     config: { file: "-", kakaoCli: f.kakao, asideCli: f.aside, kakaoRoom: ROOM, naverBlogId: blog, asideProfile: settings.profile, asideModelFile: "-", model: settings.model, fallbackModel: w.FALLBACK_MODEL },
     now: () => NOW,
-    randrange: () => 0,
     sleep: async () => {},
     exec: w.runProcess,
     httpGet: async (url) => {
@@ -203,8 +202,8 @@ test("stops and skips print their fixed lines", async () => {
     await run(["vote", "0123456789abcdef01234567", "55E"]);
   });
   expect(seen.outcomes.map((outcome) => outcome.out.split(" (")[0].trim())).toEqual([
-    "예약 회차 밖이거나 테스트 입력으로 건너뜀",
-    "예약 회차 밖이거나 테스트 입력으로 건너뜀",
+    "슬롯 형식이 아니거나 테스트 입력으로 건너뜀",
+    "슬롯 형식이 아니거나 테스트 입력으로 건너뜀",
     "카톡 수집 실패 또는 일부 누락",
     "평가 번호 오류",
     "처리 중단",

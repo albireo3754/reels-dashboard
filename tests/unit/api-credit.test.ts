@@ -113,18 +113,38 @@ test("recordObservation stores a console reading for one provider and renews the
   assert.deepEqual(saved.claude, snapshot(), "the other provider is untouched");
   assert.equal((await stat(path.join(root, snapshotName))).mode & 0o777, 0o600);
 }));
-test("recordObservation rejects bad input and recent unsettled reservations", async () => fixture(async root => {
+test("recordObservation rejects bad input", async () => fixture(async root => {
   await writeSnapshot(root, { openai: snapshot({ remainingUsd: 50 }) });
-  let now = NOW;
-  const guard = new ApiCreditGuard(root, keyEnv, () => now);
+  const guard = new ApiCreditGuard(root, keyEnv, () => NOW);
   const good = { provider: "openai" as const, totalUsd: 100, remainingUsd: 40, expiresAt: iso(NOW + 86_400_000), exclusiveSpend: true };
   await assert.rejects(guard.recordObservation({ ...good, remainingUsd: 101 }), /남은 잔액/);
   await assert.rejects(guard.recordObservation({ ...good, totalUsd: 0 }), /총 크레딧/);
   await assert.rejects(guard.recordObservation({ ...good, expiresAt: iso(NOW - 1) }), /만료 시각/);
+  const saved = JSON.parse(await readFile(path.join(root, snapshotName), "utf8"));
+  assert.equal(saved.openai.remainingUsd, 50, "a rejected entry leaves the stored reading alone");
+}));
+test("recordObservation stores the reading while recent reservations are unsettled and returns them as a warning", async () => fixture(async root => {
+  await writeSnapshot(root, { openai: snapshot({ remainingUsd: 50 }), claude: snapshot() });
+  let now = NOW;
+  const guard = new ApiCreditGuard(root, keyEnv, () => now);
+  const good = { provider: "openai" as const, totalUsd: 100, remainingUsd: 40, expiresAt: iso(NOW + 86_400_000), exclusiveSpend: true };
+  const settled = await guard.reserveLease("openai", .5, "meeting-notes");
+  assert.ok(settled && await guard.settle("openai", settled.id, .1));
   assert.ok(await reserve(guard, "openai", .5));
-  await assert.rejects(guard.recordObservation(good), /정산되지 않은/);
+  assert.ok(await reserve(guard, "openai", .5, "blog-outreach"));
+  assert.ok(await reserve(guard, "claude", .5), "another provider's reservation is not counted");
+  now = NOW + 60_000;
+  const stored = await guard.recordObservation(good);
+  assert.equal(stored[0].remainingUsd, 40, "the console reading is saved despite unsettled calls");
+  assert.equal(stored[0].observedAt, iso(now));
+  assert.equal(stored[0].unsettledCalls, 2, "only this provider's recent unsettled reservations");
+  assert.equal(stored[1].unsettledCalls, undefined);
+  assert.equal((await guard.credits())[0].unsettledCalls, undefined, "the warning belongs to the entry just recorded");
+  const saved = JSON.parse(await readFile(path.join(root, snapshotName), "utf8"));
+  assert.equal(saved.openai.remainingUsd, 40);
+  assert.equal(saved.openai.unsettledCalls, undefined, "the warning is not written to the observation file");
   now = NOW + 16 * 60_000;
-  assert.equal((await guard.recordObservation(good))[0].remainingUsd, 40, "an old unsettled reservation does not block forever");
+  assert.equal((await guard.recordObservation(good))[0].unsettledCalls, undefined, "older reservations are past the in-flight window");
 }));
 
 test("features plug into one credit: each switch gates its own reservations and spend is shown per feature", async () => fixture(async root => {

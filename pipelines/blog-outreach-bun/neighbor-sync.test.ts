@@ -43,7 +43,6 @@ const deps = (config: Partial<w.WorkflowConfig> = {}): w.Deps => ({
   open: openDb,
   config: { file: "cfg", kakaoCli: "/fake/kakao", asideCli: "/fake/aside", naverBlogId: "example_owner", asideProfile: "profile", asideModelFile: "/m", model: "test-model", fallbackModel: "fallback-model", ...config },
   now: () => Date.now(),
-  randrange: () => 0,
   sleep: async () => {},
   exec: async (argv) => {
     calls.push(argv);
@@ -155,6 +154,27 @@ test("the read waits for an outreach run holding the Aside profile, then gives u
   expect(existsSync(lockFile(timed()))).toBe(false);
 });
 
+test("--lock-wait-min sets the wait: 0 gives up at once, a negative value is refused", async () => {
+  let clock = Date.parse("2026-12-01T00:00:00Z");
+  const start = clock;
+  const timed = (): w.Deps => ({ ...deps(), now: () => clock, sleep: async (ms) => void (clock += ms) });
+  const held = tryAsideLock(timed(), "outreach");
+  if (!("release" in held)) throw new Error("lock");
+  const outs: unknown[] = [];
+  expect(await neighborSyncMain({ dryRun: false, lockWaitMin: 0 }, timed(), (text) => void outs.push(JSON.parse(text)))).toBe(1);
+  expect(clock).toBe(start);
+  expect(await neighborSyncMain({ dryRun: false, lockWaitMin: 5 }, timed(), (text) => void outs.push(JSON.parse(text)))).toBe(1);
+  expect(clock - start >= 5 * 60_000 && clock - start < LOCK_WAIT_MS).toBe(true);
+  expect(await neighborSyncMain({ dryRun: false, lockWaitMin: -1 }, timed(), (text) => void outs.push(JSON.parse(text)))).toBe(1);
+  expect(outs).toEqual([
+    { ok: false, error: "ValueError: Aside 프로필 사용 중(outreach)" },
+    { ok: false, error: "ValueError: Aside 프로필 사용 중(outreach)" },
+    { ok: false, error: "ValueError: bad --lock-wait-min" },
+  ]);
+  expect(calls).toEqual([]);
+  held.release();
+});
+
 test("outreach leaves its slot unused while neighbor-sync holds the profile; a dead holder's lock is taken over", async () => {
   const held = tryAsideLock(deps(), "neighbor-sync");
   if (!("release" in held)) throw new Error("lock");
@@ -239,4 +259,8 @@ test("the CLI takes neighbor_sync.py's options and prints its JSON line", () => 
   expect([dry.status, dry.stdout, dry.stderr]).toEqual([0, '{"ok": true, "dry_run": true, "complete": false, "seen": {"mutual": 1, "requested": 0}, "changes": {"mutual": 1, "requested": 0, "none": 0}, "to_none": [], "to_requested": [], "note": "", "unverified": ["complete", "account", "mutual_total", "requested_total"], "to_mutual": ["z_new"]}\n', ""]);
   const wrong = run("--from-file");
   expect([wrong.status, wrong.stderr.split("\n")[1]]).toEqual([2, "blog-outreach: error: argument --from-file: expected one argument"]);
+  // --lock-wait-min is an int; with --from-file it is never used.
+  expect(run("--lock-wait-min", "0", "--dry-run", "--from-file", file).status).toBe(0);
+  const notInt = run("--lock-wait-min", "x", "--from-file", file);
+  expect([notInt.status, notInt.stderr.split("\n")[1]]).toEqual([2, "blog-outreach: error: argument --lock-wait-min: invalid int value: 'x'"]);
 });

@@ -89,6 +89,12 @@ export type ApiCredit = {
   expiresAt?: string;
   exclusiveSpend?: boolean;
   reason?: ApiCreditReason;
+  /**
+   * Only on the entry `record` just stored: reservations from the last 15 minutes without a settle
+   * line. Their charge may be missing from the console figure the operator entered. A warning; the
+   * reading is saved either way.
+   */
+  unsettledCalls?: number;
   features: ApiCreditFeatureState[];
 };
 
@@ -103,7 +109,7 @@ export type ApiCreditObservation = {
 
 export interface ApiCreditBridge {
   list(): Promise<ApiCredit[]>;
-  /** Store a console reading and return the refreshed credits. */
+  /** Store a console reading and return the refreshed credits (the stored entry may carry `unsettledCalls`). */
   record(input: ApiCreditObservation): Promise<ApiCredit[]>;
 }
 

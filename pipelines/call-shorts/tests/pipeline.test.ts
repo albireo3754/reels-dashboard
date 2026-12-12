@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -136,4 +136,38 @@ test("input with a json stderr does not crash the runner", async () => {
   const audio = writeFakeAudio(config.rootDir);
   const [result] = await pipeline(config).runOnce({ file: audio });
   assert.equal(result.status, "done");
+});
+
+test("runOnce() without a limit processes every new recording; limit 1 processes one", async (t) => {
+  const config = makeDryConfig();
+  t.after(() => rmSync(config.rootDir, { recursive: true, force: true }));
+  for (const [name, fill] of [["call-a.m4a", 21], ["call-b.m4a", 22], ["call-c.m4a", 23]] as const) {
+    writeFileSync(path.join(config.inboxDir, name), Buffer.alloc(2048, fill));
+  }
+
+  const limited = await pipeline(config).runOnce({ limit: 1 });
+  assert.equal(limited.length, 1);
+  assert.equal(readdirSync(config.projectsDir).length, 1);
+
+  // 숨은 기본값(1건)이 없으므로 limit 없이 부르면 남은 새 통화를 모두 처리합니다.
+  const rest = await pipeline(config).runOnce();
+  assert.equal(rest.length, 2);
+  assert.ok(rest.every((result) => result.status === "done"), rest.map((result) => result.message).join(" | "));
+  assert.equal(readdirSync(config.projectsDir).length, 3);
+});
+
+test("the CLI has no hidden one-call default: --limit comes only from the caller", async (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), "callshorts-cli-limit-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const inbox = path.join(root, "inbox");
+  mkdirSync(inbox, { recursive: true });
+  for (const [name, fill] of [["call-a.m4a", 41], ["call-b.m4a", 42], ["call-c.m4a", 43]] as const) {
+    writeFileSync(path.join(inbox, name), Buffer.alloc(3072, fill));
+  }
+
+  assert.equal(await main(["dry-run", "--root", root, "--limit", "1"]), 0);
+  assert.equal(readdirSync(path.join(root, "projects")).length, 1);
+
+  assert.equal(await main(["dry-run", "--root", root]), 0);
+  assert.equal(readdirSync(path.join(root, "projects")).length, 3);
 });

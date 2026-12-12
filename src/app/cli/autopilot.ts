@@ -54,7 +54,8 @@ export interface AutopilotDeps {
    */
   linear?: { runner: SecurityRunner; fetch: FetchLike };
 }
-export type PlanningRefresh = { ok: true; refreshed: boolean; summary?: Record<string, unknown> } | { ok: false; reason: string; detail?: string };
+/** `checked`: this call read Linear and it answered; a young copy is not read and leaves it false. */
+export type PlanningRefresh = { ok: true; refreshed: boolean; checked?: boolean; summary?: Record<string, unknown> } | { ok: false; reason: string; detail?: string };
 export type CommandScope = { readOnly?: boolean; inFlight?: ErrorDetails };
 export type CommandResult = { data: unknown };
 
@@ -164,15 +165,25 @@ export async function status(ctx: AutopilotContext, deps: AutopilotDeps): Promis
   };
 }
 
-export interface TickOptions { dryRun: boolean; now?: Date; }
+export interface TickOptions {
+  dryRun: boolean;
+  /**
+   * The model-free half of the tick for a trigger that runs around the clock: renew the Linear copy and today.md,
+   * never reserve or start work. Only an explicit disable or pause stops it; activeHours does not.
+   */
+  refreshOnly?: boolean;
+  now?: Date;
+}
 
 /** `reels autopilot tick`: the automatic path. Cheap checks first; the model is only reached by `launch`. */
 export async function tick(ctx: AutopilotContext, options: TickOptions, deps: AutopilotDeps): Promise<Record<string, unknown>> {
   const now = options.now ?? deps.now();
   const clock = () => now;
   const store = storeOf(ctx, deps, clock);
-  const { dryRun } = options;
+  const { dryRun, refreshOnly = false } = options;
   let refreshInfo: Record<string, unknown> | undefined;
+  // True only when this tick read Linear and it answered: only then is an earlier Linear failure known to be past.
+  let linearChecked = false;
   const out = (result: TickResult, reason: string, extra: Record<string, unknown> = {}) => ({
     result, reason, dryRun, modelCalls: 0, admitted: 0, admittedKeys: [] as string[], ...(refreshInfo ? { refresh: refreshInfo } : {}), ...extra,
   });
@@ -200,24 +211,44 @@ export async function tick(ctx: AutopilotContext, options: TickOptions, deps: Au
     : state.paused ? ["paused", `일시정지 중: ${state.paused.reason} (reels autopilot resume으로 재개)`]
     : !inActiveHours(config, now) ? ["outside_hours", `활성 시간(${config.activeHours.from}~${config.activeHours.to} KST) 밖이에요.`]
     : null;
+  // activeHours only decides when work may start; the model-free refresh ignores it.
+  const refreshGate = gate && gate[0] !== "outside_hours" ? gate : null;
   let today: Record<string, unknown> | undefined;
   const refreshToday = !dryRun && afterOffWork(config, now) && state.todayDate !== seoulDate(now);
   // Runs outside the lock: a slow network call must not hold it. The planning store's revision check guards its write.
   const refreshHook = deps.refreshPlanning ?? (deps.linear ? linearRefreshHook(ctx, deps) : undefined);
   // Linear reads use no model: keep the copy current overnight while dispatch stays inside activeHours.
   // An explicit disable/pause still stops the automatic tick, including its refresh.
-  if ((!gate || gate[0] === "outside_hours") && !dryRun && refreshHook) {
+  if (!refreshGate && !dryRun && refreshHook) {
     const refreshed = await refreshHook({ now, staleAfterMinutes: config.staleAfterMinutes })
       .catch((error): PlanningRefresh => ({ ok: false, reason: "refresh_error", detail: errorMessage(error) }));
     if (!refreshed.ok)
       return skip("freshness", `Linear 갱신에 실패해 자동 실행을 시작하지 않았어요: ${refreshed.reason}${refreshed.detail ? ` (${refreshed.detail})` : ""}`, { refresh: refreshed });
     if (refreshed.refreshed) refreshInfo = { refreshed: true, ...refreshed.summary };
+    linearChecked = refreshed.checked ?? refreshed.refreshed;
+  }
+  // A refresh-only tick ends here unless today.md is due: it never reads the queue for work.
+  const refreshed = async (extra: Record<string, unknown> = {}) => {
+    const reason = dryRun ? "갱신 전용 tick이에요. dry-run이라 Linear·today.md도 갱신하지 않았어요." : "갱신 전용 tick이라 작업을 예약하지 않았어요.";
+    // The work tick's last decision stays in lastTick. A freshness failure is replaced only when this tick read Linear
+    // and it answered: a young copy is not read, so a failure such as linear_auth_invalid from the work tick's
+    // recheck stays on the card until Linear is actually read again.
+    if (!dryRun && linearChecked) await store.withLock(async () => {
+      const current = await store.readState();
+      if (current.lastTick?.result !== "freshness") return;
+      await store.writeState({ ...current, lastTick: { at: now.toISOString(), ...(current.lastTick.fingerprint ? { fingerprint: current.lastTick.fingerprint } : {}), result: "refresh_only", reason: "Linear 갱신에 성공했어요. 작업 예약은 다음 작업 tick이 정해요." } });
+    }).catch(() => {});
+    return out("refresh_only", reason, extra);
+  };
+  if (refreshOnly) {
+    if (refreshGate) return skip(refreshGate[0], refreshGate[1]);
+    if (!refreshToday) return refreshed();
   }
   // Once the model-free refresh is done, gated ticks only read the queue when today.md is due.
-  if (gate && !dryRun && !refreshToday) return skip(gate[0], gate[1]);
+  if (gate && !dryRun && !refreshToday && !refreshOnly) return skip(gate[0], gate[1]);
   let sources: { planning: Planning; projects: Project[] };
   try { sources = await loadSources(ctx.root); } catch (error) {
-    return gate && !dryRun ? skip(gate[0], gate[1]) : skip("state_unreadable", errorMessage(error));
+    return gate && !dryRun && !refreshOnly ? skip(gate[0], gate[1]) : skip("state_unreadable", errorMessage(error));
   }
   if (refreshToday) {
     // After the off-work time, the first tick refreshes today.md; reading only, no model.
@@ -230,6 +261,7 @@ export async function tick(ctx: AutopilotContext, options: TickOptions, deps: Au
     }).catch(() => undefined);
     if (written && !written.busy) today = { refreshed: true, path: store.todayPath };
   }
+  if (refreshOnly) return refreshed(today ? { today } : {});
   if (gate && !dryRun) return skip(gate[0], gate[1], today ? { today } : {});
   const freshness = freshnessOf(sources.planning, now, config);
   const preview = () => {
@@ -367,10 +399,10 @@ export function linearRefreshHook(ctx: AutopilotContext, deps: AutopilotDeps): N
   return async ({ now, staleAfterMinutes }) => {
     const planning = await new PlanningStore(ctx.root).get();
     const syncedAt = planning.linear ? Date.parse(planning.linear.syncedAt) : Number.NEGATIVE_INFINITY;
-    if (now.getTime() - syncedAt < (staleAfterMinutes * 60_000) / 2) return { ok: true, refreshed: false };
+    if (now.getTime() - syncedAt < (staleAfterMinutes * 60_000) / 2) return { ok: true, refreshed: false, checked: false };
     const result = await refreshLinear(ctx.root, await readLinearSettings(ctx, deps), linearDepsOf(deps), { dryRun: false });
     if (!result.ok) return { ok: false, reason: result.reason, detail: [result.detail, linearFailureHint[result.reason]].filter(Boolean).join(" — ") };
-    return { ok: true, refreshed: result.saved, summary: { ...result.summary } };
+    return { ok: true, refreshed: result.saved, checked: true, summary: { ...result.summary } };
   };
 }
 
@@ -713,7 +745,9 @@ export const autopilotHelp = `Usage: ${autopilotUsage}
 After-work autopilot: Linear/Dashboard queue, at most 3 automatic reservations, one item for after work.
   status                          Queue, occupancy, automatic slots, freshness, pause and last tick. Read-only.
   inbox                           Every review item in queue order: what holds it, where it closes, what resolve leaves. Read-only.
-  tick [--dry-run] [--now <iso>]  The automatic path a scheduler runs. --dry-run changes nothing and starts nothing.
+  tick [--dry-run] [--refresh-only] [--now <iso>]
+                                  The automatic path a scheduler runs. --dry-run changes nothing and starts nothing.
+                                  --refresh-only renews the Linear copy and today.md only, at any hour; it never reserves work.
   run --manual <key>...           Start named items now. Ignores the slot limit; refused when REELS_AUTOPILOT_AUTOMATED=1.
   today                           Print the one item to look at and write <profile>/autopilot/today.md.
   resolve <key>                   Close an awaiting_review reservation.
@@ -729,12 +763,12 @@ const subcommands = ["status", "inbox", "tick", "run", "today", "resolve", "paus
 const optionsFor = {
   status: {}, inbox: {}, today: {}, resume: {}, resolve: {}, "connect-linear": {}, "disconnect-linear": {},
   "refresh-linear": { "dry-run": { type: "boolean" } },
-  tick: { "dry-run": { type: "boolean" }, now: { type: "string" } },
+  tick: { "dry-run": { type: "boolean" }, "refresh-only": { type: "boolean" }, now: { type: "string" } },
   run: { manual: { type: "boolean" } },
   pause: { reason: { type: "string" } },
   execute: { run: { type: "string" } },
 } as const;
-export const autopilotWords = () => [...subcommands, "--dry-run", "--now", "--manual", "--reason", "--run", "--help"];
+export const autopilotWords = () => [...subcommands, "--dry-run", "--refresh-only", "--now", "--manual", "--reason", "--run", "--help"];
 export const autopilotValueWords = () => ["--now", "--reason", "--run"];
 
 function parse<T extends keyof typeof optionsFor>(name: T, args: string[]) {
@@ -762,8 +796,12 @@ export async function autopilotCommand(args: string[], ctx: AutopilotContext, sc
       none();
       const given = values.now as string | undefined;
       if (given !== undefined && !Number.isFinite(Date.parse(given))) throw new CliError("USAGE", "--now must be an ISO date-time.", { usage: autopilotUsage });
-      scope.inFlight = { retry: "inspect_first", writeOutcome: "unknown", next: ["reels autopilot status"] };
-      return { data: await tick(ctx, { dryRun: values["dry-run"] === true, ...(given ? { now: new Date(given) } : {}) }, deps) };
+      const refreshOnly = values["refresh-only"] === true;
+      // A refresh-only tick reserves nothing, so running it again is harmless.
+      scope.inFlight = refreshOnly
+        ? { retry: "safe", writeOutcome: "unknown", next: ["reels autopilot status"] }
+        : { retry: "inspect_first", writeOutcome: "unknown", next: ["reels autopilot status"] };
+      return { data: await tick(ctx, { dryRun: values["dry-run"] === true, refreshOnly, ...(given ? { now: new Date(given) } : {}) }, deps) };
     }
     case "run":
       if (values.manual !== true) throw new CliError("USAGE", "run은 --manual만 지원해요. 자동 실행은 tick이 시작해요.", { usage: autopilotUsage });

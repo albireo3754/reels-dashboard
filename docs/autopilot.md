@@ -38,7 +38,7 @@
 | 명령 | 동작 |
 | --- | --- |
 | `reels autopilot status` | 큐·점유·실행 중 예약·자동 slot·최신성·일시정지·마지막 tick. 읽기 전용. |
-| `reels autopilot tick [--dry-run] [--now <iso>]` | 자동 경로. 순서: 설정·상태 읽기 → 모델 0 Linear 갱신(활성 시간 밖에도, 비활성·일시정지는 제외) → 자동 작업 활성 시간 → 최신성 → 잠금 → 회수 → `queue_full` → `unchanged` → 순위·순서 기록 → admission → 예약 → 실행기 시작. `--dry-run`은 상태·파일을 바꾸지 않고 같은 계산과 오늘 볼 1개를 보여 준다(`wouldAdmit`). `offWorkAt` 이후 첫 실제 tick은 `today.md`를 갱신한다. |
+| `reels autopilot tick [--dry-run] [--refresh-only] [--now <iso>]` | 자동 경로. 순서: 설정·상태 읽기 → 모델 0 Linear 갱신(활성 시간 밖에도, 비활성·일시정지는 제외) → 자동 작업 활성 시간 → 최신성 → 잠금 → 회수 → `queue_full` → `unchanged` → 순위·순서 기록 → admission → 예약 → 실행기 시작. `--dry-run`은 상태·파일을 바꾸지 않고 같은 계산과 오늘 볼 1개를 보여 준다(`wouldAdmit`). `offWorkAt` 이후 첫 실제 tick은 `today.md`를 갱신한다. `--refresh-only`는 모델 0 Linear 갱신과 `today.md` 갱신만 하고 큐 계산·예약·실행기 시작을 하지 않는다(결과 `refresh_only`). 활성 시간과 무관하게 돌고, 비활성·일시정지·`--dry-run`은 그대로 지킨다. |
 | `reels autopilot run --manual <key>...` | 수동 시작. key는 `reels autopilot status`의 `key` 또는 Linear identifier(예: `CONTENT-12`). 개수 제한 없음(3개씩 묶음으로 나눠 묶음마다 실행기를 띄운다). |
 | `reels autopilot today` | 오늘 볼 1개(정확한 링크 또는 `project:<id>`, 왜 지금인지, 필요한 한 결정, 완료 기준)를 출력하고 `<profile>/autopilot/today.md`에 쓴다. 리뷰 큐가 비면 차단되지 않은 진행 중 1위의 다음 행동, 그것도 없으면 `null`(없음)이다. 취향·실제 경험·인증이 필요한 항목은 `userDecisionRequired`로 표시하며 자동 완료하지 않는다. 보고서 없는 리뷰 항목의 "필요한 한 가지"는 남은 채널(예 `남은 채널: 블로그 임시저장`)과 저장된 다음 행동을 그대로 보여 준다. |
 | `reels autopilot resolve <key>` | `awaiting_review` 예약을 `done`으로 닫는다. 키가 Linear/Dashboard에서 사라지면 다음 tick이 `left_queue`로 정리한다. |
@@ -94,7 +94,7 @@
 }
 ```
 
-모든 키가 선택이며 파일에는 바꿀 키만 적는다(`linear`는 `teamKey`·`workspaceUrlKey`를 각각 생략할 수 있다. `executor`·`execution`은 객체째 바꾼다. `execution`은 `permissionMode`·`allowedTools`를 생략하면 위 기본값이다). `execution.workdir`는 개인 경로라 코드 기본값이 없고 **이 user-data config에서만** 읽는다. 없으면 실행기는 모델을 호출하지 않고 `workdir_missing`으로 멈춘다. 시각은 KST, `activeHours`는 from 포함·to 미포함이다. `intervalMinutes`는 스케줄러 주기의 기준값으로, tick이 스스로 강제하지는 않는다. 주기를 바꾸려면 plist의 `StartInterval`(초)을 함께 바꾸고 다시 불러온다. 끄려면 `enabled:false`, 잠깐 멈추려면 `pause`.
+모든 키가 선택이며 파일에는 바꿀 키만 적는다(`linear`는 `teamKey`·`workspaceUrlKey`를 각각 생략할 수 있다. `executor`·`execution`은 객체째 바꾼다. `execution`은 `permissionMode`·`allowedTools`를 생략하면 위 기본값이다). `execution.workdir`는 개인 경로라 코드 기본값이 없고 **이 user-data config에서만** 읽는다. 없으면 실행기는 모델을 호출하지 않고 `workdir_missing`으로 멈춘다. 시각은 KST, `activeHours`는 from 포함·to 미포함이다. `intervalMinutes`는 스케줄러 주기의 기준값으로, tick이 스스로 강제하지는 않는다. 실제 시각과 주기는 LaunchAgent가 정한다(작업용 `StartCalendarInterval`, 갱신용 `StartInterval`, [스케줄](#스케줄)). 끄려면 `enabled:false`, 잠깐 멈추려면 `pause`.
 
 ## 실행기와 native Workflow
 
@@ -142,6 +142,8 @@ Workflow 소스는 `automation/claude-workflows/afterwork-autopilot.js`다. 항�
 
 tick의 Linear 조회는 모델 호출 없이 동작하므로 **자동 작업의 활성 시간 밖에도** 실행한다. 기존 30분 tick에서 활성 시간 gate로 반환하기 **전에** Linear 사본의 나이를 본다. 명시적 비활성·일시정지와 `--dry-run`은 자동 조회도 실행하지 않는다. `staleAfterMinutes`(기본 180분)의 **절반 이상** 지났으면 갱신을 한 번 시도하고(잠금 밖에서 하며 planning 쓰기는 `expectedUpdatedAt` 검사로 보호한다. 두 tick이 겹쳐도 한쪽은 재읽기하거나 이미 새로운 사본을 존중한다), 그보다 젊으면 API를 부르지 않는다. 실패하면 자동 실행 0건이고 `lastTick.reason`에 `freshness`와 이유 코드(예 `linear_auth_missing`)가 남는다. 성공하면 같은 tick에서 일반 gate로 이어간다. 야간이면 갱신만 마치고 `outside_hours`로 끝나며 작업 예약·실행기·모델 호출은 0건이다. `--dry-run` tick은 갱신하지 않는다. 내용이 같은 사본은 `syncedAt`만 바뀌어 fingerprint가 같으므로 다음 tick은 `unchanged`다. 커넥터 수동 sync(`reels sync-planning`, `reels_sync_planning`)도 같은 `planning.json`에 쓰므로 tick이 같은 사본을 쓴다.
 
+`tick --refresh-only`는 이 갱신과 `offWorkAt` 뒤 `today.md` 갱신만 하는 갱신 전용 경로다. 작업 시간창을 트리거(launchd)가 정하도록 옮기기 위해 추가했다([스케줄](#스케줄)). 큐를 계산하지 않으므로 예약·실행기·모델 호출은 항상 0건이다. 갱신에 실패하면 일반 tick처럼 `lastTick`에 `freshness`와 이유 코드를 남긴다. 성공하면 `lastTick`을 바꾸지 않는다(작업 tick의 마지막 판단을 덮지 않기 위해서다). 다만 직전 `lastTick`이 `freshness`였으면 그 실패를 `refresh_only`로 바꿔 Linear 인증 안내가 풀리게 한다.
+
 이 절반 경과 갱신은 캐시 사본을 신선하게 두고 상태를 보여 주기 위한 것이다. 실제 예약·모델 시작 직전의 **엄격 재확인**(항상 API를 새로 조회)은 별개이며 위 계약의 "예약 직전·실행 직전 엄격 재확인"을 따른다.
 
 #### 공식 계약 근거
@@ -160,7 +162,20 @@ tick의 Linear 조회는 모델 호출 없이 동작하므로 **자동 작업의
 
 ## 스케줄
 
-`automation/launchd/com.rosy.reels-afterwork-autopilot.plist.template`은 30분마다 `node <repo>/dist-cli/reels.mjs autopilot tick`을 실행하는 템플릿이다(`REELS_AUTOPILOT_AUTOMATED=1`, 로그 `<profile>/autopilot/tick*.log`). `__REPO__`·`__USER_DATA__`·`__HOME__`을 바꾼 뒤 `~/Library/LaunchAgents/`에 두고 `<profile>/autopilot/`(0700)을 만든 다음 직접 `launchctl bootstrap gui/$(id -u) <plist>`로 설치한다. 중지는 `launchctl bootout gui/$(id -u)/com.rosy.reels-afterwork-autopilot`. 활성 시간 밖의 tick도 Linear 조회를 갱신하지만 모델 작업은 시작하지 않는다. `dist-cli`는 `npm run build:desktop`으로 갱신한다.
+작업을 언제 시작할지는 트리거(launchd)가 정한다. LaunchAgent는 둘이고 둘 다 설치한다(`REELS_AUTOPILOT_AUTOMATED=1`).
+
+| 템플릿 | Label | 실행 | 시각 | 로그 |
+| --- | --- | --- | --- | --- |
+| `automation/launchd/com.rosy.reels-afterwork-autopilot.plist.template` | `com.rosy.reels-afterwork-autopilot` | `autopilot tick`(작업) | `StartCalendarInterval` 09:00~18:00의 매 0·30분(KST, 맥 로컬 시각) | `<profile>/autopilot/tick*.log` |
+| `automation/launchd/com.rosy.reels-afterwork-autopilot-refresh.plist.template` | `com.rosy.reels-afterwork-autopilot-refresh` | `autopilot tick --refresh-only`(갱신만) | `StartInterval` 1800초, 밤낮 없이 | `<profile>/autopilot/refresh*.log` |
+
+- 작업용은 `/bin/sh`가 KST 시각을 먼저 보고 09:00~18:30 밖이면 tick 없이 끝난다. launchd는 잠자는 동안 놓친 달력 이벤트를 깨어날 때 한 번 실행하므로(시각과 무관) 이 확인이 없으면 밤에 깨어난 맥이 작업을 시작할 수 있다. 시간을 바꾸려면 `StartCalendarInterval` 목록과 `/bin/sh`의 시간창을 함께 고치고 다시 불러온다. `tests/unit/autopilot-launchd.test.ts`가 두 값과 기본 `activeHours`가 같은지 확인한다.
+- 갱신용은 Linear 사본(나이가 `staleAfterMinutes`의 절반을 넘었을 때만 API 호출)과 `offWorkAt` 뒤 `today.md`만 갱신하고 예약·실행기·모델 호출은 하지 않는다.
+- 지금은 CLI의 `outside_hours` 시간창 gate도 남아 있어 이중으로 막는다. 두 LaunchAgent 설치를 확인한 뒤에 gate를 지운다(게이트 이동 계획 U6 3단계).
+
+설치 순서: 먼저 `npm run build:desktop`으로 `dist-cli`를 `tick --refresh-only`가 있는 새 버전으로 빌드한 뒤에 plist를 바꾼다. 예전 `dist-cli`에 갱신용 plist를 먼저 올리면 `--refresh-only`를 모르는 CLI가 USAGE 오류로 끝나 밤의 Linear 갱신이 멈춘다(반대로 새 CLI에 예전 단일 plist인 상태는 tick 동작이 develop과 같다).
+
+설치: `__REPO__`·`__USER_DATA__`·`__HOME__`을 바꾼 두 파일을 `~/Library/LaunchAgents/`에 두고 `<profile>/autopilot/`(0700)을 만든 다음, 기존 단일 LaunchAgent를 `launchctl bootout gui/$(id -u)/com.rosy.reels-afterwork-autopilot`로 내리고 두 plist를 각각 `launchctl bootstrap gui/$(id -u) <plist>`로 설치한다. 중지는 두 Label을 각각 `bootout`한다. `dist-cli`는 `npm run build:desktop`으로 갱신한다.
 
 ## 검증
 
