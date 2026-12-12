@@ -173,6 +173,8 @@ tick의 Linear 조회는 모델 호출 없이 동작하므로 **자동 작업의
 - 갱신용은 Linear 사본(나이가 `staleAfterMinutes`의 절반을 넘었을 때만 API 호출)과 `offWorkAt` 뒤 `today.md`만 갱신하고 예약·실행기·모델 호출은 하지 않는다.
 - 지금은 CLI의 `outside_hours` 시간창 gate도 남아 있어 이중으로 막는다. 두 LaunchAgent 설치를 확인한 뒤에 gate를 지운다(게이트 이동 계획 U6 3단계).
 
+설치 순서: 먼저 `npm run build:desktop`으로 `dist-cli`를 `tick --refresh-only`가 있는 새 버전으로 빌드한 뒤에 plist를 바꾼다. 예전 `dist-cli`에 갱신용 plist를 먼저 올리면 `--refresh-only`를 모르는 CLI가 USAGE 오류로 끝나 밤의 Linear 갱신이 멈춘다(반대로 새 CLI에 예전 단일 plist인 상태는 tick 동작이 develop과 같다).
+
 설치: `__REPO__`·`__USER_DATA__`·`__HOME__`을 바꾼 두 파일을 `~/Library/LaunchAgents/`에 두고 `<profile>/autopilot/`(0700)을 만든 다음, 기존 단일 LaunchAgent를 `launchctl bootout gui/$(id -u)/com.rosy.reels-afterwork-autopilot`로 내리고 두 plist를 각각 `launchctl bootstrap gui/$(id -u) <plist>`로 설치한다. 중지는 두 Label을 각각 `bootout`한다. `dist-cli`는 `npm run build:desktop`으로 갱신한다.
 
 ## 검증
