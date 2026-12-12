@@ -1,6 +1,7 @@
-// Byte-for-byte copies of pipelines/blog-outreach/migrations/*.sql (checked by outreach.test.ts when
-// that folder exists). Embedded so the bundled runner needs no files next to it. Never edit a shipped
-// version: add a new one, as the Python pipeline does.
+// Versions 1-3 are byte-for-byte copies of pipelines/blog-outreach/migrations/*.sql (checked by
+// outreach.test.ts when that folder exists); the Python pipeline retired on 2026-11-30, so later versions
+// live only here. Embedded so the bundled runner needs no files next to it. Never edit a shipped
+// version: add a new one.
 export type Migration = { version: number; name: string; sql: string };
 
 export const migrations: readonly Migration[] = [
@@ -127,6 +128,15 @@ CREATE VIEW analytics_posts AS
 CREATE VIEW analytics_blacklist AS
   SELECT blog_id, neighbor_status, request_sent_at, blacklisted_at, blacklist_reason
   FROM blogs WHERE blacklisted_at IS NOT NULL;
+`,
+  },
+  {
+    version: 4,
+    name: "004_action_slot.sql",
+    sql: `-- The slot (UTC ISO 8601, to the minute) a start was given: one pick per slot is checked by equality,
+-- whenever its ballots are voted. Rows from before this version keep NULL.
+ALTER TABLE actions ADD COLUMN slot TEXT;
+CREATE INDEX actions_slot ON actions (slot);
 `,
   },
 ];

@@ -1,6 +1,6 @@
 # 블로그 이웃 소통 (Bun · bun:sqlite)
 
-`pipelines/blog-outreach`(Python)의 기록 계층과 OpenBot 예약 실행기를 Bun으로 옮긴 것이다. SQLite 스키마 3에서 7일 블랙리스트·대기 인원 제외가 추가됐다. 이전 Python 스크립트는 스키마 3 기능이 없으므로 실행기로 되돌리지 않는다. 기록 명령(`init`~`export`)은 DB만 사용하고 네이버·카카오톡에 아무것도 보내지 않는다. `start`·`vote`는 예약 실행이라 카카오톡 방을 읽고, 공개 글을 내려받고, Aside에 글 하나를 맡긴다.
+`pipelines/blog-outreach`(Python)의 기록 계층과 OpenBot 예약 실행기를 Bun으로 옮긴 것이다. SQLite 스키마 3에서 7일 블랙리스트·대기 인원 제외가, 스키마 4에서 선정 행의 회차(`actions.slot`)가 추가됐다. 이전 Python 스크립트는 스키마 3 기능이 없으므로 실행기로 되돌리지 않는다. 기록 명령(`init`~`export`)은 DB만 사용하고 네이버·카카오톡에 아무것도 보내지 않는다. `start`·`vote`는 예약 실행이라 카카오톡 방을 읽고, 공개 글을 내려받고, Aside에 글 하나를 맡긴다.
 
 ## 실행
 
@@ -25,7 +25,7 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 | `result`(별칭 `finish`) `--action-id ID --result R [--comment-file F] [--neighbor-status S] [--note T]` | `outreach.py result` | `{"action_id", "action_result"}` |
 | `neighbor --blog-id ID --status S` | `outreach.py neighbor` | `{"blog_id", "neighbor_status"}` |
 | `export posts\|actions\|blacklist` | 분석·이웃 블랙리스트 뷰 | 뷰 한 행당 JSON 한 줄(읽기 전용 연결) |
-| `start <예약 시각\|manual\|dry-run>` (또는 `--at`·`--scheduled-at <값>`, 둘 이상 주면 exit 2; `--no-jitter`는 분산 대기 생략) | `run.py start` | 평문 한 줄(평가표면 JSON 한 줄) |
+| `start <회차 시각\|manual\|dry-run>` (또는 `--at`·`--scheduled-at <값>`, 둘 이상 주면 exit 2; `--no-jitter`는 받기만 하고 무시) | `run.py start` | 평문 한 줄(평가표면 JSON 한 줄) |
 | `vote <토큰> <점수들...>` | `run.py vote` | 평문 한 줄 |
 | `neighbor-sync [--dry-run] [--from-file F]` | `neighbor_sync.py` | `{"ok": true, "dry_run", "complete", "seen", "changes", "to_none", "to_requested", "note"}` 한 줄, 실패는 `{"ok": false, "error"}` + exit 1 |
 
@@ -39,10 +39,11 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 
 2026-11-30부터 이 Bun 실행기가 정본이다. Python `run.py`·`neighbor_sync.py`는 더 갱신하지 않고 비교 기준에서도 뺐다. 아래에서 run.py를 언급하는 곳은 이식 당시의 출처다.
 
-- `start … --no-jitter`: 분산 대기 없이 바로 수집·평가표를 낸다. 회차·한도·블랙리스트 규칙은 같다. 대기를 없애는 만큼 실행 시각이 정각·30분에 고정되고, 공개 글 미리보기가 느리면 30초를 넘길 수 있다.
-- `start <예약 시각>`: 회차(KST 정각·30분, 30분 안)가 아니면 `예약 회차 밖이거나 테스트 입력으로 건너뜀`을 출력하고 DB·외부 서비스에 접근하지 않는다(`start dry-run`이 이 경로). 회차면 게이트 확인 → 0~5분(서로이웃 3000명 이후 0~30분) 분산 대기 → 지정 방 최근 2시간 수집(`agent-kakaotalk message list --from <구간 시작 5분 전의 log_id> -n 100000 <방>`: 그 ID부터 최신까지 한 번에 읽는다. `--from` 없이 부르면 CLI가 방의 가장 오래된 보관 메시지부터 50페이지(약 4,000건, 사흘 전)까지만 읽어 최신 메시지에 닿지 못한다. `log_id`의 상위 비트(`>> 23`)가 1320937200000 기준 ms 송신 시각이라는 관측 규칙을 쓰므로, 받은 모든 행의 ID 시각이 `sent_at`과 1분 넘게 어긋나면 `카톡 메시지 ID 규칙 불일치`로 멈춘다. 구간이 비면 12시간 전 ID부터 최신 1건을 읽어 그 메시지가 구간보다 이전일 때만 빈 구간으로 보고, 아니면 `카톡 수집 구간 확인 불가`로 멈춘다) → 적재 → 점수 없는 공개 글 미리보기(6개 동시, 한 번 재시도, 404·410·리다이렉트는 건너뜀) → 평가표 JSON 또는 바로 선정. `manual`은 분산 없이 지금 기준으로 같은 일을 한다.
+- **언제 돌지는 트리거가 정한다(2026-12-12).** 회차 간격·시각, 분산 대기, 서로이웃 3000명 이후 시간대(KST 12~22시 짝수 정각)·하루 5건은 실행기(`side/blog/scripts/rosy-scheduled-runner.mjs`와 `rosy-schedule.json`)가 판단하고, 이 CLI는 받은 회차를 바로 처리한다. CLI에 남은 것은 양 상한(보낸 신청 대기 100명)과 중복 방지(회차당 1건, 제외 블로그, 평가표 일회성)다.
+- `--no-jitter`: 이전 실행기와의 호환을 위해 받기만 하고 아무 일도 하지 않는다. `start`는 대기하지 않는다.
+- `start <회차 시각>`: 시간대가 있는 ISO 8601 시각이면 어느 분이든 회차다(분 단위로 내림). 형식이 아니면(`start dry-run`, 시간대 없는 값) `슬롯 형식이 아니거나 테스트 입력으로 건너뜀`, 미래 시각이거나 2시간(평가표 유효 시간) 지난 시각이면 `슬롯 유효 시간(2시간) 밖으로 건너뜀`을 출력하고 DB·외부 서비스에 접근하지 않는다. 2시간은 만들자마자 만료될 평가표에 채점을 쓰지 않기 위한 입력 검증이다. 회차면 게이트 확인 → 지정 방 최근 2시간 수집(`agent-kakaotalk message list --from <구간 시작 5분 전의 log_id> -n 100000 <방>`: 그 ID부터 최신까지 한 번에 읽는다. `--from` 없이 부르면 CLI가 방의 가장 오래된 보관 메시지부터 50페이지(약 4,000건, 사흘 전)까지만 읽어 최신 메시지에 닿지 못한다. `log_id`의 상위 비트(`>> 23`)가 1320937200000 기준 ms 송신 시각이라는 관측 규칙을 쓰므로, 받은 모든 행의 ID 시각이 `sent_at`과 1분 넘게 어긋나면 `카톡 메시지 ID 규칙 불일치`로 멈춘다. 구간이 비면 12시간 전 ID부터 최신 1건을 읽어 그 메시지가 구간보다 이전일 때만 빈 구간으로 보고, 아니면 `카톡 수집 구간 확인 불가`로 멈춘다) → 적재 → 점수 없는 공개 글 미리보기(6개 동시, 한 번 재시도, 404·410·리다이렉트는 건너뜀) → 평가표 JSON 또는 바로 선정. `manual`은 지금(분 단위)을 회차로 같은 일을 한다.
 - `vote <토큰> <점수들>`: `workflow-pending/vote-<24hex>.json`(slot·urls·pending, 0600, 2시간 유효, 하루 지난 파일 정리)을 한 번만 쓴다. 점수는 `[0-5][0-5][EHA]`, `00E`는 `00H`로 바꾼다. 기존 점수는 덮지 않는다.
-- 게이트(같은 `BEGIN IMMEDIATE` 안에서 다시 확인): 서로이웃 3000명 전에는 30분 회차마다 1건, 보낸 신청 대기 100명 이상이면 대기(2026-12-09 기준을 200명에서 3000명으로 올림, `BOOST_MUTUAL_TARGET`. 대기 한도는 2026-12-10 20명→30명, 2026-12-11 100명으로 올림, `BOOST_PENDING_CAP`). 3000명 이후에는 KST 12·14·16·18·20·22시, 하루 5건, 2시간에 1건. `skipped`(네이버에서 아무것도 안 함)는 횟수에 넣지 않는다.
+- 게이트(같은 `BEGIN IMMEDIATE` 안에서 다시 확인): 보낸 신청 대기 100명 이상이면 대기(`PENDING_CAP`, 2026-12-10 20명→30명, 2026-12-11 100명으로 올림. 2026-12-12부터 서로이웃 수와 관계없이 모든 회차에 적용), 같은 회차(`actions.slot`이 같은 값)에 선정이 있으면 `이미 처리한 회차`. 회차 비교는 선정 시각이 아니라 저장한 회차 값이라, 같은 회차의 평가표 여러 장을 2시간 안 어느 때 vote해도 1건이다. `skipped`(네이버에서 아무것도 안 함)는 횟수에 넣지 않는다. 스키마 4 전 행은 `slot`이 비어 있어 비교에 들어가지 않는다.
 - 보낸 신청은 `request_sent_at`을 기록한다. 신청 후 7일이 지나도 `requested`인 계정은 다음 후보 선정·한도 확인 때 `blacklisted_at`과 사유를 기록해 블랙리스트에 넣는다. DB 행과 관계 이력은 보존하고, 후보·대기 집계에서는 영구 제외한다. 블랙리스트는 주간 이웃 동기화가 상태를 바꿔도 해제하지 않는다. 한도는 100명이며(2026-12-11 30명에서 올림), 블랙리스트된 신청은 대기 인원에서 빠진다. `export blacklist`로 현재 목록을 읽는다.
 - 공감 규칙: 하트가 처음부터 켜져 있으면 이미 소통한 글로 보고 아무것도 하지 않는다(`like_was_on_initially`). 처음 꺼진 경우에만 댓글 → 공감 → 서이추 순서로 한다. `공감 완료`는 최초 꺼짐, 클릭 1회(`like_clicked`), 다시 연 뒤 켜짐(`like_visible_after_reload`)이 모두 있을 때만이고, 불확실하면 `확인 필요`로 두고 다시 누르지 않는다.
 - 선정 뒤 Aside(`aside --permission full-access exec --profile … -m <모델> <지시>`, 계정은 CLI 기본값)가 글 하나를 처리하고, 마지막 JSON 줄만 결과로 읽는다. 댓글은 재열기·작성자·전문 일치가 모두 확인될 때만 완료로 보고, 확인이 안 되면 읽기 전용 재확인을 한 번 더 한다. 확인된 댓글만 `reels create-blog-comment --input -`로 앱에 기록한다(`REELS_CLI` → `~/.local/bin/reels`). Aside가 손대지 않고 끝낸 글은 제외(`filtered`)하고 다음 후보로, 한 회차에 최대 3건.
@@ -95,7 +96,7 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 
 ### 주입 지점 (테스트)
 
-`workflow.ts`의 `Deps`로 외부 효과를 모두 바꾼다: 프로세스 실행(`exec`), 공개 글 읽기(`httpGet`), 시계(`now`, 저장 시각은 `db.ts`의 `clock.now`), 난수(`randrange`), 대기(`sleep`), 평가표 토큰(`tokenHex`), reels argv(`reels`). CLI에서는 실행 파일 경로를 `REELS_OUTREACH_KAKAO`·`REELS_OUTREACH_ASIDE`·`REELS_CLI`로 바꿀 수 있다.
+`workflow.ts`의 `Deps`로 외부 효과를 모두 바꾼다: 프로세스 실행(`exec`), 공개 글 읽기(`httpGet`), 시계(`now`, 저장 시각은 `db.ts`의 `clock.now`), 대기(`sleep`), 평가표 토큰(`tokenHex`), reels argv(`reels`). CLI에서는 실행 파일 경로를 `REELS_OUTREACH_KAKAO`·`REELS_OUTREACH_ASIDE`·`REELS_CLI`로 바꿀 수 있다.
 
 ## Python 실행기 은퇴 (2026-11-30)
 
@@ -128,8 +129,8 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test --
 | `test_excerpt_uses_article_paragraphs` | excerpt uses article paragraphs |
 | `test_terminal_reset_in_aside_output` | terminal reset in Aside output |
 | `test_entire_flow_with_isolated_commands` | entire flow with isolated commands |
-| `test_cap_includes_failed_makeup_and_same_day` | cap includes failed makeup and same day |
-| `test_boost_mode_30min_until_200_mutual_or_20_pending` | boost mode every 30 minutes until 3000 mutual or 100 pending |
+| `test_cap_includes_failed_makeup_and_same_day` | no hour rule or daily share in the CLI (2026-12-12에 하루 5건이 트리거로 옮겨 뜻을 바꿈) |
+| `test_boost_mode_30min_until_200_mutual_or_20_pending` | the 100 pending cap holds before and after 3000 mutual neighbors (같은 날 바꿈) |
 | `test_duplicate_starts_reserve_once` | duplicate starts reserve once (두 bun 프로세스가 같은 순간에 선점) |
 | `test_out_of_window_and_dashboard_exclusions` | out of window and dashboard exclusions |
 | `test_hold_does_not_visit_and_incomplete_grades_rejected` | hold does not visit and incomplete grades are rejected |
@@ -139,7 +140,7 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test --
 | `test_existing_neighbors_not_selected` | existing neighbors are not selected |
 | `test_partial_and_inconsistent_aside_result` | partial and inconsistent Aside result |
 | `test_iso_z_timestamps_parse_cleanly` | ISO Z timestamps parse cleanly |
-| (이식본 추가) | 미확인 댓글 재확인·Dashboard 기록 실패, Aside가 손대지 않은 글 제외 후 다음 후보, Aside 실행 실패, 평가표 파일·일회성·만료·정리·오류 로그, 미리보기 재시도·404·리다이렉트, 수집 실패 경로, 분산 대기·늦은 깨어남·manual·200명 이후 시간대, 설정 누락, 지시문, 숫자·HTML 규칙 |
+| (이식본 추가) | 미확인 댓글 재확인·Dashboard 기록 실패, Aside가 손대지 않은 글 제외 후 다음 후보, Aside 실행 실패, 평가표 파일·일회성·만료·정리·오류 로그, 미리보기 재시도·404·리다이렉트, 수집 실패 경로, 받은 회차 즉시 실행(:20·:40·3000명 이후·manual), 회차당 1건(평가표 여러 장·다른 회차), 설정 누락, 지시문, 숫자·HTML 규칙 |
 - `neighbor-sync.test.ts`: 목록 줄 해석(마지막 줄, ANSI, 총수 불일치, 잘못된 ID), 파일 입력 상태 갱신, 불완전한 읽기·dry run, 가짜 Aside 호출·실패·설정 누락, CLI 출력. `neighbor-sync-compat.test.ts`: 저장 출력(`--from-file`, dry run 포함)에 대한 CLI 출력·종료 코드·저장 상태를 고정 기대값과 비교한다(Aside는 부르지 않는다).
 - 타입: `npm run typecheck`가 저장소 트리 검사에 이어 `tsc -p pipelines/blog-outreach-bun`을 돌리므로 CI(`verify`)에서도 검사된다. `bun-env.d.ts`에 쓰는 만큼의 `bun:sqlite`·`bun:test` 선언을 두어 저장소의 `tsc`로 검사한다(bun 없이도 돈다).
 - CI: `bun test`는 CI에 bun이 없어 돌지 않는다. CI가 보는 것은 Node 쪽 `tests/unit/blog-outreach-cli.test.ts`(`npm test`, 인자·stdio·종료 코드·SIGTERM 전달)와 위 타입 검사뿐이고, `test:blog-outreach`(예약 실행·이웃 동기화 시험은 Python 없이 돌고, `compat.test.ts`만 위 조건에서 skip)는 Mac에서 돌린다.
@@ -153,9 +154,7 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test --
 - `start`·`vote`: run.py가 잡지 않던 예외(AttributeError·IndexError 등, Python은 traceback만 남기고 exit 1)도 같은 `처리 중단 …` 줄과 로그로 처리한다. Python 예외 이름은 같게 맞추지만 JSON 해석 오류의 메시지 문구는 런타임마다 다르다.
 - 공개 페이지 파서는 `run.py`가 읽는 범위(태그·속성·본문·script/style 원문)만 따른다. 이름 있는 문자 참조는 블로그 글에 흔한 것만 알고, 나머지는 그대로 둔다. 요청은 urllib과 같은 `User-Agent`로 보낸다.
 - 운영 값(방·블로그 ID·Aside 계정·프로필·모델 스위치 경로)은 코드 상수가 아니라 `workflow-config.json`에서 읽는다(공개 저장소라서).
-- 그대로 옮긴 run.py 한계 두 가지(이식본에서도 고치지 않음):
-  - 200명 미만 모드의 회차 중복 검사는 `selected_at`이 `[회차, 회차+30분)` 안인지만 본다. 평가표는 2시간 유효하고 선점에는 실제 vote 시각이 기록되므로, 같은 회차의 서로 다른 평가표 두 장을 회차+30분 뒤에 각각 vote하면 두 건이 선점된다(중복 start로 평가표가 두 장 나온 경우).
+- 그대로 옮긴 run.py 한계(이식본에서도 고치지 않음). 같은 회차 평가표 두 장의 중복 선점은 2026-12-12 `actions.slot` 비교로 해소했다.
   - 중단 신호: `reels`는 SIGTERM을 bun 자식에게만 넘기고, bun은 실행 중인 Aside·카톡·reels 하위 프로세스를 끝내지 않는다. run.py가 SIGTERM을 받을 때와 같다. 선점은 pending으로 남아 재선정은 막히지만, 하위 실행기는 계속 돌 수 있다.
-- 그대로 옮긴 run.py 동작 하나: `manual`은 첫 게이트에서만 시간대 규칙을 건너뛰고, 선점(`select_slot`) 안의 재확인은 일반 규칙이라 서로이웃 3000명 이후 정각이 아닌 manual 실행은 수집 뒤 `기본 예약 시간대만 실행`으로 끝난다.
 - run.py에 없던 것(이식본에서 더한 것): Aside가 실패한 자리(실행·해석·확인)와 출력 끝을 `workflow-errors.log`에 남기고, 읽기 전용 `neighbor-sync`만 402면 `fallbackModel`로 한 번 재시도한다(위 「예약 실행」). 로그에는 프로필·블로그 ID·알고 있는 댓글 문구를 가려 넣고 명령줄은 넣지 않는다. `asideModelFile`은 고쳐 쓰지 않는다.
 - Aside 호출 인자: run.py는 `--account`를 넘기고 이식본은 넘기지 않는다(CLI 기본 계정). 둘 다 `--profile`·`-m`을 쓰고, 이식본만 `--permission full-access`를 하위 명령 앞에 붙인다(저장소 소유자의 상시 지침, `exec` 뒤면 exit 0으로 실패 · `src/features/scheduler/model/handoff.ts`). `handle()`의 본 호출·재확인과 `neighbor-sync`가 모두 같다. `workflow-compat`은 기록된 Aside 인자에서 이 두 차이만 빼고 비교한다.

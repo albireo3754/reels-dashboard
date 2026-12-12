@@ -21,12 +21,12 @@ stdout is the records' own output, not `{"ok":…,"tool":…}`:
 
 ```sh
 reels blog-outreach start 2026-11-30T09:30:00+09:00   # or --at / --scheduled-at <time>
-reels blog-outreach start manual                      # now, without the random delay
+reels blog-outreach start manual                      # now, to the minute
 reels blog-outreach start dry-run                     # touches nothing
 reels blog-outreach vote <token> <grades...>
 ```
 
-`start` takes the slot once: as the argument, `--at` or `--scheduled-at`. A time outside a scheduled slot (KST on the hour or half hour, within 30 minutes) is skipped without touching anything. In a slot it reads the KakaoTalk room, fetches public posts and prints a ballot or hands one post to Aside; `vote` grades a ballot and hands the best post to Aside. The room, blog id and Aside account come from `workflow-config.json` next to the database.
+`start` takes the slot once: as the argument, `--at` or `--scheduled-at`. When to run (interval, minutes, jitter, the hours and daily share after 3000 mutual neighbors) is the trigger's decision; `start` runs the slot it is given at once, any minute. A value that is not an ISO time with a timezone, a future time, or one more than 2 hours old (a ballot's lifetime) is skipped without touching anything. `--no-jitter` is accepted and ignored. What stays in the CLI: the 100 pending-request cap and one pick per slot. It reads the KakaoTalk room, fetches public posts and prints a ballot or hands one post to Aside; `vote` grades a ballot and hands the best post to Aside. The room, blog id and Aside account come from `workflow-config.json` next to the database.
 
 ## Neighbor sync
 

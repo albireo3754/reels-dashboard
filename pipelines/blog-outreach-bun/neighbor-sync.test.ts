@@ -43,7 +43,6 @@ const deps = (config: Partial<w.WorkflowConfig> = {}): w.Deps => ({
   open: openDb,
   config: { file: "cfg", kakaoCli: "/fake/kakao", asideCli: "/fake/aside", naverBlogId: "example_owner", asideProfile: "profile", asideModelFile: "/m", model: "test-model", fallbackModel: "fallback-model", ...config },
   now: () => Date.now(),
-  randrange: () => 0,
   sleep: async () => {},
   exec: async (argv) => {
     calls.push(argv);

@@ -81,13 +81,13 @@ const commands: Record<string, Spec> = {
     positionals: [{ name: "dataset", choices: Object.keys(exportViews) }],
   },
   start: {
-    help: "Scheduled run (run.py start): collect, preview new posts, print a ballot or the pick's report.",
+    help: "Run for the slot the trigger chose: collect, preview new posts, print a ballot or the pick's report.",
     options: {
       at: { type: "string", metavar: "SLOT", help: "the slot as an option (also --scheduled-at), instead of the argument" },
       "scheduled-at": { type: "string", metavar: "SLOT", help: "the same as --at" },
-      "no-jitter": { type: "boolean", help: "skip the random 0-5 (after 3000 neighbors 0-30) minute wait" },
+      "no-jitter": { type: "boolean", help: "accepted for older callers and ignored: start never waits (the trigger decides when to call)" },
     },
-    positionals: [{ name: "slot", help: "OpenBot scheduled ISO 8601 time, manual, or dry-run" }],
+    positionals: [{ name: "slot", help: "ISO 8601 time with a timezone (valid for 2 hours), manual, or dry-run" }],
   },
   grade: {
     help: "Optional API-credit grading of a ballot: prints the grades, or why to grade yourself. Never votes.",
@@ -135,8 +135,8 @@ function helpText(command?: string) {
   const lines = [usageLine(command), ""];
   if (!command) {
     lines.push(
-      "Blog neighbor outreach. The records (init … export) only store; start and vote run the scheduled",
-      "outreach (KakaoTalk room, public posts, Aside) as run.py did; neighbor-sync is neighbor_sync.py.",
+      "Blog neighbor outreach. The records (init … export) only store; start and vote run one outreach slot",
+      "(KakaoTalk room, public posts, Aside) when the trigger calls; neighbor-sync is neighbor_sync.py.",
       "",
       "commands:",
     );
@@ -305,7 +305,7 @@ export function main(argv: string[], io: Io, driver: Driver): number | Promise<n
         io.stdout,
       );
     if (parsed.command === "grade") return gradeMain(parsed.positionals[0], deps, io.stdout);
-    return workflowMain(parsed.command as "start" | "vote", parsed.positionals, deps, io.stdout, { jitter: parsed.values["no-jitter"] !== true });
+    return workflowMain(parsed.command as "start" | "vote", parsed.positionals, deps, io.stdout);
   }
   if (parsed.command === "export") {
     // export.py: JSON lines of one view, nothing else on stdout; a failure goes to stderr.
