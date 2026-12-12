@@ -283,7 +283,7 @@ The collection command refuses `REELS_DEMO=1`. Failures before snapshot persiste
 
 ## Built-in schedules
 
-`reels get-schedules`, `reels set-schedule --input '<json>'`, `reels run-schedule-now --id <id>` and `reels get-schedule-runs [--id <id>]` (group `scheduler`) read and change the desktop app's built-in schedules. They need the running app (`APP_OFFLINE` otherwise). A manual run counts toward the schedule's daily limit (`DAILY_LIMIT`) and is refused with `ALREADY_RUNNING` while one runs. Pausing uses `--input '{"id":"<id>","enabled":false}'`, because a boolean flag can only be set to true. Contract, catch-up rules and verdicts: [docs/scheduler.md](scheduler.md).
+`reels get-schedules`, `reels set-schedule --input '<json>'`, `reels run-schedule-now --id <id>` and `reels get-schedule-runs [--id <id>]` (group `scheduler`) read and change the desktop app's built-in schedules. They need the running app (`APP_OFFLINE` otherwise). There is no daily limit: each manual run request queues a run, and one requested while the schedule runs ends `skipped/already-running`. Pausing uses `--input '{"id":"<id>","enabled":false}'`, because a boolean flag can only be set to true. Contract, catch-up rules and verdicts: [docs/scheduler.md](scheduler.md).
 
 ## Find a video by date and length
 
