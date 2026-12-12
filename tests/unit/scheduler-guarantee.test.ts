@@ -23,16 +23,11 @@ function random(seed: number) {
   };
 }
 
-/** Runs end when the timeline says so (they may span ticks); the preflight yields like a real one. */
+/** Runs end when the timeline says so (they may span ticks); a start yields like a real one. */
 class TimelineRunner extends FakeRunner {
   violations: string[] = [];
   constructor(private state: { disposed: boolean }) {
     super();
-  }
-  override async preflight() {
-    await new Promise((resolve) => setImmediate(resolve));
-    await new Promise((resolve) => setImmediate(resolve));
-    return super.preflight();
   }
   override async start(context: Parameters<FakeRunner["start"]>[0]): Promise<ActionHandle> {
     if (this.state.disposed) this.violations.push(`${context.run.run_id} started after the quit began`);
@@ -115,7 +110,8 @@ for (const config of configs)
         // Runs end at their own pace: some within the tick, some several ticks later (or at the timeout).
         for (const runner of runners)
           for (const handle of runner.handles)
-            if (rand() < 0.6) handle.finish({ status: "ok" });
+            if (handle.finished) continue;
+            else if (rand() < 0.6) handle.finish({ status: "ok" });
             else counts.longRun++;
         await settle();
         if (!instances.length) {
@@ -129,7 +125,7 @@ for (const config of configs)
           if (r < 0.01) {
             counts.off++;
             if (rand() < 0.5) {
-              // Quit while a tick (maybe a preflight) is in flight.
+              // Quit while a tick is in flight.
               counts.quitMidTick++;
               const now = clock();
               const ticking = Promise.all(instances.map((i) => i.scheduler.tick()));
@@ -185,25 +181,42 @@ for (const config of configs)
 
       const db = new SchedulerDb(root);
       t.after(() => db.close());
-      const rows = db.db.prepare("SELECT * FROM runs").all() as unknown as { trigger: string; status: string; started_at: string | null; scheduled_at: string }[];
+      const rows = db.db.prepare("SELECT * FROM runs").all() as unknown as {
+        trigger: string;
+        status: string;
+        reason: string | null;
+        started_at: string | null;
+        finished_at: string | null;
+        scheduled_at: string;
+      }[];
       assert.ok(!rows.some((r) => r.status === "running" || r.status === "pending"), "every run ended");
-      // The daily limit counts a run on the day it was due (a catch-up after midnight belongs to the day before).
+      // There is no daily limit: manual runs come on top. The cron (or catch-up) run of an occurrence
+      // starts at most once, counted on the day it was due (a catch-up after midnight belongs to the day before).
       const startedByDay = new Map<string, typeof rows>();
-      for (const row of rows.filter((r) => r.started_at)) {
+      for (const row of rows.filter((r) => r.started_at && r.trigger !== "manual")) {
         const day = dayIn(new Date(row.scheduled_at), TZ);
         startedByDay.set(day, [...(startedByDay.get(day) ?? []), row]);
       }
-      for (const [day, list] of startedByDay) assert.ok(list.length <= 1, `${day}: ${list.length} runs started`);
+      for (const [day, list] of startedByDay) assert.ok(list.length <= 1, `${day}: ${list.length} cron runs started`);
       let cronDays = 0;
       for (const day of windowTicks) {
         const started = startedByDay.get(day) ?? [];
-        assert.equal(started.length, 1, `${day}: ticked in the window but no run`);
-        // A manual run that day may stand in for the cron run; otherwise it must be the cron run itself.
-        if (!manualDays.has(day)) {
-          assert.notEqual(started[0].trigger, "manual", `${day}: the cron run is missing`);
-          assert.equal(Date.parse(started[0].scheduled_at), occurrence(day), `${day}: the run is that day's occurrence`);
-          cronDays++;
+        // A manual run still running at the occurrence skips it (already-running); otherwise it runs.
+        // A manual run never takes the day's cron run away.
+        if (manualDays.has(day) && !started.length) {
+          const skipped = rows.find((r) => r.trigger !== "manual" && Date.parse(r.scheduled_at) === occurrence(day));
+          assert.ok(skipped, `${day}: manual day, ticked in the window but no cron row`);
+          assert.deepEqual([skipped.status, skipped.reason], ["skipped", "already-running"], `${day}: manual day, the cron run neither started nor met a running run`);
+          const at = Date.parse(skipped.finished_at!);
+          const manualRunning = rows.some(
+            (r) => r.trigger === "manual" && r.started_at && Date.parse(r.started_at) <= at && (!r.finished_at || Date.parse(r.finished_at) >= at),
+          );
+          assert.ok(manualRunning, `${day}: the cron run was skipped as already-running but no manual run was running then`);
+          continue;
         }
+        assert.equal(started.length, 1, `${day}: ticked in the window but no cron run`);
+        assert.equal(Date.parse(started[0].scheduled_at), occurrence(day), `${day}: the run is that day's occurrence`);
+        cronDays++;
       }
       let quietDays = 0;
       for (let at = occurrence("2026-11-01"); at < end - DAY; at += DAY) {

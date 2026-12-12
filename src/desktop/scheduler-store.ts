@@ -28,6 +28,7 @@ export interface RunRow {
   status: RunStatus;
   lock_key: string | null;
   reason: string | null;
+  /** preflight_failed_at and notified are unused since the preflight was removed (2026-12-12); the columns stay for existing databases. */
   preflight_failed_at: string | null;
   notified: number;
   pid: number | null;
@@ -82,7 +83,7 @@ CREATE INDEX IF NOT EXISTS runs_by_time ON runs(schedule_id, scheduled_at);
 const RESULT_LIMIT = 16_000;
 const KEEP_PER_SCHEDULE = 200;
 const DROP_QUIET_AFTER_MS = 30 * 24 * 60 * 60_000;
-/** Rows the daily limit may still count (an occurrence day plus the longest catch-up) are never pruned. */
+/** Rows startedToday (get_schedules) may still count (an occurrence day plus the longest catch-up) are never pruned. */
 const COUNTED_MS = 50 * 60 * 60_000;
 const HOUR = 60 * 60_000;
 
@@ -91,11 +92,9 @@ export type ClaimResult =
   | { kind: "gone" }
   | { kind: "locked" }
   | { kind: "expired" }
-  | { kind: "skipped"; reason: "already-running" | "daily-limit" };
+  | { kind: "skipped"; reason: "already-running" };
 export interface ClaimOptions {
   now: Date;
-  timezone: string;
-  maxRunsPerDay: number;
   hostPid: number;
   hostPidStarted?: string;
 }
@@ -175,7 +174,7 @@ export class SchedulerDb {
         const runId = newRunId();
         const change = insert.run(runId, scheduleId, result.run.key, result.run.trigger, result.run.at.toISOString(), result.run.deadline.toISOString(), "pending", "aside", null, stamp, null);
         if (change.changes) created = runId;
-        // Only the latest occurrence may run: an older one still pending (its preflight kept failing) gives way.
+        // Only the latest occurrence may run: an older one still pending (it waited for the aside lock) gives way.
         this.db
           .prepare(
             `UPDATE runs SET status = 'missed', reason = 'superseded', finished_at = ?
@@ -232,13 +231,13 @@ export class SchedulerDb {
     const day = dayIn(at, timezone);
     return rows.filter((row) => dayIn(new Date(row.scheduled_at), timezone) === day).length;
   }
-  /** Started runs of today's occurrences (see startedOn). */
+  /** Started runs of today's occurrences (see startedOn); shown by get_schedules, never a limit. */
   startedToday(scheduleId: string, now: Date, timezone: string) {
     return this.startedOn(scheduleId, now, timezone);
   }
 
   /**
-   * pending → running, atomically with the daily count and both locks. Another instance
+   * pending → running, atomically with the deadline, already-running and aside lock checks. Another instance
    * running the same claim at the same moment waits on BEGIN IMMEDIATE and then sees this one.
    */
   claim(runId: string, options: ClaimOptions): ClaimResult {
@@ -265,27 +264,21 @@ export class SchedulerDb {
   }
 
   /**
-   * Closes a pending run that cannot start (past its deadline, another run of the schedule running,
-   * the day's limit used up) and says why; undefined when it may start. Runs inside a transaction.
+   * Closes a pending run that cannot start (past its deadline, another run of the schedule running)
+   * and says why; undefined when it may start. How often a schedule runs is its cron expression's
+   * call, so there is no daily count here. Runs inside a transaction.
    */
   private closeIfBlocked(row: RunRow, options: ClaimOptions): ClaimResult | undefined {
     const stamp = options.now.toISOString();
     const close = (status: RunStatus, reason: string) =>
       this.db.prepare("UPDATE runs SET status = ?, reason = ?, finished_at = ? WHERE run_id = ?").run(status, reason, stamp, row.run_id);
     if (Date.parse(row.deadline_at) <= options.now.getTime()) {
-      if (row.preflight_failed_at) close("blocked", row.reason ?? "preflight");
-      else close("missed", "deadline");
+      close("missed", "deadline");
       return { kind: "expired" };
     }
-    for (const reason of ["already-running", "daily-limit"] as const) {
-      const blocked =
-        reason === "already-running"
-          ? !!this.runningFor(row.schedule_id)
-          : this.startedOn(row.schedule_id, new Date(row.scheduled_at), options.timezone) >= options.maxRunsPerDay;
-      if (blocked) {
-        close("skipped", reason);
-        return { kind: "skipped", reason };
-      }
+    if (this.runningFor(row.schedule_id)) {
+      close("skipped", "already-running");
+      return { kind: "skipped", reason: "already-running" };
     }
     return undefined;
   }
@@ -296,16 +289,6 @@ export class SchedulerDb {
       const row = this.get(runId);
       if (!row || row.status !== "pending") return { kind: "gone" } as const;
       return this.closeIfBlocked(row, options);
-    });
-  }
-
-  /** Returns true the first time a pending run's preflight fails (to notify once). */
-  preflightFailed(runId: string, reason: string, now: Date) {
-    return this.transaction(() => {
-      const row = this.get(runId);
-      if (!row || row.status !== "pending") return false;
-      this.db.prepare("UPDATE runs SET reason = ?, preflight_failed_at = ?, notified = 1 WHERE run_id = ?").run(reason, now.toISOString(), runId);
-      return row.notified === 0;
     });
   }
 
@@ -356,8 +339,8 @@ export class SchedulerDb {
   }
 
   /**
-   * Keep the newest 200 rows per schedule; missed/skipped rows go after 30 days. A started run the
-   * daily limit may still count is always kept. The run folders of deleted rows go with them.
+   * Keep the newest 200 rows per schedule; missed/skipped rows go after 30 days. A started run
+   * startedToday may still count is always kept. The run folders of deleted rows go with them.
    */
   prune(now: Date) {
     const deleted = this.transaction(() => {

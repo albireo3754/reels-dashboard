@@ -119,5 +119,7 @@ test("schedule schema: five-field cron and a real timezone, defaults filled", ()
   });
   assert.equal(parsed.trigger.timezone, "Asia/Seoul");
   assert.deepEqual(parsed.misfire, { catchUpWithinMinutes: 300 });
-  assert.deepEqual(parsed.limits, { timeoutMinutes: 45, maxRunsPerDay: 1 });
+  assert.deepEqual(parsed.limits, { timeoutMinutes: 45 });
+  // An old definition still carrying maxRunsPerDay parses (the field is ignored).
+  assert.equal(scheduleSchema.parse({ ...parsed, limits: { timeoutMinutes: 45, maxRunsPerDay: 1 } }).limits.maxRunsPerDay, 1);
 });

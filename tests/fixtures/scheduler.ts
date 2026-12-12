@@ -12,7 +12,7 @@ export function exampleSchedule(overrides: Partial<Schedule> = {}): Schedule {
     enabled: true,
     trigger: { type: "cron", expr: "10 18 * * *", timezone: "Asia/Seoul" },
     misfire: { catchUpWithinMinutes: 300 },
-    limits: { timeoutMinutes: 45, maxRunsPerDay: 1 },
+    limits: { timeoutMinutes: 45 },
     action: { kind: "aside", skill: "example-skill", params: { maxAccept: 2, maxVisit: 2, expectedBlogId: "example-blog" } },
     createdAt: "2026-11-01T00:00:00.000Z",
     updatedAt: "2026-11-01T00:00:00.000Z",
@@ -20,32 +20,42 @@ export function exampleSchedule(overrides: Partial<Schedule> = {}): Schedule {
   };
 }
 
+export interface FakeHandle {
+  run: RunRow;
+  finish(outcome: ActionOutcome): void;
+  stopped: boolean;
+  /** finish (or stop) was called; a later finish is a no-op. */
+  finished: boolean;
+}
+
 /** In-process runner: each start returns a handle the test finishes (or `auto` finishes at once). */
 export class FakeRunner implements ActionRunner {
-  preflightFailure: string | undefined;
-  preflights = 0;
   starts: RunRow[] = [];
   stoppedSessions: string[] = [];
   orphans: { pid: number; sessionId: string | null }[] = [];
-  handles: { run: RunRow; finish(outcome: ActionOutcome): void; stopped: boolean }[] = [];
+  handles: FakeHandle[] = [];
   constructor(public auto?: (run: RunRow) => ActionOutcome) {}
-  async preflight() {
-    this.preflights++;
-    return this.preflightFailure;
-  }
   async start(context: { run: RunRow; onSession(id: string): void }): Promise<ActionHandle> {
     this.starts.push(context.run);
-    let finish!: (outcome: ActionOutcome) => void;
-    const done = new Promise<ActionOutcome>((resolve) => (finish = resolve));
-    const entry = { run: context.run, finish, stopped: false };
+    let resolve!: (outcome: ActionOutcome) => void;
+    const done = new Promise<ActionOutcome>((r) => (resolve = r));
+    const entry: FakeHandle = {
+      run: context.run,
+      stopped: false,
+      finished: false,
+      finish: (outcome) => {
+        entry.finished = true;
+        resolve(outcome);
+      },
+    };
     this.handles.push(entry);
     context.onSession(`Sess${this.starts.length}`);
-    if (this.auto) finish(this.auto(context.run));
+    if (this.auto) entry.finish(this.auto(context.run));
     return {
       done,
       stop: async () => {
         entry.stopped = true;
-        finish({ status: "failed", reason: "exit", exitCode: null, signal: "SIGTERM" });
+        entry.finish({ status: "failed", reason: "exit", exitCode: null, signal: "SIGTERM" });
       },
     };
   }
@@ -74,10 +84,6 @@ const args = process.argv.slice(2);
 if (mode === "hang-ignore-term") process.on("SIGTERM", () => {});
 fs.appendFileSync(path.join(dir, "calls.jsonl"), JSON.stringify(args) + "\\n");
 const sessions = path.join(dir, "sessions.txt");
-if (args[0] === "host" && args[1] === "profiles") {
-  console.log(mode === "disconnected" ? "abc-123  Example  disconnected" : "abc-123  Example  connected");
-  process.exit(0);
-}
 if (args[0] === "session" && args[1] === "list") {
   process.stdout.write(fs.existsSync(sessions) ? fs.readFileSync(sessions, "utf8") : "");
   process.exit(0);
@@ -114,7 +120,7 @@ const report = (extra) => "\`\`\`json\\n" + JSON.stringify(Object.assign({
 }, extra)) + "\\n\`\`\`";
 const out = (text) => { process.stdout.write("브라우저 작업 진행\\n" + text + "\\n"); process.exit(0); };
 switch (mode) {
-  case "ok": case "two-sessions": case "disconnected": out(report({})); break;
+  case "ok": case "two-sessions": out(report({})); break;
   case "unknown-option": process.stderr.write("error: unknown option '--permission'\\n"); out(report({})); break;
   case "no-json": out("완료했어요."); break;
   case "secret": out("Authorization: Bearer example-token-123\\n" + report({})); break;
