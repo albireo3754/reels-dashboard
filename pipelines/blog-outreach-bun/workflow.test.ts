@@ -465,6 +465,49 @@ test("Aside failing to run is an unknown outcome that keeps the blog excluded", 
   expect(w.excludedBlogs(db, comments, SLOT).has("example")).toBe(true);
 });
 
+// 2026-12-13 묶음 점검 3(b), 시니어 자문 D-20261213-220350-d8bb: Aside 가 켜지지 않아 세션 없이 끝나면 한 번만 다시 시작한다.
+const NOT_STARTED = "Aside isn't running. Opening Aside...\nAside didn't finish starting within 60s (http://127.0.0.1:21420/health never reported ready). Make sure Aside Browser is open, then retry.\n";
+
+test("Aside that never started is retried once, and a second start failure releases the action with nothing done", async () => {
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  execute = () => done("", 1, NOT_STARTED);
+  expect(await w.handle(deps(), db, selected![0], selected![1], reason)).toBe(
+    `${URL} (맛집 4점·릴스 4점) · 공감 미실행 · 댓글 미실행 · 서이추 미실행 · Aside 시작 실패(세션 없음, 1회 재시도) · 네이버 동작 없음 · 시도 ${iso(SLOT + 5 * MINUTE)}`,
+  );
+  expect(calls.length).toBe(2);
+  expect(db.get("SELECT action_result FROM actions")).toEqual({ action_result: "failed" });
+  const log = readFileSync(path.join(root, "workflow-errors.log"), "utf8");
+  expect(log.match(/stage=실행 exit=1/g)?.length).toBe(2);
+});
+
+test("Aside that starts on the retry carries on as a normal run", async () => {
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  let runs = 0;
+  execute = (argv) => (argv[0] !== "/fake/aside" ? done(JSON.stringify({ ok: true })) : ++runs === 1 ? done("", 1, NOT_STARTED) : done(response()));
+  expect(await w.handle(deps(), db, selected![0], selected![1], reason)).toContain("공감 완료 · 댓글 완료 · 서이추 완료");
+  expect(runs).toBe(2);
+  expect(db.get("SELECT action_result FROM actions")).toEqual({ action_result: "success" });
+});
+
+test("a start failure after a session was created, or with other output, is never retried", async () => {
+  const cases: [string, string][] = [
+    ["", "created new session: abc\n" + NOT_STARTED],
+    ["page text", NOT_STARTED],
+    ["", "Aside isn't running. Opening Aside...\nError: timeout\n"],
+  ];
+  for (const [stdout, stderr] of cases) expect(w.asideNotStarted(done(stdout, 1, stderr))).toBe(false);
+  expect(w.asideNotStarted(done("", 1, NOT_STARTED))).toBe(true);
+  expect(w.asideNotStarted(done("", 0, NOT_STARTED))).toBe(false);
+  seed();
+  const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
+  execute = () => done("", 1, "created new session: abc\n" + NOT_STARTED);
+  expect(await w.handle(deps(), db, selected![0], selected![1], reason)).toContain("Aside 최종 결과 확인 불가");
+  expect(calls.length).toBe(1);
+  expect(db.get("SELECT action_result FROM actions")).toEqual({ action_result: "unknown" });
+});
+
 test("a failed Aside run leaves its stage, exit code and output tail in the log, without the account settings", async () => {
   seed();
   const [selected, reason] = w.selectSlot(db, comments, SLOT, [URL]);
