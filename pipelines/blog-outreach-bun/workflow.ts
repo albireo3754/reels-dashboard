@@ -640,6 +640,23 @@ export function creditExhausted(proc: ExecResult) {
   return lines.every((line) => CLI_ERROR_LINE.test(line)) && lines.some((line) => CREDIT_MARKERS.some((pattern) => pattern.test(line)));
 }
 
+/** The Aside CLI's own lines when the app never came up (2026-12-13 17:30·18:00 after a reboot). */
+const START_LINES = [/^Aside isn't running\. Opening Aside\.\.\.$/, /^Aside didn't finish starting within \d+s\b/];
+
+/**
+ * True when the run stopped before any browser session: nothing on stdout, and stderr holds only the CLI's
+ * own start lines, ending in "didn't finish starting within Ns". No page was opened, so nothing was written
+ * to the blog and one more start is safe. A session line, a timeout or any other output is not this case.
+ */
+export function asideNotStarted(proc: ExecResult) {
+  if (proc.code === 0 || plainText(proc.stdout).trim()) return false;
+  const lines = plainText(proc.stderr).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return lines.every((line) => START_LINES.some((pattern) => pattern.test(line))) && lines.some((line) => START_LINES[1]!.test(line));
+}
+
+/** Aside failed to start twice: the action is released as failed, with nothing done on Naver. */
+class AsideNotStarted extends Error {}
+
 const LOG_TAIL = 500;
 
 /** The end of an output, without terminal colours and with the named values blanked out. */
@@ -709,8 +726,14 @@ export async function handle(deps: Deps, db: Db, action: string, url: string, re
   try {
     proc = await deps.exec(aside(asideTask(url, blog)), { timeoutMs: 900_000 });
     // No retry here, not even on a 402: this call writes to the blog, and a run that submitted and then
-    // lost its output looks the same as one refused before it started. Aside has no structured
-    // "refused before start" signal, so the outcome stays unknown.
+    // lost its output looks the same as one refused before it started. The one exception is the CLI's own
+    // "didn't finish starting" with nothing else (asideNotStarted): no browser session existed, so it is
+    // started once more, and a second such failure releases the action as failed (nothing done on Naver).
+    if (proc.code !== 0 && asideNotStarted(proc)) {
+      logAsideFailure(deps, "실행", new PyError("ValueError", "Aside 시작 실패(세션 없음), 1회 다시 시작"), proc, secrets);
+      proc = await deps.exec(aside(asideTask(url, blog)), { timeoutMs: 900_000 });
+      if (proc.code !== 0 && asideNotStarted(proc)) throw new AsideNotStarted();
+    }
     if (proc.code !== 0) throw new PyError("ValueError", "");
     stage = "해석";
     [status, states, comment, relation, note, attempted] = asideResult(decode(proc.stdout), url, blog);
@@ -742,14 +765,11 @@ export async function handle(deps: Deps, db: Db, action: string, url: string, re
     }
     note = pySlice(`${note} · 시도 ${attemptTime}`, 240);
   } catch (error) {
-    logAsideFailure(deps, stage, error, proc, [...secrets, attempted]);
-    [status, states, comment, relation, note] = [
-      "unknown",
-      ["unknown", "unknown", "unknown"],
-      "",
-      "unknown",
-      `Aside 최종 결과 확인 불가 · 시도 ${attemptTime}`,
-    ];
+    logAsideFailure(deps, stage, error instanceof AsideNotStarted ? new PyError("ValueError", "Aside 시작 실패(세션 없음), 재시도 뒤에도 실패") : error, proc, [...secrets, attempted]);
+    [status, states, comment, relation, note] =
+      error instanceof AsideNotStarted
+        ? ["failed", ["none", "none", "none"], "", "unknown", `Aside 시작 실패(세션 없음, 1회 재시도) · 네이버 동작 없음 · 시도 ${attemptTime}`]
+        : ["unknown", ["unknown", "unknown", "unknown"], "", "unknown", `Aside 최종 결과 확인 불가 · 시도 ${attemptTime}`];
   }
   // A relationship that already existed is not a new external action, and finish() refuses a released
   // action with it: record the observation separately; exclusion holds even if interrupted.
