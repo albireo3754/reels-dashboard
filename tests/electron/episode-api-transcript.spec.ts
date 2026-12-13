@@ -45,7 +45,6 @@ async function episodeProfile() {
 const env = (setup: Awaited<ReturnType<typeof episodeProfile>>, api?: string) => ({
   REELS_EPISODE_STT_FIXTURE: setup.stt,
   REELS_EPISODE_API_FIXTURE: api,
-  REELS_MEETING_API_ENABLED: "0",
   OPENAI_API_KEY: undefined,
   ANTHROPIC_API_KEY: undefined,
   REELS_MEETING_CREDENTIALS_FILE: path.join(setup.profile, "no-credentials.env"),

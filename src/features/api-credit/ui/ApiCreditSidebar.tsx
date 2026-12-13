@@ -14,7 +14,6 @@ const reasonLabel: Record<ApiCreditReason, string> = {
   "invalid-observation": "입력값 오류",
   "invalid-ledger": "사용 기록 오류",
   "no-key": "API 키 없음",
-  "switch-off": "켜진 기능 없음",
 };
 const consoleUrl: Record<CreditProvider, string> = {
   openai: "platform.openai.com/settings/organization/billing",
@@ -27,7 +26,6 @@ function reasonDetail(credit?: ApiCredit): string {
     case "invalid-observation": return "저장된 잔액 입력을 읽을 수 없어요. 콘솔 잔액을 다시 입력하면 바로잡혀요.";
     case "invalid-ledger": return "로컬 사용 기록(예약·정산 원장)을 읽을 수 없어 잔액을 계산하지 않았어요.";
     case "no-key": return "공식 API 키를 찾지 못했어요. ~/.config/reels-dashboard/meeting-credentials.env를 확인하세요.";
-    case "switch-off": return "잔액은 준비됐지만 이 앱에서 켜진 기능이 없어요. 아래 기능별 스위치를 앱 시작 환경에 주세요.";
     case "no-observation": return "아직 콘솔 잔액을 입력하지 않았어요.";
     default: return "";
   }

@@ -14,15 +14,15 @@ export const apiCreditFeatures = {
   "meeting-notes": {
     label: "전사·회의록",
     providers: ["openai", "claude"],
-    switchName: "REELS_MEETING_API_ENABLED=1",
-    on: (env: Env) => env.REELS_MEETING_API_ENABLED === "1",
+    // No launch switch (2026-12-13): the official key alone turns transcription on.
+    switchName: "공식 API 키가 있으면 켜짐",
+    on: () => true,
   },
   "episode-transcript": {
     label: "회차 API 전사",
     providers: ["openai"],
-    // Shares the meeting switch: it was introduced as part of the meeting transcription path.
-    switchName: "REELS_MEETING_API_ENABLED=1",
-    on: (env: Env) => env.REELS_MEETING_API_ENABLED === "1",
+    switchName: "공식 API 키가 있으면 켜짐",
+    on: () => true,
   },
   "inline-suggest": {
     label: "✦ 추천 받기",
@@ -56,13 +56,13 @@ export function apiCreditFeatureOn(feature: ApiCreditFeatureId, env: Env, provid
 }
 
 /**
- * Why a call cannot go out, or (calls on) why the balance is unknown. Call reasons: no official key,
- * no feature switched on. Balance reasons are information only and never stop a call: nothing
+ * Why a call cannot go out, or (calls on) why the balance is unknown. Call reason: no official key.
+ * Balance reasons are information only and never stop a call: nothing
  * entered, an entry past its 8-day window, a credit past its expiry, a malformed entry or ledger.
  */
 export type ApiCreditReason =
   | "no-observation" | "stale-observation" | "credit-expired" | "invalid-observation" | "invalid-ledger"
-  | "no-key" | "switch-off";
+  | "no-key";
 
 export type ApiCreditFeatureState = {
   id: ApiCreditFeatureId;

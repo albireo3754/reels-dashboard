@@ -11,7 +11,7 @@ import type { ApiCredit, ApiCreditFeatureId, CreditProvider } from "../../src/sh
 
 const NOW = Date.parse("2026-11-22T10:00:00Z");
 const iso = (t: number) => new Date(t).toISOString();
-const keyEnv = { OPENAI_API_KEY: "sk-proj-fake-test", ANTHROPIC_API_KEY: "sk-ant-api03-fake-test", REELS_MEETING_API_ENABLED: "1" };
+const keyEnv = { OPENAI_API_KEY: "sk-proj-fake-test", ANTHROPIC_API_KEY: "sk-ant-api03-fake-test" };
 const snapshotName = "meeting-credit-observations.json";
 async function fixture<T>(fn: (root: string) => Promise<T>) {
   const root = await mkdtemp(path.join(os.tmpdir(), "meeting-test-"));
@@ -186,10 +186,10 @@ test("the episode card transcribes as its own feature on the shared credit", asy
   const seen: string[] = [];
   const episode = new MeetingNotes(leaser({
     credits: async () => [makeCredit("openai", true, "episode-transcript")],
-    // Only the episode switch is on: the guard hands out a key for that feature alone.
+    // The guard hands out a key for the episode feature alone.
     reserve: async (_provider, _usd, feature) => { seen.push(feature); return feature === "episode-transcript" ? keyEnv.OPENAI_API_KEY : undefined; },
   }), { audio: async () => ({ bytes: new ArrayBuffer(32), seconds: 30 }), fetch: async () => Response.json({ text: "회차" }) });
   assert.equal((await episode.transcribe("/local/a.mov", "", "episode-transcript")).text, "회차");
-  await assert.rejects(episode.transcribe("/local/a.mov", ""), /호출할 수 없어요/, "the meeting switch is not the episode switch");
+  await assert.rejects(episode.transcribe("/local/a.mov", ""), /호출할 수 없어요/, "each feature takes its own lease");
   assert.deepEqual(seen, ["episode-transcript", "meeting-notes"]);
 });
