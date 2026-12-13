@@ -132,7 +132,7 @@ export class ApiCreditGuard {
         });
       const enabled = features.some(item => item.on === true && item.callable);
       // Why calls are off first; otherwise why the balance is unknown (information only).
-      const reason: ApiCreditReason | undefined = !key ? "no-key" : !enabled ? "switch-off" : balanceReason;
+      const reason: ApiCreditReason | undefined = !key ? "no-key" : balanceReason;
       const credit: ApiCredit = { provider, status: "unknown", ready, enabled, ...balance, ...(reason ? { reason } : {}), features };
       return { credit, key };
     };

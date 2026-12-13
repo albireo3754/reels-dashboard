@@ -112,16 +112,13 @@ export function meetingSummaryReserve(provider: CreditProvider, input: SummaryIn
   return creditReserveUsd(payload(input) + prompts, maxOutput, summaryProviders[provider]);
 }
 
-function explainUnavailableCredit(credits: readonly ApiCredit[], feature: "meeting-notes" | "episode-transcript"): string {
+function explainUnavailableCredit(credits: readonly ApiCredit[]): string {
   const openai = credits.find(item => item.provider === "openai");
-  const state = openai?.features.find(item => item.id === feature);
   const base = "OpenAI 전사를 호출할 수 없어요.";
   if (!openai) return `${base} 이미 전사한 텍스트를 붙여넣을 수 있어요.`;
   const reasonDetail: Record<string, string> = {
     "no-key": "OpenAI 공식 API 키(sk-proj-)가 없어요. ~/.config/reels-dashboard/meeting-credentials.env 또는 OPENAI_API_KEY를 확인하세요.",
-    "switch-off": `앱 실행 스위치 ${state?.switchName ?? "REELS_MEETING_API_ENABLED=1"}이 꺼져 있어요.`,
   };
-  if (state && state.on === false) return `${base} (${reasonDetail["switch-off"]})`;
   const detail = openai.reason ? reasonDetail[openai.reason] : undefined;
   return detail ? `${base} (${detail})` : `${base} 이미 전사한 텍스트를 붙여넣을 수 있어요.`;
 }
@@ -160,8 +157,8 @@ export class MeetingNotes {
     // The documented gpt-transcribe rate is $0.0045/min. Keep a conservative
     // $0.006/min local estimate rounded up, then settle from actual duration on success.
     const lease = await this.acquire("openai", Math.ceil(audio.seconds / 60) * 0.006, feature);
-    // The lease is the only gate (official key and the feature's switch); the credit list only words the reason.
-    if (!lease) throw new Error(explainUnavailableCredit(await this.guard.credits().catch(() => []), feature));
+    // The lease is the only gate (the official key); the credit list only words the reason.
+    if (!lease) throw new Error(explainUnavailableCredit(await this.guard.credits().catch(() => [])));
     try {
       const body = new FormData();
       body.set("model", "gpt-transcribe");
@@ -216,6 +213,6 @@ export class MeetingNotes {
       const text = await this.session(input).catch(() => "");
       if (text) return { provider: "codex-session", text };
     }
-    throw new Error("사용 가능한 API 키·스위치나 Codex 세션이 없어요. 전사 원문은 그대로 남아 있어요.");
+    throw new Error("사용 가능한 API 키나 Codex 세션이 없어요. 전사 원문은 그대로 남아 있어요.");
   }
 }
