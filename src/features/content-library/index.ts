@@ -4,6 +4,8 @@ export { scanOrphanEdits, type OrphanEditCard } from "./api/orphan-edits";
 export { BoardMedia } from "./api/board-media";
 export {
   LocalMediaRejected,
+  createMediaDestination,
+  copyVerifiedFile,
   prepareLocalMedia,
 } from "./api/prepare-local-media";
 export { ICloudDownload } from "./api/icloud-download";

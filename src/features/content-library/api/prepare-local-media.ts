@@ -70,21 +70,25 @@ async function checkSelection(library: Library, input: PrepareInput) {
     if (input.destination === source.path || input.destination.startsWith(path.dirname(source.path) + path.sep))
       throw new LocalMediaRejected("Choose an output folder outside the source folders.");
   }
-  const folder = path.dirname(input.destination);
+  return sources;
+}
+
+export async function createMediaDestination(destination: string) {
+  const folder = path.dirname(destination);
   const parent = await realpath(folder).catch(() => {
     throw new LocalMediaRejected(`Destination parent does not exist or cannot be read: ${folder}`);
   });
   if (parent !== folder) throw new LocalMediaRejected("Destination parent must not be a symlink.");
-  return sources;
+  // A new directory prevents overwriting an existing export or unrelated files.
+  await mkdir(destination, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+    throw new LocalMediaRejected(error.code === "EEXIST" ? `Destination already exists: ${destination}` : errorMessage(error));
+  });
 }
 
 /** Prepare registered footage for another local editor. Sources remain unchanged. */
 export async function prepareLocalMedia(library: Library, input: PrepareInput) {
   const sources = await checkSelection(library, input);
-  // A new directory prevents overwriting an existing export or unrelated files.
-  await mkdir(input.destination, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
-    throw new LocalMediaRejected(error.code === "EEXIST" ? `Destination already exists: ${input.destination}` : errorMessage(error));
-  });
+  await createMediaDestination(input.destination);
   const entries = [];
   for (const source of sources) {
     const output = path.join(input.destination, path.basename(source.path));

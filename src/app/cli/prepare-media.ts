@@ -52,7 +52,7 @@ const shellArg = (value: unknown) => {
     : `'${text.replaceAll("'", `'\\''`)}'`;
 };
 
-const storeFailure = (error: StoreUnreadable) =>
+export const storeFailure = (error: StoreUnreadable) =>
   new CliError(
     "STORE_UNREADABLE",
     `Could not read the app's saved data at ${error.file}: ${error.message}`,
