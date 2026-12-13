@@ -13,7 +13,6 @@ test("desktop shows private credit rings and blocks unchecked submissions", asyn
   let app: Awaited<ReturnType<typeof launchApp>> | undefined;
   try {
     app = await launchApp(profile, false, {
-      REELS_MEETING_API_ENABLED: "0",
       OPENAI_API_KEY: undefined, ANTHROPIC_API_KEY: undefined,
       REELS_MEETING_CREDENTIALS_FILE: path.join(profile, "does-not-exist.env"),
     });

@@ -40,7 +40,7 @@ const live=()=>new AbortController().signal;
 
 test("stays off without the switch or an official key",async()=>{
  for(const over of [
-  {env:{REELS_SUGGEST_API:undefined,REELS_MEETING_API_ENABLED:"1"}},
+  {env:{REELS_SUGGEST_API:undefined}},
   {env:{REELS_SUGGEST_API:"1"}},
   {env:{OPENAI_API_KEY:"sk-not-a-project-key",REELS_MEETING_CREDENTIALS_FILE:undefined}},
   {env:{OPENAI_BASE_URL:"https://proxy.example/v1"}},
@@ -53,11 +53,6 @@ test("stays off without the switch or an official key",async()=>{
    assert.deepEqual(await f.journal(),[]);
   }finally{await f.close();}
  }
-});
-
-test("the suggestion switch does not turn the meeting-note API on",async()=>{
- const f=await credit();
- try{assert.equal(await f.guard.reserveLease("openai",0.01,"meeting-notes"),undefined);}finally{await f.close();}
 });
 
 test("one official request, the same output shape, and the reservation settled to usage",async()=>{

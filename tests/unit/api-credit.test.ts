@@ -8,7 +8,7 @@ import type { ApiCreditFeatureId, CreditProvider } from "../../src/shared/api-cr
 
 const NOW = Date.parse("2026-11-22T10:00:00Z");
 const iso = (t: number) => new Date(t).toISOString();
-const keyEnv = { OPENAI_API_KEY: "sk-proj-fake-test", ANTHROPIC_API_KEY: "sk-ant-api03-fake-test", REELS_MEETING_API_ENABLED: "1" };
+const keyEnv = { OPENAI_API_KEY: "sk-proj-fake-test", ANTHROPIC_API_KEY: "sk-ant-api03-fake-test" };
 const snapshotName = "meeting-credit-observations.json";
 const journalName = "meeting-credit-reservations.jsonl";
 async function fixture<T>(fn: (root: string) => Promise<T>) {
@@ -52,11 +52,10 @@ test("an absent, stale, malformed or expired balance is shown as unknown and nev
   assert.ok((await guard.credits()).every(item => item.status === "unknown" && item.enabled));
   assert.equal(await reserve(guard, "openai", .01), keyEnv.OPENAI_API_KEY);
 }));
-test("fresh snapshot displays without enabling API when switch or credential missing; exclusivity does not gate", async () => fixture(async root => {
+test("the official key alone turns transcription on; exclusivity does not gate", async () => fixture(async root => {
   await writeSnapshot(root, { openai: snapshot(), claude: snapshot({ exclusiveSpend: false }) });
-  const off = new ApiCreditGuard(root, { ...keyEnv, REELS_MEETING_API_ENABLED: "0" }, () => NOW);
-  assert.ok((await off.credits()).every(item => item.status === "snapshot" && !item.enabled));
-  assert.deepEqual((await off.credits()).map(item => item.reason), ["switch-off", "switch-off"]);
+  const legacyOff = new ApiCreditGuard(root, { ...keyEnv, REELS_MEETING_API_ENABLED: "0" }, () => NOW);
+  assert.ok((await legacyOff.credits()).every(item => item.status === "snapshot" && item.enabled), "the retired launch switch is ignored");
   const on = new ApiCreditGuard(root, keyEnv, () => NOW);
   assert.deepEqual((await on.credits()).map(c => c.enabled), [true, true]);
   assert.deepEqual((await on.credits()).map(c => c.reason), [undefined, undefined]);
@@ -149,19 +148,18 @@ test("recordObservation stores the reading while recent reservations are unsettl
 
 test("features plug into one credit: each switch gates its own reservations and spend is shown per feature", async () => fixture(async root => {
   await writeSnapshot(root, { openai: snapshot(), claude: snapshot() });
-  const env = { ...keyEnv, REELS_MEETING_API_ENABLED: "0", REELS_SUGGEST_API: "claude" };
+  const env = { ...keyEnv, REELS_SUGGEST_API: "claude" };
   const guard = new ApiCreditGuard(root, env, () => NOW);
   const [openai, claude] = await guard.credits();
   assert.equal(openai.ready, true);
-  assert.equal(openai.enabled, false, "no in-app feature is switched on for OpenAI");
-  assert.equal(openai.reason, "switch-off");
+  assert.equal(openai.enabled, true, "transcription needs only the key");
+  assert.equal(openai.reason, undefined);
   assert.deepEqual(openai.features.map(f => [f.id, f.on, f.callable]), [
-    ["meeting-notes", false, false], ["episode-transcript", false, false],
+    ["meeting-notes", true, true], ["episode-transcript", true, true],
     ["inline-suggest", false, false], ["blog-outreach", null, true],
   ]);
   assert.equal(claude.enabled, true);
   assert.deepEqual(claude.features.map(f => f.id), ["meeting-notes", "inline-suggest", "blog-outreach"], "OpenAI-only features are not listed");
-  assert.equal(await reserve(guard, "openai", .1, "meeting-notes"), undefined);
   assert.equal(await reserve(guard, "openai", .1, "inline-suggest"), undefined);
   assert.equal(await reserve(guard, "claude", .1, "episode-transcript"), undefined, "a feature never spends a provider it does not use");
   assert.equal(await guard.reserveLease("openai", .1, "not-a-feature" as ApiCreditFeatureId), undefined);

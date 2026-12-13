@@ -16,12 +16,12 @@ function makeCredits(overrides: Partial<ApiCredit> = {}, featureOverrides: Parti
       totalUsd: 100,
       remainingUsd: 99.5,
       exclusiveSpend: false,
-      reason: "switch-off",
+      reason: "no-key",
       features: [
         {
           id: "meeting-notes",
           label: "전사·회의록",
-          switchName: "REELS_MEETING_API_ENABLED=1",
+          switchName: "공식 API 키가 있으면 켜짐",
           on: true,
           callable: false,
           spentUsd: 0,
@@ -30,7 +30,7 @@ function makeCredits(overrides: Partial<ApiCredit> = {}, featureOverrides: Parti
         {
           id: "episode-transcript",
           label: "회차 API 전사",
-          switchName: "REELS_MEETING_API_ENABLED=1",
+          switchName: "공식 API 키가 있으면 켜짐",
           on: true,
           callable: false,
           spentUsd: 0,
@@ -134,7 +134,7 @@ test("MeetingNotes.transcribe explains why OpenAI credit is blocked", async () =
     new MeetingNotes(
       {
         credits: async () => credits,
-        // The guard refuses the lease (no key or switch off); the credit list only words the reason.
+        // The guard refuses the lease (no key); the credit list only words the reason.
         reserveLease: async (_p: CreditProvider, _u: number, _f: ApiCreditFeatureId) => undefined,
       },
       {
@@ -143,10 +143,6 @@ test("MeetingNotes.transcribe explains why OpenAI credit is blocked", async () =
       },
     );
 
-  await assert.rejects(
-    mk(makeCredits({ reason: "switch-off" }, { on: false, callable: false })).transcribe("/tmp/a.m4a", ""),
-    /REELS_MEETING_API_ENABLED=1/,
-  );
   await assert.rejects(
     mk(makeCredits({ reason: "no-key" }, { on: true, callable: false })).transcribe("/tmp/a.m4a", ""),
     /sk-proj-/,
