@@ -31,6 +31,7 @@ The launcher carries the line `# reels-dashboard-managed-cli`. The app writes `~
 | `reels <slug> [options]` | yes | Any tool. `reels_get_project` is `reels get-project`. |
 | `reels call <name\|slug> [options]` | yes | The same, by full tool name. |
 | `reels prepare-media ...` | no | [Local media copy](#local-media-copy). |
+| `reels work-copy ...` | no | [Working copies](#working-copies) from card footage or local files. |
 | `reels autopilot <status\|inbox\|tick\|run --manual\|today\|resolve\|pause\|resume\|refresh-linear\|connect-linear\|disconnect-linear>` | no | After-work queue and the automatic tick: at most 3 automatic reservations, manual runs unlimited, one item for today. Contract, config and scheduling: [autopilot.md](autopilot.md). `AUTOPILOT_BUSY` (another tick holds the lock) exits 6. `refresh-linear` and `connect-linear` fail with a `LINEAR_*` code and exit 4; `connect-linear` refuses to run outside a terminal (exit 2) and never prints or accepts the key as an argument. |
 | `reels blog-outreach <init\|ingest\|candidates\|score\|select\|result\|neighbor\|export\|start\|grade\|vote\|neighbor-sync>` | no | Blog neighbor outreach records in `<profile>/blog-outreach/outreach.sqlite`, run with `bun` (`REELS_BUN`, `PATH`, `~/.bun/bin/bun`). stdout is the records' own `{"ok": …}` line (rejection: exit 1; argument error: exit 2 with usage on stderr), not a reels document; `start`/`vote` (the scheduled run, ported from run.py) print run.py's plain line instead, and `neighbor-sync` (neighbor_sync.py) its JSON line; reels' own errors (`BUN_NOT_FOUND`, `RUNNER_NOT_FOUND`) exit 11. `result` also answers to `finish`. `grade` prints one JSON line with optional API-credit grades (off by default) and never votes. See [pipelines/blog-outreach-bun/README.md](../pipelines/blog-outreach-bun/README.md). |
 | `reels collect-instagram-insights [--source manual\|scheduled]` | no | One Instagram insights collection into the profile without the app; waits until saved and never retries. See [headless collection](#instagram-one-shot-headless-collection). |
@@ -231,6 +232,25 @@ This copies media already registered to a content project into a new folder and 
 Anything refused before the destination folder exists is `INVALID_INPUT` (exit 2, `not_applied`): an unknown project, an unregistered or empty selection, colliding names, a destination that already exists. When specific files are refused, the message starts with the first path, `issues` has one `{path, message}` per refused file and `next` lists the project's registered paths. Only a failure after the destination exists is `PREPARE_FAILED` (exit 11, `unknown`), and the folder may be incomplete.
 
 If `dashboard.json` is damaged, unreadable or from a newer app, every form of the command reports `STORE_UNREADABLE` (exit 11, `retry: "no"`, `not_applied`, or `none` with `--list`). The message gives the file and the cause. Changing the input does not help; for a newer app, update the CLI.
+
+## Working copies
+
+```sh
+reels work-copy --project-id sample --destination /absolute/evidence/work
+reels work-copy --file /absolute/photo.JPG --file /absolute/movie.MOV --destination /absolute/another-work
+```
+
+Run once after gathering the originals and before analysis. Choose a dashboard ID from `reels prepare-media --list` for all its registered `footage` files, or repeat `--file` for local files without a card. The app can be closed. The command never writes the dashboard, registers a second card, scans folders or uploads anything.
+
+Use normalized absolute paths and a new destination whose parent exists and resolves without symlinks. JPG, JPEG, PNG, MOV, MP4 and M4V keep their original filenames, including case. Unsupported files, missing inputs, duplicate names (including case or Unicode normalization differences) and existing destinations are rejected before processing.
+
+- Photos keep their aspect ratio and fit within 1920 pixels on the longer side. Resizing applies orientation and removes EXIF, including GPS.
+- Video fits within 1920×1080 or 1080×1920 and keeps the full timeline. Rates above 30 fps drop to 30. Transcoding produces H.264 and retains the first audio track as AAC when present. HLG and PQ video become SDR BT.709, even at smaller sizes. VideoToolbox handles decoding, rotation, scaling, color conversion and encoding. If unavailable or output verification fails, the CPU path uses libx264 and, for HDR, zscale and Hable tone mapping.
+- Smaller photos and in-range SDR video are byte-for-byte copies, **including any private metadata**. Check metadata before sharing. Keep the receipt private because it contains absolute paths.
+
+The packaged CLI uses the editor runtime. In a checkout, run `npm run build:editor` and `npm run build:desktop` or supply absolute `REELS_PREVIEW_FFMPEG` and `REELS_PREVIEW_FFPROBE` paths for the media tools. Missing tools yield `MEDIA_TOOLS_MISSING` (exit 11).
+
+On success, stdout `data` includes `receiptPath` and the fields of `receipt.json`. Each entry lists `source`, `path`, `original` and `work` (display dimensions, fps, durationSeconds, bytes, codec, transfer and audio presence), `accel` (`videotoolbox`, `cpu` or `copy`), `hdrToSDR`, elapsed milliseconds and any fallback reason. Photo fps and duration are null. Totals cover successful entries. A file conversion failure leaves other files available, records `issues` in the receipt and returns `PREPARE_FAILED` (exit 11). Inspect the folder after any interruption or failure and use a new destination for retries.
 
 ## Limits
 

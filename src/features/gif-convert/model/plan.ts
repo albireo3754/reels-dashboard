@@ -167,6 +167,20 @@ export function gpuSupported(info: SourceInfo) {
   return !info.mirrored && (info.rotation === 0 || info.rotation in GPU_ROTATION);
 }
 
+/** Keep hardware frames on the device for VideoToolbox encoders. */
+export function videoToolboxFilters(info: SourceInfo, size: FrameSize) {
+  let scale = `scale_vt=w=${size.width}:h=${size.height}`;
+  if (info.hdr) scale += ":color_matrix=bt709:color_primaries=bt709:color_transfer=bt709";
+  return info.rotation ? [GPU_ROTATION[info.rotation], scale] : [scale];
+}
+
+export const cpuToneMap = [
+  "zscale=t=linear:npl=100",
+  "format=gbrpf32le",
+  "tonemap=tonemap=hable:desat=0",
+  "zscale=p=bt709:t=bt709:m=bt709:r=tv",
+] as const;
+
 /**
  * Frame filters up to 8-bit-or-better software frames at the output size.
  *
@@ -181,12 +195,9 @@ export function frameFilters(route: Route, info: SourceInfo, size: FrameSize, fp
   const scaled = size.crop ? { width: size.crop.scaledWidth, height: size.crop.scaledHeight } : size;
   const cut = size.crop ? [`crop=${size.width}:${size.height}:${size.crop.x}:${size.crop.y}:exact=1`] : [];
   if (route === "videotoolbox") {
-    let scale = `scale_vt=w=${scaled.width}:h=${scaled.height}`;
-    if (info.hdr) scale += ":color_matrix=bt709:color_primaries=bt709:color_transfer=bt709";
     return [
       `fps=${fps}`,
-      ...(info.rotation ? [GPU_ROTATION[info.rotation]] : []),
-      scale,
+      ...videoToolboxFilters(info, scaled),
       "hwdownload",
       `format=${info.highBitDepth ? "p010le" : "nv12"}`,
       ...cut,
@@ -198,13 +209,7 @@ export function frameFilters(route: Route, info: SourceInfo, size: FrameSize, fp
     throw new Error("GIF_SOURCE: 반전되었거나 직각이 아닌 회전 영상은 지원하지 않아요.");
   if (info.rotation) filters.push(CPU_ROTATION[info.rotation]);
   filters.push(`scale=${scaled.width}:${scaled.height}:flags=lanczos`, ...cut);
-  if (info.hdr)
-    filters.push(
-      "zscale=t=linear:npl=100",
-      "format=gbrpf32le",
-      "tonemap=tonemap=hable:desat=0",
-      "zscale=p=bt709:t=bt709:m=bt709:r=tv",
-    );
+  if (info.hdr) filters.push(...cpuToneMap);
   filters.push("format=yuv420p");
   return filters.join(",");
 }
