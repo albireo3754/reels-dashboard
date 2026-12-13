@@ -2887,6 +2887,7 @@ test("suggestions and tool lookups lead to the command an agent wanted", async (
         "reels status",
         "reels doctor",
         "reels prepare-media",
+        "reels work-copy",
         "reels collect-instagram-insights",
         "reels autopilot",
         "reels blog-outreach",
@@ -3357,5 +3358,115 @@ test("Drive command flags and JSON reach the shared socket with their typed inpu
     assert.deepEqual(JSON.parse(stdout).error.next, [
       "reels get-icloud-download-job --job-id " + jobId,
     ]);
+  });
+});
+test("work-copy uses only card footage, verifies GPU output, falls back to CPU and refuses replacement", async () => {
+  await mediaFixture(async (data, source, out) => {
+    const before = await readFile(path.join(data, "dashboard.json"));
+    const destination = path.join(out, "work");
+    const ffprobe = path.join(out, "ffprobe");
+    const ffmpeg = path.join(out, "ffmpeg");
+    const env = {
+      REELS_USER_DATA: data,
+      REELS_PREVIEW_FFMPEG: ffmpeg,
+      REELS_PREVIEW_FFPROBE: ffprobe,
+    };
+    await writeFile(
+      ffprobe,
+      `#!${process.execPath}
+const input = require("node:fs").readFileSync(process.argv.at(-1), "utf8");
+const original = input === "synthetic source";
+const video = {
+  codec_type: "video", duration:"2", codec_name:original?"hevc":"h264",
+  width:original?3840:1080, height:original?2160:1920, avg_frame_rate:original?"60/1":"30/1",
+  color_transfer:original?"arib-std-b67":"bt709", color_space:"bt709", color_primaries:"bt709",
+  side_data_list:original?[{rotation:-90}]:[]
+};
+console.log(JSON.stringify({streams: input==="gpu" ? [video] : [video,{codec_type:"audio"}]}));`,
+      { mode: 0o700 },
+    );
+    await writeFile(
+      ffmpeg,
+      `#!${process.execPath}
+const args = process.argv;
+const filters = args[args.indexOf("-vf")+1];
+const gpu = args.includes("h264_videotoolbox");
+if (!args.includes("0:a:0?") || !filters.includes("fps=30")) process.exit(1);
+if (gpu && !filters.includes("transpose_vt=dir=clock,scale_vt=w=1080:h=1920:color_matrix=bt709")) process.exit(1);
+if (!gpu && (!args.includes("libx264") || !filters.includes("tonemap=tonemap=hable"))) process.exit(1);
+require("node:fs").writeFileSync(args.at(-1), gpu?"gpu":"cpu",{flag:"wx"});`,
+      { mode: 0o700 },
+    );
+    const args = [
+      "work-copy",
+      "--project-id",
+      "sample",
+      "--destination",
+      destination,
+    ];
+    const result = await cli(data, args, { env });
+    assert.equal(result.code, 0, JSON.stringify(result.document));
+    const receipt = JSON.parse(
+      await readFile(result.document.data.receiptPath, "utf8"),
+    );
+    assert.equal(receipt.entries.length, 1);
+    const entry = receipt.entries[0];
+    assert.equal(entry.accel, "cpu");
+    assert.match(entry.fallback, /audio/);
+    assert.equal(entry.hdrToSDR, true);
+    assert.equal(entry.original.width, 2160);
+    assert.equal(entry.original.fps, 60);
+    assert.equal(entry.work.height, 1920);
+    assert.equal(entry.work.fps, 30);
+    assert.equal(entry.work.audio, true);
+    assert.equal(receipt.workBytes, 3);
+    assert.equal((await cli(data, args, { env })).code, 2);
+    assert.equal(await readFile(entry.path, "utf8"), "cpu");
+    assert.equal(await readFile(source, "utf8"), "synthetic source");
+    assert.deepEqual(await readFile(path.join(data, "dashboard.json")), before);
+  });
+});
+
+test("work-copy accepts explicit files, rejects collisions and reports failed conversions alongside verified copies", async () => {
+  await mediaFixture(async (data, source, out) => {
+    const photo = path.join(out, "small.JPG");
+    await writeFile(photo, "small");
+    const destination = path.join(out, "work");
+    const probe = path.join(out, "probe");
+    await writeFile(
+      probe,
+      `#!/bin/sh
+echo '{"streams":[{"codec_type":"video","codec_name":"mjpeg","width":320,"height":240}],"format":{}}'
+`,
+      { mode: 0o700 },
+    );
+    const env = {
+      REELS_PREVIEW_FFPROBE: probe,
+      REELS_PREVIEW_FFMPEG: "/usr/bin/false",
+      REELS_USER_DATA: data,
+    };
+    const args = ["work-copy", "--destination", destination, "--file", photo];
+    for (const extra of [
+      ["--file", photo],
+      ["--project-id", "sample"],
+      ["--file", "relative.jpg"],
+    ]) {
+      assert.equal((await cli(data, [...args, ...extra], { env })).code, 2);
+      await assert.rejects(stat(destination));
+    }
+    const result = await cli(data, [...args, "--file", source], { env });
+    assert.equal(result.code, 11);
+    assert.equal(result.document.error.code, "PREPARE_FAILED");
+    const receipt = JSON.parse(
+      await readFile(path.join(destination, "receipt.json"), "utf8"),
+    );
+    assert.deepEqual(receipt.issues[0].path, [source]);
+    assert.equal(receipt.entries[0].accel, "copy");
+    assert.equal(receipt.entries[0].work.fps, null);
+    assert.equal(
+      await readFile(path.join(destination, "small.JPG"), "utf8"),
+      "small",
+    );
+    await assert.rejects(stat(path.join(destination, path.basename(source))));
   });
 });

@@ -55,6 +55,7 @@ import {
   prepareMediaUsage,
   runPrepareMediaCommand,
 } from "./prepare-media";
+import { runWorkCopy, workCopyHelp, workCopyOptions, workCopyUsage } from "./work-copy";
 import { reportCommand, reportHelp, reportOptions, reportUsage } from "./report";
 import {
   doctorHelp,
@@ -175,7 +176,7 @@ Preview: reels preview-frame --project-id <id> --expected-updated-at <rev> --kin
 Render:  reels start-render --project-id <id> --expected-updated-at <rev> --target video --output-path /abs/new.mov --wait
 Resume:  reels get-render-job --job-id <id> --wait
 Any:     reels call <tool> --input - < input.json
-Copy:    reels prepare-media --list | reels prepare-media --help
+Copy:    reels prepare-media --list | reels prepare-media --help | reels work-copy --help
 No app:  reels report | autopilot | blog-outreach | briefing-draft | store | collect-instagram-insights   (each: --help)
 Env:     REELS_USER_DATA selects the app profile.
 Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first.
@@ -412,6 +413,15 @@ export const builtins: readonly Builtin[] = [
   toolsCommand,
   callCommand,
   prepareMediaCommand,
+  {
+    name: "work-copy",
+    usage: workCopyUsage,
+    help: workCopyHelp,
+    summary: "Make smaller photo and video copies offline, with receipt.json.",
+    completions: () => optionWords(workCopyOptions),
+    completionValues: () => valueWords(workCopyOptions),
+    run: (args, { io, scope }) => runWorkCopy(args, io, scope),
+  },
   collectInstagramCommand,
   autopilotBuiltin,
   blogOutreachBuiltin,
