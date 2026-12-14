@@ -545,7 +545,7 @@ export const toolDefinitions = {
   },
   reels_transcribe_audio: {
     description:
-      "Transcribe a local audio or video file (.wav, .m4a, .mp3, .mp4, .mov, .m4v, .webm, .ogg, .flac, up to 2 hours) using Reels Dashboard's built-in OpenAI gpt-transcribe API pipeline. Extracts mono 16kHz audio locally with FFmpeg while stripping video, metadata and original filename, reserves and settles shared OpenAI API credit, and returns the transcript text. Requires only an official OpenAI API key (check with reels_get_api_credits); there is no launch switch and no balance pre-check. Optional context provides proper-noun hints (first 180 chars sent); optional outputPath saves the transcript to a new file without overwriting existing files.",
+      "Transcribe a local audio or video file (.wav, .m4a, .mp3, .mp4, .mov, .m4v, .webm, .ogg, .flac, up to 2 hours) using Reels Dashboard's built-in OpenAI gpt-transcribe API pipeline. Extracts mono 16kHz audio locally with FFmpeg while stripping video, metadata and original filename, reserves and settles shared OpenAI API credit, and returns the transcript text. Footage with no intelligible speech is not an error: it returns text \"\" with empty: true and writes no outputPath file. A refused call reports the HTTP status and provider error code (e.g. 429 insufficient_quota), so a credit problem is read from that, not guessed. Requires only an official OpenAI API key (check with reels_get_api_credits); there is no launch switch and no balance pre-check. Optional context provides proper-noun hints (first 180 chars sent); optional outputPath saves the transcript to a new file without overwriting existing files.",
     input: transcribeAudioInput,
     readOnly: false,
   },

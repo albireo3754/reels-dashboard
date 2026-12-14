@@ -118,6 +118,17 @@ test("단어 시각을 읽지 못하면 API를 부르지 않고 이유를 돌려
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test("말소리가 없는 빈 전사는 실패가 아니라 건너뜀으로 남기고 파일을 만들지 않는다", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "episode-api-"));
+  try {
+    await writeFile(path.join(root, "words.json"), JSON.stringify(words));
+    const result = await attachApiTranscript({ source: "/x.mov", cache: root, hint: "", transcribe: async () => ({ text: "" }) });
+    assert.equal(result.status, "skipped");
+    assert.match((result as { reason: string }).reason, /말소리가 없어요/);
+    await assert.rejects(stat(path.join(root, "transcript.api.json")));
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test("저장이 중간에 실패하면 그 실행이 시작한 파일도 남기지 않는다", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "episode-api-"));
   try {
