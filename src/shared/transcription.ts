@@ -42,6 +42,8 @@ export type TranscribeEpisodeInput = z.infer<typeof transcribeEpisodeInput>;
 export type TranscribeAudioResult = {
   provider: CreditProvider | "codex-session";
   text: string;
+  /** The provider answered but heard no speech; `text` is "" and no `outputPath` file is written. */
+  empty?: true;
   outputPath?: string;
 };
 

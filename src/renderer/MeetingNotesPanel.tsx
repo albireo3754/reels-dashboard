@@ -21,7 +21,8 @@ export function MeetingNotesPanel({ bridge, credits, load }: { bridge: MeetingNo
     try {
       if (kind === "audio") {
         const response = await bridge.transcribe(context);
-        if (response) { setTranscript(response.text); setResult(undefined); }
+        if (response?.empty) setError("말소리를 찾지 못했어요. 전사 요청은 정상 처리됐고 결과가 비어 있어요.");
+        else if (response) { setTranscript(response.text); setResult(undefined); }
       } else {
         setResult(undefined);
         setResult(await bridge.summarize({ context, transcript, allowCodexSession }));

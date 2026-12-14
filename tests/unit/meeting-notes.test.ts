@@ -120,6 +120,24 @@ test("raw audio is sent only to OpenAI after the duration-based reservation", as
   });
   assert.deepEqual(order, ["audio", "reserve", "credits"], "the credit list is read only to explain a refused lease");
 });
+test("no speech is an empty result, and a refusal names its status and code", async () => {
+  const make = (respond: () => Response) => new MeetingNotes(leaser({ reserve: async () => keyEnv.OPENAI_API_KEY }), {
+    audio: async () => ({ bytes: new ArrayBuffer(32), seconds: 30 }),
+    fetch: async () => respond(),
+  });
+  assert.deepEqual(await make(() => Response.json({ text: "  " })).transcribe("/local/noise.mov", ""),
+    { provider: "openai", text: "", empty: true });
+  await assert.rejects(
+    make(() => Response.json({ error: { code: "insufficient_quota", message: "sk-proj-must-not-leak" } }, { status: 429 }))
+      .transcribe("/local/a.m4a", ""),
+    error => {
+      assert.match((error as Error).message, /거절했어요\(HTTP 429 insufficient_quota\)/);
+      assert.doesNotMatch((error as Error).message, /sk-proj/);
+      return true;
+    });
+  await assert.rejects(make(() => { throw new Error("network"); }).transcribe("/local/a.m4a", ""), /완료하지 못했어요/);
+  await assert.rejects(make(() => Response.json({})).transcribe("/local/a.m4a", ""), /완료하지 못했어요/);
+});
 test("a lease is not withheld by a credit list that says the feature is off", async () => {
   const sent: string[] = [];
   const meeting = new MeetingNotes(leaser({

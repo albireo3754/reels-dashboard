@@ -1740,7 +1740,8 @@ async function awaitReady() {
             input.context ?? "",
             input.feature ?? "meeting-notes",
           );
-          if (!input.outputPath) return result;
+          // An empty transcript is returned as-is: no file is created for footage without speech.
+          if (!input.outputPath || result.empty) return result;
           const handle = await openFile(
             input.outputPath,
             fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_NOFOLLOW,
