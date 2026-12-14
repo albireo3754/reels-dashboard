@@ -4,6 +4,8 @@ import type { CreditProvider } from "./api-credit";
 export type MeetingResult = {
   provider: CreditProvider | "codex-session";
   text: string;
+  /** The provider answered but heard no speech; `text` is then "". */
+  empty?: true;
 };
 export interface MeetingNotesBridge {
   transcribe(context: string): Promise<MeetingResult | null>;

@@ -123,6 +123,16 @@ function explainUnavailableCredit(credits: readonly ApiCredit[]): string {
   return detail ? `${base} (${detail})` : `${base} 이미 전사한 텍스트를 붙여넣을 수 있어요.`;
 }
 
+/** A provider answered with a non-2xx status. `code` is the provider's short error code, never its message. */
+class ProviderRejected extends Error {
+  constructor(readonly status: number, readonly code?: string) { super("제공자가 요청을 거절했어요."); }
+}
+async function rejectionCode(response: Response): Promise<string | undefined> {
+  const body = await response.json().catch(() => undefined) as { error?: { code?: unknown; type?: unknown } } | undefined;
+  const code = body?.error?.code ?? body?.error?.type;
+  return typeof code === "string" && /^[a-z0-9_.-]{1,60}$/i.test(code) ? code : undefined;
+}
+
 export class MeetingNotes {
   private request: typeof fetch;
   private audio: NonNullable<Options["audio"]>;
@@ -147,7 +157,7 @@ export class MeetingNotes {
     const response = await this.request(url, {
       ...init, method: "POST", redirect: "error", signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!response.ok) throw new Error("제공자가 요청을 거절했어요.");
+    if (!response.ok) throw new ProviderRejected(response.status, await rejectionCode(response));
     return response.json();
   }
   /** `feature` is who spends the credit: the meeting panel, or a caller reusing this transcription. */
@@ -169,14 +179,22 @@ export class MeetingNotes {
       const result = await this.json("https://api.openai.com/v1/audio/transcriptions", {
         headers: { Authorization: `Bearer ${lease.key}` }, body,
       }, Math.min(900_000, 90_000 + Math.ceil(audio.seconds) * 400));
-      if (typeof result.text !== "string" || !result.text.trim()) throw new Error();
+      if (typeof result.text !== "string") throw new Error();
       const billedSeconds = result.usage?.type === "duration" &&
         typeof result.usage.seconds === "number" && Number.isFinite(result.usage.seconds) && result.usage.seconds > 0
         ? result.usage.seconds
         : audio.seconds;
       await this.settleIfTracked("openai", lease.id, (billedSeconds / 60) * 0.0045);
-      return { provider: "openai", text: result.text.trim() };
-    } catch { throw new Error("OpenAI 전사 요청을 완료하지 못했어요. 음성은 다른 제공자로 자동 전송하지 않아요."); }
+      // No speech is an answer, not a failure: quiet or noisy footage comes back as empty text.
+      const text = result.text.trim();
+      return text ? { provider: "openai", text } : { provider: "openai", text: "", empty: true };
+    } catch (e) {
+      // Say a refusal apart from a call that never finished, so an expired credit is not guessed at.
+      if (e instanceof ProviderRejected) {
+        throw new Error(`OpenAI가 전사 요청을 거절했어요(HTTP ${e.status}${e.code ? ` ${e.code}` : ""}). 음성은 다른 제공자로 자동 전송하지 않아요.`);
+      }
+      throw new Error("OpenAI 전사 요청을 완료하지 못했어요. 음성은 다른 제공자로 자동 전송하지 않아요.");
+    }
   }
   async summarize(raw: unknown): Promise<MeetingResult> {
     const input = meetingSummaryInput.parse(raw);

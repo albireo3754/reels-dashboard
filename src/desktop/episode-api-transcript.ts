@@ -156,6 +156,8 @@ export async function attachApiTranscript(options: {
     let text: string;
     try { text = (await transcribe(source, hint)).text; }
     catch (e) { return { status: "skipped", reason: e instanceof Error ? e.message : "OpenAI 전사를 완료하지 못했어요." }; }
+    // Nothing to align: the call went through and heard no speech, so no API transcript is written.
+    if (!text.trim()) return { status: "skipped", reason: "OpenAI 전사 결과에 말소리가 없어요(빈 전사). 요청은 정상 처리됐고, API 전사 파일은 만들지 않았어요." };
     const aligned = alignApiText(words, text);
     const json = JSON.stringify({ provider: "openai", model: apiModel, createdAt: new Date().toISOString(),
       timing: "local-whisper-words", text, words: aligned }, null, 1);
