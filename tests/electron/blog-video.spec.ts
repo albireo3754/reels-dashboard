@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {writeFile,readFile,symlink,realpath} from 'node:fs/promises';
+import {writeFile,readFile,symlink,realpath,copyFile} from 'node:fs/promises';
 import path from 'node:path';
 import {launchApp,makeProfile,closeApp,cleanProfile} from './helpers';
 import {openBlogEditor,editorIframe} from './blog-editor-helpers';
@@ -63,4 +63,58 @@ test('private article renders and plays at blog review widths without changing t
   }
   expect(await readFile(config.canon,'utf8')).toBe(original);
  }finally{await closeApp(app);await server?.close();await cleanProfile(profile);}
+});
+
+test('edit tags and video in the manuscript, autosave and reopen',async({},info)=>{
+ const profile=await makeProfile();let app;
+ try{
+  const config=await markupFixture(profile);
+  const input=(await readFile(config.canon,'utf8')).replace('</Bundle>',
+    '<Video file="one.mp4" position="50% 60%" muted/>\n<Tags>#처음</Tags>\n</Bundle>');
+  await writeFile(config.canon,input);
+  const sample=process.env.REELS_BLOG_VIDEO_SOURCE;
+  await writeFile(path.join(config.media,'one.mp4'),'fixture');
+  if(sample)await copyFile(sample,path.join(config.media,'two.mp4'));
+  else await writeFile(path.join(config.media,'two.mp4'),'fixture');
+  await writeBlogCards(profile,[{id:'inline',title:'Inline fixture',config}]);
+  app=await launchApp(profile);
+  const main=await app.firstWindow();
+  await main.getByRole('button',{name:'블로그',exact:true}).click();
+  const editor=await openBlogEditor(app,main,'inline');
+  const frame=editor.frameLocator('iframe[title="정본 본문 편집"]');
+  const tags=frame.getByRole('textbox',{name:'해시태그'});
+  await expect(tags).toHaveValue('#처음');
+  await tags.fill('#새로운\n#여행');
+  await expect.poll(()=>readFile(config.canon,'utf8')).toContain('<Tags>#새로운 #여행</Tags>');
+  await expect(tags).toBeFocused();
+  await frame.getByText('영상 편집',{exact:true}).click();
+  await frame.getByLabel('영상 파일').selectOption('two.mp4');
+  await frame.getByLabel('화면 비율').selectOption('9:16');
+  await frame.getByRole('combobox',{name:'맞춤',exact:true}).selectOption('cover');
+  await frame.getByLabel('음소거',{exact:true}).uncheck();
+  await frame.getByLabel('반복 재생').check();
+  const caption=frame.getByLabel('영상 캡션');
+  await caption.fill('저녁 풍경');
+  await caption.press('Meta+s');
+  await expect.poll(()=>readFile(config.canon,'utf8')).toContain('caption="저녁 풍경"');
+  await expect(frame.locator('video')).toHaveAttribute('src',/two.mp4/);
+  if(sample){
+   await frame.locator('video').evaluate((v:HTMLVideoElement)=>v.play());
+   await expect.poll(()=>frame.locator('video').evaluate((v:HTMLVideoElement)=>v.currentTime)).toBeGreaterThan(.1);
+   await frame.locator('video').evaluate((v:HTMLVideoElement)=>v.pause());
+  }
+  await expect(caption).toBeFocused();
+  await expect(frame.locator('figcaption')).toHaveText('저녁 풍경');
+  await expect(editor.locator('#ce-save-status')).toContainText('✓ 저장 완료');
+  await editor.evaluate(()=>location.reload());
+  await expect(tags).toHaveValue('#새로운 #여행');
+  await frame.getByText('영상 편집',{exact:true}).click();
+  await expect(caption).toHaveValue('저녁 풍경');
+  await expect(frame.getByLabel('화면 비율')).toHaveValue('9:16');
+  await expect(frame.getByLabel('음소거',{exact:true})).not.toBeChecked();
+  await expect(frame.getByLabel('반복 재생')).toBeChecked();
+  await frame.locator('.ce-video').screenshot({path:info.outputPath('video-fields.png')});
+  await expect.poll(()=>tags.evaluate(t=>t.scrollHeight<=t.clientHeight+1)).toBe(true);
+  expect(await readFile(config.layout,'utf8')).toContain('object-fit:cover;object-position:50% 60%');
+ }finally{await closeApp(app);await cleanProfile(profile);}
 });

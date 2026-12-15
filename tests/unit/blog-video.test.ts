@@ -39,3 +39,42 @@ test("editor preserves Video on text save, serves only registered media, and sup
   assert.equal((await fetch(url)).status,409);
  }finally{await server?.close();await rm(root,{recursive:true,force:true});}
 });
+
+test("component edits keep sibling videos, preserve crop and reject unsafe or stale targets",async()=>{
+ const root=await mkdtemp(path.join(os.tmpdir(),"component-edits-"));
+ try{
+  const config=await markupFixture(root);
+  const input=(await readFile(config.canon,"utf8")).replace("</Bundle>",[
+   '<Video file="first.mov"/>',tag,'<Tags>#처음</Tags>',"</Bundle>"
+  ].join("\n"));
+  await writeFile(config.canon,input);
+  await writeFile(path.join(config.media,"second clip.mp4"),"test");
+  await symlink(config.canon,path.join(config.media,"unsafe.mp4"));
+  const store=new MarkupStore(config);
+  assert.deepEqual(await store.videoFiles(),["second clip.mp4"]);
+  const {revision}=await store.load();
+  const video=(field:string,value:string)=>({tag:"Video",bundleId:"B1",index:1,field,value});
+  const tags=(value:string)=>({tag:"Tags",bundleId:"B1",index:0,field:"text",value});
+  for(const invalid of [video("file","unsafe.mp4"),video("file","../other.mp4"),video("file","missing.mov"),video("ratio","0:0"),video("caption","<!--gone-->"),video("loop","no"),video("onerror","oops"),tags("a\n</Tags>")]){
+   await assert.rejects(store.save({revision,edits:[],components:[invalid]}));
+  }
+  assert.equal(await readFile(config.canon,"utf8"),input);
+  const components=[video("caption",'한 장면 "둘" & 셋'),video("muted",""),video("file","second clip.mp4"),tags("#여행 #저녁")];
+  const result=await store.save({revision,edits:[{id:"P2",source:"Changed"}],components});
+  const saved=await readFile(config.canon,"utf8");
+  await store.save({revision,edits:[],components}); // repeated page-hide delivery
+  assert.equal(await readFile(config.canon,"utf8"),saved);
+  assert.match(saved,/<Video file="first.mov"\/>/);
+  assert.match(saved,/file="second clip.mp4" alt="건배" poster="photo.png" caption="한 장면 &quot;둘&quot; &amp; 셋" ratio="4:5" fit="cover" position="50% 70%" loop\/>/);
+  assert.match(saved,/Changed/);assert.match(saved,/<Tags>#여행 #저녁<\/Tags>/);
+  const html=await readFile(config.layout,"utf8");
+  assert.match(html,/second%20clip.mp4/);assert.match(html,/#여행 #저녁/);
+  assert.doesNotMatch(html,/data-edit-tag|data-field|영상 편집/);
+  await assert.rejects(store.save({revision,edits:[],components:[tags("#외부")]}),/다른 곳/);
+  await assert.rejects(store.save({revision,edits:[],components:[video("caption","이전 영상")]}),/다른 곳/);
+  assert.equal(await readFile(config.canon,"utf8"),saved);
+  await store.save({revision:result.document.revision,edits:[],components:[tags(""),video("caption","")]});
+  const cleared=await readFile(config.canon,"utf8");
+  assert.match(cleared,/<Tags><\/Tags>/);assert.doesNotMatch(cleared,/caption=/);
+ }finally{await rm(root,{recursive:true,force:true});}
+});

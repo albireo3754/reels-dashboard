@@ -137,6 +137,8 @@ export async function startCanonicalEditor(
         const current=await store.load();
         return json(200,{requests:await worker.status(),reviews:current.reviews,revision:current.revision});
       }
+      if (u.pathname === "/api/blog/video-files" && store instanceof MarkupStore)
+        return json(200, await store.videoFiles());
       if (u.pathname === "/api/blog/evidence" && store instanceof MarkupStore)
         return json(200, await store.evidenceLibrary());
       if (u.pathname === "/api/blog/document")

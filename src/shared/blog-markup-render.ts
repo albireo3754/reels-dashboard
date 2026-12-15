@@ -1,3 +1,4 @@
+import { tagControls, videoControls } from "./blog-component-controls";
 import { videoIssues, videoRatio, videoPosition, videoFlag } from "./blog-video";
 import { isSticker, stickerHtml, STICKER_CSS, type StickerPreset } from "./blog-stickers";
 import { collageRatios, collageRows, type MarkupDoc, type ParagraphNode, type ComponentNode } from "./blog-markup";
@@ -27,7 +28,7 @@ export interface RenderStyle {assetUrl?:(file:string,kind:"photo"|"video")=>stri
 export function renderHtml(doc:MarkupDoc,style:RenderStyle={}, editable=false):string {
   const theme={...(doc.metadata?.style as RenderStyle??{}),...style};
   const media=style.media??String(doc.metadata?.media??"");
-  const asset=(file:string,kind:"photo"|"video")=>style.assetUrl?.(file,kind)??safeUrl(media+file);
+  const asset=(file:string,kind:"photo"|"video")=>style.assetUrl?.(file,kind)??safeUrl(media+(kind==="video"?encodeURIComponent(file):file));
   const img=(file:string,alt:string)=>`<img alt="${esc(alt)}" src="${esc(asset(file,"photo"))}">`;
   const editing=(p:ParagraphNode)=>editable?` contenteditable="true" spellcheck="false" data-tid="${esc(p.id)}" role="textbox" aria-label="${esc(p.id)} 문단"`:"";
   function component(n:ComponentNode):string {
@@ -38,7 +39,7 @@ export function renderHtml(doc:MarkupDoc,style:RenderStyle={}, editable=false):s
         if(errors.length)return `<aside class="video-error" role="alert">${esc(errors.join(" "))}</aside>`;
         const ratio=videoRatio(a.ratio),fit=a.fit=== "cover"?"cover":"contain",position=videoPosition(a.position)??"50% 50%";
         const css=`object-fit:${fit};object-position:${position}`+(ratio?`;aspect-ratio:${ratio}`:"");
-        return `<figure class="video-block" data-component="VideoBlock"><video controls playsinline preload="metadata" src="${esc(asset(String(a.file),"video"))}" aria-label="${esc(a.alt??a.caption??"블로그 영상")}" style="${esc(css)}"${a.poster?` poster="${esc(asset(String(a.poster),"photo"))}"`:""}${videoFlag(a.muted)?" muted":""}${videoFlag(a.loop)?" loop":""}>이 브라우저에서 영상을 재생할 수 없어요.</video>${a.caption?`<figcaption>${esc(a.caption)}</figcaption>`:""}</figure>`;
+        return `<figure class="video-block" data-component="VideoBlock"><video controls playsinline preload="metadata" src="${esc(asset(String(a.file),"video"))}" aria-label="${esc(a.alt??a.caption??"블로그 영상")}" style="${esc(css)}"${a.poster?` poster="${esc(asset(String(a.poster),"photo"))}"`:""}${videoFlag(a.muted)?" muted":""}${videoFlag(a.loop)?" loop":""}>이 브라우저에서 영상을 재생할 수 없어요.</video>${a.caption?`<figcaption>${esc(a.caption)}</figcaption>`:""}${editable?videoControls(a):""}</figure>`;
       }
       case "Sticker":return stickerHtml({id:String(a.id),preset:String(a.preset) as StickerPreset,note:a.note?String(a.note):undefined});
       case "Photo": {const i=img(String(a.file??""),String(a.alt??""));return a.pair?`<div class="photo-group" data-layout="precomposed"><figure class="photo-block" data-component="PhotoGroup">${i}</figure></div>`:`<figure class="photo-block" data-component="PhotoBlock">${i}</figure>`;}
@@ -59,7 +60,7 @@ export function renderHtml(doc:MarkupDoc,style:RenderStyle={}, editable=false):s
       }
       case "Heading":return `<blockquote class="section-heading"><h2>${esc(n.text)}</h2></blockquote>`;
       case "Title":return `<header><h1>${esc(n.text)}</h1></header>`;
-      case "Tags":return `<p class="tags">${esc(n.text)}</p>`;
+      case "Tags":return `<p class="tags">${editable?tagControls(n.text??""):esc(n.text)}</p>`;
       case "Divider":return '<hr class="scene-divider">';
       case "PriceBox":return `<blockquote class="price-box" aria-label="내돈내산 가격">${children.map(p=>`<p${editing(p)}>${paragraph(p)}</p>`).join("")}</blockquote>`;
       case "VisitCard":return `<section class="visit-card" aria-label="방문 정보"><div class="card-label">방문 정보</div>${children.map((p,i)=>`<p class="${i===children.length-1?"source":"info"}"${editing(p)}>${paragraph(p)}</p>`).join("")}</section>`;
@@ -83,12 +84,15 @@ export function renderHtml(doc:MarkupDoc,style:RenderStyle={}, editable=false):s
   }
   return `<article${css.length?` style="${esc(css.join(";"))}"`:""}>`+doc.bundles.map(b=>{
     let nodeIndex=0;
+    const ordinal={Tags:0,Video:0};
     const content=b.nodes.map((n,i)=>{
       const index=isSticker(n)?undefined:nodeIndex++;
       // Keep original node indexes even when the duplicate source Title is hidden.
       if(editable&&n.kind==="component"&&n.tag==="Title")return "";
       const fragment=n.kind==="paragraph"?`<p class="paragraph"${editing(n)}>${paragraph(n)}</p>`:n.kind==="unknown"?`<aside class="unknown-component" data-component="Unknown" title="이 버전이 모르는 컴포넌트예요. 원문은 그대로 보존돼요."><code>${esc(n.source)}</code></aside>`:component(n);
-      return fragment.replace(/^<(\w+)/, `<$1 data-bundle="${esc(b.id)}"`+(editable&&index!==undefined?` data-node-index="${index}"`:"")+(i===0?` data-bundle-start data-bundle-name="${esc(b.name)}"`:""));
+      const control=editable&&n.kind==="component"&&(n.tag==="Video"||n.tag==="Tags")
+        ? ` data-edit-tag="${n.tag}" data-edit-index="${ordinal[n.tag]++}"`:"";
+      return fragment.replace(/^<(\w+)/, `<$1${control} data-bundle="${esc(b.id)}"`+(editable&&index!==undefined?` data-node-index="${index}"`:"")+(i===0?` data-bundle-start data-bundle-name="${esc(b.name)}"`:""));
     }).join("");
     return (editable?`<section class="editor-bundle" data-bundle="${esc(b.id)}"><div class="editor-bundle-label">${esc(b.name)}</div>`:"")+content+(editable?"</section>":"");
   }).join("")+"</article>";

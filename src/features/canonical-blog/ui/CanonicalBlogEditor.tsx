@@ -1,3 +1,4 @@
+import type { ComponentEdit } from "../../../shared/blog-component-controls";
 import { StickerPlanner } from "./StickerPlanner";
 import { PhotoPicker } from "./PhotoPicker";
 import { PreviewImage } from "../../../shared/ui/PreviewImage";
@@ -56,7 +57,7 @@ const documentSources=(d:CanonicalDocument)=>new Map<string,string>([...d.paragr
 /** What one save carried, so the reply clears exactly that and leaves newer typing alone. */
 interface SaveSnapshot{
   revision:string;edits:Record<string,string>;title?:string;stickers?:StickerPlacement[];
-  photos:PhotoInsert[];deleteBundles:string[];deleteParagraphs:string[];
+  components:ComponentEdit[];photos:PhotoInsert[];deleteBundles:string[];deleteParagraphs:string[];
 }
 interface SaveReply{
   document:CanonicalDocument;conflicts?:{id:string;kind?:string}[];
@@ -79,6 +80,12 @@ export function CanonicalBlogEditor() {
   const [stickerOpen,setStickerOpen]=useState(false);
   const [stickerTarget,setStickerTarget]=useState("");
   const stickersRef=useRef(stickers);stickersRef.current=stickers;
+  const [components,setComponents]=useState<ComponentEdit[]>([]);
+  const componentsRef=useRef(components);
+  function changeComponents(next:ComponentEdit[]){
+    componentsRef.current=next;
+    setComponents(next);
+  }
   const [photos,setPhotos]=useState<PhotoInsert[]>([]);
   const [photoOpen,setPhotoOpen]=useState(false);
   const photosRef=useRef(photos);photosRef.current=photos;
@@ -188,7 +195,7 @@ export function CanonicalBlogEditor() {
   // An emptied title cannot be saved: it waits, and the status says so instead of promising a save.
   const titleBlank=live&&!title.trim();
   const dirty =
-    stickersDirty ||
+    stickersDirty || components.length > 0 ||
     photos.length > 0 ||
     deleted.length > 0 ||
     removedParas.length > 0 ||
@@ -259,7 +266,7 @@ export function CanonicalBlogEditor() {
     setError("");
     try {
       const d = await api("document");
-      setDoc(d);setStickers(d.stickers??[]);setStickerTarget("");setPhotos([]);
+      setDoc(d);setStickers(d.stickers??[]);setStickerTarget("");setPhotos([]);changeComponents([]);
       setFrameEpoch(v=>v+1);
       setSaveState("idle");setSavedForReview(false);setNotice("");
       setTitle(d.title);
@@ -359,9 +366,11 @@ export function CanonicalBlogEditor() {
     // An outside change moves the gaps, so photos go with the base they were placed on.
     const photos=graceOver||externalRef.current?photosRef.current.filter(p=>!deletedNow.includes(p.bundleId)&&(again||!refused.photos.has(p.id))):[];
     const deleteBundles=graceOver?deletedNow:[],deleteParagraphs=graceOver?removedNow:[];
-    if(!Object.keys(edits).length&&title===undefined&&!stickers&&!photos.length&&!deleteBundles.length&&!deleteParagraphs.length)return undefined;
-    const sent={revision:d.revision,edits,title,stickers,photos,deleteBundles,deleteParagraphs};
+    const components=componentsRef.current.filter(c=>!deleteBundles.includes(c.bundleId));
+    if(!components.length&&!Object.keys(edits).length&&title===undefined&&!stickers&&!photos.length&&!deleteBundles.length&&!deleteParagraphs.length)return undefined;
+    const sent={revision:d.revision,edits,title,stickers,components,photos,deleteBundles,deleteParagraphs};
     return {sent,body:{
+      ...(components.length?{components}:{}),
       revision:d.revision,baseText:d.sourceText,...(d.format==="markup"?{decisionIds:decisionIdsRef.current.slice(-200)}:{}),
       edits:Object.entries(edits).map(([id,source])=>({id,source,...(heldBaseRef.current[id]!==undefined?{base:heldBaseRef.current[id]}:{}),...(goneRef.current[id]?.after?{after:goneRef.current[id].after}:{})})),
       ...(title!==undefined?{title,...(heldBaseRef.current.$title!==undefined?{titleBase:heldBaseRef.current.$title}:{})}:{}),...(stickers?{stickers}:{}),...(photos.length?{photos}:{}),
@@ -372,6 +381,8 @@ export function CanonicalBlogEditor() {
   function applyDocument(d:CanonicalDocument,sent?:SaveSnapshot,reply?:SaveReply){
     const prev=docRef.current;
     docRef.current=d;setDoc(d);
+    // Keep fields changed again while the save was in flight.
+    if(sent)changeComponents(componentsRef.current.filter(c=>!sent.components.includes(c)&&!sent.deleteBundles.includes(c.bundleId)));
     const skips=reply?.skipped??[],written=reply?.written??{},splits=reply?.splits??{},refused=refusedRef.current;
     const skipped=new Set(skips.filter(s=>s.kind==="paragraph").map(s=>s.id));
     const sources=documentSources(d),before=prev?documentSources(prev):new Map<string,string>();
@@ -426,7 +437,7 @@ export function CanonicalBlogEditor() {
   function pushDocument(splits:Record<string,string[]>={}){
     const d=docRef.current!,token=crypto.randomUUID();
     if(Object.keys(splits).length)waitingSplitRef.current=true;
-    send({type:"sync",token,html:d.articleHtml??"",title:d.title,splits,seen:seenSeqRef.current,
+    send({type:"sync",token,html:d.articleHtml??"",title:d.title,splits,seen:seenSeqRef.current,components:componentsRef.current,
       keep:[...Object.keys(editsRef.current),...(titleRef.current!==d.title?["$title"]:[])]});
     return token;
   }
@@ -515,7 +526,7 @@ export function CanonicalBlogEditor() {
   useEffect(()=>{
     if(!live||!dirty)return;
     autosave.current?.touch();armGrace();
-  },[live,edits,title,stickers,photos,deleted,removedParas]);
+  },[live,edits,title,stickers,components,photos,deleted,removedParas]);
   useEffect(()=>{
     if(!live)return;
     const hide=()=>{if(document.visibilityState==="hidden"&&autosave.current?.pending)void autosave.current.flush();};
@@ -867,6 +878,7 @@ export function CanonicalBlogEditor() {
         resendDrafts();
         // A reloaded frame shows the file; unsaved text lives here and goes back in.
         if(doc.format==="markup"){
+          if(componentsRef.current.length)send({type:"component-drafts",edits:componentsRef.current});
           for(const [id,source] of Object.entries(editsRef.current))send({type:"replace",id,html:inlineHtml(source)});
           if(titleRef.current!==(docRef.current??doc).title)send({type:"replace",id:"$title",html:escapeHtml(titleRef.current)});
         }
@@ -945,6 +957,16 @@ export function CanonicalBlogEditor() {
         else if (m.outcome === "empty") setNotice("이 위치에 추천할 문장이 없어요.");
         else if (m.outcome === "shown")
           setNotice(`회색 추천${m.count > 1 ? ` ${m.count}개` : ""} · Tab 수락 · ⌘/Ctrl+→ 한 어절${m.count > 1 ? " · ⌥/Alt+] 다른 추천" : ""} · Esc 닫기. 수락 전에는 본문이 바뀌지 않아요.`);
+      }
+      if (m.type === "component-change" && live && m.edit && Number.isFinite(m.seq)) {
+        const edit:ComponentEdit=m.edit;
+        if(!doc.bundles.some(b=>b.id===edit.bundleId))return;
+        seenSeqRef.current=Math.max(seenSeqRef.current,m.seq);
+        const keep=componentsRef.current.filter(c=>c.bundleId!==edit.bundleId||c.index!==edit.index||c.tag!==edit.tag||c.field!==edit.field);
+        changeComponents([...keep,edit]);
+        setChanged(old=>[...new Set([...old,edit.bundleId])]);
+        setQueued([]);
+        return;
       }
       if (m.type === "change")
         try {
