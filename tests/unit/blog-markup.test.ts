@@ -251,3 +251,24 @@ test("모르는 컴포넌트는 문서를 막지 않고 원문 줄 그대로 보
     assert.doesNotMatch(html, /<b>그대로/);
   }
 });
+
+test("Banner는 주소가 없으면 자리 표시와 경고, 있으면 이미지로 보인다", () => {
+  const make = (banner: string) => ["---", "markup: 1", 'title: "t"', "---", "", '<Bundle id="a" name="n" question="q">', banner, "", "¶ P1", "가", "</Bundle>", ""].join("\n");
+  const pendingSrc = make('<Banner label="리뷰노트 공정위 배너" provider="reviewnote" note="이관 때 주소 복사"/>');
+  const pending = parse(pendingSrc);
+  assert.equal(serialize(pending), pendingSrc);
+  assert.deepEqual(validate(pending).filter(i => i.level === "error"), []);
+  assert.equal(validate(pending).filter(i => i.level === "warn" && /배너 주소\(href\) 없음/.test(i.message)).length, 1);
+  const pendingHtml = renderHtml(pending);
+  assert.match(pendingHtml, /class="banner-slot"[^>]*data-state="pending"/);
+  assert.match(pendingHtml, /배너 자리 · 주소 아직 없음<\/small><div>리뷰노트 공정위 배너<\/div>/);
+  assert.doesNotMatch(pendingHtml, /<img/);
+
+  const ready = parse(make('<Banner label="리뷰노트 공정위 배너" href="https://example.com/b.webp?applyId=1"/>'));
+  assert.deepEqual(validate(ready).filter(i => i.level !== "fact"), []);
+  assert.match(renderHtml(ready), /data-state="ready"><img src="https:\/\/example.com\/b.webp\?applyId=1" alt="리뷰노트 공정위 배너">/);
+
+  const bad = parse(make('<Banner href="javascript:alert(1)"/>'));
+  assert.equal(validate(bad).filter(i => i.level === "error").length, 2);
+  assert.doesNotMatch(renderHtml(bad), /javascript:/);
+});

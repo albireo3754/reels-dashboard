@@ -39,7 +39,7 @@ function nodeLabel(n: MarkupNode): string {
   if (n.kind === "unknown") return `모르는 컴포넌트 · ${n.tag}`;
   if (n.tag === "Photo") return `사진 · ${n.attrs.alt || n.attrs.file}`;
   if (n.tag === "Collage") return "사진 묶음";
-  return ({ Heading: "소제목", Title: "제목", Tags: "태그", Map: "지도", VisitCard: "방문 정보", PriceBox: "가격 정보", Divider: "구분선", Info: "정보", Source: "출처", QuestionCard: "질문 카드" } as Record<string,string>)[n.tag] ?? n.tag;
+  return ({ Heading: "소제목", Title: "제목", Tags: "태그", Map: "지도", VisitCard: "방문 정보", PriceBox: "가격 정보", Divider: "구분선", Info: "정보", Source: "출처", QuestionCard: "질문 카드", Banner: "배너" } as Record<string,string>)[n.tag] ?? n.tag;
 }
 const gapNode = (n: MarkupNode | undefined): string | undefined => !n ? undefined : n.kind === "paragraph" ? n.id
   : n.kind === "unknown" ? `${n.tag}:${n.source}` : n.children?.[0]?.id ?? `${n.tag}:${String(n.attrs.file ?? n.attrs.files ?? n.text ?? "")}`;
