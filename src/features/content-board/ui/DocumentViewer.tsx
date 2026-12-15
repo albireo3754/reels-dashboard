@@ -262,7 +262,8 @@ article .photo-placeholder{display:grid;place-items:center;padding:12px;aspect-r
 article :is(.photo-grid4,.photo-collage-rows) :is(img,.photo-placeholder){width:100%;height:100%;aspect-ratio:auto;object-fit:contain}
 article .price-box,article .visit-card,article .native-card{margin:24px 0;padding:16px 18px;border:1px solid #e5e5e5;border-radius:4px;background:#fafafa;text-align:left}
 article .card-label{margin-bottom:6px;font-weight:700}
-article .source,article .tags{font-size:13px;color:#888}
+article .source{font-size:15px;color:#888}
+article .tags{font-size:13px;color:#888}
 article .scene-divider{width:60px;margin:40px auto;border:0;border-top:1px solid #ccc}
 article .native-card small{display:block;color:#999;font-size:12px}
 article a{color:#0068c3}
