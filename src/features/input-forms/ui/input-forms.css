@@ -1,0 +1,153 @@
+/* Input form page: form list, questions, answers and results (moved from the workflow tab). */
+.input-form-page {
+  max-width: 1180px;
+  margin: auto;
+  padding: 20px;
+  color: var(--text, #23303b);
+}
+.input-form-columns {
+  display: grid;
+  grid-template-columns: 245px minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 24px;
+}
+.input-form-columns aside {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.input-form-columns aside button {
+  text-align: left;
+  padding: 14px;
+  border: 1px solid #dce2e7;
+  border-radius: 10px;
+  background: transparent;
+}
+.input-form-columns aside button[aria-pressed="true"] {
+  background: #e9f3ef;
+  border-color: #77aa96;
+}
+.input-form-columns small {
+  display: block;
+  margin-top: 6px;
+  color: #63716d;
+}
+.input-form-detail {
+  min-width: 0;
+}
+.input-form-detail pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.input-form-page label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.input-form-page input,
+.input-form-page textarea,
+.input-form-page select {
+  padding: 10px;
+  border: 1px solid #c9d3d0;
+  border-radius: 7px;
+  font: inherit;
+  width: 100%;
+  box-sizing: border-box;
+}
+.input-form-page textarea {
+  min-height: 75px;
+  resize: vertical;
+}
+.input-form-page button {
+  cursor: pointer;
+  padding: 9px 14px;
+  border: 1px solid #b7c8bf;
+  border-radius: 7px;
+}
+.input-form-page button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.input-form-error {
+  overflow-wrap: anywhere;
+  padding: 12px;
+  background: #fff0e9;
+  color: #993d26;
+  border-radius: 8px;
+}
+@media (max-width: 760px) {
+  .input-form-page {
+    padding: 12px;
+  }
+  .input-form-columns {
+    grid-template-columns: 1fr;
+  }
+  .input-form-columns aside {
+    max-height: 200px;
+    overflow: auto;
+  }
+}
+
+.experience-form {
+  display: grid;
+  gap: 16px;
+}
+.experience-form h4 {
+  font-size: 21px;
+  margin-bottom: 0;
+}
+.experience-form fieldset {
+  min-width: 0;
+  border: 1px solid #d9e3df;
+  border-radius: 12px;
+  padding: 18px;
+  display: grid;
+  gap: 12px;
+}
+.experience-form legend {
+  font-weight: 700;
+  padding: 0 8px;
+}
+.experience-form li {
+  margin: 12px 0;
+  line-height: 1.6;
+}
+.experience-form textarea {
+  min-height: 110px;
+}
+.experience-note {
+  background: #f0f6f3;
+  padding: 14px;
+  border-radius: 8px;
+}
+.experience-images {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.experience-images figure {
+  margin: 0;
+  flex: 1 1 150px;
+  max-width: 320px;
+}
+.experience-images img {
+  width: 100%;
+  max-height: 280px;
+  object-fit: contain;
+  border-radius: 8px;
+  background: #f4f5f3;
+}
+.experience-images figcaption {
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.experience-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.experience-actions button:last-child {
+  background: #245e4b;
+  color: white;
+}

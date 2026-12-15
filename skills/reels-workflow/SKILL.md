@@ -19,4 +19,4 @@ If workflow MCP is not exposed in the current chat, use its official CLI from th
 
 `restart` is specifically for changed tracked inputs or resuming a held run, invalidates the old task ID, and keeps budgets/history. YAML is frozen per run; editing its source does not change an existing execution. Start a new run for a revised definition, with the previous run linked as evidence.
 
-The Dashboard workflow tab renders this same definition and checkpoint. Its “Codex 세션에서 이어가기” block can be pasted into an existing chat. It does not attach a terminal or spawn a hidden session. DSL steps use the current session, not the read-only SDK runner.
+The app has no workflow tab (removed 2026-12-16): read a run with `npm run workflow -- context <runId>` or `reels_workflow_context`, and the card shows its progress line. Do not hand the user `?workflow=1&run=` links; that screen no longer exists. DSL steps use the current session, not the read-only SDK runner.

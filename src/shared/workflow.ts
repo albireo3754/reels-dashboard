@@ -169,11 +169,6 @@ export const followupReopenStages: readonly WorkflowStage[] = [
   "layout",
   "visual_review",
 ];
-export const canReopenFollowups = (run: WorkflowRun) =>
-  !run.definition &&
-  run.status === "waiting" &&
-  followupReopenStages.includes(run.stage) &&
-  run.experience?.status === "submitted";
 export const currentFollowup = (run: WorkflowRun) =>
   run.followups?.tasks.find((t) => t.id === run.task?.followupId);
 /** A follow-up assigned to the production session; the SDK must not run it. */
@@ -187,17 +182,8 @@ export const workflowStepLabel = (
 ) =>
   run.definition?.definition.steps.find((s) => s.id === stepId)?.title ??
   stageLabels[stage];
-/** Stages shown as progress; revise folds into draft, intake stages only when collecting experience. */
-export const visibleStages = (run: Pick<WorkflowRun, "collectExperience">) =>
-  workflowStages.filter(
-    (s) =>
-      s !== "revise" &&
-      (!["experience", "requests", "followup"].includes(s) ||
-        run.collectExperience),
-  );
 export interface WorkflowBridge {
   request(action: WorkflowAction, input?: unknown): Promise<any>;
-  onOpen?(callback: (runId: string) => void): () => void;
   hostStatus?(): Promise<WorkflowHostStatus>;
 }
 export interface SdkJob {

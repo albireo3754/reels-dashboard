@@ -69,7 +69,7 @@ npm run typecheck            # tsc --noEmit + pipelines/blog-outreach-bun
 npm test                     # unit (tests/unit/*.test.ts)
 npm run test:web             # 공통 웹 렌더러 (Playwright)
 npm run test:electron        # 실제 preload/main
-npm run test:workflow-ui     # 워크플로 화면
+npm run test:workflow-ui     # 입력폼 페이지
 npm run test:editor-engine   # 편집 엔진 (build:editor 뒤)
 npm run test:native          # Swift 보조
 npm run test:call-shorts     # 쇼츠 파이프라인 (ffmpeg)

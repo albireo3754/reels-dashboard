@@ -74,8 +74,9 @@ export async function startWorkflowServer(options: {
       if (req.headers.origin && req.headers.origin !== `http://${host}`)
         return json(403, { error: "Invalid Origin" });
       const url = new URL(req.url ?? "/", `http://${host}`);
+      // The server's web page is the input form page (forms, answers and results).
       if (url.pathname === "/" && !url.search) {
-        res.writeHead(302, { Location: "/?workflow=1" });
+        res.writeHead(302, { Location: "/?form" });
         res.end();
         return;
       }
@@ -158,7 +159,7 @@ export async function startWorkflowServer(options: {
               )(request.formId);
             return json(200, {
               formId: request.formId,
-              url: `http://${host}/?workflow=1&form=${encodeURIComponent(request.formId)}`,
+              url: `http://${host}/?form=${encodeURIComponent(request.formId)}`,
               opened: request.surface === "desktop",
             });
           }

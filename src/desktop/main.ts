@@ -247,19 +247,14 @@ async function awaitReady() {
   const emit = (name: string, value: unknown) => {
     if (window && !window.isDestroyed()) window.webContents.send(name, value);
   };
-  let workflowOpen: { runId: string; sequence: number } | null = null;
-  let workflowOpenSequence = 0;
   const workflowToasts = new Set<Notification>();
   const workflowNotifications = new WorkflowNotifications({
     enabled: !backgroundQA && !fixture,
     list: () => requestWorkflow("list"),
     isActive: () => !!window && !window.isDestroyed() && window.isVisible() && window.isFocused(),
     setBadge: (count) => { app.setBadgeCount(count); },
-    open: (runId) => {
-      workflowOpen = { runId, sequence: ++workflowOpenSequence };
-      showWindow();
-      emit("workflow:open", null);
-    },
+    // The app has no run screen: a click brings the window forward (progress shows on the card).
+    open: () => showWindow(),
     notify: (notice, count, onClick) => {
       if (!Notification.isSupported()) return;
       const state = notice.status === "completed" ? "완료" : notice.status === "interrupted" ? "중단" : "실패";
@@ -1076,10 +1071,6 @@ async function awaitReady() {
   handle("executionLogs:list", () => logs.list());
   handle("workflow:request", (action, input) => requestWorkflow(workflowAction.parse(action), input));
   handle("workflow:hostStatus", () => workflowHost.status());
-  handle("workflow:pendingOpen", () => workflowOpen);
-  handle("workflow:ackOpen", (sequence) => {
-    if (workflowOpen?.sequence === sequence) workflowOpen = null;
-  });
   handle("blog:canonicalProjects", () => canonicalEditor.projects());
   handle("blog:canonicalIssues", () => canonicalEditor.issues());
   handle("blog:openCanonical", (projectId) =>

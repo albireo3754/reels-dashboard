@@ -179,7 +179,6 @@ test("a run waiting at recall shows on its card, and the card itself is not rewr
     assert.equal(progress.stepTitle, "기억 되살리기");
     assert.equal(progress.waitingOn, "input");
     assert.equal(progress.summary, "블로그 v3 · 기억 되살리기 · 입력 대기");
-    assert.equal(progress.link, "/?workflow=1&run=current");
     assert.equal(progress.openRuns, 1);
     // Derived, never written back: stage and next action stay what the user set.
     assert.deepEqual(store.dashboard(), before);
