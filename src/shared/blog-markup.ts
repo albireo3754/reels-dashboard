@@ -41,7 +41,7 @@ import { videoIssues } from "./blog-video";
  * </Bundle>
  * ```
  * - `¶ id` 다음 줄부터 빈 줄 전까지가 문단 텍스트다. 각주(`  ¹ …`)와 메모(`  ※ …`)는 두 칸 들여쓰기로 시작한다.
- * - 각주 형식: `  {번호} {서식 토큰…} · {역할}`. 서식 토큰: 색·배경 이름 | `굵게` | 크기(`up19`, `down13`, `크기19`)
+ * - 각주 형식: `  {번호} {서식 토큰…} · {역할}`. 서식 토큰: 색·배경 이름 | `굵게` | 크기(`up24`, `down15`, `크기24`)
  *   | 이름 없는 색 `색#a1b2c3` / `배경#fff8b2`.
  * - 태그 속성은 `key="value"`, 값 안의 `"`는 `&quot;`, `&`는 `&amp;`. 값 없는 속성(`core`)은 true.
  * - 한 줄에 강조가 여러 개면 번호가 다르다. 강조끼리 겹치거나 중첩되지 않는다.
@@ -59,19 +59,23 @@ export type SeFontStep = (typeof SE_FONT_STEPS)[number];
 export type SizeRole = "up" | "strong-up" | "title" | "down" | "aside";
 
 /**
- * 크기로 하는 강조의 역할. 기준 본문은 16px.
+ * 크기로 하는 강조의 역할. 기준 본문은 19px(BODY_PX).
  * 근거는 레퍼런스 블로그 두 편의 관찰(본문 15px 기준 19px·13px·11px·38px)이며 개수·비율 목표가 아니다.
+ * 2026-12-16 사용자 지시 「블로그 기본값들 폰트를 2폰트씩 다 늘릴수있으면 좋을것같아서 일관되게」로
+ * 모든 기본 크기를 +2px 하되 SmartEditor에 없는 크기는 바로 위 단계로 올렸다(본문 16→19, up 19→24, strong-up 24→26, title 30→32, down·aside 13→15).
  */
+export const BODY_PX = 19;
 export const SIZE_ROLES: Record<SizeRole, { px: SeFontStep; use: string; basis: string }> = {
-  up: { px: 19, use: "첫 화면 장소명, 카드·박스 제목, 묶음에서 가장 센 감탄 한 줄", basis: "레퍼런스 A: 본문 15 대비 19px(1.27배) 7곳, 모두 굵게와 함께" },
-  "strong-up": { px: 24, use: "up으로 부족할 때만, 글 전체에서 한두 번", basis: "관찰 없음. 19와 38 사이 단계" },
-  title: { px: 30, use: "글 위쪽 가게 이름 한 번. 글 제목과 겹치면 쓰지 않음", basis: "레퍼런스 B: 38px(2.53배) 1곳" },
-  down: { px: 13, use: "출처·확인일·부가 정보", basis: "레퍼런스 A: 13px(0.87배)" },
-  aside: { px: 13, use: "괄호 혼잣말·사진 곁말·속마음 한 줄", basis: "레퍼런스 B: 11px(0.73배) 14줄. 11은 모바일에서도 13이라 13을 기본으로" },
+  up: { px: 24, use: "첫 화면 장소명, 카드·박스 제목, 묶음에서 가장 센 감탄 한 줄", basis: "레퍼런스 A: 본문 15 대비 19px(1.27배) 7곳, 모두 굵게와 함께" },
+  "strong-up": { px: 26, use: "up으로 부족할 때만, 글 전체에서 한두 번", basis: "관찰 없음. up과 title 사이 단계" },
+  title: { px: 32, use: "글 위쪽 가게 이름 한 번. 글 제목과 겹치면 쓰지 않음", basis: "레퍼런스 B: 38px(2.53배) 1곳" },
+  down: { px: 15, use: "출처·확인일·부가 정보", basis: "레퍼런스 A: 13px(0.87배)" },
+  aside: { px: 15, use: "괄호 혼잣말·사진 곁말·속마음 한 줄", basis: "레퍼런스 B: 11px(0.73배) 14줄. 모바일 가독성 때문에 down과 같은 크기" },
 };
 
-/** 가운데 정렬 17px 본문, 좌우 여백 20px, 360px 폭에서 한 줄에 들어가는 글자 수(공백 포함) 실측. */
-export const PHONE_LINE_CHARS = 24;
+/** 가운데 정렬 본문, 좌우 여백 20px, 360px 폭에서 한 줄에 들어가는 글자 수(공백 포함).
+ * 17px에서 실측 24자였고, 본문 19px(모바일 약 20px)로 올린 뒤 비례 환산한 값이다(2026-12-16, 실기 재측정 전). */
+export const PHONE_LINE_CHARS = 20;
 
 // ─── 색 이름 ────────────────────────────────────────────────────────────────
 
@@ -275,7 +279,7 @@ export function legend(palette: readonly PaletteEntry[] = DEFAULT_PALETTE): stri
     `<!-- blog-markup v${BLOG_MARKUP_VERSION}`,
     `문장은 원문 그대로. ⟦구절⟧번호 = 강조, 문단 아래 각주 = 서식 · 역할, ※ = 폭과 무관한 사실.`,
     `색: ${colors}`,
-    `크기(본문 16, SmartEditor ${SE_FONT_STEPS.join("·")}만 가능): ${sizes}`,
+    `크기(본문 ${BODY_PX}, SmartEditor ${SE_FONT_STEPS.join("·")}만 가능): ${sizes}`,
     `-->`,
   ].join("\n");
 }
@@ -544,7 +548,7 @@ export function collageRatios(value: unknown, count: number): number[] | null {
  * 줄 길이와 굵게 단독 검사는 본문 문단에만 한다. 컨테이너(PriceBox·VisitCard·Info·Source) 안은 정보 글꼴과 다른 폭을 쓴다.
  */
 export function validate(doc: MarkupDoc, opts: ValidateOptions = {}): MarkupIssue[] {
-  const { bodyFontHasBold = false, phoneLineChars = PHONE_LINE_CHARS, bodyPx = 16 } = opts;
+  const { bodyFontHasBold = false, phoneLineChars = PHONE_LINE_CHARS, bodyPx = BODY_PX } = opts;
   const issues: MarkupIssue[] = [];
   try { replaceStickers(structuredClone(doc), stickerPlan(doc)); }
   catch (error) { issues.push({ level: "error", where: "Sticker", message: String(error) }); }
