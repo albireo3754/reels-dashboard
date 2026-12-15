@@ -265,6 +265,9 @@ export function scheduled(value: string, now: number): number | null {
 // ---- collection and preview ----------------------------------------------------------------------
 
 const contains = (haystack: Uint8Array, needle: string) => Buffer.from(haystack).includes(Buffer.from(needle));
+/** agent-kakaotalk's error for an expired token: `KakaoTalk LOGINLIST invalid access token (status -950)`. */
+const KAKAO_TOKEN_EXPIRED = ["invalid access token", "status -950"];
+export const KAKAO_LOGIN_NEEDED = "카톡 로그인 필요(인증 만료 -950)";
 
 /** json.loads(bytes): UTF-8 with an optional BOM. */
 const loadsBytes = (bytes: Uint8Array) => parseJson(decodeUtf8(bytes).replace(/^\u{feff}/u, ""));
@@ -302,6 +305,9 @@ export const logIdAt = (ms: number) => ((BigInt(Math.floor(ms)) - LOG_EPOCH) << 
 async function listSince(deps: Deps, since: number, count: number) {
   const { kakaoCli, kakaoRoom } = deps.config;
   const proc = await deps.exec([kakaoCli, "message", "list", "--from", logIdAt(since), "-n", String(count), kakaoRoom!], { timeoutMs: 90_000 });
+  // An expired KakaoTalk token (LOGINLIST -950) needs the user to log in again; it is named apart so the
+  // scheduled runner's run log files it under 「로그인·인증 필요」 and alerts on the first round.
+  if (proc.code !== 0 && KAKAO_TOKEN_EXPIRED.some((text) => contains(proc.stderr, text) || contains(proc.stdout, text))) throw new Stop(KAKAO_LOGIN_NEEDED);
   if (proc.code !== 0 || contains(proc.stderr, "may be incomplete")) throw new Stop("카톡 수집 실패 또는 일부 누락");
   const page = loadsBytes(proc.stdout);
   if (!Array.isArray(page)) throw new Stop("카톡 응답 형식 오류");
