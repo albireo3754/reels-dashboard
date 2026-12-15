@@ -92,6 +92,7 @@ export interface OpenDocument {
   data: unknown;
 }
 export interface DashboardBridge {
+  readonly muse?: import("./muse-chat").MuseBridge;
   readonly episodeTranscription?: import("./episode-transcription").EpisodeTranscriptionBridge;
   readonly callShorts?: import("./call-shorts").CallShortsBridge;
   readonly apiCredits?: import("./api-credit").ApiCreditBridge;

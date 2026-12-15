@@ -7,6 +7,8 @@
  * one place. Costs are deliberately conservative reservations, not billing receipt values.
  */
 
+import { createAnthropicClient, createOpenAIClient, extractSdkErrorInfo } from "./llm-sdk";
+
 export type CreditProvider = "openai" | "claude";
 
 /**
@@ -140,4 +142,80 @@ export function creditUsageUsd(
     (Number(usage.cache_creation_input_tokens) || 0) +
     (Number(usage.cache_read_input_tokens) || 0);
   return ((input + cached) * prices.input + output * prices.output) / 1_000_000;
+}
+
+export type CreditJsonResult =
+  | { ok: true; answer: unknown; usageUsd: number | undefined }
+  | { ok: false; reason: string; usageUsd?: number };
+
+/**
+ * Executes a single strict-JSON credit request via the official OpenAI or Anthropic SDK.
+ * Retries are disabled and redirects are rejected at the transport layer.
+ */
+export async function completeCreditJson(
+  provider: CreditProvider,
+  apiKey: string,
+  request: CreditJsonRequest,
+  options: { fetch?: typeof fetch; timeoutMs?: number; signal?: AbortSignal } = {},
+): Promise<CreditJsonResult> {
+  const prices = creditProviders[provider];
+  const { prompt, maxOutputTokens, schema, name, description } = request;
+  let response: Response;
+  try {
+    if (provider === "openai") {
+      const client = createOpenAIClient({ apiKey, fetch: options.fetch, timeoutMs: options.timeoutMs });
+      response = await client.responses.create(
+        {
+          model: prices.model,
+          input: prompt,
+          max_output_tokens: maxOutputTokens,
+          store: false,
+          text: {
+            format: {
+              type: "json_schema",
+              name,
+              strict: true,
+              schema: schema as Record<string, unknown>,
+            },
+          },
+        },
+        options.signal ? { signal: options.signal } : undefined,
+      ).asResponse();
+    } else {
+      const client = createAnthropicClient({ apiKey, fetch: options.fetch, timeoutMs: options.timeoutMs });
+      response = await client.messages.create(
+        {
+          model: prices.model,
+          max_tokens: maxOutputTokens,
+          messages: [{ role: "user", content: prompt }],
+          tools: [
+            {
+              name,
+              description,
+              input_schema: schema as { type: "object"; [key: string]: unknown },
+            },
+          ],
+          tool_choice: { type: "tool", name },
+        },
+        options.signal ? { signal: options.signal } : undefined,
+      ).asResponse();
+    }
+  } catch (error) {
+    const { status } = extractSdkErrorInfo(error);
+    return { ok: false, reason: status !== undefined ? `http ${status}` : "network" };
+  }
+
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    return { ok: false, reason: "bad-response" };
+  }
+
+  const usageUsd = creditUsageUsd((data as { usage?: unknown } | null)?.usage, prices);
+  try {
+    return { ok: true, answer: creditAnswerJson(provider, data), usageUsd };
+  } catch {
+    return { ok: false, reason: "bad-response", usageUsd };
+  }
 }

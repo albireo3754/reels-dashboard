@@ -21,3 +21,8 @@ The desktop development workspace uses xterm.js 6.0.0, @xterm/addon-fit 0.11.0 a
 ## Built-in scheduler
 
 The desktop scheduler (`src/features/scheduler`) uses croner 11.0.1 (MIT) only to compute the next time of a cron expression; its own timers are not used. The full notice is in `public/licenses/croner-MIT.txt`, copied into the web/app build.
+
+## Muse chat
+
+- [muse-client 0.4.0](https://github.com/wong2/muse-client/tree/v0.4.0) — Apache-2.0. See `licenses/muse-client/LICENSE` and `licenses/muse-client/NOTICE` in the packaged app resources for the upstream notice and SDK attribution.
+- [ws](https://github.com/websockets/ws) — MIT. See `licenses/ws-MIT.txt` in the packaged app resources.

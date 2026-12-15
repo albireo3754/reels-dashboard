@@ -55,6 +55,7 @@
     "release:install": "node scripts/release-install.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "@langchain/langgraph": "^1.6.0",
     "@langchain/langgraph-checkpoint-sqlite": "^1.1.0",
     "@modelcontextprotocol/server": "2.4.0",
@@ -67,8 +68,10 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "croner": "11.0.1",
+    "muse-client": "0.4.0",
     "node-html-parser": "7.0.1",
     "node-pty": "^1.1.0",
+    "openai": "^7.74.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "^10.1.0",
@@ -122,6 +125,15 @@
       }
     ],
     "extraResources": [
+      {
+        "from": "node_modules/muse-client",
+        "to": "licenses/muse-client",
+        "filter": ["LICENSE", "NOTICE"]
+      },
+      {
+        "from": "node_modules/ws/LICENSE",
+        "to": "licenses/ws-MIT.txt"
+      },
       {
         "from": "native/photosindex/.build/PhotosIndex.app",
         "to": "native/PhotosIndex.app"

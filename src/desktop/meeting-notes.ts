@@ -5,11 +5,11 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
 import {
-  creditHeaders,
   creditProviders,
   creditReserveUsd,
   creditUsageUsd,
 } from "../shared/lib/credit-provider";
+import { createAnthropicClient, createOpenAIClient, extractSdkErrorInfo } from "../shared/lib/llm-sdk";
 import type { MeetingResult } from "../shared/meeting-notes";
 import { type ApiCredit, type ApiCreditFeatureId, type CreditProvider } from "../shared/api-credit";
 import { analysisCodexEnvironment, analysisCodexSettings } from "./analysis-codex-isolation";
@@ -123,16 +123,6 @@ function explainUnavailableCredit(credits: readonly ApiCredit[]): string {
   return detail ? `${base} (${detail})` : `${base} 이미 전사한 텍스트를 붙여넣을 수 있어요.`;
 }
 
-/** A provider answered with a non-2xx status. `code` is the provider's short error code, never its message. */
-class ProviderRejected extends Error {
-  constructor(readonly status: number, readonly code?: string) { super("제공자가 요청을 거절했어요."); }
-}
-async function rejectionCode(response: Response): Promise<string | undefined> {
-  const body = await response.json().catch(() => undefined) as { error?: { code?: unknown; type?: unknown } } | undefined;
-  const code = body?.error?.code ?? body?.error?.type;
-  return typeof code === "string" && /^[a-z0-9_.-]{1,60}$/i.test(code) ? code : undefined;
-}
-
 export class MeetingNotes {
   private request: typeof fetch;
   private audio: NonNullable<Options["audio"]>;
@@ -153,13 +143,6 @@ export class MeetingNotes {
     if (!id || !this.guard.settle || actualUsd === undefined || !Number.isFinite(actualUsd) || actualUsd < 0) return;
     await this.guard.settle(provider, id, actualUsd).catch(() => false);
   }
-  private async json(url: string, init: RequestInit, timeoutMs = 90_000): Promise<any> {
-    const response = await this.request(url, {
-      ...init, method: "POST", redirect: "error", signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!response.ok) throw new ProviderRejected(response.status, await rejectionCode(response));
-    return response.json();
-  }
   /** `feature` is who spends the credit: the meeting panel, or a caller reusing this transcription. */
   async transcribe(file: string, context: string, feature: "meeting-notes" | "episode-transcript" = "meeting-notes"): Promise<MeetingResult> {
     const hint = meetingContext.parse(context);
@@ -170,15 +153,17 @@ export class MeetingNotes {
     // The lease is the only gate (the official key); the credit list only words the reason.
     if (!lease) throw new Error(explainUnavailableCredit(await this.guard.credits().catch(() => [])));
     try {
-      const body = new FormData();
-      body.set("model", "gpt-transcribe");
-      body.set("response_format", "json");
-      body.set("file", new Blob([audio.bytes], { type: "audio/mp4" }), "meeting.m4a");
-      if (hint) body.set("prompt", Array.from(hint).slice(0, 180).join(""));
       // Episode sources run 10-20 minutes; transcription latency grows with length.
-      const result = await this.json("https://api.openai.com/v1/audio/transcriptions", {
-        headers: { Authorization: `Bearer ${lease.key}` }, body,
-      }, Math.min(900_000, 90_000 + Math.ceil(audio.seconds) * 400));
+      const timeoutMs = Math.min(900_000, 90_000 + Math.ceil(audio.seconds) * 400);
+      const client = createOpenAIClient({ apiKey: lease.key, fetch: this.request, timeoutMs });
+      const upload = new File([audio.bytes], "meeting.m4a", { type: "audio/mp4" });
+      const prompt = hint ? Array.from(hint).slice(0, 180).join("") : undefined;
+      const result = await client.audio.transcriptions.create({
+        model: "gpt-transcribe",
+        response_format: "json",
+        file: upload,
+        ...(prompt ? { prompt } : {}),
+      }) as { text?: unknown; usage?: { type?: unknown; seconds?: unknown } };
       if (typeof result.text !== "string") throw new Error();
       const billedSeconds = result.usage?.type === "duration" &&
         typeof result.usage.seconds === "number" && Number.isFinite(result.usage.seconds) && result.usage.seconds > 0
@@ -190,8 +175,9 @@ export class MeetingNotes {
       return text ? { provider: "openai", text } : { provider: "openai", text: "", empty: true };
     } catch (e) {
       // Say a refusal apart from a call that never finished, so an expired credit is not guessed at.
-      if (e instanceof ProviderRejected) {
-        throw new Error(`OpenAI가 전사 요청을 거절했어요(HTTP ${e.status}${e.code ? ` ${e.code}` : ""}). 음성은 다른 제공자로 자동 전송하지 않아요.`);
+      const { status, code } = extractSdkErrorInfo(e);
+      if (status !== undefined) {
+        throw new Error(`OpenAI가 전사 요청을 거절했어요(HTTP ${status}${code ? ` ${code}` : ""}). 음성은 다른 제공자로 자동 전송하지 않아요.`);
       }
       throw new Error("OpenAI 전사 요청을 완료하지 못했어요. 음성은 다른 제공자로 자동 전송하지 않아요.");
     }
@@ -201,19 +187,22 @@ export class MeetingNotes {
     for (const provider of ["openai", "claude"] as const) {
       const lease = await this.acquire(provider, meetingSummaryReserve(provider, input), "meeting-notes");
       if (!lease) continue;
-      const { endpoint, model } = summaryProviders[provider];
+      const { model } = summaryProviders[provider];
       try {
-        const request = provider === "openai"
-          ? {
-            model, instructions: prompts, input: payload(input), max_output_tokens: maxOutput, store: false,
-          }
-          : {
-            model, system: prompts, messages: [{ role: "user", content: payload(input) }], max_tokens: maxOutput,
-          };
-        const data = await this.json(endpoint, {
-          headers: creditHeaders(provider, lease.key),
-          body: JSON.stringify(request),
-        });
+        const data: any = provider === "openai"
+          ? await createOpenAIClient({ apiKey: lease.key, fetch: this.request, timeoutMs: 90_000 }).responses.create({
+              model,
+              instructions: prompts,
+              input: payload(input),
+              max_output_tokens: maxOutput,
+              store: false,
+            })
+          : await createAnthropicClient({ apiKey: lease.key, fetch: this.request, timeoutMs: 90_000 }).messages.create({
+              model,
+              system: prompts,
+              messages: [{ role: "user", content: payload(input) }],
+              max_tokens: maxOutput,
+            });
         const text = (provider === "openai"
           ? data.output?.flatMap((item: any) => item.type === "message" ? item.content ?? [] : [])
             .filter((block: any) => block.type === "output_text").map((block: any) => block.text).join("\n")

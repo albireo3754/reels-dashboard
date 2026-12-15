@@ -8,12 +8,9 @@
 import { mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
-  creditAnswerJson,
-  creditHeaders,
+  completeCreditJson,
   creditProviders,
-  creditRequestBody,
   creditReserveUsd,
-  creditUsageUsd,
 } from "../../src/shared/lib/credit-provider";
 import { ApiCreditGuard } from "../../src/desktop/api-credit";
 import { expandUser, profilePath } from "./db";
@@ -102,31 +99,18 @@ async function grade(token: string, deps: Deps, options: GradeOptions): Promise<
   const lease = await guard.reserveLease(provider, upperUsd, "blog-outreach").catch(() => undefined);
   if (!lease) return { fallback: "no-key" };
 
-  let reason = "network";
-  try {
-    const response = await (options.fetch ?? fetch)(prices.endpoint, {
-      method: "POST",
-      redirect: "error",
-      signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS),
-      headers: creditHeaders(provider, lease.key),
-      body: JSON.stringify(creditRequestBody(provider, {
-        prompt, maxOutputTokens: maxOutput, schema, name: "grades", description: "Return the grades.",
-      }, prices)),
-    });
-    reason = `http ${response.status}`;
-    if (!response.ok) return { fallback: reason };
-    reason = "bad-response";
-    const data: any = await response.json();
-    const actualUsd = creditUsageUsd(data?.usage, prices);
-    // Billed whether or not the answer is usable.
-    if (actualUsd !== undefined)
-      await guard.settle(provider, lease.id, actualUsd).catch(() => false);
-    const grades = formatGrades(creditAnswerJson(provider, data), posts.length);
-    return grades ? { grades } : { fallback: reason };
-  } catch {
-    // Provider errors can carry credential-dependent text: only the short reason leaves.
-    return { fallback: reason };
-  }
+  const result = await completeCreditJson(
+    provider,
+    lease.key,
+    { prompt, maxOutputTokens: maxOutput, schema, name: "grades", description: "Return the grades." },
+    { fetch: options.fetch, timeoutMs: options.timeoutMs ?? TIMEOUT_MS },
+  );
+  // Billed whether or not the answer is usable.
+  if (result.usageUsd !== undefined)
+    await guard.settle(provider, lease.id, result.usageUsd).catch(() => false);
+  if (!result.ok) return { fallback: result.reason };
+  const grades = formatGrades(result.answer, posts.length);
+  return grades ? { grades } : { fallback: "bad-response" };
 }
 
 /** Always exit 0 with one JSON line, so a failure here never stops the run: the agent grades instead. */

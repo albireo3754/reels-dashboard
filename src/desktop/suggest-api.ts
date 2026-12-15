@@ -1,10 +1,7 @@
 import {
-  creditAnswerJson,
-  creditHeaders,
+  completeCreditJson,
   creditProviders,
-  creditRequestBody,
   creditReserveUsd,
-  creditUsageUsd,
 } from "../shared/lib/credit-provider";
 import { buildSuggestPrompt, SUGGEST_LIMITS, type InlineSuggestInput } from "../shared/inline-suggest";
 import type { ApiCreditGuard } from "./api-credit";
@@ -74,30 +71,26 @@ export function createSuggestApi(
 
     const configured = Number(env.REELS_SUGGEST_API_TIMEOUT_MS ?? 20_000);
     const timeoutMs = Number.isInteger(configured) && configured >= 1000 && configured <= 60_000 ? configured : 20_000;
-    let reason = "network";
-    try {
-      const response = await request(prices.endpoint, {
-        method: "POST",
-        redirect: "error",
-        signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),
-        headers: creditHeaders(provider, lease.key),
-        body: JSON.stringify(creditRequestBody(provider, {
-          prompt, maxOutputTokens: MAX_OUTPUT_TOKENS, schema,
-          name: "inline_suggestions", description: "Return the suggestions.",
-        }, prices)),
-      });
-      reason = `HTTP ${response.status}`;
-      if (response.ok) {
-        reason = "unreadable response";
-        const data: any = await response.json();
-        const actualUsd = creditUsageUsd(data?.usage, prices);
-        // Billed whether or not the answer is usable, so settle before reading it.
-        if (actualUsd !== undefined)
-          await guard.settle(provider, lease.id, actualUsd).catch(() => false);
-        const output = readOutput(creditAnswerJson(provider, data));
-        if (output) return output;
-      }
-    } catch { /* Provider details can carry credential-dependent text: only the reason below is logged. */ }
+    const result = await completeCreditJson(
+      provider,
+      lease.key,
+      {
+        prompt,
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        schema,
+        name: "inline_suggestions",
+        description: "Return the suggestions.",
+      },
+      { fetch: request, timeoutMs, signal },
+    );
+    // Billed whether or not the answer is usable, so settle before reading it.
+    if (result.usageUsd !== undefined)
+      await guard.settle(provider, lease.id, result.usageUsd).catch(() => false);
+    if (result.ok) {
+      const output = readOutput(result.answer);
+      if (output) return output;
+    }
+    const reason = result.ok ? "unreadable response" : result.reason.replace(/^http /, "HTTP ");
     // A cancelled or timed-out suggestion must not start the Codex path as a second paid call.
     signal.throwIfAborted();
     pausedUntil = now() + COOLDOWN_MS; // circuit breaker: Codex answers alone until the cooldown ends

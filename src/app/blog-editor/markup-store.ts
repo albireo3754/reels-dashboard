@@ -1,3 +1,4 @@
+import { applyComponentEdits, componentEdit } from "./component-edits";
 import { localVideoFile } from "../../shared/blog-video";
 import { stickerPlan, stickerAnchors, placementGaps, movedGap, replaceStickers, STICKER_PRESETS, STICKER_CSS, type StickerPlacement } from "../../shared/blog-stickers";
 import { isMissing, writeFileAtomic } from "../../shared/lib/fs";
@@ -18,13 +19,14 @@ import {load,save,recoverBase} from "../../shared/blog-markup-store";
 import {editedParagraphs,editedFlat} from "../../shared/blog-markup-edit";
 import {renderHtml,MARKUP_STYLE_CSS} from "../../shared/blog-markup-render";
 import {layoutStyles} from "./layout-styles";
+import {profileLayout,retitleLayout} from "../../shared/blog-layout";
 import {EDITOR_FRAME_CSS} from "./frame-theme";
 import {readInline,escapeHtml,type CanonicalDocument} from "../../shared/canonical-blog";
 import {blogSuggestRequest,fitSuggestInput,inlineSuggestInput,SUGGEST_LIMITS,type InlineSuggestInput} from "../../shared/inline-suggest";
 import {blogChatInput,blogChatRequest,fitChatInput,CHAT_LIMITS,type BlogChatInput} from "../../shared/blog-chat";
 const stickerSchema=z.strictObject({id:z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),preset:z.enum(STICKER_PRESETS.map(p=>p.id)),bundleId:z.string(),before:z.number().int().nonnegative(),note:z.string().max(120).optional()});
 const photoSchema=z.strictObject({id:z.string().regex(EVIDENCE_ID),imageId:z.string().regex(EVIDENCE_ID),bundleId:z.string(),before:z.number().int().nonnegative(),alt:z.string().min(1).max(PHOTO_ALT_LIMIT)});
-const patchSchema=z.strictObject({photos:z.array(photoSchema).max(30).optional(),deleteBundles:z.array(z.string()).max(100).optional(),deleteParagraphs:z.array(z.string()).max(500).optional(),stickers:z.array(stickerSchema).max(30).optional(),decisionIds:z.array(z.string().uuid()).max(200).optional(),revision:z.string(),baseText:z.string().optional(),edits:z.array(z.strictObject({id:z.string(),source:z.string().max(200000),base:z.string().optional(),after:z.string().optional()})).max(1000),title:z.string().optional(),titleBase:z.string().optional()});
+const patchSchema=z.strictObject({components:z.array(componentEdit).max(500).optional(),photos:z.array(photoSchema).max(30).optional(),deleteBundles:z.array(z.string()).max(100).optional(),deleteParagraphs:z.array(z.string()).max(500).optional(),stickers:z.array(stickerSchema).max(30).optional(),decisionIds:z.array(z.string().uuid()).max(200).optional(),revision:z.string(),baseText:z.string().optional(),edits:z.array(z.strictObject({id:z.string(),source:z.string().max(200000),base:z.string().optional(),after:z.string().optional()})).max(1000),title:z.string().optional(),titleBase:z.string().optional()});
 type Patch=z.infer<typeof patchSchema>;
 /** A part of the patch that could not be applied; everything else is still saved. */
 export type SaveSkip={kind:"paragraph"|"photo"|"sticker"|"delete"|"title";id:string;reason:string};
@@ -32,7 +34,7 @@ export type SaveSkip={kind:"paragraph"|"photo"|"sticker"|"delete"|"title";id:str
 export type SaveConflict={id:string;kind?:"delete"};
 /** `written` is each edit as this save understood it, before any merge: what the page's newer typing stands on. */
 type Applied={skipped:SaveSkip[];conflicts:SaveConflict[];splits:Record<string,string[]>;written:Record<string,string>};
-interface ApplyContext{from?:MarkupDoc;latest:MarkupDoc;baseIds:Set<string>;used:Set<string>;drop:Map<string,string>;owners:Map<string,string>}
+interface ApplyContext{base?:MarkupDoc;from?:MarkupDoc;latest:MarkupDoc;baseIds:Set<string>;used:Set<string>;drop:Map<string,string>;owners:Map<string,string>}
 const USER_SAVE={actor:"user" as const,preserveExistingSizeErrors:true,tolerateExistingErrors:true,historyLimit:60,historyCoalesceMs:60_000};
 /** Another tool holds the save lock for moments at a time: wait here before telling the page. */
 const LOCK_RETRIES=12,LOCK_WAIT_MS=250;
@@ -42,8 +44,9 @@ const photoReason=(e:unknown)=>(e as NodeJS.ErrnoException).code==="ENOENT"?"사
 const SPLIT_MEMORY=200,PLACED_MEMORY=500;
 /**
  * The layout a manuscript gets while its publishing layout file does not exist yet (a v3 merge
- * writes the manuscript before any render step). The editor opens with these base styles and the
- * first save writes the real file in the conventional place.
+ * writes the manuscript before any render step) and its reference profile names no
+ * `layoutTemplate` (see profileLayout). It has no web fonts. The first save writes the real file
+ * in the conventional place.
  */
 const DEFAULT_LAYOUT='<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;background:#f4f3ef;color:#252525}main{max-width:860px;margin:0 auto;background:white;padding:32px 24px}article .paragraph{margin:24px 0}article figure{margin:26px 0}article img{display:block;width:100%;height:auto}article h2{margin:32px 0 20px;word-break:keep-all}article .photo-grid4{display:grid;grid-template-columns:1fr 1fr;gap:8px}article .source{font-size:13px;color:#6b6b6b}article .visit-card{padding:20px;border:1px solid #ddd;margin-top:36px}article .native-card{padding:20px;background:#f6f8f6}article .tags{font-size:13px;color:#6b6b6b}@media(max-width:600px){main{padding:24px 20px}}</style></head><body><main><article></article></main></body></html>';
 const TITLE_LIMIT=200;
@@ -94,7 +97,13 @@ export class MarkupStore {
     const base=await load(this.config.canon),doc=parse(base.text);
     if(doc.metadata?.markup!==1)throw new Error("markup: 1 원본이 필요해요.");
     const stored=await readFile(this.config.layout,"utf8").catch(e=>{if(isMissing(e))return undefined;throw e;});
-    const layout=stored??DEFAULT_LAYOUT;
+    let template:{path?:string;error?:string}|undefined;
+    let layout=stored;
+    if(layout===undefined){
+      try{const t=await profileLayout(this.config.canon,doc.metadata,this.config.layout);if(t){layout=t.html;template={path:t.template};}}
+      catch(e){template={error:reason(e)};}
+    }
+    layout??=DEFAULT_LAYOUT;
     const media=path.resolve(path.dirname(this.config.canon),String(doc.metadata.media??""));
     if(media!==path.resolve(this.config.media))throw new Error("설정과 원본의 미디어 경로가 달라요.");
     let rules="";
@@ -104,7 +113,7 @@ export class MarkupStore {
       const notes=await readFile(note,"utf8");
       rules=notes.match(/^## 규칙\s*\n([\s\S]*?)(?=^## |$(?![\s\S]))/m)?.[1]??"";
     }
-    return {base,doc,layout,layoutMissing:stored===undefined,styles:await layoutStyles(layout.replace(/<style id="blog-markup-theme">[\s\S]*?<\/style>/g,""),this.config.layout),media,rules};
+    return {base,doc,layout,layoutMissing:stored===undefined,template,styles:await layoutStyles(layout.replace(/<style id="blog-markup-theme">[\s\S]*?<\/style>/g,""),this.config.layout),media,rules};
   }
   private fonts(layout:string){
     return layout.replace(/url\(([^)]+)\)/g,(_,v)=>`url('/api/blog/asset?kind=font&name=${encodeURIComponent(path.basename(v.replace(/["']/g,"")))}')`);
@@ -143,8 +152,14 @@ export class MarkupStore {
       frameVersion:fingerprint(x.styles.replace(STICKER_CSS,"").trim()),fontCss:this.fonts([...x.styles.matchAll(/@font-face\s*\{[^}]*\}/g)].map(m=>m[0]).join("\n")),
       paragraphs:paragraphNodes(x.doc).map(p=>({id:p.id,source:paragraphSource(p)})),
       bundles:x.doc.bundles.map(b=>({id:b.id,name:b.name,question:b.question,paragraphIds:bundleParagraphs(b).map(p=>p.id)})),
-      reviews,warnings:[...(x.layoutMissing?[`레이아웃 파일(${path.relative(path.dirname(this.config.canon),this.config.layout)})이 없어 기본 스타일로 보여요. 저장하면 이 파일을 만들어요.`]:[]),...x.base.warnings.filter(w=>!w.startsWith("EXTERNAL_CHANGE")),...validate(x.doc).filter(i=>i.level!=="fact").map(i=>i.where+": "+i.message)],
+      reviews,warnings:[...(x.layoutMissing?[this.missingLayout(x.template)]:[]),...x.base.warnings.filter(w=>!w.startsWith("EXTERNAL_CHANGE")),...validate(x.doc).filter(i=>i.level!=="fact").map(i=>i.where+": "+i.message)],
     };
+  }
+  private missingLayout(template?:{path?:string;error?:string}){
+    const own=path.relative(path.dirname(this.config.canon),this.config.layout);
+    if(template?.path)return `레이아웃 파일(${own})이 아직 없어 참조 프로필의 기준 레이아웃(${path.basename(template.path)})으로 보여요. 저장하면 이 틀로 파일을 만들어요.`;
+    const why=template?.error?` ${template.error}`:" 원고 frontmatter의 referenceProfile에 layoutTemplate이 없어요.";
+    return `레이아웃 파일(${own})이 없어 웹폰트 없는 기본 스타일로 보여요.${why} 저장하면 이 스타일로 파일을 만들어요.`;
   }
   private photoFiles(doc:ReturnType<typeof parse>){
     return doc.bundles.flatMap(b=>b.nodes.flatMap(n=>n.kind==="component"?(n.tag==="Video"&&n.attrs.poster?[String(n.attrs.poster)]:n.tag==="Photo"?[String(n.attrs.file)]:n.tag==="Collage"?String(n.attrs.files).split(" · "):[]):[]));
@@ -158,6 +173,24 @@ export class MarkupStore {
     if(!this.evidence)throw new Error("연결된 분석 결과가 없어요.");
     return thumbnail?this.evidence.thumbnailPath(id):this.evidence.imagePath(id);
   }
+  async videoFiles(){
+    const {media}=await this.inputs();
+    const entries=await readdir(media,{withFileTypes:true});
+    const names:string[]=[];
+    for(const entry of entries){
+      if(!localVideoFile(entry.name)||(!entry.isFile()&&!entry.isSymbolicLink()))continue;
+      try{await this.checkVideoFile(media,entry.name);names.push(entry.name);}
+      catch{ /* Missing files and unapproved links cannot be selected. */ }
+    }
+    return names.sort((a,b)=>a.localeCompare(b,"ko",{numeric:true}));
+  }
+  private async checkVideoFile(media:string,name:string){
+    if(!localVideoFile(name))throw new Error("미디어 폴더의 영상 파일을 골라 주세요.");
+    const file=path.resolve(media,name),resolved=await realpath(file);
+    if(resolved!==file&&!(this.config.assetFiles??[]).includes(resolved))throw new Error("허용되지 않은 영상 경로예요.");
+    if(!(await stat(resolved)).isFile())throw new Error("영상 파일을 찾을 수 없어요.");
+    return resolved;
+  }
   async asset(kind:string,name:string){
     if(!name||name!==path.basename(name))throw new Error("잘못된 자산 이름");
     const x=await this.inputs();let file:string;
@@ -166,8 +199,8 @@ export class MarkupStore {
       file=path.join(x.media,name);
     }else if(kind==="video"){
       const linked=x.doc.bundles.some(b=>b.nodes.some(n=>n.kind==="component"&&n.tag==="Video"&&n.attrs.file===name));
-      if(!linked||!localVideoFile(name))throw new Error("연결되지 않은 영상");
-      file=path.join(x.media,name);
+      if(!linked)throw new Error("연결되지 않은 영상");
+      return this.checkVideoFile(x.media,name);
     }else if(kind==="font"){
       const ref=[...x.styles.matchAll(/url\(([^)]+)\)/g)].map(m=>m[1].replace(/["']/g,"")).find(p=>path.basename(p)===name&&p.endsWith(".woff2"));
       if(!ref)throw new Error("연결되지 않은 글꼴");
@@ -214,6 +247,10 @@ ${EDITOR_FRAME_CSS}
       while(context.used.has("P"+n))n++;
       context.used.add("P"+n);return "P"+n;
     };
+    if(patch.components?.length){
+      if(!context.base)throw new Error("편집 기준 원고를 찾지 못했어요. 정본을 다시 불러와 주세요.");
+      applyComponentEdits(doc,context.base,context.latest,patch.components);
+    }
     const originals=new Map(paragraphNodes(context.from??doc).map(p=>[p.id,paragraphSource(p)]));
     if(context.from)conflicts.push(...this.deleteConflicts(doc,patch,context.from,originals));
     const pending:Array<[string,ParagraphNode[]]>=[];
@@ -341,7 +378,13 @@ ${EDITOR_FRAME_CSS}
         const latest=parse(current.text),baseIds=new Set(base?paragraphIds(parse(base.text)):[]);
         const used=new Set([...paragraphIds(latest),...baseIds]);
         const from=base?parse(base.text):undefined;
-        const context={latest,baseIds,drop,owners};
+        const context={base:from,latest,baseIds,drop,owners};
+        for(const edit of patch.components??[]){
+          if(edit.field==="file"){
+            try{await this.checkVideoFile(this.config.media,edit.value);}
+            catch{throw new Error("영상 파일을 열 수 없어요. 미디어 폴더에서 다른 영상을 골라 주세요.");}
+          }
+        }
         const splitFrom=(applied:Applied)=>Object.fromEntries(Object.entries(applied.splits).flatMap(([id,parts])=>parts.slice(1).map(part=>[part,id])));
         if(base){
           const doc=parse(base.text),applied=await this.applyPatch(doc,patch,{...context,used:new Set(used)});
@@ -382,7 +425,10 @@ ${EDITOR_FRAME_CSS}
         : /<\/head>/i.test(html)?html.replace(/<\/head>/i,()=>stickerStyle+"</head>"):stickerStyle+html;
       html=html.replace(/<style id="blog-markup-theme">[\s\S]*?<\/style>/g,"");
       html=/<\/head>/i.test(html)?html.replace(/<\/head>/i,()=>MARKUP_STYLE_CSS+"</head>"):MARKUP_STYLE_CSS+html;
-      if(x.layoutMissing)await mkdir(path.dirname(this.config.layout),{recursive:true});
+      if(x.layoutMissing){
+        if(typeof x.doc.metadata?.title==="string")html=retitleLayout(html,x.doc.metadata.title);
+        await mkdir(path.dirname(this.config.layout),{recursive:true});
+      }
       await writeFileAtomic(this.config.layout,html);
     }catch(e){warning="정본은 저장됐지만 미리보기 갱신 실패: "+String(e);}
     const document=await this.load(true);document.warnings!.push(...warnings,...(warning?[warning]:[]));

@@ -1,3 +1,4 @@
+import { componentFrame } from "./component-frame";
 import { FRAME_UI } from "./frame-theme";
 import { DEFAULT_PALETTE } from "../../shared/blog-markup";
 
@@ -149,6 +150,7 @@ document.addEventListener('keydown',e=>{
 function afterHide(){const r=refocusAfterRemove;if(!r)return;const el=document.querySelector('[data-tid="'+CSS.escape(r.id)+'"]');if(el&&!el.hidden&&!el.closest('[hidden]'))return;refocusAfterRemove=null;if(r.to&&!r.to.hidden&&!r.to.closest('[hidden]'))placeEnd(r.to);}
 // Each change is numbered so a sync can tell which typing it was built without.
 let changeSeq=0;const changedAt=new Map();
+${componentFrame}
 function change(el){if(ghost&&ghost.p===el)removeGhost();changedAt.set(el.dataset.tid,++changeSeq);send({type:'change',seq:changeSeq,id:el.dataset.tid,runs:serialize(el)});}
 document.addEventListener('click',e=>{
  const node=e.target.closest('[data-node-index]');
@@ -169,7 +171,7 @@ document.addEventListener('keydown',e=>{
  if(picked&&e.key==='Escape')pick(null);
 },true);
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key==='Enter'&&!e.isComposing){e.preventDefault();send({type:'review',scope:e.shiftKey?'changed':'selected'});}else if(e.key==='Enter'&&e.target.closest('[data-tid]')){e.preventDefault();if(e.target.dataset.tid!=='$title')document.execCommand('insertLineBreak');}});
-document.addEventListener('click',e=>{if(e.target.closest('a'))e.preventDefault();const b=e.target.closest('[data-bundle]');if(b)send({type:'select',bundleId:b.dataset.bundle});const sec=e.target.closest('.editor-bundle');pick(sec&&!e.target.closest('[data-tid],[data-review-ui]')?sec:null);});
+document.addEventListener('click',e=>{if(e.target.closest('a'))e.preventDefault();const b=e.target.closest('[data-bundle]');if(b)send({type:'select',bundleId:b.dataset.bundle});const sec=e.target.closest('.editor-bundle');pick(sec&&!e.target.closest('[data-tid],[data-review-ui],[data-edit-tag]')?sec:null);});
 function formatRange(command,value){removeGhost();if(!selected||!savedRange||savedRange.collapsed||selected.contentEditable!=='true')return;
   // Take the paragraph's review nodes out first so execCommand never wraps or copies them.
   if(selected.querySelector('[data-review-ui]')){
@@ -1007,7 +1009,7 @@ document.addEventListener('selectionchange',()=>{
 });
 document.addEventListener('focusout',e=>{
  applyDeferred(e.target);
- if(e.target.closest&&e.target.closest('[data-tid]'))send({type:'blur'});
+ if(e.target.closest&&e.target.closest('[data-tid],[data-field]'))send({type:'blur'});
  if(ghost&&e.target===ghost.p)removeGhost();
  // Focus moved to another element in the frame while waiting: the answer no longer belongs to the caret.
  // (A window/app switch has no relatedTarget and keeps the request.)
@@ -1125,6 +1127,7 @@ function splitParagraph(id,ids){
 }
 function nodeKey(n){
  if(n.nodeType!==1)return '#'+n.nodeType+':'+n.textContent;
+ if(n.dataset.editTag)return 'edit:'+componentId(n);
  if(n.dataset.tid)return 'p:'+n.dataset.tid;
  if(n.classList.contains('editor-bundle'))return 'b:'+n.dataset.bundle;
  const inner=n.querySelector('[data-tid]');
@@ -1138,6 +1141,7 @@ function morphNode(old,next,keep,held){
   if(old.getAttribute(a.name)!==a.value)old.setAttribute(a.name,a.value);
  }
  for(const a of [...old.attributes])if(a.name.startsWith('data-')&&!next.hasAttribute(a.name))old.removeAttribute(a.name);
+ if(old.dataset.editTag){syncComponent(old,next,keep);return;}
  if(!paragraph){if(old.querySelector('[data-tid]')||old.classList.contains('editor-bundle'))morphChildren(old,next,keep,held);return;}
  const id=old.dataset.tid;
  // Whatever waited for this paragraph is out of date once it matches or has newer typing.
@@ -1179,6 +1183,8 @@ function applySync(m){
  const keep=new Set(m.keep||[]),held=[];
  // Typing the host had not seen when it built this sync is still unsaved text.
  for(const [id,seq] of changedAt)if(seq>(m.seen||0))keep.add(id);
+ for(const [key,seq] of componentChanges)if(seq>(m.seen||0))keep.add(key);
+ for(const edit of m.components||[])keep.add(JSON.stringify([edit.bundleId,edit.tag,edit.index])+edit.field);
  const sel=saveSel();
  for(const [id,ids] of splits){const el=paragraphOf(id);if(el&&(el===document.activeElement||keep.has(id)))for(const made of splitParagraph(id,ids))keep.add(made);}
  clearReview();
@@ -1216,7 +1222,8 @@ window.addEventListener('message',e=>{
   if(el)send({type:'scroll',top:el.getBoundingClientRect().top+scrollY});
  }
  if(m.type==='annotations-changed')void annotationBadges();
- if(m.type==='lock'){if(m.locked){removeGhost();hideHint();if(sug.pending){sug.pending=null;hideSpinner();}}document.querySelectorAll('[data-tid]').forEach(el=>el.contentEditable=m.locked?'false':'true');}
+ if(m.type==='component-drafts')restoreComponents(m.edits);
+ if(m.type==='lock'){document.querySelectorAll('[data-field]').forEach(el=>el.disabled=m.locked);if(m.locked){removeGhost();hideHint();if(sug.pending){sug.pending=null;hideSpinner();}}document.querySelectorAll('[data-tid]').forEach(el=>el.contentEditable=m.locked?'false':'true');}
  if(m.type==='hide-bundles'&&Array.isArray(m.ids)){document.querySelectorAll('.editor-bundle').forEach(b=>{b.hidden=m.ids.includes(b.dataset.bundle);});if(picked&&picked.hidden)pick(null);afterHide();}
  if(m.type==='hide-paragraphs'&&Array.isArray(m.ids)){document.querySelectorAll('[data-tid]').forEach(p=>{if(p.dataset.tid!=='$title')p.hidden=m.ids.includes(p.dataset.tid);});afterHide();}
  if(m.type==='jump'){const b=[...document.querySelectorAll('[data-bundle]')].find(b=>b.dataset.bundle===m.id);if(b)send({type:'scroll',top:b.getBoundingClientRect().top+scrollY});}
