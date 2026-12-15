@@ -102,16 +102,16 @@ export function renderHtml(doc:MarkupDoc,style:RenderStyle={}, editable=false):s
 // Added to an existing layout shell by the CLI. Its dimensions/photo rules stay in the shell.
 export const MARKUP_STYLE_CSS = `<style id="blog-markup-theme">
 ${STICKER_CSS}
-article{font-family:var(--bodyFont,se-nanumbareunhipi);font-size:var(--bodyPx,16px);text-align:var(--align,center);line-height:var(--lineHeight,1.8)}
+article{font-family:var(--bodyFont,se-nanumbareunhipi);font-size:var(--bodyPx,19px);text-align:var(--align,center);line-height:var(--lineHeight,1.8)}
 article .info,article .source,article .price-box,article .visit-card,article .native-card,article .tags,article h2{font-family:var(--infoFont,se-nanumgothic)}
-article .section-heading h2,main.mobile article .section-heading h2{font-size:var(--headingPx,19px);color:var(--headingColor,#85613f)}
+article .section-heading h2,main.mobile article .section-heading h2{font-size:var(--headingPx,24px);color:var(--headingColor,#85613f)}
 article .section-heading{position:relative;box-sizing:border-box;display:flex;align-items:center;min-height:36px;margin:30px 0 20px;padding:0 0 0 20px;border:0;text-align:left}
 article .section-heading::before{content:"";position:absolute;left:0;top:0;height:36px;border-left:6px solid #515151}
 article .section-heading h2{margin:0;text-align:left;line-height:1.4}
-main.mobile article{font-size:var(--mobileBodyPx,17px)}
+main.mobile article{font-size:var(--mobileBodyPx,20px)}
 article .video-block{margin:30px 0;max-width:100%}
 article .video-block video{display:block;width:100%;height:auto;max-width:100%;background:#111}
-article .video-block figcaption{margin-top:8px;font-family:var(--infoFont,se-nanumgothic);font-size:13px;line-height:1.6}
+article .video-block figcaption{margin-top:8px;font-family:var(--infoFont,se-nanumgothic);font-size:15px;line-height:1.6}
 article .photo-collage-rows{display:flex;flex-direction:column;gap:8px;margin:30px 0}
 article .photo-collage-rows .collage-row{display:flex;gap:8px}
 article .photo-collage-rows .collage-row>div{flex:var(--r,1) 1 0;min-width:0;aspect-ratio:var(--r,1);overflow:hidden}
@@ -125,5 +125,5 @@ article .banner-slot figcaption{margin-top:6px;font-size:12px;color:#999}
 article .unknown-component{margin:24px 0;padding:10px 12px;border:1px dashed #bbb;border-radius:6px;background:#fafafa;text-align:left}
 article .unknown-component code{font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:#555;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:600px){article .photo-collage-rows,article .photo-collage-rows .collage-row{gap:6px}}
-@media(max-width:600px){article{font-size:var(--mobileBodyPx,17px)}}
+@media(max-width:600px){article{font-size:var(--mobileBodyPx,20px)}}
 </style>`;
