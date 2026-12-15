@@ -62,13 +62,14 @@ export type SizeRole = "up" | "strong-up" | "title" | "down" | "aside";
  * 크기로 하는 강조의 역할. 기준 본문은 19px(BODY_PX).
  * 근거는 레퍼런스 블로그 두 편의 관찰(본문 15px 기준 19px·13px·11px·38px)이며 개수·비율 목표가 아니다.
  * 2026-12-16 사용자 지시 「블로그 기본값들 폰트를 2폰트씩 다 늘릴수있으면 좋을것같아서 일관되게」로
- * 모든 기본 크기를 +2px 하되 SmartEditor에 없는 크기는 바로 위 단계로 올렸다(본문 16→19, up 19→24, strong-up 24→26, title 30→32, down·aside 13→15).
+ * 모든 기본 크기를 +2px 하되 SmartEditor 글자 크기 메뉴(11·13·15·16·19·24·28·30·34·38, 2026-12-16 편집기 실측)에 없는 크기는
+ * 바로 위 단계로 올렸다(본문 16→19, up 19→24, strong-up 24→28, title 30→34, down·aside 13→15).
  */
 export const BODY_PX = 19;
 export const SIZE_ROLES: Record<SizeRole, { px: SeFontStep; use: string; basis: string }> = {
   up: { px: 24, use: "첫 화면 장소명, 카드·박스 제목, 묶음에서 가장 센 감탄 한 줄", basis: "레퍼런스 A: 본문 15 대비 19px(1.27배) 7곳, 모두 굵게와 함께" },
-  "strong-up": { px: 26, use: "up으로 부족할 때만, 글 전체에서 한두 번", basis: "관찰 없음. up과 title 사이 단계" },
-  title: { px: 32, use: "글 위쪽 가게 이름 한 번. 글 제목과 겹치면 쓰지 않음", basis: "레퍼런스 B: 38px(2.53배) 1곳" },
+  "strong-up": { px: 28, use: "up으로 부족할 때만, 글 전체에서 한두 번", basis: "관찰 없음. up과 title 사이 단계" },
+  title: { px: 34, use: "글 위쪽 가게 이름 한 번. 글 제목과 겹치면 쓰지 않음", basis: "레퍼런스 B: 38px(2.53배) 1곳" },
   down: { px: 15, use: "출처·확인일·부가 정보", basis: "레퍼런스 A: 13px(0.87배)" },
   aside: { px: 15, use: "괄호 혼잣말·사진 곁말·속마음 한 줄", basis: "레퍼런스 B: 11px(0.73배) 14줄. 모바일 가독성 때문에 down과 같은 크기" },
 };
