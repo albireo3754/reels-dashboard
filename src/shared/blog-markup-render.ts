@@ -64,6 +64,13 @@ export function renderHtml(doc:MarkupDoc,style:RenderStyle={}, editable=false):s
       case "PriceBox":return `<blockquote class="price-box" aria-label="내돈내산 가격">${children.map(p=>`<p${editing(p)}>${paragraph(p)}</p>`).join("")}</blockquote>`;
       case "VisitCard":return `<section class="visit-card" aria-label="방문 정보"><div class="card-label">방문 정보</div>${children.map((p,i)=>`<p class="${i===children.length-1?"source":"info"}"${editing(p)}>${paragraph(p)}</p>`).join("")}</section>`;
       case "Info":case "Source":return `<section class="${n.tag.toLowerCase()}">${children.map(p=>`<p${editing(p)}>${paragraph(p)}</p>`).join("")}</section>`;
+      case "Banner": {
+        const href=/^https:\/\/[^\s"<>]+$/.test(String(a.href??""))?String(a.href):"";
+        const note=a.note?`<small class="banner-note">${esc(a.note)}</small>`:"";
+        return href
+          ?`<figure class="banner-slot" data-component="BannerSlot" data-state="ready"><img src="${esc(href)}" alt="${esc(a.label)}"><figcaption>${esc(a.label)} · 이관 때 본문 「링크」로 삽입</figcaption></figure>`
+          :`<aside class="banner-slot" data-component="BannerSlot" data-state="pending"><small>배너 자리 · 주소 아직 없음</small><div>${esc(a.label)}</div>${note}</aside>`;
+      }
       case "QuestionCard":return `<aside class="native-card"><small>From, 블로그씨</small><div>${esc(a.topic)}</div><small class="native-note">원래 질문 카드가 들어갈 자리</small></aside>`;
       case "Map":return `<aside class="native-card"><small>네이버 지도 · 기존 컴포넌트 유지</small><div>${esc(a.place)}</div>${a.href?`<a href="${esc(safeUrl(String(a.href)))}" target="_blank" rel="noreferrer">장소 확인 ↗</a>`:""}</aside>`;
     }
@@ -105,6 +112,12 @@ article .photo-collage-rows{display:flex;flex-direction:column;gap:8px;margin:30
 article .photo-collage-rows .collage-row{display:flex;gap:8px}
 article .photo-collage-rows .collage-row>div{flex:var(--r,1) 1 0;min-width:0;aspect-ratio:var(--r,1);overflow:hidden}
 article .photo-collage-rows img{display:block;width:100%;height:100%;max-width:none;margin:0;object-fit:cover}
+article .banner-slot{margin:0 0 24px;font-family:var(--infoFont,se-nanumgothic);text-align:left}
+article .banner-slot[data-state="pending"]{padding:14px 16px;border:2px dashed #d9a441;border-radius:6px;background:#fff9e8;color:#6b4e00}
+article .banner-slot small{display:block;font-size:12px;color:#9a7a1c}
+article .banner-slot .banner-note{margin-top:4px}
+article .banner-slot img{display:block;max-width:100%;height:auto;margin:0}
+article .banner-slot figcaption{margin-top:6px;font-size:12px;color:#999}
 article .unknown-component{margin:24px 0;padding:10px 12px;border:1px dashed #bbb;border-radius:6px;background:#fafafa;text-align:left}
 article .unknown-component code{font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:#555;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:600px){article .photo-collage-rows,article .photo-collage-rows .collage-row{gap:6px}}

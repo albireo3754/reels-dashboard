@@ -96,7 +96,7 @@ export const DEFAULT_PALETTE: readonly PaletteEntry[] = [
 
 export type ComponentTag =
   | "Photo" | "Video" | "Collage" | "Heading" | "Title" | "PriceBox" | "VisitCard" | "Info" | "Source"
-  | "Divider" | "Map" | "QuestionCard" | "Tags" | "Sticker";
+  | "Divider" | "Map" | "QuestionCard" | "Tags" | "Sticker" | "Banner";
 
 export interface ComponentSpec {
   /** 대응하는 SmartEditor 컴포넌트(se-* 클래스). */
@@ -125,6 +125,7 @@ export const COMPONENTS: Record<ComponentTag, ComponentSpec> = {
   Divider: { smartEditor: "se-horizontalLine", preview: "SceneDivider", draft: null, form: "self", attrs: [], example: "<Divider/>" },
   Map: { smartEditor: "se-placesMap", preview: "NativeCard", draft: "text role=native", form: "self", attrs: ["place", "href?"], example: '<Map place="가게 이름"/>' },
   QuestionCard: { smartEditor: "블로그씨 질문 카드(네이버 전용)", preview: "NativeCard", draft: "text role=native", form: "self", attrs: ["topic?"], example: '<QuestionCard topic="야장"/>' },
+  Banner: { smartEditor: "se-image (본문 「링크」에 배너 이미지 주소를 넣어 삽입; 예: 체험단 공정위 문구 배너)", preview: "BannerSlot (주소가 없으면 자리 표시)", draft: null, form: "self", attrs: ["label", "href?", "provider?", "note?"], example: '<Banner label="리뷰노트 공정위 배너" provider="reviewnote" note="이관 때 마이페이지에서 주소 복사"/>' },
   Tags: { smartEditor: "태그 입력란(본문 밖)", preview: "TagList", draft: "text role=tags", form: "text", attrs: [], example: "<Tags>#카페 #디저트</Tags>" },
 };
 
@@ -562,6 +563,12 @@ export function validate(doc: MarkupDoc, opts: ValidateOptions = {}): MarkupIssu
         const layout = String(n.attrs.layout ?? "");
         if (!collageRatios(n.attrs.ratios, count)) issues.push({ level: "error", where: b.id, message: `Collage ratios는 사진 ${count}장마다 "가로:세로"를 " · "로 구분해 적음: ${n.attrs.ratios}` });
         if (collageRows(layout, count).reduce((a, c) => a + c, 0) !== count) issues.push({ level: "error", where: b.id, message: `Collage layout ${layout}의 칸 수가 사진 ${count}장과 다름` });
+      }
+      if (n.kind === "component" && n.tag === "Banner") {
+        const href = String(n.attrs.href ?? "");
+        if (!n.attrs.label) issues.push({ level: "error", where: b.id, message: "Banner label 없음 — 무슨 배너인지 적음" });
+        if (!href) issues.push({ level: "warn", where: b.id, message: `배너 주소(href) 없음: ${n.attrs.label ?? ""} — 자리만 잡혀 있음, 이관 전에 채움` });
+        else if (!/^https:\/\/[^\s"<>]+$/.test(href)) issues.push({ level: "error", where: b.id, message: `Banner href는 https 이미지 주소: ${href}` });
       }
       if (n.kind === "unknown") issues.push({ level: "warn", where: b.id, message: `모르는 컴포넌트 <${n.tag}> — 원문 줄만 보여 주고 그대로 보존함` });
     }
