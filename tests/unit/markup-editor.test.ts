@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {mkdtemp,readFile,writeFile,rm} from "node:fs/promises";
+import {mkdtemp,mkdir,readFile,writeFile,rm} from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import {markupFixture} from "../fixtures/markup-editor";
@@ -50,6 +50,47 @@ test("markup editor opens a manuscript whose layout file does not exist yet and 
     const layout=await readFile(config.layout,"utf8");
     assert.match(layout,/saved/);assert.match(layout,/<main><article/);
     assert.ok(!(await store.load()).warnings?.some(w=>w.includes("smarteditor-draft-layout.html")));
+  }finally{await rm(root,{recursive:true,force:true});}
+});
+test("markup editor without a layout file starts from the reference profile's layout template, web fonts included",async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),"markup-profile-layout-"));
+  try{
+    const config=await markupFixture(root);
+    await rm(path.dirname(config.layout),{recursive:true});
+    // templates/profile.json -> templates/layout.html -> assets/fonts/body.woff2, as in the vault.
+    const base=path.dirname(config.canon),templates=path.join(base,"templates"),fonts=path.join(base,"assets","fonts");
+    await mkdir(templates,{recursive:true});await mkdir(fonts,{recursive:true});
+    await writeFile(path.join(fonts,"body.woff2"),"font");
+    await writeFile(path.join(templates,"profile.json"),JSON.stringify({kind:"blog.reference-profile",layoutTemplate:"layout.html"}));
+    await writeFile(path.join(templates,"layout.html"),'<!doctype html><html><head><title></title><style>@font-face{font-family:se-body;src:url(../assets/fonts/body.woff2)}main{max-width:800px}</style></head><body><main><article></article></main></body></html>');
+    await writeFile(config.canon,(await readFile(config.canon,"utf8")).replace("markup: 1\n","markup: 1\nreferenceProfile: ./templates/profile.json\n"));
+    const store=new MarkupStore(config);
+    const d=await store.load();
+    assert.match(d.fontCss??"",/font-family:se-body/,"the frame gets the template's @font-face");
+    assert.match(d.fontCss??"",/kind=font&name=body\.woff2/);
+    assert.equal(await store.asset("font","body.woff2"),path.join(fonts,"body.woff2"),"the font resolves from the layout's own place");
+    assert.ok(d.warnings?.some(w=>w.includes("기준 레이아웃(layout.html)")),"says which template it shows");
+    assert.match(await store.frame(),/se-body/);
+    await store.save({revision:d.revision,edits:[{id:"P1",source:d.paragraphs[0].source+" saved"}]});
+    const layout=await readFile(config.layout,"utf8");
+    assert.match(layout,/url\(\.\.\/assets\/fonts\/body\.woff2\)/,"font url rebased to publishing/");
+    assert.match(layout,/<title>Example article<\/title>/);assert.match(layout,/saved/);
+    assert.ok(!(await store.load()).warnings?.some(w=>w.includes("smarteditor-draft-layout.html")));
+  }finally{await rm(root,{recursive:true,force:true});}
+});
+test("markup editor says why it has no web fonts when the reference profile names no layout template",async()=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),"markup-profile-none-"));
+  try{
+    const config=await markupFixture(root);
+    await rm(path.dirname(config.layout),{recursive:true});
+    await writeFile(path.join(root,"profile.json"),JSON.stringify({kind:"blog.reference-profile"}));
+    await writeFile(config.canon,(await readFile(config.canon,"utf8")).replace("markup: 1\n","markup: 1\nreferenceProfile: profile.json\n"));
+    let d=await new MarkupStore(config).load();
+    assert.ok(d.warnings?.some(w=>w.includes("웹폰트 없는")&&w.includes("layoutTemplate")));
+    await writeFile(path.join(root,"profile.json"),JSON.stringify({layoutTemplate:"gone.html"}));
+    d=await new MarkupStore(config).load();
+    assert.ok(d.warnings?.some(w=>w.includes("기준 레이아웃이 없어요")),"a named but missing template is reported, the editor still opens");
+    assert.equal(d.paragraphs.length,2);
   }finally{await rm(root,{recursive:true,force:true});}
 });
 test("markup HTTP serves editable frame and enforces origin on saves",async()=>{

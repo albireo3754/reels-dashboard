@@ -133,7 +133,7 @@ Enter 전송 후속 검증(2026-11-11): 블로그·개발 패널 요청 입력�
 
 한 카드에 blog-markup 원고가 둘 이상이거나, 같은 원고가 두 카드에 연결됐거나, `media:`·`editor:` 값이 잘못된 카드는 목록에서 빠진다. 이유는 `node --import tsx scripts/blog-review.ts projects`의 `issues`로 확인한다. 열린 탭이 있는 동안 원고에 링크된 사진을 새로 넣어 `assetFiles`가 바뀌면 다른 연결 변경처럼 탭을 닫고 다시 열어야 한다.
 
-레이아웃 HTML이 없는 새 글은 다른 글의 레이아웃을 틀로 만든다: `node --import tsx scripts/blog-markup.ts render <article.markup.md> <publishing/smarteditor-draft-layout.html> --from <다른 글 레이아웃>`. 상대 `url(...)`(글꼴)은 새 위치 기준으로 고치고, `render`는 매번 `<title>`과 본문 앞 `<h1>`을 원고 제목으로 맞춘다.
+레이아웃 HTML이 없는 새 글은 원고 frontmatter `referenceProfile`이 가리키는 참조 프로필의 `layoutTemplate`(프로필 기준 상대 경로)을 틀로 쓴다. v3 merge·prune처럼 레이아웃이 아직 없는 단계에서 편집기를 열면 이 틀(웹폰트 @font-face 포함)로 화면을 보여 주고, 처음 저장할 때 이 틀로 파일을 만든다. `node --import tsx scripts/blog-markup.ts render <article.markup.md> <publishing/smarteditor-draft-layout.html>`도 `--from` 없이 같은 틀로 만들고, 다른 글의 레이아웃을 쓰려면 `--from <다른 글 레이아웃>`을 준다. 프로필에 `layoutTemplate`이 없으면 편집기는 웹폰트 없는 기본 스타일과 그 이유를 경고로 보여 준다. 상대 `url(...)`(글꼴)은 새 위치 기준으로 고치고, `render`는 매번 `<title>`과 본문 앞 `<h1>`을 원고 제목으로 맞춘다.
 
 현재 정본을 직접 고치는 화면은 [정본 스마트 에디터](canonical-blog-editor.md)다. 아래의 앱 내 배치 초안은 자료 준비 도구이며 정본 편집기가 아니다.
 
