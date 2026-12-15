@@ -165,3 +165,9 @@ Review cards under paragraphs are gone. Text proposals are drawn as a Cursor-sty
 **Leakage guarantee.** Nothing in the manuscript changes before an explicit apply. Review UI never reaches the canonical source, saved body, derived preview, publish output or hidden capture windows.
 
 **Verification (2026-11-03, synthetic manuscripts only).** `npm run typecheck`, `npm run check:architecture`, `npm run build:web` pass; headless web specs `canonical-inline-diff`, `canonical-inline-review`, `canonical-tab-suggest`, `canonical-formatting` pass (26 tests, also with `--repeat-each 2`). `tests/electron/markup-editor.spec.ts` selectors were updated but not run in this change.
+
+## Inline hashtags and video settings
+
+In the embedded editor, edit an existing `<Tags>` line directly at its position in the article. Line breaks in pasted tags become spaces. Clearing the field keeps an empty, editable tag line. Open **영상 편집** below a player to change its caption, alternative text, aspect ratio, fit, position, mute or loop settings. The file menu lists local videos in the manuscript media folder, applying the same symlink restrictions as playback. Reopen the menu after adding a file. A replacement starts loading after the manuscript saves. The original media and configured poster remain intact.
+
+These fields use the same autosave and ⌘/Ctrl+S as prose. The editor targets a bundle and an ordinal within each component type, so a paragraph split or photo insertion does not change which video is edited. A conflicting change to the target stops the save and retains the local input. Saved HTML contains the tags and player without editor controls. Display settings affect the local preview only. Upload and publication are separate.
