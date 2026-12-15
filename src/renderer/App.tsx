@@ -46,6 +46,7 @@ import {
   type BoardQuery,
 } from "../features/content-board";
 import { savedAgentPermission } from "../shared/workbench";
+import { MuseDialog } from "./MuseDialog";
 import { ProjectTerminalDialog } from "./ProjectTerminalDialog";
 import {
   DevWorkspace,
@@ -87,6 +88,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
   const [workflowVisited, setWorkflowVisited] = useState(tab === "workflow");
   useEffect(() => { if (tab === "workflow") setWorkflowVisited(true); }, [tab]);
   const [drawerMode, setDrawerMode] = useState<DrawerMode>("closed");
+  const [museOpen, setMuseOpen] = useState(false);
   const [requestedTerminal, setRequestedTerminal] = useState("");
   const [terminalProject, setTerminalProject] = useState<Project | null>(null);
   const [inspecting, setInspecting] = useState(false);
@@ -434,6 +436,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
         settingsActive={tab === "settings"}
         inspecting={inspecting}
         onInspect={bridge.workbench ? () => setInspecting((active) => !active) : undefined}
+        onMuse={bridge.mode === "desktop" && bridge.muse ? () => setMuseOpen(true) : undefined}
         terminal={drawerMode}
         onTerminal={bridge.workbench ? () => setDrawerMode(mode => mode === "open" ? "folded" : "open") : undefined}
         onProject={!readOnly ? project => { setEditingRevision(dashboard.updatedAt); setEditingProject({ ...project }); } : undefined}
@@ -858,6 +861,9 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
           />
         )}
       </main>
+      {bridge.mode === "desktop" && bridge.muse && (
+        <MuseDialog api={bridge.muse} open={museOpen} onClose={() => setMuseOpen(false)} />
+      )}
       {terminalProject && (
         <ProjectTerminalDialog
           key={terminalProject.id}

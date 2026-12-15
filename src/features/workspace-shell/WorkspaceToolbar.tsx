@@ -19,6 +19,7 @@ export function WorkspaceToolbar({
   onProject,
   terminal,
   onTerminal,
+  onMuse,
   settingsActive,
   desktop,
   devBuild,
@@ -33,6 +34,7 @@ export function WorkspaceToolbar({
   onProject?: (project: Project) => void;
   terminal?: string;
   onTerminal?: () => void;
+  onMuse?: () => void;
   settingsActive: boolean;
   desktop: boolean;
   devBuild?: boolean;
@@ -154,6 +156,11 @@ export function WorkspaceToolbar({
           </button>
         </div>
         <div className="shell-tools-right">
+          {onMuse && (
+            <button className={iconButton} aria-label="Muse 채팅" title="Muse 채팅" onClick={onMuse}>
+              <Glyph name="muse" />
+            </button>
+          )}
           {onInspect && (
             <button
               className={iconButton}
@@ -387,6 +394,7 @@ function Glyph({ name }: { name: string }) {
     close: "M6 6l12 12 M18 6L6 18",
     history: "M3 10a9 9 0 1 1 1 7 M3 4v6h6 M12 7v5l3 2",
     search: "M21 21l-5-5 M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0",
+    muse: "M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z M8 10h8 M8 14h5",
     terminal: "M4 6l6 6-6 6 M12 18h8",
     settings: "M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6",
     inspect: "M8 3H3v5 M16 3h5v5 M21 16v5h-5 M8 21H3v-5 M9 9l9 4-5 1-1 5z",
