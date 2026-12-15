@@ -225,8 +225,8 @@ test("UI creates a run from the built-in blog definition with a local guide", as
     await page.getByLabel("제목", { exact: true }).fill("내장 정의 실행");
     await page.getByLabel("작업 폴더", { exact: true }).fill(workspace);
     await page
-      .getByLabel("앱 내장 워크플로", { exact: false })
-      .selectOption("blog");
+      .getByLabel("워크플로 정의", { exact: false })
+      .selectOption("builtin:blog");
     await expect(
       page.getByLabel("워크플로 YAML", { exact: false }),
     ).toBeDisabled();

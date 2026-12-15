@@ -24,7 +24,7 @@
 | 스키마 버전 | `PRAGMA user_version`. `schema.ts`의 `steps[n]`이 v n→n+1. 발행된 단계는 고치지 않고 덧붙인다. 여는 쪽이 쓰기 락 안에서 버전을 다시 읽고 올린다. 파일이 코드보다 새로우면 `STORE_TOO_NEW`로 읽지도 쓰지도 않는다. | 여러 프로세스가 동시에 열어도 한 번만 올라간다. 구버전 앱이 새 파일을 망가뜨리지 않는다. |
 | 전환 방식 | 프로필에 `reels.sqlite`가 **있으면** 모든 경로가 저장소를 쓰고 `dashboard.json`은 다시 읽지도 쓰지도 않는다. **없으면** 지금처럼 JSON. 파일은 `reels store migrate --apply`만 만든다. | 코드 배포와 데이터 전환을 나눈다. 어느 순간에도 정본은 하나다. |
 
-## 엔티티와 스키마 (v2)
+## 엔티티와 스키마 (v3)
 
 ```
 projects ─┬─< outputs (project_id, channel) ─┬─< workflow_runs (project_id, channel)
@@ -37,7 +37,7 @@ projects ─┬─< outputs (project_id, channel) ─┬─< workflow_runs (proj
 | `meta` | `dashboard_updated_at`(카드 revision), `migration_sources`(마이그레이션 원본 해시), `migration_links`(apply의 `--link`), `migration_accepted_missing_runs`(apply의 `--accept-missing-run`) | |
 | `projects` | 카드 하나 = 행 하나. `data`는 카드 JSON 전체이고 `publications` 값만 `null`로 바뀐다(키는 남겨 순서·유무 보존). `position`=보드 순서, `kind`·`title`·`stage`·`date`는 질의용 복사 | PK `id` |
 | `outputs` | 카드의 채널별 산출물. `publication`은 기존 `Project.publications[]` 항목 그대로(게시 상태), `position`은 그 배열 순서. 게시 기록 없이 run만 있는 output은 `publication=NULL`. `registered`(v2)=1은 **등록**으로 생긴 output(블로그 원고 연결, 이전 `blog-projects.json`): 게시 기록·run이 없어도 남고 `releaseOutput`(명시적 해제)이나 카드 삭제로만 사라진다. 등록되지 않은 output은 게시 기록도 run도 없어지면 지워진다 | PK `(project_id, channel)`, FK→projects `ON DELETE CASCADE ON UPDATE CASCADE`, `publication`과 `position`은 같이 NULL |
-| `workflow_runs` | run의 공개 기록: 제목, 정의(`builtin:blog-v3`·정의 파일 경로·NULL=구 고정 단계), 정의 제목, 상태, 단계, step id·제목, 대기 사유(`input`·`review`·`task`·`adopt`), 보류 사유, 작업공간, 생성·갱신 시각, `origin`(`runtime`·`migration`) | PK `id`, FK `(project_id, channel)`→outputs `ON DELETE SET NULL ON UPDATE CASCADE` |
+| `workflow_runs` | run의 공개 기록: 제목, 정의(`builtin:blog`·정의 파일 경로·NULL=구 고정 단계), 정의 id(`definition_id`, v3: run에 저장된 정의의 `id`, 예 `blog`·`blog-v3`. v2 파일을 올릴 때 `builtin:` 행은 이름으로 채우고, 파일 정의 run은 워크플로 런타임이 열 때 모든 기록을 다시 쓰며 채운다), 정의 제목, 상태, 단계, step id·제목, 대기 사유(`input`·`review`·`task`·`adopt`), 보류 사유, 작업공간, 생성·갱신 시각, `origin`(`runtime`·`migration`) | PK `id`, FK `(project_id, channel)`→outputs `ON DELETE SET NULL ON UPDATE CASCADE` |
 | `experience_records` | 입력 폼과 답변(런타임이 `runs.sqlite`에 쓰던 표 그대로). `project_id`는 `json_extract(data,'$.projectId')` 가상 생성 열 | PK `run_id`(폼 id 또는 run id) |
 | `blog_references` | 레퍼런스 추출 결과 폴더(이전 `blog-results.json`), 순서 | PK `id`, `project_id` 선택 FK `ON DELETE SET NULL` |
 
@@ -76,7 +76,7 @@ projects ─┬─< outputs (project_id, channel) ─┬─< workflow_runs (proj
 
 - **카드 진행** `projectProgress(runs)`: 열린 run(waiting·blocked) 중 최근 갱신 → 없으면 최근 완료(ready) → 없으면 최근 취소 run 하나. 요약은 `정의 · 단계 · 대기 사유`(예: `블로그 v3 · 기억 되살리기 · 입력 대기`), `runId`, 워크플로 화면 링크 `/?workflow=1&run=<id>`, 열린 run 수. 앱 카드(`ProjectCard`의 "진행 · …" 줄), 블로그 탭 행, MCP `reels_list_projects.projectProgress`·`reels_get_content.progress`, `reels store status`가 이 값을 보여준다. 앱은 IPC `projects:progress`로 받는다. 대시보드의 지금 제작 중·콘텐츠 카드·자료 상세는 같은 진행 요약을 표시한다. 최종 검토가 끝난 run도 표시하며, 사용자가 정한 카드 단계와 채널별 게시 상태는 따로 읽을 수 있다.
 - **블로그 프로젝트 목록**: 블로그 output이 있는 카드(블로그 게시 기록, 블로그 run, 또는 등록). 전환 뒤 카드에 blog-markup 원고를 새로 연결하면 블로그 목록을 읽을 때 그 카드의 블로그 output을 **등록**한다(마이그레이션과 같은 규칙). 원고(frontmatter `markup: 1`)는 목록에 넣을지가 아니라 **편집기를 열 수 있는지**만 정한다. 원고가 없으면 `manuscript: false`로 목록에 있고 "원고 없음"으로 열기가 막힌다. 마이그레이션 전에는 이전 규칙(원고가 있는 카드) 그대로다.
-- **weekly goals의 블로그 final 판정**: 저장소가 있으면 `finishedBlogProjects(runs)`(내장 blog·blog-v3 run이 ready인 카드). 없으면 이전처럼 워크플로 서버 `list`.
+- **weekly goals의 블로그 final 판정**: 저장소가 있으면 `finishedBlogProjects(runs)`(정의 id가 `blog`·`blog-v3`인 run이 ready인 카드. 내장 이름이나 파일 경로가 아니라 run에 저장된 정의의 `id`로 보므로 작업공간 공유 정의 `workflows/blog-v3.yaml`로 돈 run과 옛 `builtin:blog-v3` run이 함께 잡힌다). 없으면 이전처럼 워크플로 서버 `list`(같은 규칙: `run.definition.definition.id`).
 
 ## 파일로 남는 것
 

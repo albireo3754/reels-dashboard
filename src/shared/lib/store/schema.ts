@@ -4,7 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 export const STORE_FILE = "reels.sqlite";
 
 /** `PRAGMA user_version` this build writes. Each entry of `steps` moves the file up one version. */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /**
  * Schema steps, oldest first. Never edit a released step: append a new one and bump
@@ -29,6 +29,12 @@ export const SCHEMA_VERSION = 2;
  *   not only because of a posting record or a run. Such an output survives losing its
  *   publication and its runs; only an explicit release (UnifiedStore.releaseOutput) or deleting
  *   the card removes it.
+ *
+ * v3
+ * - workflow_runs.definition_id: the `id` of the definition stored in the run, so a run of a
+ *   shared definition file (`…/workflows/blog-v3.yaml`) is recognized like a built-in one.
+ *   Built-in rows are filled here; the workflow runtime rewrites every record when it opens,
+ *   which fills the rest.
  */
 const steps: readonly string[] = [
   `
@@ -89,6 +95,10 @@ const steps: readonly string[] = [
   `,
   `
   ALTER TABLE outputs ADD COLUMN registered INTEGER NOT NULL DEFAULT 0 CHECK (registered IN (0, 1));
+  `,
+  `
+  ALTER TABLE workflow_runs ADD COLUMN definition_id TEXT;
+  UPDATE workflow_runs SET definition_id = substr(definition, 9) WHERE definition LIKE 'builtin:%';
   `,
 ];
 

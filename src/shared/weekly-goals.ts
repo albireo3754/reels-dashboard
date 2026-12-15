@@ -3,6 +3,7 @@ import type { Project, Stage } from "./contracts";
 import { addDays, weekStart, weekStartsOnOf, seoulDate, weekPlan, weeklyTargetsSchema, type Planning, type PlannedPost, type PlanningUpdate } from "./planning";
 import { projectState } from "./project-state";
 import { isShorts, type Publication, type PublicationChannel } from "./publications";
+import { finishedBlogDefinitionIds } from "./workflow-definition";
 
 /** The entry that counts for a goal channel: YouTube counts Shorts only. */
 const goalEntry = (p: Project, channel: PublicationChannel): Publication | undefined =>
@@ -61,19 +62,23 @@ export const goalPhaseLabels: Record<GoalPhase, string> = { draft: "임시저장
 export const isReadyToBook = (project: Project) =>
   projectState(project).state !== "review" && (project.stage === "published" || project.stage === "done" || Boolean(project.resources?.some(r => r.role === "final")));
 /**
- * What the queue knows besides the projects. `finishedBlogs`: projects whose built-in `blog` workflow run is
- * `ready` (visual_review passed). The post is reviewed and only the upload is left, and the Dashboard's blog
+ * What the queue knows besides the projects. `finishedBlogs`: projects whose blog workflow run (definition id
+ * `blog` or `blog-v3`, see finishedBlogDefinitionIds) is `ready` (visual_review passed). The post is reviewed and only the upload is left, and the Dashboard's blog
  * publish can book it straight from the manuscript, so it is proposed like a finished video.
  */
 export interface QueueSignals { finishedBlogs?: ReadonlySet<string> }
 
-/** Project ids of built-in `blog` runs that finished (`ready`), from the workflow `list` result. */
+/**
+ * Project ids of blog runs that finished (`ready`), from the workflow `list` result. A run counts by the id of
+ * the definition stored in it, so a run of a shared definition file counts like a built-in one.
+ */
 export function finishedBlogRuns(list: unknown): Set<string> {
   const runs = (list as { runs?: unknown } | null)?.runs;
   if (!Array.isArray(runs)) return new Set();
   return new Set(runs.flatMap(run => {
-    const r = run as { builtinDefinition?: unknown; projectId?: unknown; status?: unknown };
-    return (r?.builtinDefinition === "blog" || r?.builtinDefinition === "blog-v3") && r.status === "ready" && typeof r.projectId === "string" && r.projectId ? [r.projectId] : [];
+    const r = run as { definition?: { definition?: { id?: unknown } }; projectId?: unknown; status?: unknown };
+    const id = r?.definition?.definition?.id;
+    return typeof id === "string" && finishedBlogDefinitionIds.includes(id) && r.status === "ready" && typeof r.projectId === "string" && r.projectId ? [r.projectId] : [];
   }));
 }
 

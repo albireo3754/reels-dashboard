@@ -703,189 +703,84 @@ test("a built-in blog prepare with an unreadable scene preview is rejected befor
   }
 });
 
-// Blog v3: the full blog pipeline on a long draft, with only experience and content
-// corrections moved after it: long draft → image/text review → layout → recall form →
-// union merge ↔ prune → final image/text review → final layout → visual review.
-test("the built-in blog-v3 run reviews and lays out the long draft before recall, then runs the finishing steps again", async () => {
+// Blog v3 has one definition: the content workspace's shared file workflows/blog-v3.yaml.
+// The app has no built-in copy; runs choose the file by name (sharedDefinition) or path.
+// Synthetic flow, not the real v3 text: a review before an input step, then a review with
+// its own revise budget after it.
+const sharedV3 = stringify({
+  version: 1,
+  id: "blog-v3",
+  title: "Synthetic shared v3",
+  entry: "prepare",
+  steps: [
+    { id: "prepare", title: "Prepare", kind: "task", instruction: "Synthetic prepare.", outputs: ["notes.md"], completion: ["notes"], on: { done: "draft_review" } },
+    { id: "draft_review", title: "Draft review", kind: "review", instruction: "Synthetic review.", outputs: ["reviews/draft-review-{attempt}.md"], completion: ["report"], maxRevisions: 2, on: { pass: "recall", revise: "prepare" } },
+    { id: "recall", title: "Recall", kind: "input", instruction: "Synthetic recall.", formFile: "recall-form.json", completion: ["answers"], on: { done: "merge" } },
+    { id: "merge", title: "Merge", kind: "task", instruction: "Synthetic merge.", outputs: ["merged.md"], completion: ["merged"], on: { done: "final_review" } },
+    { id: "final_review", title: "Final review", kind: "review", instruction: "Synthetic final review.", outputs: ["reviews/final-review-{attempt}.md"], completion: ["report"], maxRevisions: 3, on: { pass: "$complete", revise: "merge" } },
+  ],
+});
+
+test("built-in blog-v3 is gone: new runs are refused with a pointer to the shared definition", async () => {
   const f = await fixture();
   try {
-    const snapshot = builtinDefinition("blog-v3");
-    assert.deepEqual(
-      snapshot.definition.steps.map((s) => [s.id, s.kind, s.on]),
-      [
-        ["prepare", "task", { done: "long_draft" }],
-        ["long_draft", "task", { done: "image_review" }],
-        ["image_review", "review", { pass: "text_review", revise: "long_draft" }],
-        ["text_review", "review", { pass: "layout", revise: "long_draft" }],
-        ["layout", "task", { done: "recall_prep" }],
-        ["recall_prep", "task", { done: "recall" }],
-        ["recall", "input", { done: "merge" }],
-        ["merge", "task", { done: "prune" }],
-        ["prune", "review", { pass: "final_image_review", revise: "merge" }],
-        ["final_image_review", "review", { pass: "final_text_review", revise: "merge" }],
-        ["final_text_review", "review", { pass: "final_layout", revise: "merge" }],
-        ["final_layout", "task", { done: "visual_review" }],
-        ["visual_review", "review", { pass: "$complete", revise: "final_layout" }],
-      ],
-    );
-    for (const step of snapshot.definition.steps.filter((s) => s.kind === "review"))
-      assert.ok(step.outputs.every((o) => o.includes("{attempt}")), step.id);
-    // Six reviews each carry their own revise budget instead of sharing the run-wide one.
-    assert.deepEqual(
-      snapshot.definition.steps.filter((s) => s.kind === "review").map((s) => [s.id, s.maxRevisions]),
-      [["image_review", 3], ["text_review", 3], ["prune", 6], ["final_image_review", 3], ["final_text_review", 3], ["visual_review", 4]],
-    );
-    // v3 reuses the blog review and layout contracts word for word.
-    const blog = builtinDefinition("blog").definition.steps;
-    const v3 = snapshot.definition.steps;
-    const instruction = (steps: typeof v3, id: string) => steps.find((s) => s.id === id)!.instruction;
-    // The shared part of each blog step: everything before its step-specific tail.
-    const shared = (id: string, tail?: string) => {
-      const text = instruction(blog, id);
-      return tail ? text.slice(0, text.indexOf(tail)).trimEnd() : text;
-    };
-    for (const [from, tail, targets] of [
-      ["image_review", "공개용 사본은 layout에서", ["image_review", "final_image_review"]],
-      ["text_review", undefined, ["text_review", "final_text_review"]],
-      ["layout", undefined, ["layout", "final_layout"]],
-      ["visual_review", "대상 파일은 고치지 않는다", ["visual_review"]],
-    ] as const) {
-      const part = shared(from, tail);
-      assert.ok(part.length > 100, from);
-      for (const to of targets) assert.ok(instruction(v3, to).includes(part), `${from} → ${to}`);
-    }
-    assert.match(instruction(v3, "visual_review"), /360~430px/);
-    const submit = (run: WorkflowRun, outcome: "done" | "pass" | "revise") =>
-      f.runtime.submit({
-        runId: run.runId,
-        taskId: run.task!.taskId,
-        outcome,
-        summary: "synthetic",
-        evidence: run.task!.step!.outputs,
-      });
-    const report = async (run: WorkflowRun) => {
-      for (const file of run.task!.step!.outputs) await f.put(file, `${run.stepId} report`);
-    };
-    let run: WorkflowRun = await f.runtime.create({
-      ...f.input,
-      builtinDefinition: "blog-v3",
-      skipCompleted: false,
-      maxRevisions: 5,
-    });
-    assert.equal(run.definition!.file, "builtin:blog-v3");
-    assert.equal(run.stepId, "prepare");
-    // Prepare asks nothing: the only output is the scene list.
-    assert.deepEqual(run.task!.step!.outputs, ["evidence/media-scenes.json"]);
-    await f.put("media/s1.png", "png-1");
-    await f.put("media/s2.png", "png-2");
-    await f.put("evidence/media-scenes.json", twoScenes);
-    run = await submit(run, "done");
-    assert.equal(run.stepId, "long_draft");
-    // The long draft is the article itself, with every scene decided.
-    assert.deepEqual(run.task!.step!.outputs, ["article.markup.md", "story-layout.md", "evidence/story-media-plan.json"]);
-    await f.put("article.markup.md", "long draft [추정]");
-    await f.put("story-layout.md", "layout notes");
-    await f.put("evidence/story-media-plan.json", planFor(["s1"]));
-    await assert.rejects(submit(run, "done"), /MEDIA_PLAN_COVERAGE/);
-    await f.put("evidence/story-media-plan.json", planFor(["s1", "s2"]));
-    run = await submit(run, "done");
-    assert.equal(run.stepId, "image_review");
-    await report(run);
-    run = await submit(run, "pass");
-    assert.equal(run.stepId, "text_review");
-    // Style and emphasis findings go back to the long draft, before any form exists.
-    await report(run);
-    run = await submit(run, "revise");
-    assert.equal(run.stepId, "long_draft");
-    await f.put("article.markup.md", "polished long draft [추정]");
-    run = await submit(run, "done");
-    assert.equal(run.stepId, "image_review");
-    await report(run);
-    run = await submit(run, "pass");
-    await report(run);
-    run = await submit(run, "pass");
-    assert.equal(run.stepId, "layout");
-    await mkdir(path.join(f.workspace, "publishing"));
-    await report(run);
-    run = await submit(run, "done");
-    assert.equal(run.stepId, "recall_prep");
-    assert.deepEqual(run.task!.step!.outputs, ["drafts/long.markup.md", "recall-form.json"]);
-    await mkdir(path.join(f.workspace, "drafts"));
-    await f.put("drafts/long.markup.md", "polished long draft [추정]");
-    await f.put("recall-form.json", {
-      ...syntheticForm,
-      questions: [
-        { id: "sec-1", section: "S1", prompt: "Remember", help: "polished long draft [추정]", required: false, images: [{ path: "media/s1.png", caption: "s1" }] },
-      ],
-    });
-    run = await submit(run, "done");
-    assert.equal(run.stepId, "recall");
-    run = await f.runtime.saveExperience({
-      runId: run.runId,
-      taskId: run.task!.taskId,
-      expectedRevision: run.experience!.revision,
-      answers: [{ questionId: "sec-1", status: "answered", text: "what I remember" }],
-      submit: true,
-    });
-    run = await f.runtime.get({ runId: run.runId });
-    assert.equal(run.stepId, "merge");
-    await f.put("article.markup.md", "merged");
-    await f.put("reviews/merge-log.md", "merge log");
-    run = await submit(run, "done");
-    assert.equal(run.stepId, "prune");
-    // Each prune pass writes a fresh report ({attempt} is the run's record sequence).
-    const firstPrune = run.task!.step!.outputs[0];
-    assert.match(firstPrune, /^reviews\/prune-\d+\.md$/);
-    await f.put(firstPrune, "cut these branches");
-    run = await submit(run, "revise");
-    assert.equal(run.stepId, "merge");
-    run = await submit(run, "done");
-    assert.equal(run.stepId, "prune");
-    const secondPrune = run.task!.step!.outputs[0];
-    assert.notEqual(secondPrune, firstPrune);
-    await f.put(secondPrune, "only the trunk is left");
-    run = await submit(run, "pass");
-    // The merged text and photos get the image and text reviews again.
-    assert.equal(run.stepId, "final_image_review");
-    assert.match(run.task!.step!.outputs[0], /^reviews\/final-image-review-\d+\.md$/);
-    await report(run);
-    run = await submit(run, "pass");
-    assert.equal(run.stepId, "final_text_review");
-    await report(run);
-    run = await submit(run, "revise");
-    assert.equal(run.stepId, "merge");
-    await f.put("article.markup.md", "merged and restyled");
-    run = await submit(run, "done");
-    assert.equal(run.stepId, "prune");
-    await report(run);
-    run = await submit(run, "pass");
-    await report(run);
-    run = await submit(run, "pass");
-    await report(run);
-    run = await submit(run, "pass");
-    assert.equal(run.stepId, "final_layout");
-    await report(run);
-    run = await submit(run, "done");
-    assert.equal(run.stepId, "visual_review");
-    await report(run);
-    run = await submit(run, "revise");
-    assert.equal(run.stepId, "final_layout");
-    run = await submit(run, "done");
-    await report(run);
-    run = await submit(run, "pass");
-    assert.equal(run.status, "ready");
-    // The form was opened once: no revision reached recall again.
-    assert.equal(run.history.filter((h) => h.stepId === "recall").length, 1);
+    for (const call of [
+      () => f.runtime.create({ ...f.input, builtinDefinition: "blog-v3" }),
+      () => f.runtime.validateDefinition({ workspace: f.workspace, builtinDefinition: "blog-v3" }),
+    ])
+      await assert.rejects(call(), /is retired: use sharedDefinition/);
+    assert.throws(() => builtinDefinition("blog-v3" as never));
   } finally {
     await f.runtime.close();
   }
 });
 
-// Blog v3: each review carries its own revision budget, so the run-wide maxRevisions does not
-// cap the prune loop, and a new run re-runs the reviews even when earlier outputs validate.
-test("a blog-v3 prune loop spends its own revision budget and a new run starts at the first review", async () => {
+test("sharedDefinition finds workflows/<name>.yaml in the nearest ancestor and its sibling guide", async () => {
   const f = await fixture();
   try {
+    await assert.rejects(
+      f.runtime.create({ ...f.input, builtinDefinition: undefined, sharedDefinition: "blog-v3" }),
+      /SHARED_DEFINITION: no workflows\/blog-v3.yaml/,
+    );
+    const file = path.join(f.root, "workflows", "blog-v3.yaml");
+    // The file must define the id it is chosen by.
+    await writeFile(file, sharedV3.replace("id: blog-v3", "id: other"));
+    await assert.rejects(
+      f.runtime.validateDefinition({ workspace: f.workspace, sharedDefinition: "blog-v3" }),
+      /defines other, not blog-v3/,
+    );
+    await writeFile(file, sharedV3);
+    await assert.rejects(
+      f.runtime.validateDefinition({ workspace: f.workspace, sharedDefinition: "blog-v3", definitionFile: file }),
+      /exactly one/,
+    );
+    const real = await realpath(file);
+    let validated = await f.runtime.validateDefinition({ workspace: f.workspace, sharedDefinition: "blog-v3" });
+    assert.equal(await realpath(validated.file), real);
+    assert.equal(validated.guide, undefined);
+    await writeFile(
+      path.join(f.root, "workflows", "blog-v3.guides.yaml"),
+      guide({ prepare: { instruction: "Synthetic local v3 rule." } }, { definition: "blog-v3" }),
+    );
+    validated = await f.runtime.validateDefinition({ workspace: f.workspace, sharedDefinition: "blog-v3" });
+    assert.ok(validated.guide?.file.endsWith("blog-v3.guides.yaml"));
+    const run = await f.runtime.create({ ...f.input, builtinDefinition: undefined, sharedDefinition: "blog-v3" });
+    // Stored like a definitionFile run: the found path, its text and the guide beside it.
+    assert.equal(await realpath(run.definitionFile!), real);
+    assert.equal(run.definition!.file, run.definitionFile);
+    assert.equal(run.definition!.definition.id, "blog-v3");
+    assert.equal(run.builtinDefinition, undefined);
+    assert.ok(run.guideFile?.endsWith("blog-v3.guides.yaml"));
+    assert.match(run.task!.instruction, /Synthetic local v3 rule\./);
+  } finally {
+    await f.runtime.close();
+  }
+});
+
+test("a review before the input step may revise back, and each review spends its own budget", async () => {
+  const f = await fixture();
+  try {
+    await writeFile(path.join(f.root, "workflows", "blog-v3.yaml"), sharedV3);
     const submit = (run: WorkflowRun, outcome: "done" | "pass" | "revise") =>
       f.runtime.submit({
         runId: run.runId,
@@ -894,82 +789,58 @@ test("a blog-v3 prune loop spends its own revision budget and a new run starts a
         summary: "synthetic",
         evidence: run.task!.step!.outputs,
       });
-    await f.put("media/s1.png", "png-1");
-    await f.put("media/s2.png", "png-2");
-    await f.put("evidence/media-scenes.json", twoScenes);
+    const report = async (run: WorkflowRun, text: string) => {
+      for (const out of run.task!.step!.outputs) await f.put(out, text);
+    };
     let run: WorkflowRun = await f.runtime.create({
       ...f.input,
-      builtinDefinition: "blog-v3",
-      maxRevisions: 2,
+      builtinDefinition: undefined,
+      sharedDefinition: "blog-v3",
+      maxRevisions: 1,
       skipCompleted: false,
     });
+    await f.put("notes.md", "notes");
     run = await submit(run, "done");
-    assert.equal(run.stepId, "long_draft");
-    await f.put("article.markup.md", "long draft [추정]");
-    await f.put("story-layout.md", "layout notes");
-    await f.put("evidence/story-media-plan.json", planFor(["s1", "s2"]));
+    assert.equal(run.stepId, "draft_review");
+    // The form has not been opened yet, so the review may send the draft back.
+    await report(run, "fix the draft");
+    run = await submit(run, "revise");
+    assert.equal(run.stepId, "prepare");
     run = await submit(run, "done");
-    assert.equal(run.stepId, "image_review");
-    await mkdir(path.join(f.workspace, "reviews"), { recursive: true });
-    for (const file of run.task!.step!.outputs) await f.put(file, "image review");
+    await report(run, "draft ok");
+    await f.put("recall-form.json", syntheticForm);
     run = await submit(run, "pass");
-    assert.equal(run.stepId, "text_review");
-    for (const file of run.task!.step!.outputs) await f.put(file, "text review");
-    run = await submit(run, "pass");
-    assert.equal(run.stepId, "layout");
-    await mkdir(path.join(f.workspace, "publishing"));
-    for (const file of run.task!.step!.outputs) await f.put(file, "<html></html>");
-    run = await submit(run, "done");
-    assert.equal(run.stepId, "recall_prep");
-    await mkdir(path.join(f.workspace, "drafts"));
-    await f.put("drafts/long.markup.md", "long draft [추정]");
-    await f.put("recall-form.json", {
-      ...syntheticForm,
-      questions: [
-        { id: "sec-1", section: "S1", prompt: "Remember", help: "long draft", required: false, images: [{ path: "media/s1.png", caption: "s1" }] },
-      ],
-    });
-    run = await submit(run, "done");
     assert.equal(run.stepId, "recall");
     run = await f.runtime.saveExperience({
       runId: run.runId,
       taskId: run.task!.taskId,
       expectedRevision: run.experience!.revision,
-      answers: [{ questionId: "sec-1", status: "answered", text: "what I remember" }],
+      answers: [{ questionId: "q1", status: "answered", text: "what I remember" }],
       submit: true,
     });
     run = await f.runtime.get({ runId: run.runId });
     assert.equal(run.stepId, "merge");
-    await f.put("article.markup.md", "merged");
-    await f.put("story-layout.md", "layout notes");
-    await f.put("reviews/merge-log.md", "merge log");
-    // prune declares maxRevisions: 6, so six reverses are accepted although the run allows 2.
-    for (const round of [1, 2, 3, 4, 5, 6]) {
+    await f.put("merged.md", "merged");
+    // final_review declares maxRevisions: 3, so three reverses pass although the run allows 1.
+    for (const round of [1, 2, 3]) {
       run = await submit(run, "done");
-      assert.equal(run.stepId, "prune");
-      await f.put(run.task!.step!.outputs[0], `cut these branches ${round}`);
+      assert.equal(run.stepId, "final_review");
+      await report(run, `cut ${round}`);
       run = await submit(run, "revise");
       assert.equal(run.stepId, "merge");
-      assert.equal(run.revisions, round);
       assert.equal(run.status, "waiting");
     }
-    // The seventh reverse spends the step's own budget, not the run's.
     run = await submit(run, "done");
-    assert.equal(run.stepId, "prune");
-    await f.put(run.task!.step!.outputs[0], "cut these branches 7");
+    await report(run, "cut 4");
     run = await submit(run, "revise");
     assert.equal(run.status, "blocked");
-    assert.equal(run.revisions, 7);
-    assert.match(run.blockedReason ?? "", /prune 단계의 수정 루프 한도\(6회\)/);
-    // A new run skips the task steps whose outputs validate but never a review, so it stops at
-    // image_review rather than continuing at merge or prune.
-    const next: WorkflowRun = await f.runtime.create({ ...f.input, builtinDefinition: "blog-v3" });
-    assert.equal(next.stepId, "image_review");
-    assert.equal(next.revisions, 0);
-    assert.deepEqual(
-      next.history.map((record) => [record.stepId, record.outcome]),
-      [["prepare", "skipped"], ["long_draft", "skipped"]],
-    );
+    assert.match(run.blockedReason ?? "", /final_review 단계의 수정 루프 한도\(3회\)/);
+    // The form was opened once: no revision reached recall again.
+    assert.equal(run.history.filter((h) => h.stepId === "recall").length, 1);
+    // A new run skips the task whose outputs validate but never a review.
+    const next = await f.runtime.create({ ...f.input, builtinDefinition: undefined, sharedDefinition: "blog-v3" });
+    assert.equal(next.stepId, "draft_review");
+    assert.deepEqual(next.history.map((h) => [h.stepId, h.outcome]), [["prepare", "skipped"]]);
   } finally {
     await f.runtime.close();
   }

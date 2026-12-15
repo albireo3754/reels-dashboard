@@ -22,7 +22,7 @@ test("a finished run is visible on both dashboard cards even when the manual sta
       }));
       store.recordRun({
         runId: "synthetic-review", title: "테스트 원고", workspace: profile,
-        definition: "builtin:blog-v3", definitionTitle: "블로그 v3", stage: "visual_review",
+        definition: "/synthetic/workflows/blog-v3.yaml", definitionId: "blog-v3", definitionTitle: "블로그 v3", stage: "visual_review",
         stepId: "visual_review", stepTitle: "최종 화면 검토", status: "ready",
         waitingOn: null, blockedReason: null,
       }, { projectId: "synthetic-post", channel: "blog" });

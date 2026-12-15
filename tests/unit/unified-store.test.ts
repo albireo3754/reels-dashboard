@@ -9,7 +9,7 @@ import type { Dashboard, Project } from "../../src/shared/contracts";
 import { LocalStore } from "../../src/shared/lib/storage";
 import { closeProfileStores, profileStore, storeFileOf, UnifiedStore } from "../../src/shared/lib/store/unified-store";
 import { sqlite } from "../../src/shared/lib/store/sqlite";
-import { projectProgress, runFactsOf } from "../../src/shared/project-progress";
+import { finishedBlogProjects, projectProgress, runFactsOf } from "../../src/shared/project-progress";
 import type { WorkflowRun } from "../../src/shared/workflow";
 import { WorkflowRuntime } from "../../src/app/workflow/runtime";
 import { ProjectRegistry } from "../../src/app/workflow/project-registry";
@@ -137,7 +137,7 @@ test("store keeps cards, their order and publications exactly; outputs follow pu
   }
 });
 
-/** A blog-v3-like run waiting at its recall input step. */
+/** A run of the retired built-in blog-v3, waiting at its recall input step: old runs stay readable from their snapshot. */
 function syntheticRun(runId: string, stepId = "recall"): WorkflowRun {
   const steps = [
     { id: "long_draft", title: "긴 초안", kind: "task" },
@@ -148,7 +148,7 @@ function syntheticRun(runId: string, stepId = "recall"): WorkflowRun {
     runId,
     title: "Synthetic recall post",
     builtinDefinition: "blog-v3",
-    definition: { file: "builtin:blog-v3", sha256: "0", source: "", definition: { title: "블로그 v3 · 긴 초안 전 공정", entry: "long_draft", steps } } as never,
+    definition: { file: "builtin:blog-v3", sha256: "0", source: "", definition: { id: "blog-v3", title: "블로그 v3 · 긴 초안 전 공정", entry: "long_draft", steps } } as never,
     stepId,
     workspace: "/synthetic/workspace",
     instructions: "x",
@@ -187,6 +187,39 @@ test("a run waiting at recall shows on its card, and the card itself is not rewr
     // An unchanged run is not rewritten, so updatedAt means the run moved.
     store.recordRun(runFactsOf(syntheticRun("current")), { projectId: "post", channel: "blog" }, "2026-11-27T00:00:00.000Z");
     assert.equal(store.run("current")!.updatedAt, "2026-11-26T00:00:00.000Z");
+  } finally {
+    closeProfileStores();
+    store.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("a finished run counts as a finished blog by its definition id; a v2 file gets the id column", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
+  const file = storeFileOf(root);
+  let store = UnifiedStore.open(file, { create: true });
+  try {
+    store.transaction(() => store.writeDashboard({ schemaVersion: 1, updatedAt: "2026-11-20T00:00:00.000Z", projects: [card("old"), card("shared"), card("other")] }));
+    const ready = (runId: string) => ({ ...runFactsOf(syntheticRun(runId)), status: "ready" as const, waitingOn: null });
+    // An old run of the retired built-in, and a run of the shared definition file.
+    store.recordRun(ready("old-v3"), { projectId: "old", channel: "blog" });
+    store.recordRun({ ...ready("file-v3"), definition: "/synthetic/workflows/blog-v3.yaml" }, { projectId: "shared", channel: "blog" });
+    store.recordRun({ ...ready("other"), definition: "/synthetic/workflows/notes.yaml", definitionId: "notes" }, { projectId: "other", channel: "blog" });
+    assert.deepEqual([store.run("old-v3")!.definitionId, store.run("file-v3")!.definitionId], ["blog-v3", "blog-v3"]);
+    assert.deepEqual([...finishedBlogProjects(store.runs())].sort(), ["old", "shared"]);
+    store.close();
+    // A file written by the previous schema: the built-in rows get their id when it is opened.
+    const db = new (sqlite().DatabaseSync)(file);
+    db.exec("ALTER TABLE workflow_runs DROP COLUMN definition_id; PRAGMA user_version = 2;");
+    db.close();
+    store = UnifiedStore.open(file);
+    assert.deepEqual(
+      ["old-v3", "file-v3"].map((id) => store.run(id)!.definitionId),
+      ["blog-v3", null],
+      "the runtime fills file runs when it opens and rewrites every record",
+    );
+    store.recordRun(runFactsOf({ ...syntheticRun("file-v3"), status: "ready", task: null }), { channel: "blog" });
+    assert.equal(store.run("file-v3")!.definitionId, "blog-v3");
   } finally {
     closeProfileStores();
     store.close();

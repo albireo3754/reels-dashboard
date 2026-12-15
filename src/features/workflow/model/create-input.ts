@@ -4,10 +4,13 @@ export function createRunInput(
   {
     usesDefinition,
     builtinDefinition,
+    sharedDefinition = "",
     definitionFile,
   }: {
     usesDefinition: boolean;
     builtinDefinition: string;
+    /** A shared definition by name (`<ancestor>/workflows/<name>.yaml`), found by the server. */
+    sharedDefinition?: string;
     definitionFile: string;
   },
 ) {
@@ -23,7 +26,11 @@ export function createRunInput(
     collectExperience: !usesDefinition && form.get("experience") === "on",
     ...(usesDefinition
       ? {
-          ...(builtinDefinition ? { builtinDefinition } : { definitionFile }),
+          ...(builtinDefinition
+            ? { builtinDefinition }
+            : sharedDefinition
+              ? { sharedDefinition }
+              : { definitionFile }),
           ...(form.get("guideFile")
             ? { guideFile: form.get("guideFile") }
             : {}),
