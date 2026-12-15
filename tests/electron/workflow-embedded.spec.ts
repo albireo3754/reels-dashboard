@@ -28,8 +28,7 @@ test("desktop embeds the workflow server and releases it on quit", async () => {
     });
     expect(capability.server.actions).toContain("suggest-inline");
     expect((await page.evaluate(() => window.reels!.workflow!.request("list"))).runs).toEqual([]);
-    await page.getByRole("button", { name: "워크플로", exact: true }).click();
-    await expect(page.getByRole("button", { name: "새 워크플로", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "대시보드", exact: true })).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
 
     await closeApp(app);
@@ -77,7 +76,7 @@ test("an outdated server on the workflow port is reported, not reused or replace
       url: `http://127.0.0.1:${port}`,
       message: STALE_WORKFLOW_SERVER_MESSAGE,
     });
-    await page.getByRole("button", { name: "워크플로", exact: true }).click();
+    // The app shell shows it on every screen (the blog tab and the cards depend on the server).
     await expect(page.getByRole("alert").filter({ hasText: STALE_WORKFLOW_SERVER_MESSAGE })).toBeVisible();
     // Requests for actions the old server lacks surface the same guidance.
     await expect(

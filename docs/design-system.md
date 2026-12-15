@@ -215,5 +215,5 @@ React: `<Toolbar divided>…<Spacer />…</Toolbar>`.
   - 검증: typecheck·FSD 통과, 단위 472개(통과 468·건너뜀 4), 웹 Playwright 155개 전부 통과(`canonical-sdk` 제외), Electron 88개 중 통과 72·실패 2·건너뜀 14(옵트인). 실패 2개와 import 단계에서 실패하는 Electron spec 4개(`input-form-window`, `workflow-embedded`, `workflow-experience`, `workflow-sdk`)는 리팩토링 전부터 있던 실패다. 1440×900 Electron 화면 30장을 캡처해 리팩토링 전 화면과 비교했다.
 - 2026-11-12 main 머지: `7c7b930`이 추가한 표지 계정 서명과 클립 업로드 묶음을 이 기준으로 옮겼다. 서명은 설정의 무테 섹션(형식 안내는 입력 `title`, 저장은 secondary 버튼, 결과는 `StatusText`)이고, 클립 업로드 묶음은 카드의 hover 보조 동작(`.project-actions`) 버튼이 여는 공용 `Dialog`(주 버튼은 footer 하나)다.
 - 남은 일
-  - 워크플로 화면(`workflow.css`, `WorkflowPanel`)은 다른 작업이 진행 중이라 적용하지 않았다. 테두리 버튼형 탭, 설명 문단, 테두리 카드, 큰 라운드가 남아 있다.
+  - 워크플로 화면(`workflow.css`, `WorkflowPanel`)은 2026-12-16에 없앴다. 남은 입력폼 페이지(`features/input-forms/ui/input-forms.css`)에는 아직 이 기준을 적용하지 않았다.
   - `@opentelemetry` 로드 시 `createContextKey` TypeError로 `src/app/workflow/server`를 import하는 spec(`tests/web/canonical-sdk.spec.ts`, `tests/electron/markup-editor.spec.ts:132`, 위 Electron 4개)이 실패한다. `tests/electron/desktop.spec.ts:20`은 preload에 추가된 `devBuild`·`icloud` 키를 기대 목록에 반영하지 않아 실패한다. 둘 다 UI 리팩토링과 무관하다.

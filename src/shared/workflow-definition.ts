@@ -59,19 +59,12 @@ export type BuiltinDefinitionName = z.infer<typeof builtinDefinitionName>;
 export type StoredBuiltinDefinitionName =
   | BuiltinDefinitionName
   | (typeof retiredBuiltinDefinitionNames)[number];
-export const builtinDefinitionLabels: Record<BuiltinDefinitionName, string> = {
-  blog: "블로그 · 촬영분에서 미리보기까지",
-};
 /**
  * A shared definition by name: `<name>.yaml` in the `workflows/` folder of the nearest
  * workspace ancestor that has one (the same folders `definitionFile` may name). Its `id`
  * must equal the name. The content workspace owns the flow; the app only runs it.
  */
 export const sharedDefinitionName = stepIdSchema;
-/** Shared definitions the new-workflow form offers by name. */
-export const sharedDefinitionLabels: Record<string, string> = {
-  "blog-v3": "블로그 v3 · 작업 폴더 상위 workflows/blog-v3.yaml",
-};
 /** Definition ids whose finished (`ready`) runs are finished blog posts. */
 export const finishedBlogDefinitionIds: readonly string[] = ["blog", "blog-v3"];
 /**

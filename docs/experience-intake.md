@@ -2,7 +2,7 @@
 
 대시보드 실행과 Codex 세션이 같은 폼을 사용하는 공통 계약은 [공통 입력폼 서비스](shared-input-forms.md)를 따른다. 이 문서는 대시보드 실행 단계의 연결을 설명한다.
 
-새 워크플로 화면에서 **자료 준비 후 내 경험을 한 폼으로 받기**를 선택하면 `근거 준비 → 내 경험 채우기 → 답변 요청 분류 → 추가 작업 → 초안 작성 → 문안 검토 → 화면 구성 → 화면 검토`로 진행한다. 체크는 기본 선택이다. CLI/MCP에서 만들 때는 `collectExperience: true`를 넣는다. 경험 수집이 필요 없는 기존 작업은 원래 흐름을 유지한다.
+CLI/MCP로 `collectExperience: true`를 넣어 만들면 `근거 준비 → 내 경험 채우기 → 답변 요청 분류 → 추가 작업 → 초안 작성 → 문안 검토 → 화면 구성 → 화면 검토`로 진행한다. (앱의 새 워크플로 화면은 2026-12-16에 없앴다.) 경험 수집이 필요 없는 기존 작업은 원래 흐름을 유지한다.
 
 사진 기반 글은 **근거 준비에서 전체 관련 장면 목록을 만들고, 초안 작성의 첫 작업으로 사진 선택·묶음·순서를 결정한 뒤 문장을 쓴다.** `media-scenes.json`과 `story-media-plan.json`으로 그 결정을 리뷰·화면 구성까지 전달한다. 경험 폼 사용 여부와 별개이며 기존 작업을 되감지 않는다. [사진 구성 계약과 검증 범위](photo-first-drafting.md).
 
@@ -39,7 +39,7 @@
 
 CLI: `npm run workflow -- experience-save /path/to/answers.json`. MCP: `reels_workflow_experience-save`. 입력은 `{runId, taskId, expectedRevision, answers:[{questionId,status:"answered|unknown|omit",text}], submit:false|true}`다. `get`으로 현재 질문·revision·답변을 읽는다. `experience-media`는 등록된 질문 ID/사진 인덱스만 받아 미리보기 data URL을 반환한다. 기존 Desktop preload와 HTTP/CLI/MCP가 같은 저장소를 사용한다. 외부 폼 서비스, 외부 공유, 게시 기능은 추가하지 않는다.
 
-직접 열기: `http://127.0.0.1:4318/?workflow=1&run=<runId>`. 이 주소는 이 Mac에서 사용한다.
+직접 열기: `http://127.0.0.1:4318/?form=<formId>`(실행의 `experience.formId`). `reels_open_input_form`이 같은 페이지를 앱 창으로 연다. 이 주소는 이 Mac에서 사용한다.
 
 SDK는 기존 읽기 전용 계약을 따른다. 제공된 조사/사진 근거로 질문 후보를 반환하고 호스트가 저장한다. Photos 내보내기·레퍼런스 URL 추출처럼 로컬 쓰기가 필요한 준비는 Dashboard MCP를 사용하는 제작 세션이 맡는다. 자료가 없으면 준비 완료로 제출하지 않는다.
 

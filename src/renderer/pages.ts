@@ -7,7 +7,6 @@ export type Tab =
   | "library"
   | "editor"
   | "cards"
-  | "workflow"
   | "logs"
   | "blog"
   | "transfers"
@@ -50,11 +49,6 @@ export const pages: Record<Tab, Page> = {
     label: "블로그",
     title: "원고와 사진을 함께 살펴봐요",
     description: "원고와 사진의 순서를 정하고 미리 확인해요.",
-  },
-  workflow: {
-    label: "워크플로",
-    title: "작업을 이어가고, 검토를 쌓아요",
-    description: "세션에서 수행하는 제작 작업의 순서와 검토 이력을 관리해요.",
   },
   transfers: {
     label: "내보내기",

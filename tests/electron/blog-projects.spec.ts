@@ -15,7 +15,7 @@ test('긴 진행 요약은 열기 버튼과 겹치지 않고 상태 칸 안에�
     await app.evaluate(({ipcMain},summary)=>{
       ipcMain.removeHandler('reels:blog:canonicalProjects');
       ipcMain.handle('reels:blog:canonicalProjects',()=>[{id:'sample',title:'테스트 원고',published:false,
-        progress:{summary,runId:'sample-run',link:'/?workflow=1&run=sample-run'}}]);
+        progress:{summary,runId:'sample-run'}}]);
     },summary);
     await main.setViewportSize({width:1100,height:700});
     await main.getByRole('button',{name:'블로그',exact:true}).click();

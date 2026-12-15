@@ -22,7 +22,7 @@ export interface CanonicalBlogProject {id:string;title:string;published:boolean;
   /** false: a blog project without a linked manuscript yet; the editor cannot open it. */
   manuscript?:false;
   /** The card's latest workflow run, derived from the unified store. */
-  progress?:{summary:string;runId:string;link:string}}
+  progress?:{summary:string;runId:string}}
 export interface BlogBridge {
   canonicalProjects?():Promise<CanonicalBlogProject[]>;
   /** Cards with a blog-markup manuscript that are left out of the list, and why. */

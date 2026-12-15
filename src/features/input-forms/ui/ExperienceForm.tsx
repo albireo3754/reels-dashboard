@@ -283,7 +283,7 @@ export function ExperienceForm({
         );
       })}
       {error && (
-        <p role="alert" className="workflow-error">
+        <p role="alert" className="input-form-error">
           {error}
         </p>
       )}

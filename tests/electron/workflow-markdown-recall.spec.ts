@@ -118,10 +118,14 @@ steps:
     const current = await page.evaluate((runId) => window.reels!.workflow!.request("get", { runId }), run.runId);
     expect(current.task.taskId).toBe(run.task.taskId);
     expect(current.stepId).toBe("recall");
-    await page.getByRole("button", { name: "워크플로", exact: true }).click();
-    await page.getByRole("complementary", { name: "워크플로 목록" }).getByRole("button", { name: /Synthetic recall/ }).click();
-    await expect(page.getByRole("textbox", { name: "기억 메모" })).toHaveValue(note);
-    await page.getByRole("button", { name: "블로그", exact: true }).click();
+    // The card's 「기억 메모 열기」 opens the same run's workbench in the blog tab.
+    await page.getByRole("button", { name: "메모 목록", exact: true }).click();
+    await expect(board).toHaveCount(0);
+    await page.getByRole("button", { name: "대시보드", exact: true }).click();
+    const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Synthetic recall", exact: true }) });
+    await card.getByRole("button", { name: "기억 메모 열기" }).click();
+    await expect(board.getByRole("heading", { name: "Actual draft" })).toBeVisible();
+    await expect(board.getByRole("textbox", { name: "기억 메모" })).toHaveValue(note);
 
     client = new Client({ name: "blog-v3-recall-qa", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL("/workflow/mcp", mcpUrl(profile))));
