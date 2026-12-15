@@ -6,6 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv, promisify } from "node:util";
+import { createAnthropicClient, createOpenAIClient } from "../../../src/shared/lib/llm-sdk.js";
 import { acquireLock } from "./lock.js";
 import { BudgetExceededError, ConfigError, NeedsHumanError, ProviderError, UsageError } from "./errors.js";
 import { MEDIA_FALLBACK_DIRS, resolveFfmpeg, resolveFfprobe } from "./media.js";
@@ -205,15 +206,26 @@ export async function apiIntake(file: string, live: boolean, options: Options = 
       const key = await reserve(root, "openai", Math.ceil(audio.seconds / 60) * .006, now(), env);
       if (!key) throw new BudgetExceededError("OpenAI 공식 API 키 확인이 필요합니다.");
       await start("asr");
-      const form = new FormData();
-      form.set("file", new Blob([audio.bytes], { type: "audio/mp4" }), "recording.m4a");
-      form.set("model", "gpt-transcribe");
-      form.append("languages[]", "ko");
-      form.set("response_format", "json");
-      const received = await request(fetcher, "https://api.openai.com/v1/audio/transcriptions", { Authorization: "Bearer " + key }, form);
-      if (typeof received.value?.text !== "string") throw new ProviderError("전사 텍스트를 확인할 수 없습니다.");
-      await atomic(rawFile, received.raw);
-      raw = received.value;
+      const client = createOpenAIClient({ apiKey: key, fetch: fetcher, timeoutMs: 120_000 });
+      const upload = new File([audio.bytes], "recording.m4a", { type: "audio/mp4" });
+      let rawText: string;
+      let parsedRaw: any;
+      try {
+        const res = await client.audio.transcriptions.create({
+          file: upload,
+          model: "gpt-transcribe",
+          languages: ["ko"],
+          response_format: "json",
+        } as any).asResponse();
+        rawText = await res.text();
+        parsedRaw = JSON.parse(rawText);
+      } catch (e) {
+        if (e instanceof SyntaxError) throw new ProviderError("API 응답을 확인할 수 없습니다.");
+        throw new ProviderError("API 응답을 확인할 수 없습니다.");
+      }
+      if (typeof parsedRaw?.text !== "string") throw new ProviderError("전사 텍스트를 확인할 수 없습니다.");
+      await atomic(rawFile, rawText);
+      raw = parsedRaw;
     }
     if (typeof raw.text !== "string" || !raw.text.trim() || raw.text.length > MAX_TEXT)
       throw new NeedsHumanError("전사 원문을 저장했습니다. 비어 있거나 검수 길이 제한(48,000자)을 넘었습니다.");
@@ -226,16 +238,23 @@ export async function apiIntake(file: string, live: boolean, options: Options = 
       const key = await reserve(root, provider, estimated, now(), env);
       if (!key) continue;
       await start("review-" + provider);
-      const params = provider === "openai"
-        ? { model: model.model, instructions: REVIEW, input, text: { format: REVIEW_FORMAT }, max_output_tokens: MAX_OUTPUT, store: false }
-        : { model: model.model, system: REVIEW, messages: [{ role: "user", content: input }], max_tokens: MAX_OUTPUT };
       let flags: ReturnType<typeof reviewFlags>;
       try {
-        const response = await request(fetcher, model.base + (provider === "openai" ? "/v1/responses" : "/v1/messages"),
-          provider === "openai" ? { Authorization: "Bearer " + key, "Content-Type": "application/json" }
-            : { "x-api-key": key, "anthropic-version": "2023-06-01", "Content-Type": "application/json" },
-          JSON.stringify(params));
-        const result = response.value;
+        const result: any = provider === "openai"
+          ? await createOpenAIClient({ apiKey: key, fetch: fetcher, timeoutMs: 120_000 }).responses.create({
+              model: model.model,
+              instructions: REVIEW,
+              input,
+              text: { format: REVIEW_FORMAT as any },
+              max_output_tokens: MAX_OUTPUT,
+              store: false,
+            })
+          : await createAnthropicClient({ apiKey: key, fetch: fetcher, timeoutMs: 120_000 }).messages.create({
+              model: model.model,
+              system: REVIEW,
+              messages: [{ role: "user", content: input }],
+              max_tokens: MAX_OUTPUT,
+            });
         if (provider === "openai" ? result.status !== "completed" : result.stop_reason !== "end_turn") throw new Error();
         const blocks = provider === "openai" ? result.output?.filter((item: any) => item.type === "message").flatMap((item: any) => item.content)
           : result.content;

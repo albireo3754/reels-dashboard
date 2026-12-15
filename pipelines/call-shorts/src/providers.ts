@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import { createAnthropicClient, createOpenAIClient, extractSdkErrorInfo } from "../../../src/shared/lib/llm-sdk.js";
 import {
   CODEX_ENV,
   cliBinaryFor,
@@ -19,11 +20,19 @@ import type { Config } from "./config.js";
 import { ConfigError, ProviderError } from "./errors.js";
 import { renderDoodleCut } from "./doodle.js";
 
-const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
-const ANTHROPIC_VERSION = "2023-06-01";
-const OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions";
-const OPENAI_IMAGE_URL = "https://api.openai.com/v1/images/generations";
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
+
+function wrapSdkError(provider: string, error: unknown): never {
+  if (error instanceof ProviderError || error instanceof ConfigError) throw error;
+  const { status } = extractSdkErrorInfo(error);
+  if (status !== undefined) {
+    throw new ProviderError(`${provider} API 오류 HTTP ${status}: ${String((error as Error)?.message ?? "").slice(0, 600)}`);
+  }
+  if ((error as Error)?.name === "AbortError" || (error as Error)?.name === "APIConnectionTimeoutError") {
+    throw new ProviderError(`${provider} API 시간 초과`);
+  }
+  throw new ProviderError(`${provider} API 연결 실패: ${(error as Error)?.message ?? String(error)}`);
+}
 
 export interface JsonRequest {
   payload?: unknown;
@@ -95,31 +104,31 @@ export interface TextClient {
 
 export async function callAnthropic(config: Config, request: TextRequest): Promise<string> {
   if (!config.anthropicApiKey) throw new ConfigError("ANTHROPIC_API_KEY가 필요합니다 (.env).");
-  const payload: Record<string, unknown> = {
-    model: config.claudeModel,
-    max_tokens: request.maxTokens ?? 4000,
-    temperature: request.temperature ?? 0.7,
-    messages: [{ role: "user", content: request.prompt }],
-  };
-  if (request.system) payload.system = request.system;
-  if (request.schema) {
-    payload.tools = [
-      { name: "emit_json", description: "요청한 스키마의 JSON을 출력합니다.", input_schema: request.schema },
-    ];
-    payload.tool_choice = { type: "tool", name: "emit_json" };
+  const client = createAnthropicClient({ apiKey: config.anthropicApiKey, timeoutMs: 180_000 });
+  try {
+    const data = await client.messages.create({
+      model: config.claudeModel,
+      max_tokens: request.maxTokens ?? 4000,
+      temperature: request.temperature ?? 0.7,
+      messages: [{ role: "user", content: request.prompt }],
+      ...(request.system ? { system: request.system } : {}),
+      ...(request.schema
+        ? {
+            tools: [{ name: "emit_json", description: "요청한 스키마의 JSON을 출력합니다.", input_schema: request.schema as { type: "object"; [key: string]: unknown } }],
+            tool_choice: { type: "tool" as const, name: "emit_json" },
+          }
+        : {}),
+    });
+    const chunks: string[] = [];
+    for (const block of data.content ?? []) {
+      if (block.type === "text") chunks.push(String(block.text ?? ""));
+      if (block.type === "tool_use") chunks.push(JSON.stringify(block.input ?? {}));
+    }
+    if (!chunks.length) throw new ProviderError("anthropic 응답이 비었습니다.");
+    return stripFence(chunks.join("\n"));
+  } catch (error) {
+    wrapSdkError("anthropic", error);
   }
-  const data = await postJson<{ content?: Array<Record<string, unknown>> }>(ANTHROPIC_URL, {
-    payload,
-    headers: { "x-api-key": config.anthropicApiKey, "anthropic-version": ANTHROPIC_VERSION },
-    provider: "anthropic",
-  });
-  const chunks: string[] = [];
-  for (const block of data.content ?? []) {
-    if (block.type === "text") chunks.push(String(block.text ?? ""));
-    if (block.type === "tool_use") chunks.push(JSON.stringify(block.input ?? {}));
-  }
-  if (!chunks.length) throw new ProviderError("anthropic 응답이 비었습니다.");
-  return stripFence(chunks.join("\n"));
 }
 
 /**
@@ -133,33 +142,32 @@ export function omitsTemperature(model: string): boolean {
 
 export async function callOpenAI(config: Config, request: TextRequest): Promise<string> {
   if (!config.openaiApiKey) throw new ConfigError("OPENAI_API_KEY가 필요합니다 (.env).");
-  const messages: Array<{ role: string; content: string }> = [];
+  const messages: Array<{ role: "system" | "user"; content: string }> = [];
   if (request.system) messages.push({ role: "system", content: request.system });
   messages.push({ role: "user", content: request.prompt });
-  const payload: Record<string, unknown> = {
-    model: config.gptModel,
-    messages,
-    max_completion_tokens: request.maxTokens ?? 4000,
-  };
-  if (!omitsTemperature(config.gptModel)) payload.temperature = request.temperature ?? 0.4;
-  if (request.schema) {
-    payload.response_format = {
-      type: "json_schema",
-      json_schema: { name: "episode", strict: true, schema: request.schema },
-    };
+  const client = createOpenAIClient({ apiKey: config.openaiApiKey, timeoutMs: 180_000 });
+  try {
+    const data = await client.chat.completions.create({
+      model: config.gptModel,
+      messages,
+      max_completion_tokens: request.maxTokens ?? 4000,
+      ...(!omitsTemperature(config.gptModel) ? { temperature: request.temperature ?? 0.4 } : {}),
+      ...(request.schema
+        ? {
+            response_format: {
+              type: "json_schema" as const,
+              json_schema: { name: "episode", strict: true, schema: request.schema },
+            },
+          }
+        : {}),
+    });
+    const content = data.choices?.[0]?.message?.content as string | Array<{ text?: string }> | null | undefined;
+    if (content === undefined || content === null) throw new ProviderError("openai 응답 형식이 예상과 다릅니다.");
+    const text = Array.isArray(content) ? content.map((part) => part.text ?? "").join("") : content;
+    return stripFence(text);
+  } catch (error) {
+    wrapSdkError("openai", error);
   }
-  const data = await postJson<{ choices?: Array<{ message?: { content?: string | Array<{ text?: string }> } }> }>(
-    OPENAI_CHAT_URL,
-    {
-      payload,
-      headers: { Authorization: `Bearer ${config.openaiApiKey}` },
-      provider: "openai",
-    },
-  );
-  const content = data.choices?.[0]?.message?.content;
-  if (content === undefined) throw new ProviderError("openai 응답 형식이 예상과 다릅니다.");
-  const text = Array.isArray(content) ? content.map((part) => part.text ?? "").join("") : content;
-  return stripFence(text);
 }
 
 export async function callGemini(config: Config, payload: unknown, model: string, timeoutMs = 300_000): Promise<string> {
@@ -414,18 +422,13 @@ export function createOpenAIImage(config: Config): ImageModel {
     priceUsd: 0.08,
     async generate(request) {
       if (!config.openaiApiKey) throw new ConfigError("OPENAI_API_KEY가 필요합니다 (.env).");
-      const payload = {
+      const client = createOpenAIClient({ apiKey: config.openaiApiKey, timeoutMs: 300_000 });
+      const data = await client.images.generate({
         model: config.imageModelFallback,
         prompt: request.prompt,
         size: "1024x1536",
         n: 1,
-      };
-      const data = await postJson<{ data?: Array<{ b64_json?: string; url?: string }> }>(OPENAI_IMAGE_URL, {
-        payload,
-        headers: { Authorization: `Bearer ${config.openaiApiKey}` },
-        timeoutMs: 300_000,
-        provider: "openai-image",
-      });
+      }).catch((error) => wrapSdkError("openai-image", error));
       const first = data.data?.[0];
       if (!first) throw new ProviderError("openai 이미지 응답에 결과가 없습니다.");
       if (first.b64_json) return writeBase64Image(first.b64_json, request.dest);
