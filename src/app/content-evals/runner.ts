@@ -38,12 +38,12 @@ export async function freezeExperiment(value:unknown,output:string){
 const judgeVersion='finding-id-set/v1';
 export function judge(cases:z.infer<typeof caseSchema>[],output:z.infer<typeof adapterResult>){
   return cases.map(c=>{
-    if(c.status!=='confirmed'||!c.confirmation)return {caseId:c.id,status:'not-run',reason:'unconfirmed label'};
+    if(c.status!=='confirmed'||!c.confirmation)return {caseId:c.id,split:c.split,status:'not-run',reason:'unconfirmed label'};
     const actual=output.findings.find(f=>f.caseId===c.id);
-    if(!actual)return {caseId:c.id,status:'not-run',reason:'adapter omitted case'};
+    if(!actual)return {caseId:c.id,split:c.split,status:'not-run',reason:'adapter omitted case'};
     const expected=new Set(c.expectedFindingIds),found=new Set(actual.ids);
     const tp=[...found].filter(id=>expected.has(id)).length,fn=expected.size-tp,fp=c.exhaustive?[...found].filter(id=>!expected.has(id)).length:null;
-    return {caseId:c.id,status:fn===0&&(fp===0||fp===null)?'passed':'failed',tp,fn,fp,
+    return {caseId:c.id,split:c.split,status:fn===0&&(fp===0||fp===null)?'passed':'failed',tp,fn,fp,
       precision:fp===null||tp+fp===0?null:tp/(tp+fp),recall:expected.size?tp/expected.size:null,
       limitation:c.exhaustive?null:'precision unjudged: labels are not exhaustive'};
   });
@@ -99,6 +99,22 @@ export async function replay(directory:string,adapterOverride?:EvalAdapter,signa
   await immutableJson(path.join(attemptRoot,'result.json'),result);
   return {resultFile:path.join(attemptRoot,'result.json'),...result};
 }
+type CaseVerdict={caseId:string;split?:string;status:string};
+const splitOrder=['development','holdout-candidate','holdout','unknown'] as const;
+function tally(cases:CaseVerdict[]){
+  const passed=cases.filter(c=>c.status==='passed').length,failed=cases.filter(c=>c.status==='failed').length,notRun=cases.filter(c=>c.status==='not-run').length;
+  return {passed,failed,notRun,judged:passed+failed,passRate:passed+failed?passed/(passed+failed):null};
+}
+function summarizeComparison(left:CaseVerdict[],right:CaseVerdict[]){
+  const bySplit=Object.fromEntries(splitOrder.filter(s=>[...left,...right].some(c=>(c.split??'unknown')===s))
+    .map(s=>{const at=(cases:CaseVerdict[])=>tally(cases.filter(c=>(c.split??'unknown')===s));const l=at(left),r=at(right);
+      return [s,{left:l,right:r,deltaPassed:r.passed-l.passed}];}));
+  const held=(s?:string)=>s==='holdout'||s==='holdout-candidate',hl=tally(left.filter(c=>held(c.split))),hr=tally(right.filter(c=>held(c.split)));
+  // Hill-climbing rule: a development-only gain that held-out cases (with room to fail) do not share is an overfitting signal.
+  const warnings=(bySplit.development?.deltaPassed??0)>0&&hl.judged+hr.judged>0&&hr.passed-hl.passed<=0&&hl.failed+hr.failed>0?['development_only_gain']:[];
+  const l=tally(left),r=tally(right);
+  return {left:l,right:r,deltaPassed:r.passed-l.passed,bySplit,warnings};
+}
 export async function compare(leftFile:string,rightFile:string){
   const left=JSON.parse(await readFile(leftFile,'utf8')),right=JSON.parse(await readFile(rightFile,'utf8'));
   if(left.inputHash!==right.inputHash)throw new Error('PAIR_INPUT_MISMATCH');
@@ -106,6 +122,7 @@ export async function compare(leftFile:string,rightFile:string){
   return {inputHash:left.inputHash,contextChanged:left.contextHash!==right.contextHash,judge:left.judge,
     comparable:left.status==='completed'&&right.status==='completed'&&left.output.execution===right.output.execution&&left.output.execution!=='existing-artifact',
     comparisonNote:'Existing artifacts do not prove identical original inputs; fixture scores are contract tests, not model quality.',
+    summary:summarizeComparison(left.cases,right.cases),
     left:{model:left.model,status:left.status,execution:left.output?.execution,cases:left.cases,usage:left.output?.usage},
     right:{model:right.model,status:right.status,execution:right.output?.execution,cases:right.cases,usage:right.output?.usage}};
 }
