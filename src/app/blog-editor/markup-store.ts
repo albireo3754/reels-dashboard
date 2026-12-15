@@ -18,6 +18,7 @@ import {load,save,recoverBase} from "../../shared/blog-markup-store";
 import {editedParagraphs,editedFlat} from "../../shared/blog-markup-edit";
 import {renderHtml,MARKUP_STYLE_CSS} from "../../shared/blog-markup-render";
 import {layoutStyles} from "./layout-styles";
+import {profileLayout,retitleLayout} from "../../shared/blog-layout";
 import {EDITOR_FRAME_CSS} from "./frame-theme";
 import {readInline,escapeHtml,type CanonicalDocument} from "../../shared/canonical-blog";
 import {blogSuggestRequest,fitSuggestInput,inlineSuggestInput,SUGGEST_LIMITS,type InlineSuggestInput} from "../../shared/inline-suggest";
@@ -42,8 +43,9 @@ const photoReason=(e:unknown)=>(e as NodeJS.ErrnoException).code==="ENOENT"?"사
 const SPLIT_MEMORY=200,PLACED_MEMORY=500;
 /**
  * The layout a manuscript gets while its publishing layout file does not exist yet (a v3 merge
- * writes the manuscript before any render step). The editor opens with these base styles and the
- * first save writes the real file in the conventional place.
+ * writes the manuscript before any render step) and its reference profile names no
+ * `layoutTemplate` (see profileLayout). It has no web fonts. The first save writes the real file
+ * in the conventional place.
  */
 const DEFAULT_LAYOUT='<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;background:#f4f3ef;color:#252525}main{max-width:860px;margin:0 auto;background:white;padding:32px 24px}article .paragraph{margin:24px 0}article figure{margin:26px 0}article img{display:block;width:100%;height:auto}article h2{margin:32px 0 20px;word-break:keep-all}article .photo-grid4{display:grid;grid-template-columns:1fr 1fr;gap:8px}article .source{font-size:13px;color:#6b6b6b}article .visit-card{padding:20px;border:1px solid #ddd;margin-top:36px}article .native-card{padding:20px;background:#f6f8f6}article .tags{font-size:13px;color:#6b6b6b}@media(max-width:600px){main{padding:24px 20px}}</style></head><body><main><article></article></main></body></html>';
 const TITLE_LIMIT=200;
@@ -94,7 +96,13 @@ export class MarkupStore {
     const base=await load(this.config.canon),doc=parse(base.text);
     if(doc.metadata?.markup!==1)throw new Error("markup: 1 원본이 필요해요.");
     const stored=await readFile(this.config.layout,"utf8").catch(e=>{if(isMissing(e))return undefined;throw e;});
-    const layout=stored??DEFAULT_LAYOUT;
+    let template:{path?:string;error?:string}|undefined;
+    let layout=stored;
+    if(layout===undefined){
+      try{const t=await profileLayout(this.config.canon,doc.metadata,this.config.layout);if(t){layout=t.html;template={path:t.template};}}
+      catch(e){template={error:reason(e)};}
+    }
+    layout??=DEFAULT_LAYOUT;
     const media=path.resolve(path.dirname(this.config.canon),String(doc.metadata.media??""));
     if(media!==path.resolve(this.config.media))throw new Error("설정과 원본의 미디어 경로가 달라요.");
     let rules="";
@@ -104,7 +112,7 @@ export class MarkupStore {
       const notes=await readFile(note,"utf8");
       rules=notes.match(/^## 규칙\s*\n([\s\S]*?)(?=^## |$(?![\s\S]))/m)?.[1]??"";
     }
-    return {base,doc,layout,layoutMissing:stored===undefined,styles:await layoutStyles(layout.replace(/<style id="blog-markup-theme">[\s\S]*?<\/style>/g,""),this.config.layout),media,rules};
+    return {base,doc,layout,layoutMissing:stored===undefined,template,styles:await layoutStyles(layout.replace(/<style id="blog-markup-theme">[\s\S]*?<\/style>/g,""),this.config.layout),media,rules};
   }
   private fonts(layout:string){
     return layout.replace(/url\(([^)]+)\)/g,(_,v)=>`url('/api/blog/asset?kind=font&name=${encodeURIComponent(path.basename(v.replace(/["']/g,"")))}')`);
@@ -143,8 +151,14 @@ export class MarkupStore {
       frameVersion:fingerprint(x.styles.replace(STICKER_CSS,"").trim()),fontCss:this.fonts([...x.styles.matchAll(/@font-face\s*\{[^}]*\}/g)].map(m=>m[0]).join("\n")),
       paragraphs:paragraphNodes(x.doc).map(p=>({id:p.id,source:paragraphSource(p)})),
       bundles:x.doc.bundles.map(b=>({id:b.id,name:b.name,question:b.question,paragraphIds:bundleParagraphs(b).map(p=>p.id)})),
-      reviews,warnings:[...(x.layoutMissing?[`레이아웃 파일(${path.relative(path.dirname(this.config.canon),this.config.layout)})이 없어 기본 스타일로 보여요. 저장하면 이 파일을 만들어요.`]:[]),...x.base.warnings.filter(w=>!w.startsWith("EXTERNAL_CHANGE")),...validate(x.doc).filter(i=>i.level!=="fact").map(i=>i.where+": "+i.message)],
+      reviews,warnings:[...(x.layoutMissing?[this.missingLayout(x.template)]:[]),...x.base.warnings.filter(w=>!w.startsWith("EXTERNAL_CHANGE")),...validate(x.doc).filter(i=>i.level!=="fact").map(i=>i.where+": "+i.message)],
     };
+  }
+  private missingLayout(template?:{path?:string;error?:string}){
+    const own=path.relative(path.dirname(this.config.canon),this.config.layout);
+    if(template?.path)return `레이아웃 파일(${own})이 아직 없어 참조 프로필의 기준 레이아웃(${path.basename(template.path)})으로 보여요. 저장하면 이 틀로 파일을 만들어요.`;
+    const why=template?.error?` ${template.error}`:" 원고 frontmatter의 referenceProfile에 layoutTemplate이 없어요.";
+    return `레이아웃 파일(${own})이 없어 웹폰트 없는 기본 스타일로 보여요.${why} 저장하면 이 스타일로 파일을 만들어요.`;
   }
   private photoFiles(doc:ReturnType<typeof parse>){
     return doc.bundles.flatMap(b=>b.nodes.flatMap(n=>n.kind==="component"?(n.tag==="Video"&&n.attrs.poster?[String(n.attrs.poster)]:n.tag==="Photo"?[String(n.attrs.file)]:n.tag==="Collage"?String(n.attrs.files).split(" · "):[]):[]));
@@ -382,7 +396,10 @@ ${EDITOR_FRAME_CSS}
         : /<\/head>/i.test(html)?html.replace(/<\/head>/i,()=>stickerStyle+"</head>"):stickerStyle+html;
       html=html.replace(/<style id="blog-markup-theme">[\s\S]*?<\/style>/g,"");
       html=/<\/head>/i.test(html)?html.replace(/<\/head>/i,()=>MARKUP_STYLE_CSS+"</head>"):MARKUP_STYLE_CSS+html;
-      if(x.layoutMissing)await mkdir(path.dirname(this.config.layout),{recursive:true});
+      if(x.layoutMissing){
+        if(typeof x.doc.metadata?.title==="string")html=retitleLayout(html,x.doc.metadata.title);
+        await mkdir(path.dirname(this.config.layout),{recursive:true});
+      }
       await writeFileAtomic(this.config.layout,html);
     }catch(e){warning="정본은 저장됐지만 미리보기 갱신 실패: "+String(e);}
     const document=await this.load(true);document.warnings!.push(...warnings,...(warning?[warning]:[]));

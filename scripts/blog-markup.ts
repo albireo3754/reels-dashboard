@@ -6,12 +6,12 @@ import { parse, serialize, validate, legend } from "../src/shared/blog-markup";
 import { bundleHashes, merge3, reviewFresh } from "../src/shared/blog-markup-source";
 import { renderHtml, MARKUP_STYLE_CSS } from "../src/shared/blog-markup-render";
 import { convertLayers } from "../src/shared/blog-markup-convert";
-import { relocateLayout, retitleLayout } from "../src/shared/blog-layout";
+import { profileLayout, relocateLayout, retitleLayout } from "../src/shared/blog-layout";
 import { LINE_END_COLLECTOR, lineEndFragments, type LaidOutLine } from "../src/shared/blog-line-ends";
 const [command,file,...args]=process.argv.slice(2);
 const read=(f:string)=>readFile(f,"utf8");
 async function main(){
-  if(!file)throw new Error("Usage: blog-markup.ts check|view|render|hash|merge|convert-layers|line-ends <file> [arguments] (render <source.md> <layout.html> [--from <template.html>]; line-ends <layout.html> [--widths 360,390,430] [--max 2])");
+  if(!file)throw new Error("Usage: blog-markup.ts check|view|render|hash|merge|convert-layers|line-ends <file> [arguments] (render <source.md> <layout.html> [--from <template.html>], a missing layout without --from comes from the referenceProfile's layoutTemplate; line-ends <layout.html> [--widths 360,390,430] [--max 2])");
   const source=await read(file);
   if(command==="merge"){
     if(args.length!==2)throw new Error("merge <base> <mine> <current>");
@@ -65,16 +65,24 @@ async function main(){
     console.log(JSON.stringify({hashes,reviews:review?.reviews?.map((r:any)=>({...r,findings:r.findings.map((f:any)=>({...f,fresh:!!hashes[r.bundleId]&&reviewFresh(f.axis,f.basedOn??r.basedOn,hashes[r.bundleId])}))}))},null,2));return;
   }
   if(command==="render"){
-    // render <source.md> <layout.html> [--from <template.html>]: a missing layout is made from the template.
+    // render <source.md> <layout.html> [--from <template.html>]: a missing layout is made from the template,
+    // or without --from from the layoutTemplate of the manuscript's reference profile.
     const output=args[0];if(!output)throw new Error("render <source.md> <layout.html> [--from <template.html>]");
     const fromAt=args.indexOf("--from"),template=fromAt<0?undefined:args[fromAt+1];
     if(fromAt>=0&&!template)throw new Error("--from 다음에 틀 HTML 경로가 필요해요.");
     let html:string|undefined;
     try{html=await read(output);}catch(e){if((e as NodeJS.ErrnoException).code!=="ENOENT")throw e;}
     if(html!==undefined&&template)throw new Error("레이아웃이 이미 있어요. --from 은 레이아웃이 없을 때만 써요: "+output);
-    if(html===undefined&&!template)throw new Error("레이아웃이 없어요. 다른 글의 레이아웃을 틀로 지정해주세요: render <source.md> <layout.html> --from <template.html>");
     const created=html===undefined;
-    if(created){html=relocateLayout(await read(template!),template!,output);await mkdir(path.dirname(output),{recursive:true});}
+    if(created){
+      if(template)html=relocateLayout(await read(template),template,output);
+      else{
+        const fromProfile=await profileLayout(file,doc.metadata,output);
+        if(!fromProfile)throw new Error("레이아웃이 없고 원고의 referenceProfile에 layoutTemplate도 없어요. 다른 글의 레이아웃을 틀로 지정해주세요: render <source.md> <layout.html> --from <template.html>");
+        html=fromProfile.html;
+      }
+      await mkdir(path.dirname(output),{recursive:true});
+    }
     if((html!.match(/<article(?:\s[^>]*)?>/g)??[]).length!==1)throw new Error("Expected exactly one article");
     const media=typeof doc.metadata?.media==="string"?path.relative(path.dirname(output),path.resolve(path.dirname(file),doc.metadata.media)).split(path.sep).join("/")+"/":undefined;
     let rendered=html!.replace(/<article(?:\s[^>]*)?>[\s\S]*?<\/article>/,()=>renderHtml(doc,{media}));
