@@ -25,6 +25,23 @@ const callShorts: NonNullable<DashboardBridge["callShorts"]> = process.platform 
   : pipeline;
 const bridge: DashboardBridge = {
   ...(!process.argv.includes("--reels-demo") ? {
+    ...(process.platform === "darwin" ? { muse: {
+      paired: () => invoke("muse:paired"),
+      send: async (message: string, onReply: (text: string) => void) => {
+        const id = crypto.randomUUID();
+        const unsubscribe = subscribe("muse:reply", update => {
+          if (update.id === id) onReply(update.text);
+        });
+        try {
+          const result = await invoke("muse:send", message, id);
+          if (result.reply) onReply(result.reply);
+          return result.status;
+        } finally {
+          unsubscribe();
+        }
+      },
+      stop: () => invoke("muse:stop"),
+    } } : {}),
     ...(process.platform === "darwin" ? { editsFinalShare: {
       connectionStatus: () => invoke("editsFinalShare:connectionStatus"),
       openPermissionSettings: (pane: "accessibility" | "screen-recording") =>

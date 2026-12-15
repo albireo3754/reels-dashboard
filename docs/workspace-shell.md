@@ -39,3 +39,17 @@ Workdesk #4·#9·#18·#61·#65의 중앙 keymap 구조를 적용했다. 모든 �
 - 공개 소스 staged 검사 통과. 개인 데이터·미디어·다른 미커밋 기능을 포함하지 않았다.
 
 실행 중인 설치 앱 교체와 원격 push는 이 변경에 포함하지 않는다. Electron main/preload 변경은 소스 빌드 후 새 실행에서 적용된다.
+
+## Muse 채팅
+
+macOS 앱 우측 상단의 말풍선 **Muse 채팅**에서 Muse 기본 대화로 텍스트를 보낸다. Enter로 전송하고 Shift+Enter로 줄을 바꾼다. 창을 닫아도 답변은 계속 받는다. **수신 중지**는 이 Mac에서 기다리는 동작만 멈춘다. 응답이 끊기면 Muse 앱에서 전송 여부를 확인한다. 자동으로 재전송하지 않는다.
+
+### 최초 연결
+
+1. [muse-client v0.4.0](https://github.com/wong2/muse-client/tree/v0.4.0)의 CLI 예제와 Xcode Command Line Tools를 준비한다. CLI를 `muse-client`로 설치한 Mac에서는 `muse-client pair`를 실행한다. npm 패키지에는 실행 파일이 없으므로 다른 Mac에서는 해당 저장소를 받아 그 폴더에서 `bun install --frozen-lockfile`, `bun run cli pair`로 실행할 수 있다.
+2. [개인 SDK 토큰](https://gadgets.muse.ai/settings/sdk-tokens)을 터미널의 숨김 입력란에 붙여 넣고 Bluetooth 접근을 허용한다. 휴대폰 Muse 앱의 Settings → Devices에서 Developer mode를 켜고 Add Device로 같은 이름의 MuseGadget을 고른다. Wi-Fi는 Use current connection을 선택한다.
+3. 등록 후 `muse-client check` 또는 CLI 예제의 `bun run cli check`로 메시지 없이 구독까지 확인할 수 있다. 대시보드에서 **등록 다시 확인**을 누른다. 이 버튼은 로컬 인증 파일을 읽을 수 있는지 확인한다. 실제 접속은 전송할 때 시작된다.
+
+비공식 클라이언트의 기본 저장 위치인 macOS 사용자 Library의 Application Support/MuseGadgetPair에 SDK 토큰과 기기 인증 정보가 사용자 전용 평문 파일로 저장된다. 갱신 시 충돌을 피하려면 CLI 채팅을 종료한 뒤 앱에서 전송한다. 로그인 정보는 Electron 메인 프로세스에서만 읽는다. 웹·데모에는 연결 기능이 없다.
+
+대시보드는 카드나 미디어를 첨부하지 않고 사용자가 입력한 메시지만 전송한다. 이번 요청에 연결된 텍스트 답변만 표시한다. 화면 기록은 현재 창의 메모리에 최근 100개 메시지까지 유지하며 앱을 다시 열면 사라진다. Muse 쪽 대화 기록에는 영향을 주지 않는다.

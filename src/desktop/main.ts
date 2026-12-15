@@ -46,6 +46,7 @@ import {
   Notification,
 } from "electron";
 import path from "node:path";
+import { MuseChat } from "./muse-chat";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
@@ -860,6 +861,21 @@ async function awaitReady() {
     | undefined;
   let instagramPublisher: ((input: import("../shared/instagram-publish").InstagramPublishInput) => Promise<unknown>) | undefined;
   if (!fixture && process.platform === "darwin") {
+    const muse = new MuseChat(backgroundQA ? path.join(root, "muse-qa") : undefined);
+    handle("muse:paired", () => muse.paired());
+    handle("muse:send", async (message: unknown, id: unknown) => {
+      if (typeof id !== "string" || id.length !== 36) return { status: "invalid" };
+      let reply = "";
+      const status = await muse.send(message, text => {
+        reply = text;
+        emit("muse:reply", { id, text });
+      });
+      // A fast invoke can resolve before the last streaming event is dispatched.
+      return { status, reply };
+    });
+    handle("muse:stop", () => muse.stop());
+    app.on("before-quit", () => muse.stop());
+
     let transcribingEpisode = false;
     // QA only (`tests/electron/episode-api-transcript.spec.ts`): the file holds what OpenAI
     // would return, so the card flow runs without credits or network, and each call is
