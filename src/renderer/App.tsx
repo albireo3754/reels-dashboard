@@ -48,13 +48,13 @@ import {
 import { savedAgentPermission } from "../shared/workbench";
 import { MuseDialog } from "./MuseDialog";
 import { ProjectTerminalDialog } from "./ProjectTerminalDialog";
+import { WorkflowHostNotice } from "./WorkflowHostNotice";
 import {
   DevWorkspace,
   workbenchShortcutTarget,
   type DrawerMode,
 } from "../features/dev-workspace";
 import { ProjectGrouping } from "../features/project-grouping";
-import { WorkflowPanel, useWorkflowNotifications } from "../features/workflow";
 import {
   WorkspaceToolbar,
   useWorkspaceNavigation,
@@ -82,11 +82,14 @@ const UiInspector = lazy(() => import("../features/ui-inspector").then((m) => ({
 const PROGRESS_REFRESH_MS = 10_000;
 
 export function App({ bridge }: { bridge: DashboardBridge }) {
-  const navigation = useWorkspaceNavigation<Tab>(new URLSearchParams(location.search).has("workflow") ? "workflow" : "dashboard");
+  const navigation = useWorkspaceNavigation<Tab>("dashboard");
   const { current: tab, navigate: setTab } = navigation;
-  const { request: notificationRun, open: openWorkflowRun } = useWorkflowNotifications(setTab);
-  const [workflowVisited, setWorkflowVisited] = useState(tab === "workflow");
-  useEffect(() => { if (tab === "workflow") setWorkflowVisited(true); }, [tab]);
+  // A card's 「기억 메모 열기」 opens that run's recall workbench in the blog tab.
+  const [requestedRecall, setRequestedRecall] = useState<{ runId: string; sequence: number }>();
+  const openRecall = useCallback((runId: string) => {
+    setRequestedRecall((previous) => ({ runId, sequence: (previous?.sequence ?? 0) + 1 }));
+    setTab("blog");
+  }, [setTab]);
   const [drawerMode, setDrawerMode] = useState<DrawerMode>("closed");
   const [museOpen, setMuseOpen] = useState(false);
   const [requestedTerminal, setRequestedTerminal] = useState("");
@@ -202,7 +205,6 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
     if (tab !== "settings") setToken("");
   }, [tab]);
   const readOnly = bridge.mode === "web";
-  const workflowHost = readOnly && new URLSearchParams(location.search).has("workflow");
   const protocolOK = !status || status.protocolVersion === 1;
   const canIndex =
     !readOnly &&
@@ -392,7 +394,6 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
     "editor",
     "cards",
     "blog",
-    "workflow",
     "transfers",
     ...(bridge.executionLogs ? (["logs"] as const) : []),
     ...(bridge.mode === "desktop" && bridge.callShorts ? (["shorts"] as const) : []),
@@ -468,15 +469,8 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
           ))}
         </nav>
         {readOnly && (
-          <p
-            className="sidebar-mode"
-            title={
-              workflowHost
-                ? "작업 상태는 이 컴퓨터에 저장해요."
-                : "마지막 동기화된 내용을 보여드려요."
-            }
-          >
-            {workflowHost ? "로컬 워크플로" : "공유된 현황 · 읽기 전용"}
+          <p className="sidebar-mode" title="마지막 동기화된 내용을 보여드려요.">
+            공유된 현황 · 읽기 전용
           </p>
         )}
         {bridge.mode === "desktop" && bridge.apiCredits && <ApiCreditSidebar credits={apiCredits.credits} record={apiCredits.record} />}
@@ -562,6 +556,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
           </>}
         {tab === "dashboard" && !readOnly && bridge.mode === "desktop" && bridge.meetingNotes &&
           <MeetingNotesPanel bridge={bridge.meetingNotes} credits={apiCredits.credits} load={apiCredits.load} />}
+        <WorkflowHostNotice />
         {!protocolOK && (
           <div className="alert error" role="alert">
             도우미 프로토콜 {status?.protocolVersion}은 지원하지 않아요. 앱과
@@ -733,7 +728,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
                     project={project}
                     progress={runProgress.get(project.id)}
                     onOpenManuscript={manuscriptIds.has(project.id) ? () => openManuscript(project.id) : undefined}
-                    onOpenRun={bridge.mode === "desktop" ? openWorkflowRun : undefined}
+                    onOpenRecall={bridge.mode === "desktop" ? openRecall : undefined}
                     bridge={bridge}
                     readOnly={readOnly}
                     busy={!!busy}
@@ -820,7 +815,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
         <div hidden={tab !== "cards"}>
           <CardNews api={bridge.cardNews} active={tab === "cards"} requestedEdit={requestedEdit?.kind === "card-news" ? requestedEdit : undefined} />
         </div>
-        <div hidden={tab !== "blog"}><BlogWorkspace requestedEditor={requestedBlog} api={bridge.blog} media={bridge.contentMedia} projects={dashboard.projects} active={tab === "blog"}
+        <div hidden={tab !== "blog"}><BlogWorkspace requestedEditor={requestedBlog} requestedRecall={requestedRecall} api={bridge.blog} media={bridge.contentMedia} projects={dashboard.projects} active={tab === "blog"}
           onOpenTerminal={bridge.workbench ? () => setDrawerMode("open") : undefined}
           onStartTerminal={bridge.workbench ? async (task, permission, provider) => {
             const session = await bridge.workbench!.start({kind: provider, phase: "implement", task, permission});
@@ -832,7 +827,6 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
         {tab === "insights" && <InstagramInsights api={bridge.instagramInsights} projects={dashboard.projects} demo={bridge.mode === "demo"} onProject={project => {setEditingRevision(dashboard.updatedAt);setEditingProject({...project});}} />}
         {tab === "insights" && <YoutubeMetrics api={bridge.youtubeMetrics} />}
         {tab === "logs" && bridge.executionLogs && <ExecutionLogsPanel bridge={bridge.executionLogs} />}
-        {(workflowVisited || tab === "workflow") && <div hidden={tab !== "workflow"}><WorkflowPanel openRunRequest={notificationRun} /></div>}
         {tab === "transfers" &&
           (readOnly ? (
             nativeNotice

@@ -14,7 +14,7 @@ import { mediaKind, resourceLabels } from "../../../shared/content-media";
 import { PreviewImage } from "../../../shared/ui/PreviewImage";
 import type { EditRef } from "../../../shared/production-project";
 import { projectState, projectStateLabels } from "../../../shared/project-state";
-import { currentRunProgress, type ProjectProgress } from "../../../shared/project-progress";
+import { currentRunProgress, waitsForRecall, type ProjectProgress } from "../../../shared/project-progress";
 import type { SlowmoResult } from "../../../shared/slowmo";
 import {
   openingVideoStatus,
@@ -35,10 +35,11 @@ const errorText = (e: unknown) =>
   e instanceof Error
     ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "")
     : "자료를 불러오지 못했어요.";
-export function StageProgress({ project, progress: latestRun, onOpenRun }: {
+export function StageProgress({ project, progress: latestRun, onOpenRecall }: {
   project: Project;
   progress?: ProjectProgress;
-  onOpenRun?: (runId: string) => void;
+  /** Opens a run waiting for the recall note in the blog tab's recall workbench. */
+  onOpenRecall?: (runId: string) => void;
 }) {
   const { state } = projectState(project);
   const publicationStatus = state === "scheduled" || state === "channel_pending" || (state === "complete" && project.stage !== "done");
@@ -52,9 +53,9 @@ export function StageProgress({ project, progress: latestRun, onOpenRun }: {
       {progress && (
         <p className="project-run" title={progress.runTitle}>
           {progress.summary}
-          {onOpenRun && (
-            <button type="button" className="link-button" onClick={() => onOpenRun(progress.runId)}>
-              {progress.openRuns ? "이어 하기" : "실행 기록"}
+          {onOpenRecall && waitsForRecall(progress) && (
+            <button type="button" className="link-button" onClick={() => onOpenRecall(progress.runId)}>
+              기억 메모 열기
             </button>
           )}
         </p>

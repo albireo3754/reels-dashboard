@@ -17,8 +17,8 @@ flowchart LR
 - `shared/input-forms.ts`: 공통 폼 리소스, 생성/저장/결과/반영/대기 계약. `formResultsSchema`가 구조화 출력 정본이다.
 - `app/workflow/input-form-service.ts`: 폼 저장, revision 검사, 사진/근거 검사, 원문 내보내기, 변경 대기, 반영 이력. LangGraph 단계에 의존하지 않는다.
 - `app/workflow/runtime.ts`: 대시보드 어댑터. 준비 단계가 공통 폼을 등록하고 제출 결과를 `requests` 단계에 연결한다. 초안/수정 완료 결과는 같은 폼의 applications에 기록한다.
-- `features/workflow/ui/ExperienceForm.tsx`: 두 모드의 공통 입력/제출본/반영결과 컴포넌트. `WorkflowPanel`과 `FormInbox`가 동일 컴포넌트를 사용한다.
-- `desktop/input-form-window.ts`: MCP/CLI 요청으로 같은 화면을 별도 앱 창에 연다. 동일 폼 창을 중복 생성하지 않는다.
+- `features/input-forms`: 공통 입력/제출본/반영결과 화면. `FormInbox`(폼 목록)가 `ExperienceForm`을 그리고, `InputFormPage`가 앱 셸 없이 `/?form=<id>`에서 연다(2026-12-16 워크플로 탭 제거 때 옮김). 실행에 연결된 폼도 같은 페이지에서 답하고, 제출하면 그 실행이 다음 단계로 간다.
+- `desktop/input-form-window.ts`: MCP/CLI 요청으로 같은 페이지(`/?form=<id>`)를 별도 앱 창에 연다. 동일 폼 창을 중복 생성하지 않는다.
 
 폼에는 `schemaVersion`, `formId`, `workspace`, `projectId`, `revision`, `status`, `form`, `answers`, `sourceHashes`, `exports`, `submissionRevision`, `applications`가 있다. 대시보드에 연결하면 `workflowRunId`가 추가된다. 답변 원문과 반영 결과는 서로 덮어쓰지 않는다. application은 특정 결과 파일에 반영했다는 기록이며 워크플로 검토 통과·발행 완료를 뜻하지 않는다.
 

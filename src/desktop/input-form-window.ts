@@ -21,7 +21,7 @@ export class InputFormWindows {
       process.env.REELS_WORKFLOW_URL ?? "http://127.0.0.1:4318",
     );
     const url = new URL(
-      `/?workflow=1&form=${encodeURIComponent(formId)}`,
+      `/?form=${encodeURIComponent(formId)}`,
       base,
     ).toString();
     const existing = this.windows.get(formId);

@@ -15,7 +15,7 @@ npm run start:server
 
 The desktop app starts this server itself (see [Desktop embedded server](#desktop-embedded-server--2026-11-03)); run `npm run start:server` only for browser/CLI/MCP use without the app.
 
-Open `http://127.0.0.1:4318/?workflow=1`. The existing Dashboard shell includes a Workflow tab. Workflow create/list/task/result/restart operations work without Electron. Other existing native features (Photos, native editor and hidden Electron reference extraction) retain their current platform requirements; this change does not pretend to port those tools to a browser.
+The server's web page is the input form page (`http://127.0.0.1:4318/` redirects to `/?form`; `/?form=<id>` selects a form). Since 2026-12-16 there is no run screen in the app or on this page: create, list, context, submit, execute and restart go through the CLI (`npm run workflow -- …`) and MCP (`reels_workflow_*`), and each card shows the run's progress line. These operations work without Electron. Other existing native features (Photos, native editor and hidden Electron reference extraction) retain their current platform requirements; this change does not pretend to port those tools to a browser.
 
 `REELS_WORKFLOW_DATA` selects the private storage directory (default `~/.local/share/reels-dashboard/workflows`). SQLite checkpoints and run IDs live outside the source repository. `REELS_WORKFLOW_PORT` sets the server port; clients use `REELS_WORKFLOW_URL`. One server owns a storage directory. CLI and MCP always call that server, rather than independently executing the same graph. The HTTP service binds only to `127.0.0.1` and rejects other Host/Origin values.
 
@@ -90,7 +90,7 @@ Protocol 11 (2026-12-16) adds `sharedDefinition` (a shared definition by name: `
 
 ## 블로그 기억 작업판
 
-**블로그 작업 → 프로젝트**의 **기억 메모 대기**에서 해당 글의 **기억 메모 열기**를 누른다. 원고가 아직 없는 기억 단계 글은 아래 프로젝트 목록 행이나 행의 **기억 메모 열기**로도 같은 작업판을 연다. 기억 단계에 도착한 작업은 정식 원고가 만들어지기 전에도 콘텐츠별로 한 번 표시된다. 왼쪽에서 긴 초안과 실제 사진을 읽고 오른쪽에 기억을 적어 **메모 저장**을 누르면 해당 글의 `context/recall.md`에 저장된다. 워크플로 탭에서도 같은 작업판을 열 수 있다.
+**블로그 작업 → 프로젝트**의 **기억 메모 대기**에서 해당 글의 **기억 메모 열기**를 누른다. 원고가 아직 없는 기억 단계 글은 아래 프로젝트 목록 행이나 행의 **기억 메모 열기**로도 같은 작업판을 연다. 기억 단계에 도착한 작업은 정식 원고가 만들어지기 전에도 콘텐츠별로 한 번 표시된다. 왼쪽에서 긴 초안과 실제 사진을 읽고 오른쪽에 기억을 적어 **메모 저장**을 누르면 해당 글의 `context/recall.md`에 저장된다. 대시보드 카드의 진행 줄에 있는 **기억 메모 열기**도 블로그 탭의 같은 작업판을 연다.
 
 작업판은 장면 목록이 가리키는 이 글의 미리보기만 표시하며 현재 task ID와 메모 리비전을 확인한다. 메모 파일은 작성자의 완료 확인 후 제작 세션에서 동결해 다음 단계로 넘긴다.
 
@@ -125,7 +125,7 @@ Clients may require reconnection to discover a new MCP server. An already-open s
 
 `src/app/workflow/runtime.ts` is the only graph/runtime implementation. HTTP, CLI, MCP and the browser share it through the local server. Existing historical blog shell runners are not invoked. This is the new headless path; old content artifacts and archived runners remain intact.
 
-Checks: `npm run typecheck`, `npm run check:architecture`, `npm run test:workflow`, `npm run build:web`, `npm run test:workflow-ui`. Runtime tests exercise persistent interrupts, stale review rejection, duplicate results, revision routing/limits, cancellation, server ownership and actual HTTP MCP + CLI interoperability. UI tests use a real headless server and browser with synthetic files. They do not claim real editorial quality or SmartEditor integration.
+Checks: `npm run typecheck`, `npm run check:architecture`, `npm run test:workflow`, `npm run build:web`, `npm run test:workflow-ui`. Runtime tests exercise persistent interrupts, stale review rejection, duplicate results, revision routing/limits, cancellation, server ownership and actual HTTP MCP + CLI interoperability. UI tests (`test:workflow-ui`) cover the input form page with a real headless server and browser and synthetic files. They do not claim real editorial quality or SmartEditor integration.
 
 Verified on 2026-11-01: 101 unit tests passed; the 3 workflow tests were rerun after the final text-approval invalidation change. The headless workflow browser test and 10 existing shared-web/shell tests passed. Typecheck, architecture check, original-spec preservation, web build, desktop bundle build and diff whitespace check passed. Desktop/mobile screenshots were inspected in `test-results/workflow/`. No packaged app installation, real article generation, SmartEditor transfer or publication was performed.
 
@@ -158,7 +158,7 @@ SDK workflow jobs use read-only tools and structured output. The host saves new 
 
 ### Dashboard and blog UIs
 
-- Dashboard Workflow tab: **Codex로 현재 단계 실행**, execution status/history, authentication used and stop. Manual result submission remains available when no SDK job is running.
+- The Dashboard workflow tab that offered **Codex로 현재 단계 실행** was removed on 2026-12-16 (it had not run since 2026-11-02). `npm run workflow -- execute`, `job` and `stop` (and the matching MCP tools) start, read and stop the same SDK jobs. A finished or failed job still raises a desktop notification; clicking it only brings the window forward.
 - Standalone canonical blog editor (`?blogEditor=1`): **Codex로 선택 묶음 검토** uses the same workflow server through a same-origin proxy. Save edits before requesting review; later revision or unsaved changes lock result application. Applying a suggestion changes the editable view; the existing **정본 저장** action commits it. Run the workflow server alongside the blog editor. `REELS_WORKFLOW_URL` on the editor server selects its backend.
 - Electron: a bounded preload/main-process bridge calls the same server. No SDK or credentials enter the renderer. The source build includes this bridge; replacing an already installed packaged application is a separate action.
 

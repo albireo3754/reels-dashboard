@@ -109,9 +109,11 @@ export interface ProjectProgress {
   openRuns: number;
   /** One line for a card: definition · step · why it waits. */
   summary: string;
-  /** Path on the workflow server that opens this run. */
-  link: string;
 }
+
+/** A run waiting for the writer's recall note: the blog tab's recall workbench opens it. */
+export const waitsForRecall = (run: Pick<ProjectProgress, "status" | "stepId">) =>
+  run.status === "waiting" && run.stepId === "recall";
 
 /** A published channel's run remains in history and no longer describes current production. */
 export function currentRunProgress(project: Pick<Project, "publications">, run?: ProjectProgress) {
@@ -119,8 +121,6 @@ export function currentRunProgress(project: Pick<Project, "publications">, run?:
 }
 
 const isOpen = (r: Pick<RunRecord, "status">) => r.status === "waiting" || r.status === "blocked";
-
-export const runLink = (runId: string) => `/?workflow=1&run=${encodeURIComponent(runId)}`;
 
 /**
  * The run a card shows: the most recently updated open run, else the most recently updated
@@ -167,7 +167,6 @@ export function projectProgress(runs: readonly RunRecord[]): Map<string, Project
       updatedAt: r.updatedAt,
       openRuns: list.filter(isOpen).length,
       summary: progressSummary(r),
-      link: runLink(r.runId),
     });
   }
   return result;

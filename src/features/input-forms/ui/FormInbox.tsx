@@ -3,19 +3,16 @@ import type { InputFormRecord } from "../../../shared/input-forms";
 import { errorMessage } from "../../../shared/lib/errors";
 import { workflowCall } from "../../../shared/workflow-client";
 import { ExperienceForm } from "./ExperienceForm";
-export function FormInbox({
-  onDirtyChange,
-}: {
-  onDirtyChange: (dirty: boolean) => void;
-}) {
+/** Every input form with its answers and results; `?form=<id>` selects one. */
+export function FormInbox() {
   const [dirty, setDirty] = useState(false);
-  const changeDirty = useCallback(
-    (v: boolean) => {
-      setDirty(v);
-      onDirtyChange(v);
-    },
-    [onDirtyChange],
-  );
+  // Leaving the window with typed, unsaved answers asks first.
+  useEffect(() => {
+    if (!dirty) return;
+    const guard = (event: BeforeUnloadEvent) => event.preventDefault();
+    addEventListener("beforeunload", guard);
+    return () => removeEventListener("beforeunload", guard);
+  }, [dirty]);
   const [forms, setForms] = useState<InputFormRecord[]>([]);
   const [selected, setSelected] = useState(
     new URLSearchParams(location.search).get("form") ?? "",
@@ -44,13 +41,13 @@ export function FormInbox({
   }, []);
   const record = forms.find((f) => f.formId === selected) ?? forms[0];
   return (
-    <section className="workflow-panel">
+    <section className="input-form-page">
       <header>
         <h2>입력폼·답변·결과</h2>
         <p>대시보드와 Codex 세션이 같은 질문과 답변을 사용합니다.</p>
       </header>
       {error && <p role="alert">{error}</p>}
-      <div className="workflow-columns">
+      <div className="input-form-columns">
         <aside aria-label="입력폼 목록">
           {forms.map((f) => (
             <button
@@ -71,14 +68,14 @@ export function FormInbox({
             </button>
           ))}
         </aside>
-        <div className="workflow-detail">
+        <div className="input-form-detail">
           {record ? (
             <>
               <p>{record.projectId || "프로젝트 미지정"}</p>
               <ExperienceForm
                 key={record.formId}
                 record={record}
-                onDirtyChange={changeDirty}
+                onDirtyChange={setDirty}
                 onSaved={refresh}
               />
             </>

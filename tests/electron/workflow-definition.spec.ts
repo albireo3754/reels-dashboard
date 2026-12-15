@@ -52,13 +52,6 @@ steps:
         trackedFiles: ["brief.md"],
       },
     );
-    await page.getByRole("button", { name: "워크플로", exact: true }).click();
-    await expect(
-      page.getByRole("heading", { name: "현재 요청 · 자료 확인" }),
-    ).toBeVisible();
-    await expect(
-      page.getByLabel("YAML 워크플로 흐름", { exact: true }),
-    ).toBeVisible();
     const context = await page.evaluate(
       (input) => window.reels!.workflow!.request("context", input),
       { runId: run.runId },
@@ -69,7 +62,7 @@ steps:
       path.join(profile, "report.md"),
       "Inspected synthetic evidence",
     );
-    await page.evaluate(
+    const done = await page.evaluate(
       (input) => window.reels!.workflow!.request("submit", input),
       {
         runId: run.runId,
@@ -79,9 +72,7 @@ steps:
         evidence: ["report.md"],
       },
     );
-    await expect(
-      page.getByText("정의된 완료 지점에 도달했어요.", { exact: false }),
-    ).toBeVisible();
+    expect(done.status).toBe("ready");
   } finally {
     await closeApp(app);
     await cleanProfile(profile);

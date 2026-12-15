@@ -73,13 +73,11 @@ test("one photo-backed form saves, survives reload, protects typed text during p
       summary: "준비",
       evidence: ["experience-form.json"],
     });
-    await page.goto(handle.url + "/?workflow=1&run=" + run.runId);
+    // The run's form opens on the input form page, like the window reels_open_input_form opens.
+    await page.goto(handle.url + "/?form=" + encodeURIComponent(run.experience.formId));
     await expect(
-      page.getByRole("heading", { name: "현재 요청 · 내 경험 채우기" }),
+      page.getByRole("heading", { name: "입력폼·답변·결과", exact: true }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Codex로 현재 단계 실행" }),
-    ).toHaveCount(0);
     await expect(page.getByAltText("합성 미리보기")).toBeVisible();
     await page
       .getByLabel("어떤 맛이 기억나나요?", { exact: true })
@@ -111,9 +109,11 @@ test("one photo-backed form saves, survives reload, protects typed text during p
       fullPage: true,
     });
     await page.getByRole("button", { name: "한 번에 제출 · 요청 확인" }).click();
-    await expect(
-      page.getByRole("heading", { name: "현재 요청 · 답변 요청 분류" }),
-    ).toBeVisible();
+    await expect(page.getByRole("region", { name: "제출된 답변" })).toBeVisible();
+    // Submitting the form advances the run it belongs to.
+    await expect
+      .poll(async () => (await (await fetch(handle.url + "/api/workflows/run?id=" + run.runId)).json()).stage)
+      .toBe("requests");
     const saved = await (
       await fetch(handle.url + "/api/workflows/run?id=" + run.runId)
     ).json();

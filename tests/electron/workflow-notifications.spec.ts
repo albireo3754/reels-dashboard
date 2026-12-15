@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { launchApp, makeProfile, closeApp, cleanProfile } from "./helpers";
 
-test("background QA has no notification polling or badge and an open event selects its workflow", async () => {
+test("background QA has no notification polling or badge, and the app has no run-opening channel", async () => {
   const profile = await makeProfile();
   const runs = ["first", "target"].map((name) => ({
     runId: name,
@@ -34,9 +34,7 @@ test("background QA has no notification polling or badge and an open event selec
       REELS_WORKFLOW_URL: `http://127.0.0.1:${port}`,
     });
     const page = await electron.firstWindow();
-    await expect(
-      page.getByRole("button", { name: "워크플로", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "대시보드", exact: true })).toBeVisible();
     // Screens may read the run list once when they load (weekly goals do); background QA
     // must not poll it. Let the first reads settle, then no new read may arrive.
     await page.waitForTimeout(1500);
@@ -44,46 +42,9 @@ test("background QA has no notification polling or badge and an open event selec
     await page.waitForTimeout(3200);
     expect(reads).toBe(settled);
     expect(await electron.evaluate(({ app }) => app.getBadgeCount())).toBe(0);
-    expect(
-      await page.evaluate(() => typeof window.reels?.workflow?.onOpen),
-    ).toBe("function");
-
-    // Supply a synthetic native-notification click at the existing IPC boundary.
-    // The production callback and queue semantics are covered by the unit host tests.
-    await electron.evaluate(({ ipcMain, BrowserWindow }) => {
-      ipcMain.removeHandler("reels:workflow:pendingOpen");
-      ipcMain.handle("reels:workflow:pendingOpen", () => ({
-        runId: "target",
-        sequence: 1,
-      }));
-      BrowserWindow.getAllWindows()[0].webContents.send("workflow:open", null);
-    });
-    await expect(
-      page.getByRole("heading", { name: "Synthetic target", exact: true }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: /Synthetic target/ }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("button", { name: /Synthetic first/ }).click();
-    await expect(
-      page.getByRole("heading", { name: "Synthetic first", exact: true }),
-    ).toBeVisible();
-    await electron.evaluate(({ ipcMain, BrowserWindow }) => {
-      ipcMain.removeHandler("reels:workflow:pendingOpen");
-      ipcMain.handle("reels:workflow:pendingOpen", () => ({
-        runId: "target",
-        sequence: 2,
-      }));
-      BrowserWindow.getAllWindows()[0].webContents.send("workflow:open", null);
-    });
-    await expect(
-      page.getByRole("heading", { name: "Synthetic target", exact: true }),
-    ).toBeVisible();
-    expect(
-      await electron.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows()[0].isFocused(),
-      ),
-    ).toBe(false);
+    // A notification click only brings the window forward: there is no workflow screen to open.
+    expect(await page.evaluate(() => "onOpen" in (window.reels?.workflow ?? {}))).toBe(false);
+    await expect(page.getByRole("button", { name: "워크플로", exact: true })).toHaveCount(0);
   } finally {
     await closeApp(electron);
     await new Promise<void>((resolve, reject) =>

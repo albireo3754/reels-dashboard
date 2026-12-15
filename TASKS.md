@@ -273,7 +273,7 @@
 
 - [x] YAML v1에 단계·스킬·MCP 용도·입출력·완료 기준·done/pass/revise 전이를 선언. 파일 경계·중복/누락/도달 불가 단계·무한 성공 경로를 검증하고 정의 원문/해시/구조를 실행 체크포인트에 저장. 기존 편집 워크플로 유지.
 - [x] 현재 Codex 세션이 `reels_workflow_context`/공식 CLI로 같은 run/task를 읽고 실행·결과 제출. projectId 연결과 새 태스크 ID·입력 해시·산출물 검증, 사용자 입력폼의 원문 제출, 재시작·수정/전체 단계 한도 지원. 읽기 전용 SDK는 DSL 작업 실행에서 제외.
-- [x] Dashboard가 같은 저장 정의로 분기·수정 경로·현재 단계·이력을 표시. 단계별 계약, 원본 YAML, 기존 채팅에 전달할 이어가기 정보 제공. 새 실행 UI에서 YAML과 프로젝트 ID 입력.
+- [x] Dashboard가 같은 저장 정의로 분기·수정 경로·현재 단계·이력을 표시. 단계별 계약, 원본 YAML, 기존 채팅에 전달할 이어가기 정보 제공. 새 실행 UI에서 YAML과 프로젝트 ID 입력. (2026-12-16 사용자 요청으로 워크플로 탭을 없앴다. run 관리는 CLI·MCP, 입력폼은 `/?form` 페이지, 기억 작업판은 블로그 탭.)
 - [x] [실행 스킬](skills/reels-workflow/SKILL.md), [YAML 예시](docs/workflow-examples/production.yaml), [DSL 계약](docs/workflow-dsl.md), 에디터용 생성 JSON Schema 추가. Codex 사용자 스킬 디렉터리에 정본 심볼릭 링크 연결.
 - 검증: 단위 전체 472개 중 468개 통과·4개 조건부 skip, 워크플로 웹 7개 통과(실제 stdio MCP→UI 갱신→서버 재시작→CLI 재개 포함), 타입/FSD/웹·desktop 빌드/공개 소스 검사 통과. 사용자 입력 프로젝트 연결 후 관련 단위 재검증. Electron 결과는 DSL 문서의 검증 항목 참조.
 - 기존 실패: `verify:spec`의 `AppCommandRouterTests.swift` 기준 해시 불일치. 해당 Swift 파일·기준표는 수정하지 않음.
@@ -423,7 +423,7 @@
 - [x] 작업 이력·SDK 진행을 Slack식 행과 안전한 Markdown으로 표시, 작업별 결과 초안 보존.
 - [x] 개발모드 화면 검사·코드 위치·의견을 기존 요청에 추가, 명시적으로 Codex 실행.
 - [x] 검색 키보드 탐색·결과 제한, Finder PTY UTF-8 기본값, MCP 응답 공통화·동일 검토 중복 시작 방지.
-- [x] 창 비활성 시 새 워크플로 완료·실패 알림과 작업 이동, 초기 이력·중복·QA 알림 억제.
+- [x] 창 비활성 시 새 워크플로 완료·실패 알림과 작업 이동, 초기 이력·중복·QA 알림 억제. (2026-12-16 워크플로 탭 제거로 알림 클릭은 창만 띄운다.)
 - 적용 대상·기존 대응·Workdesk 전용 제외 항목과 검증은 [적용 기록](docs/workdesk-adoption.md)을 따른다.
 
 ## 앱/MCP 영상 처리 로그 — 2026-11-01
