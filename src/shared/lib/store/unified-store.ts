@@ -208,6 +208,7 @@ function runOf(row: Row): RunRecord {
     origin: row.origin as RunRecord["origin"],
     title: String(row.title),
     definition: str(row.definition),
+    definitionId: str(row.definition_id),
     definitionTitle: str(row.definition_title),
     status: row.status as RunRecord["status"],
     stage: row.stage as RunRecord["stage"],
@@ -223,7 +224,7 @@ function runOf(row: Row): RunRecord {
 
 const factsKey = (r: RunFacts) =>
   JSON.stringify([
-    r.title, r.definition, r.definitionTitle, r.status, r.stage, r.stepId,
+    r.title, r.definition, r.definitionId, r.definitionTitle, r.status, r.stage, r.stepId,
     r.stepTitle, r.waitingOn, r.blockedReason, r.workspace,
   ]);
 
@@ -552,17 +553,18 @@ export class UnifiedStore {
     if (record.projectId) this.ensureOutput(record.projectId, record.channel ?? "blog", record.createdAt);
     this.db
       .prepare(
-        `INSERT INTO workflow_runs(id,project_id,channel,origin,title,definition,definition_title,status,stage,step_id,
-           step_title,waiting_on,blocked_reason,workspace,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        `INSERT INTO workflow_runs(id,project_id,channel,origin,title,definition,definition_id,definition_title,status,stage,
+           step_id,step_title,waiting_on,blocked_reason,workspace,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT(id) DO UPDATE SET project_id=excluded.project_id, channel=excluded.channel, origin=excluded.origin,
-           title=excluded.title, definition=excluded.definition, definition_title=excluded.definition_title,
+           title=excluded.title, definition=excluded.definition, definition_id=excluded.definition_id,
+           definition_title=excluded.definition_title,
            status=excluded.status, stage=excluded.stage, step_id=excluded.step_id, step_title=excluded.step_title,
            waiting_on=excluded.waiting_on, blocked_reason=excluded.blocked_reason, workspace=excluded.workspace,
            created_at=excluded.created_at, updated_at=excluded.updated_at`,
       )
       .run(
         record.runId, record.projectId, record.projectId ? (record.channel ?? "blog") : null, record.origin,
-        record.title, record.definition, record.definitionTitle, record.status, record.stage, record.stepId,
+        record.title, record.definition, record.definitionId, record.definitionTitle, record.status, record.stage, record.stepId,
         record.stepTitle, record.waitingOn, record.blockedReason, record.workspace, record.createdAt, record.updatedAt,
       );
   }

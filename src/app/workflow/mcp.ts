@@ -68,7 +68,7 @@ export function createWorkflowMcpServer(request: WorkflowCall) {
     [
       "validate-definition",
       definitionLocationInput,
-      'Validate a workflow definition without creating a run: definitionFile (workspace YAML or <ancestor>/workflows/*.yaml) or builtinDefinition (app-owned, e.g. "blog"), plus optional guideFile (local per-step documents/instructions/skills). Returns the normalized definition, hash, edges, the leading steps a new run would skip and which guide additions attach to which step; does not execute tools.',
+      'Validate a workflow definition without creating a run: definitionFile (workspace YAML or <ancestor>/workflows/*.yaml), builtinDefinition (app-owned: "blog") or sharedDefinition (by name: <nearest ancestor>/workflows/<name>.yaml, e.g. "blog-v3", with <name>.guides.yaml beside it as the default guide), plus optional guideFile (local per-step documents/instructions/skills). Returns the normalized definition, hash, edges, the leading steps a new run would skip and which guide additions attach to which step; does not execute tools.',
     ],
     [
       "context",
@@ -129,7 +129,7 @@ export function createWorkflowMcpServer(request: WorkflowCall) {
     [
       "create",
       createWorkflowInput,
-      'Start a saved workflow; optionally load definitionFile (workspace-relative YAML or <ancestor>/workflows/*.yaml) or builtinDefinition (app-owned flow by name, e.g. "blog"), an optional guideFile with local per-step documents/instructions/skills, and projectId. DSL runs are executed by the current session through declared skills/tools. Existing source files and workspace instructions are required.',
+      'Start a saved workflow; optionally load definitionFile (workspace-relative YAML or <ancestor>/workflows/*.yaml), builtinDefinition (app-owned flow by name: "blog") or sharedDefinition (shared flow by name, e.g. "blog-v3" for the blog v3 flow: <nearest ancestor>/workflows/<name>.yaml), an optional guideFile with local per-step documents/instructions/skills, and projectId. DSL runs are executed by the current session through declared skills/tools. Existing source files and workspace instructions are required.',
     ],
     [
       "submit",

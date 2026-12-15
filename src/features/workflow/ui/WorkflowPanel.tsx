@@ -2,6 +2,7 @@ import { DefinitionFlow } from "./DefinitionFlow";
 import {
   builtinDefinitionLabels,
   builtinDefinitionNames,
+  sharedDefinitionLabels,
 } from "../../../shared/workflow-definition";
 import { FormInbox } from "./FormInbox";
 import { errorMessage } from "../../../shared/lib/errors";
@@ -167,8 +168,12 @@ function ConnectedWorkflowPanel({
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [definitionFile, setDefinitionFile] = useState("");
-  const [builtinDefinition, setBuiltinDefinition] = useState("");
-  const usesDefinition = !!(definitionFile || builtinDefinition);
+  // "builtin:<name>" or "shared:<name>"; empty means a YAML path or no definition.
+  const [namedDefinition, setNamedDefinition] = useState("");
+  const [definitionKind, definitionName = ""] = namedDefinition.split(":");
+  const builtinDefinition = definitionKind === "builtin" ? definitionName : "";
+  const sharedDefinition = definitionKind === "shared" ? definitionName : "";
+  const usesDefinition = !!(definitionFile || namedDefinition);
   const [openNotice, setOpenNotice] = useState("");
   const handledOpenRun = useRef<number | undefined>(undefined);
   const refresh = useCallback(async () => {
@@ -258,6 +263,7 @@ function ConnectedWorkflowPanel({
                 createRunInput(form, {
                   usesDefinition,
                   builtinDefinition,
+                  sharedDefinition,
                   definitionFile,
                 }),
               );
@@ -279,16 +285,21 @@ function ConnectedWorkflowPanel({
             />
           </label>
           <label>
-            앱 내장 워크플로 (선택)
+            워크플로 정의 (선택)
             <select
-              name="builtinDefinition"
-              value={builtinDefinition}
-              onChange={(e) => setBuiltinDefinition(e.target.value)}
+              name="namedDefinition"
+              value={namedDefinition}
+              onChange={(e) => setNamedDefinition(e.target.value)}
             >
-              <option value="">사용 안 함</option>
+              <option value="">사용 안 함 · 아래 YAML 경로</option>
+              {Object.entries(sharedDefinitionLabels).map(([name, label]) => (
+                <option key={name} value={`shared:${name}`}>
+                  {label}
+                </option>
+              ))}
               {builtinDefinitionNames.map((name) => (
-                <option key={name} value={name}>
-                  {builtinDefinitionLabels[name]}
+                <option key={name} value={`builtin:${name}`}>
+                  앱 내장 · {builtinDefinitionLabels[name]}
                 </option>
               ))}
             </select>
@@ -299,7 +310,7 @@ function ConnectedWorkflowPanel({
             <input
               name="definitionFile"
               value={definitionFile}
-              disabled={!!builtinDefinition}
+              disabled={!!namedDefinition}
               onChange={(e) => setDefinitionFile(e.target.value)}
               placeholder="workflow.yaml"
             />
@@ -307,7 +318,7 @@ function ConnectedWorkflowPanel({
           {usesDefinition && (
             <label>
               로컬 가이드 파일 (선택 · 단계별로 읽을 문서·추가 지시·스킬, 같은
-              경로 규칙)
+              경로 규칙{sharedDefinition ? ` · 비우면 정의 옆 ${sharedDefinition}.guides.yaml` : ""})
               <input name="guideFile" placeholder="workflow.guides.yaml" />
             </label>
           )}

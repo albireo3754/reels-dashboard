@@ -42,19 +42,52 @@ export const definitionPath = z.union([relativeFile, sharedDefinitionFile]);
  * kinds, outputs) and public instructions live in the source; local guides add
  * private documents, instructions and skills per step.
  */
-export const builtinDefinitionNames = ["blog", "blog-v3"] as const;
-export const builtinDefinitionName = z.enum(builtinDefinitionNames);
+export const builtinDefinitionNames = ["blog"] as const;
+/**
+ * Built-in names new runs can no longer use. `blog-v3` (2026-11-26 to 2026-12-16) had a
+ * second copy of the v3 flow in the app; the flow now lives only in the content workspace's
+ * shared definition `workflows/blog-v3.yaml` (`sharedDefinition: "blog-v3"`). Runs created
+ * with it keep reading the definition stored in their snapshot.
+ */
+export const retiredBuiltinDefinitionNames = ["blog-v3"] as const;
+export const builtinDefinitionName = z.enum(builtinDefinitionNames, {
+  error:
+    'Unknown built-in definition. Built-in "blog-v3" is retired: use sharedDefinition "blog-v3" (workflows/blog-v3.yaml in an ancestor of the workspace).',
+});
 export type BuiltinDefinitionName = z.infer<typeof builtinDefinitionName>;
+/** What a stored run may carry: a current or a retired built-in name. */
+export type StoredBuiltinDefinitionName =
+  | BuiltinDefinitionName
+  | (typeof retiredBuiltinDefinitionNames)[number];
 export const builtinDefinitionLabels: Record<BuiltinDefinitionName, string> = {
   blog: "블로그 · 촬영분에서 미리보기까지",
-  "blog-v3": "블로그 v3 · 긴 초안 전 공정 → 기억 되살리기 → 머지·가지치기 → 마무리 공정",
 };
-/** Exactly one of `definitionFile` and `builtinDefinition`; checked when read. */
+/**
+ * A shared definition by name: `<name>.yaml` in the `workflows/` folder of the nearest
+ * workspace ancestor that has one (the same folders `definitionFile` may name). Its `id`
+ * must equal the name. The content workspace owns the flow; the app only runs it.
+ */
+export const sharedDefinitionName = stepIdSchema;
+/** Shared definitions the new-workflow form offers by name. */
+export const sharedDefinitionLabels: Record<string, string> = {
+  "blog-v3": "블로그 v3 · 작업 폴더 상위 workflows/blog-v3.yaml",
+};
+/** Definition ids whose finished (`ready`) runs are finished blog posts. */
+export const finishedBlogDefinitionIds: readonly string[] = ["blog", "blog-v3"];
+/**
+ * Exactly one of `definitionFile`, `builtinDefinition` and `sharedDefinition`; checked
+ * when read.
+ */
 export const definitionLocationInput = z.strictObject({
   workspace: z.string().min(1),
   definitionFile: definitionPath.optional(),
   builtinDefinition: builtinDefinitionName.optional(),
-  /** Local guide file (see workflow-guide.ts); same path rule as definitionFile. */
+  sharedDefinition: sharedDefinitionName.optional(),
+  /**
+   * Local guide file (see workflow-guide.ts); same path rule as definitionFile. With
+   * sharedDefinition and no guideFile, `<name>.guides.yaml` next to the definition is used
+   * when it exists.
+   */
   guideFile: definitionPath.optional(),
 });
 export const stepToolSchema = z.strictObject({
@@ -154,7 +187,7 @@ export const workflowDefinitionSchema = z
           fail("Cycles require a review revise edge");
         // A revision may pass through an input step only when that form cannot have been
         // submitted before this review, i.e. the review is not reachable from it. Reviews
-        // ahead of the form (blog-v3 image/text review before recall) may loop back.
+        // ahead of the form (e.g. a review of a long draft before recall) may loop back.
         if (
           outcome === "revise" &&
           [...reachable(target, true)].some(
@@ -170,7 +203,7 @@ export const workflowDefinitionSchema = z
 export type WorkflowDefinition = z.infer<typeof workflowDefinitionSchema>;
 export type DefinitionStep = WorkflowDefinition["steps"][number];
 export interface DefinitionSnapshot {
-  /** Path as given, or `builtin:<name>` for an app-owned definition. */
+  /** Path as given (the found path for sharedDefinition), or `builtin:<name>` for an app-owned definition. */
   file: string;
   sha256: string;
   source: string;

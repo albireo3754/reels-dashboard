@@ -751,11 +751,10 @@ export class WorkflowRuntime {
     }
   }
   async validateDefinition(raw: unknown) {
-    const snapshot = await readDefinition(raw);
-    const input = raw as { workspace: string; guideFile?: string };
-    const workspace = await realpath(input.workspace);
-    const guide = input.guideFile
-      ? await readGuide(workspace, input.guideFile, snapshot.definition)
+    const { snapshot, guideFile } = await readDefinition(raw);
+    const workspace = await realpath((raw as { workspace: string }).workspace);
+    const guide = guideFile
+      ? await readGuide(workspace, guideFile, snapshot.definition)
       : undefined;
     return {
       ...snapshot,
@@ -907,20 +906,26 @@ export class WorkflowRuntime {
       if (!(await stat(workspace)).isDirectory())
         throw new Error("Workspace must be a directory");
       await hashes(workspace, input.trackedFiles);
-      const definition =
-        input.definitionFile || input.builtinDefinition
+      const chosen =
+        input.definitionFile || input.builtinDefinition || input.sharedDefinition
           ? await readDefinition({
               workspace,
               definitionFile: input.definitionFile,
               builtinDefinition: input.builtinDefinition,
+              sharedDefinition: input.sharedDefinition,
+              guideFile: input.guideFile,
             })
           : undefined;
+      const definition = chosen?.snapshot;
       if (input.guideFile && !definition)
         throw new Error(
-          "GUIDE: a guide file needs definitionFile or builtinDefinition",
+          "GUIDE: a guide file needs definitionFile, builtinDefinition or sharedDefinition",
         );
-      const guide = input.guideFile
-        ? await readGuide(workspace, input.guideFile, definition!.definition)
+      // A shared definition by name stores the path it resolved to, like a definitionFile run.
+      const definitionFile = chosen?.definitionFile ?? input.definitionFile;
+      const guideFile = chosen?.guideFile;
+      const guide = guideFile
+        ? await readGuide(workspace, guideFile, definition!.definition)
         : undefined;
       if (definition && (input.collectExperience || input.inputFormId))
         throw new Error(
@@ -939,6 +944,8 @@ export class WorkflowRuntime {
       const runId = randomUUID();
       const run: WorkflowRun = {
         ...input,
+        definitionFile,
+        guideFile,
         skipCompleted: definition ? input.skipCompleted : undefined,
         definition,
         guide,

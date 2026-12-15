@@ -7,7 +7,7 @@ import {
   type WorkflowRun,
   type WorkflowStage,
 } from "./workflow";
-import { builtinDefinitionLabels } from "./workflow-definition";
+import { finishedBlogDefinitionIds } from "./workflow-definition";
 
 /**
  * Channels a card can produce. The publication channels keep their meaning (`instagram` is the
@@ -38,6 +38,8 @@ export interface RunRecord {
   title: string;
   /** `builtin:<name>`, the definition file as given, or null for the legacy fixed stages. */
   definition: string | null;
+  /** The `id` of the definition stored in the run (`blog`, `blog-v3`), whatever file it came from. */
+  definitionId: string | null;
   definitionTitle: string | null;
   status: WorkflowRun["status"];
   stage: WorkflowStage;
@@ -77,9 +79,8 @@ export function runFactsOf(run: WorkflowRun): RunFacts {
     runId: run.runId,
     title: run.title,
     definition,
-    definitionTitle:
-      run.definition?.definition.title ??
-      (run.builtinDefinition ? builtinDefinitionLabels[run.builtinDefinition] : null),
+    definitionId: run.definition?.definition.id ?? null,
+    definitionTitle: run.definition?.definition.title ?? null,
     status: run.status,
     stage: run.stage,
     stepId: run.stepId ?? null,
@@ -183,12 +184,12 @@ export const progressSnapshot = (runs: readonly RunRecord[]): ProgressSnapshot =
   finishedBlogs: [...finishedBlogProjects(runs)],
 });
 
-/** Cards whose built-in blog run finished (`ready`), from store records. Same rule as finishedBlogRuns. */
+/** Cards whose blog run finished (`ready`), from store records. Same rule as finishedBlogRuns: the definition id. */
 export const finishedBlogProjects = (runs: readonly RunRecord[]) =>
   new Set(
     runs.flatMap((r) =>
       r.projectId && r.channel === "blog" && r.status === "ready" &&
-      (r.definition === "builtin:blog" || r.definition === "builtin:blog-v3")
+      r.definitionId !== null && finishedBlogDefinitionIds.includes(r.definitionId)
         ? [r.projectId]
         : [],
     ),
