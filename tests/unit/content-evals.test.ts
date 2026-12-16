@@ -94,3 +94,22 @@ test('command adapter stops aborted child and runner records cancellation',async
  const result=await replay(frozen.directory,commandAdapter(process.execPath,['-e','setInterval(()=>{},1000)']));assert.equal(result.status,'aborted');assert.equal(result.cases[0].status,'not-run');
  }finally{await rm(root,{recursive:true,force:true});}
 });
+test('compare summarizes pass counts per split and warns on a development-only gain',async()=>{
+ const root=await temp();try{
+ const file=path.join(root,'input.md'),adapter=path.join(root,'adapter.mjs');await writeFile(file,'frozen input');await writeFile(adapter,'export async function run(){}');
+ const holdout={...confirmedCase,id:'case2',split:'holdout' as const};
+ const spec={version:1,name:'splits',model:'fixture',workflow:'contract',settings:{},adapter,files:[{role:'input',file}],cases:[confirmedCase,holdout],scope:['text'],unexecuted:[],timeoutMs:1000,maxAttempts:1};
+ const a=await freezeExperiment(spec,path.join(root,'runs')),b=await freezeExperiment({...spec,settings:{variant:'tuned'}},path.join(root,'runs'));
+ const respond=(devPass:boolean,holdPass:boolean)=>({async run(){return {findings:[{caseId:'case1',ids:devPass?['f1']:[]},{caseId:'case2',ids:holdPass?['f1']:[]}],evidence:[],usage:null,execution:'fixture' as const,unexecuted:[]};}});
+ const baseline=await replay(a.directory,respond(false,false)),devOnly=await replay(b.directory,respond(true,false)),both=await replay(b.directory,respond(true,true));
+ const partial=await compare(baseline.resultFile,devOnly.resultFile);
+ assert.deepEqual(partial.summary.left,{passed:0,failed:2,notRun:0,judged:2,passRate:0});
+ assert.deepEqual(partial.summary.right,{passed:1,failed:1,notRun:0,judged:2,passRate:0.5});
+ assert.equal(partial.summary.deltaPassed,1);assert.equal(partial.summary.bySplit.development.deltaPassed,1);assert.equal(partial.summary.bySplit.holdout.deltaPassed,0);
+ assert.deepEqual(partial.summary.warnings,['development_only_gain']);
+ const improved=await compare(baseline.resultFile,both.resultFile);
+ assert.equal(improved.summary.bySplit.holdout.deltaPassed,1);assert.deepEqual(improved.summary.warnings,[]);
+ const ceiling=await compare((await replay(a.directory,respond(false,true))).resultFile,both.resultFile);
+ assert.equal(ceiling.summary.bySplit.holdout.deltaPassed,0);assert.deepEqual(ceiling.summary.warnings,[]);
+ }finally{await rm(root,{recursive:true,force:true});}
+});
