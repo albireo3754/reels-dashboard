@@ -69,7 +69,7 @@ export async function officialApiKey(provider: CreditProvider, env: NodeJS.Proce
 
 type CreditValue = {
   observedAt: string; expiresAt: string; totalUsd: number; remainingUsd: number;
-  exclusiveSpend: boolean;
+  exclusiveSpend: boolean; inferredGrant?: boolean;
 };
 type ObservationRead = { value: CreditValue } | { reason: ApiCreditReason; observedAt?: string; expiresAt?: string };
 function readObservation(raw: unknown, now: number): ObservationRead {
@@ -185,6 +185,8 @@ export class ApiCreditGuard {
     return build({
       status: spend > 0 ? "estimated" : "snapshot",
       totalUsd: observation.totalUsd, remainingUsd: usable / MICRO_USD,
+      observedRemainingUsd: observation.remainingUsd,
+      ...(observation.inferredGrant === true ? { inferredGrant: true } : {}),
       observedAt: observation.observedAt, expiresAt: observation.expiresAt,
       exclusiveSpend: observation.exclusiveSpend,
     }, undefined, spentByFeature);

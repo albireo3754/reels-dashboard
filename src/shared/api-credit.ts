@@ -84,6 +84,10 @@ export type ApiCredit = {
   /** At least one feature in this process can call. */
   enabled: boolean;
   totalUsd?: number;
+  /** Last valid console balance, before any local reservations or settlements. */
+  observedRemainingUsd?: number;
+  /** The source matched an unlabeled grant by its amount and billing period. */
+  inferredGrant?: boolean;
   remainingUsd?: number;
   observedAt?: string;
   expiresAt?: string;

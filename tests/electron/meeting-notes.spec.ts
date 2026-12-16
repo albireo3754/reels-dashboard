@@ -8,7 +8,7 @@ test("desktop shows private credit rings and blocks unchecked submissions", asyn
   const observedAt = new Date(Date.now() - 10_000).toISOString();
   await writeFile(path.join(profile, "meeting-credit-observations.json"), JSON.stringify({
     openai: { observedAt, expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-      totalUsd: 100, remainingUsd: 22, exclusiveSpend: false },
+      totalUsd: 100, remainingUsd: 22, exclusiveSpend: false, inferredGrant: true },
   }), { mode: 0o600 });
   let app: Awaited<ReturnType<typeof launchApp>> | undefined;
   try {
@@ -22,8 +22,13 @@ test("desktop shows private credit rings and blocks unchecked submissions", asyn
     await page.getByRole("button", { name: "쇼츠", exact: true }).click();
     await expect(page.locator(".sidebar").getByText("Claude", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "대시보드", exact: true }).click();
-    await expect(page.getByText(/입력한 잔액.*22/)).toBeVisible();
+    await expect(page.getByText(/확인한 잔액.*22.*구독분 추정/)).toBeVisible();
     await expect(page.getByText(/잔액 확인 안 됨/)).toBeVisible();
+    await page.getByRole("button", { name: "OpenAI 잔액 입력" }).click();
+    const balance = page.getByRole("dialog", { name: "OpenAI API 크레딧" });
+    await expect(balance.locator("time")).toHaveAttribute("datetime", observedAt);
+    await expect(balance).toContainText(/콘솔 잔액.*22.*구독 지급분을 추정/);
+    await balance.getByRole("button", { name: "취소" }).click();
     await page.getByText("전사·회의록", { exact: true }).click();
     await expect(page.getByRole("button", { name: "음성 선택·전사" })).toBeDisabled();
     await page.getByRole("textbox", { name: "전사 원문" }).fill("합성 테스트 원문");
@@ -46,7 +51,7 @@ test("desktop shows private credit rings and blocks unchecked submissions", asyn
     await dialog.getByRole("textbox", { name: "남은 잔액(USD)" }).fill("40");
     await dialog.getByRole("button", { name: "저장" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.locator(".sidebar").getByText(/입력한 잔액.*40.*50/)).toBeVisible();
+    await expect(page.locator(".sidebar").getByText(/확인한 잔액.*40.*50/)).toBeVisible();
     const saved = JSON.parse(await readFile(path.join(profile, "meeting-credit-observations.json"), "utf8"));
     expect(saved.claude).toMatchObject({ totalUsd: 50, remainingUsd: 40, exclusiveSpend: false });
     expect(saved.openai.remainingUsd).toBe(22);
