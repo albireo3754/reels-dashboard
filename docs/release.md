@@ -1,8 +1,23 @@
-# 클라우드 릴리스
+# 릴리스: 로컬 빌드가 기본, 클라우드는 지시받았을 때만
 
-앱 패키징(`package:mac`)을 Mac에서 돌리지 않고 GitHub Actions의 macOS 러너에서 돌린다. Mac은 만들어진 zip을 받아 바꿔 끼우기만 한다. 2026-12-12에 추가했다. 검증 상태는 아래 「남은 일」에 적는다.
+**라이브 앱은 Mac의 main 폴더에서 로컬로 패키징해 바꾼다.** 클라우드 릴리스(GitHub Actions의 macOS 러너에서 패키징)는 사용자가 「클라우드 릴리스로」라고 명시했을 때만 쓴다. 지시가 없으면 `release:cloud`를 돌리지도, 대안으로 제안하지도 않는다(2026-12-17 사용자 지시).
 
-## 흐름
+이유: 2026-12-15 밤 main `21b0ae7` 릴리스에서 Release 워크플로가 세 번 연속 한 단계도 시작하지 못하고 끝났다. GitHub가 남긴 사유는 「The job was not acquired by Runner of type hosted even after multiple attempts」(macOS arm64 러너 용량 부족)였다. 워크플로 설정으로 고칠 수 없고 한 번에 18~37분을 기다리다 실패했다. 그 릴리스는 로컬 빌드로 나갔다.
+
+## 로컬 빌드 흐름 (기본)
+
+1. `develop → main` 릴리스 PR을 머지한다([에이전트 작업 흐름](agent-workflow.md), 로컬 Mac 세션만).
+2. main 폴더(`~/side/reels-dashboard`)에서 `git pull --ff-only` → `npm ci`.
+3. monitor에 실리는 값이 바뀐 릴리스는 모바일 사이트를 먼저 배포한다.
+4. `npm run package:mac -- --config.directories.output=release/pending/local-<커밋 7자>`로 실행본과 다른 폴더에 패키징한다. 패키징된 앱에서 `Contents/Resources/editor-runtime/reels-editor --help`와 네이티브 보조 서명(`codesign --verify --strict`)을 확인한다.
+5. 앱을 정상 종료하고, 이전 실행본을 `release/backups/mac-arm64-before-local-<커밋 7자>-<날짜>`로 옮기고, 새 앱을 `release/mac-arm64`에 놓는다.
+6. `/usr/bin/open -n --env REELS_DEV_MODE=1 "release/mac-arm64/Reels Dashboard.app"`으로 띄우고 `reels status`가 online인지 확인한다.
+
+앱을 끄는 5번은 실행 중인 작업(블로그 run의 분석·렌더, 예약 실행)이 없는 때에 한다.
+
+## 클라우드 흐름 (사용자가 명시했을 때만)
+
+앱 패키징(`package:mac`)을 GitHub Actions의 macOS 러너에서 돌리고 Mac은 만들어진 zip을 받아 바꿔 끼운다. 2026-12-12에 추가했다. 러너가 배정되지 않아 작업이 시작하지 못하면 다시 돌리지 말고 로컬 빌드 흐름으로 넘어간다.
 
 1. `develop → main` 릴리스 PR을 머지한다([에이전트 작업 흐름](agent-workflow.md)의 규칙 그대로, 로컬 Mac 세션만).
 2. Release 워크플로(`.github/workflows/release.yml`)를 `main`에서 실행한다. 방법은 셋 중 하나다.
@@ -40,6 +55,6 @@ monitor에 실리는 값이 바뀐 릴리스는 지금처럼 모바일 사이트
 
 ## 남은 일
 
-- [ ] `--swap`은 아직 돌려 보지 않았다. 실행 중인 앱을 끄고 바꾸므로 첫 번째는 사람이 보는 앞에서 한다. 클라우드에서 만든 앱을 실제로 띄워 사진·손쉬운 사용 권한이 유지되는지도 그때 확인한다.
+- [ ] 클라우드에서 만든 앱에서 사진·손쉬운 사용 권한이 유지되는지 실사용 확인(`--swap` 자체는 2026-12-13에 성공).
 - [ ] main 폴더(`~/side/reels-dashboard`)가 origin/main과 갈라져 있으면 먼저 맞춘다. `release:install`은 그 폴더의 스크립트와 entitlements로 재서명한다.
 - [ ] Pickle·Muse의 GitHub 접근 확인.
