@@ -1,4 +1,4 @@
-import { tagControls, videoControls } from "./blog-component-controls";
+import { headingControls, tagControls, videoControls } from "./blog-component-controls";
 import { videoIssues, videoRatio, videoPosition, videoFlag } from "./blog-video";
 import { isSticker, stickerHtml, STICKER_CSS, type StickerPreset } from "./blog-stickers";
 import { collageRatios, collageRows, type MarkupDoc, type ParagraphNode, type ComponentNode } from "./blog-markup";
@@ -58,7 +58,7 @@ export function renderHtml(doc:MarkupDoc,style:RenderStyle={}, editable=false):s
         }
         return `<figure class="photo-grid4 even" data-component="PhotoCollage4" data-layout="${esc(a.layout)}">${String(a.files??"").split(" · ").map((f,i)=>`<div>${img(f,String(a.alts??"").split(" · ")[i]??"")}</div>`).join("")}</figure>`;
       }
-      case "Heading":return `<blockquote class="section-heading"><h2>${esc(n.text)}</h2></blockquote>`;
+      case "Heading":return `<blockquote class="section-heading"><h2>${editable?headingControls(n.text??""):esc(n.text)}</h2></blockquote>`;
       case "Title":return `<header><h1>${esc(n.text)}</h1></header>`;
       case "Tags":return `<p class="tags">${editable?tagControls(n.text??""):esc(n.text)}</p>`;
       case "Divider":return '<hr class="scene-divider">';
@@ -84,13 +84,13 @@ export function renderHtml(doc:MarkupDoc,style:RenderStyle={}, editable=false):s
   }
   return `<article${css.length?` style="${esc(css.join(";"))}"`:""}>`+doc.bundles.map(b=>{
     let nodeIndex=0;
-    const ordinal={Tags:0,Video:0};
+    const ordinal={Tags:0,Video:0,Heading:0};
     const content=b.nodes.map((n,i)=>{
       const index=isSticker(n)?undefined:nodeIndex++;
       // Keep original node indexes even when the duplicate source Title is hidden.
       if(editable&&n.kind==="component"&&n.tag==="Title")return "";
       const fragment=n.kind==="paragraph"?`<p class="paragraph"${editing(n)}>${paragraph(n)}</p>`:n.kind==="unknown"?`<aside class="unknown-component" data-component="Unknown" title="이 버전이 모르는 컴포넌트예요. 원문은 그대로 보존돼요."><code>${esc(n.source)}</code></aside>`:component(n);
-      const control=editable&&n.kind==="component"&&(n.tag==="Video"||n.tag==="Tags")
+      const control=editable&&n.kind==="component"&&(n.tag==="Video"||n.tag==="Tags"||n.tag==="Heading")
         ? ` data-edit-tag="${n.tag}" data-edit-index="${ordinal[n.tag]++}"`:"";
       return fragment.replace(/^<(\w+)/, `<$1${control} data-bundle="${esc(b.id)}"`+(editable&&index!==undefined?` data-node-index="${index}"`:"")+(i===0?` data-bundle-start data-bundle-name="${esc(b.name)}"`:""));
     }).join("");

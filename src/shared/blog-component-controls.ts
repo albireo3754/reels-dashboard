@@ -3,7 +3,7 @@ import { videoFlag } from "./blog-video";
 
 export interface ComponentEdit {
   bundleId: string;
-  tag: "Tags" | "Video";
+  tag: "Tags" | "Video" | "Heading";
   index: number;
   field: string;
   value: string;
@@ -11,6 +11,10 @@ export interface ComponentEdit {
 
 export function tagControls(text: string) {
   return `<textarea class="ce-tags" data-field="text" rows="1" aria-label="해시태그" spellcheck="false" placeholder="#해시태그 추가" maxlength="20000">${escape(text)}</textarea>`;
+}
+
+export function headingControls(text: string) {
+  return `<input type="text" class="ce-heading" data-field="text" aria-label="소제목" spellcheck="false" maxlength="200" value="${escape(text)}">`;
 }
 
 export function videoControls(attrs: Record<string,string | true>) {
