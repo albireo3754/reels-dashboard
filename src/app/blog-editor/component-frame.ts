@@ -79,6 +79,6 @@ if(parent!==window){
   if(e.target.closest('[data-edit-tag]')){pick(null);selected=null;send({type:'select',bundleId:e.target.closest('[data-edit-tag]').dataset.bundle});}
  });
 }else{
- for(const tags of document.querySelectorAll('.ce-tags'))tags.replaceWith(tags.value);
+ for(const field of document.querySelectorAll('.ce-tags,.ce-heading'))field.replaceWith(field.value);
 }
 `;

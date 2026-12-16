@@ -67,6 +67,10 @@ export const EDITOR_FRAME_CSS = [
   `.editor-bundle.picked{outline:2px solid ${ui.primary};outline-offset:6px;border-radius:2px}`,
   `.ce-tags{display:block;box-sizing:border-box;field-sizing:content;resize:none;width:100%;min-height:2em;border:1px solid transparent;border-radius:6px;padding:5px;background:transparent;font:inherit;color:inherit;text-align:inherit;word-break:keep-all;overflow-wrap:anywhere}`,
   `.ce-tags:hover,.ce-tags:placeholder-shown{border-color:${ui.borderStrong}}`,
+  // 소제목은 h2 글꼴·색을 그대로 물려받은 한 줄 입력칸이다.
+  `.section-heading h2:has(>.ce-heading){flex:1;min-width:0}`,
+  `.ce-heading{display:block;box-sizing:border-box;width:100%;margin:0;border:1px solid transparent;border-radius:6px;padding:0 5px;background:transparent;font:inherit;color:inherit;line-height:inherit;text-align:inherit}`,
+  `.ce-heading:hover,.ce-heading:focus{border-color:${ui.borderStrong};outline:none}`,
   `.ce-video{display:none;text-align:left;margin:8px 0;font:13px/1.5 ${ui.font};color:${ui.text}}`,
   `.ce-embedded .ce-video{display:block}`,
   `.ce-video summary{width:fit-content;cursor:pointer;color:${ui.primary};padding:4px 6px;font-weight:500}`,
