@@ -689,6 +689,10 @@ test("collection stops on a failed, partial, malformed or out-of-shape answer", 
   const row = (changes: Record<string, unknown> = {}) => ({ log_id: w.logIdAt(SLOT), sent_at: SLOT / 1000, message: URL, ...changes });
   const cases: [w.ExecResult, string][] = [
     [done("[]", 1), "카톡 수집 실패 또는 일부 누락"],
+    [done("", 1, '{"error":"KakaoTalk LOGINLIST rejected (status -500)"}'), "카톡 수집 실패 또는 일부 누락"],
+    // An expired token (-950) is a login problem the user must fix, not a collection failure.
+    [done("", 1, '{"error":"KakaoTalk LOGINLIST invalid access token (status -950)"}'), w.KAKAO_LOGIN_NEEDED],
+    [done("", 1, "status -950"), w.KAKAO_LOGIN_NEEDED],
     [done("[]", 0, "warning: may be incomplete"), "카톡 수집 실패 또는 일부 누락"],
     [done(JSON.stringify([row()]), 0, "[agent-kakaotalk] Warning: message fetch capped at 50 pages. Results may be incomplete."), "카톡 수집 실패 또는 일부 누락"],
     [done('{"messages": []}'), "카톡 응답 형식 오류"],
