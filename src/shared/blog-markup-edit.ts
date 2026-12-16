@@ -1,4 +1,5 @@
 import type {MarkStyle,ParagraphNode} from "./blog-markup";
+import {BODY_PX} from "./blog-markup";
 import {cssHex,readInline,type InlineRun} from "./canonical-blog";
 
 /**
@@ -43,7 +44,7 @@ function rebuilt(original:ParagraphNode,runs:InlineRun[]):ParagraphNode{
         if(run.style.weight===700)style.weight=700;
         if(run.style.size)style.size=run.style.size;
         const old=original.marks.find(m=>original.lines[m.line]?.slice(m.start,m.end)===part);
-        if(style.size)style.sizeRole=old?.style.size===style.size?old.style.sizeRole:style.size<16?"down":"up";
+        if(style.size)style.sizeRole=old?.style.size===style.size?old.style.sizeRole:style.size<BODY_PX?"down":"up";
         result.marks.push({n:result.marks.length+1,line,start:column,end:column+part.length,style,role:old?.role??"사용자 편집"});
       }
       column+=part.length;

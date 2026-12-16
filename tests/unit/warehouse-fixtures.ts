@@ -43,7 +43,8 @@ export function fixture() {
       1,
     );
   db.prepare(
-    "INSERT INTO workflow_runs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    `INSERT INTO workflow_runs(id,project_id,channel,origin,title,definition,definition_title,status,stage,step_id,
+       step_title,waiting_on,blocked_reason,workspace,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
   ).run(
     "demo-run",
     "demo-project",

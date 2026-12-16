@@ -17,7 +17,7 @@ try {
       webRoot: process.env.REELS_WORKFLOW_WEB_ROOT ?? "dist",
       profile: agentRoot(),
     });
-    console.log(`Reels Dashboard workflows: ${handle.url}/?workflow=1`);
+    console.log(`Reels Dashboard input forms: ${handle.url}/?form`);
     let closing = false;
     const close = async () => {
       if (closing) return;

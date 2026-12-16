@@ -15,7 +15,7 @@ test('긴 진행 요약은 열기 버튼과 겹치지 않고 상태 칸 안에�
     await app.evaluate(({ipcMain},summary)=>{
       ipcMain.removeHandler('reels:blog:canonicalProjects');
       ipcMain.handle('reels:blog:canonicalProjects',()=>[{id:'sample',title:'테스트 원고',published:false,
-        progress:{summary,runId:'sample-run',link:'/?workflow=1&run=sample-run'}}]);
+        progress:{summary,runId:'sample-run'}}]);
     },summary);
     await main.setViewportSize({width:1100,height:700});
     await main.getByRole('button',{name:'블로그',exact:true}).click();
@@ -125,9 +125,14 @@ test('dashboard opens the linked manuscript in the blog tab and reuses the same 
     app=await launchApp(profile);const main=await app.firstWindow();
     const card=main.getByRole('article').filter({has:main.getByRole('heading',{name:'Board manuscript',exact:true})});
     for(let visit=0;visit<2;visit++){
-      await main.getByRole('button',{name:'대시보드',exact:true}).click();
-      await card.getByRole('button',{name:'블로그 원고 열기',exact:true}).click();
-      await expect(main.getByRole('tab',{name:'Board manuscript',exact:true})).toHaveAttribute('aria-selected','true');
+      // On a GitHub macOS runner this click was sometimes delivered with no click event on the button
+      // (same as 프로젝트 열기 in openBlogEditor; PR #196 verify 2026-12-16), so retry until the tab shows.
+      // Opening an open manuscript reuses it.
+      await expect(async()=>{
+        await main.getByRole('button',{name:'대시보드',exact:true}).click();
+        await card.getByRole('button',{name:'블로그 원고 열기',exact:true}).click();
+        await expect(main.getByRole('tab',{name:'Board manuscript',exact:true})).toHaveAttribute('aria-selected','true',{timeout:10_000});
+      }).toPass({timeout:25_000});
       await expect(editorIframe(main,'board-blog')).toBeVisible();
       await expect(main.locator('iframe.blog-editor-frame')).toHaveCount(1);
     }

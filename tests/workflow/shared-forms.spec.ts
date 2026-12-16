@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';import os from 'node:os';import path from 'node:path';import {execFile} from 'node:child_process';import {promisify} from 'node:util';
 import {startWorkflowServer} from '../../src/app/workflow/server';import {workflowRequest} from '../../src/app/workflow/client';
-test('CLI session form uses the dashboard component, detects conflicting edits, and returns exact submitted output',async({page,context})=>{
+test('CLI session form uses the input form page, detects conflicting edits, and returns exact submitted output',async({page,context})=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'forms-ui-'));const h=await startWorkflowServer({root:path.join(root,'db'),port:0});
  const cli=async(...args:string[])=>JSON.parse((await promisify(execFile)(process.execPath,['--import','tsx','src/app/workflow/forms-cli.ts',...args],{cwd:process.cwd(),env:{...process.env,REELS_WORKFLOW_URL:h.url}})).stdout);
  try{
@@ -10,7 +10,6 @@ test('CLI session form uses the dashboard component, detects conflicting edits, 
   let f=await cli('create',path.join(root,'create.json'));const url=(await cli('open',f.formId)).url;
   await page.goto(url);await expect(page.getByRole('heading',{name:'입력폼·답변·결과',exact:true})).toBeVisible();await expect(page.getByAltText('합성 사진')).toBeVisible();
   await page.getByLabel('가장 기억나는 것은?',{exact:true}).fill('첫 기억!!');
-  await expect(page.getByRole('button',{name:'대시보드 실행',exact:true})).toBeDisabled();
   await page.getByRole('button',{name:'답변 임시저장',exact:true}).click();await expect(page.getByText('답변을 임시저장했어요.')).toBeVisible();
   const other=await context.newPage();await other.goto(url);await other.getByLabel('가장 기억나는 것은?',{exact:true}).fill('다른 창의 수정');
   await page.getByLabel('가장 기억나는 것은?',{exact:true}).fill('내 원문!!\n이 말투 유지');await page.getByRole('button',{name:'답변 임시저장',exact:true}).click();await expect(page.getByText('답변을 임시저장했어요.')).toBeVisible();

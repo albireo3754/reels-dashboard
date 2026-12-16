@@ -175,7 +175,7 @@ type BlogCard=Pick<Project,"id"|"title"|"resources"|"stage"|"publications">;
 /** Store facts for the blog list: which cards are blog projects, and their run progress. */
 export interface BlogQuery{
   ids:ReadonlySet<string>;
-  progress?:ReadonlyMap<string,{summary:string;runId:string;link:string}>;
+  progress?:ReadonlyMap<string,{summary:string;runId:string}>;
   /** Registers a card that newly links a blog-markup manuscript (same rule as the migration). */
   register?:(id:string)=>void;
 }
@@ -200,7 +200,7 @@ export async function blogProjectsFrom(cards:readonly BlogCard[],query?:BlogQuer
     if(!listed&&!card.resources?.some(r=>r.role==="document"&&/\.md$/i.test(r.path)))continue;
     const issue=(reason:string)=>issues.push({id:card.id,title:card.title,reason});
     const p=query?.progress?.get(card.id);
-    const progress=p?{progress:{summary:p.summary,runId:p.runId,link:p.link}}:{};
+    const progress=p?{progress:{summary:p.summary,runId:p.runId}}:{};
     // One card's unreadable file (permissions, a link loop) is that card's issue, not the list's.
     try{
       const manuscripts=(await linkedManuscripts(card,issue)).map(m=>m.file);

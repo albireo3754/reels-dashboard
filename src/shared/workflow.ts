@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   builtinDefinitionName,
   definitionPath,
+  sharedDefinitionName,
   type DefinitionSnapshot,
   type DefinitionStep,
 } from "./workflow-definition";
@@ -35,6 +36,8 @@ export const createWorkflowInput = z.strictObject({
   definitionFile: z.string().min(1).optional(),
   /** App-owned definition by name, instead of definitionFile. */
   builtinDefinition: builtinDefinitionName.optional(),
+  /** Shared definition by name: `<nearest ancestor>/workflows/<name>.yaml` (see workflow-definition.ts). */
+  sharedDefinition: sharedDefinitionName.optional(),
   /** Local guide file adding documents/instructions/skills per step (YAML runs). */
   guideFile: definitionPath.optional(),
   projectId: z.string().trim().min(1).max(200).optional(),
@@ -94,7 +97,7 @@ export type WorkflowAction = z.infer<typeof workflowAction>;
  * handler code is reported as stale instead of being reused. Dev and installed
  * builds of the same protocol share one server and data dir by design.
  */
-export const WORKFLOW_PROTOCOL_VERSION = 10;
+export const WORKFLOW_PROTOCOL_VERSION = 11;
 /** Shown when the server answering the workflow URL predates this app's actions. */
 export const STALE_WORKFLOW_SERVER_MESSAGE =
   "실행 중인 워크플로 서버가 이전 버전이에요. 따로 실행한 서버(npm run start:server)를 종료한 뒤 앱을 다시 시작해주세요.";
@@ -166,11 +169,6 @@ export const followupReopenStages: readonly WorkflowStage[] = [
   "layout",
   "visual_review",
 ];
-export const canReopenFollowups = (run: WorkflowRun) =>
-  !run.definition &&
-  run.status === "waiting" &&
-  followupReopenStages.includes(run.stage) &&
-  run.experience?.status === "submitted";
 export const currentFollowup = (run: WorkflowRun) =>
   run.followups?.tasks.find((t) => t.id === run.task?.followupId);
 /** A follow-up assigned to the production session; the SDK must not run it. */
@@ -184,17 +182,8 @@ export const workflowStepLabel = (
 ) =>
   run.definition?.definition.steps.find((s) => s.id === stepId)?.title ??
   stageLabels[stage];
-/** Stages shown as progress; revise folds into draft, intake stages only when collecting experience. */
-export const visibleStages = (run: Pick<WorkflowRun, "collectExperience">) =>
-  workflowStages.filter(
-    (s) =>
-      s !== "revise" &&
-      (!["experience", "requests", "followup"].includes(s) ||
-        run.collectExperience),
-  );
 export interface WorkflowBridge {
   request(action: WorkflowAction, input?: unknown): Promise<any>;
-  onOpen?(callback: (runId: string) => void): () => void;
   hostStatus?(): Promise<WorkflowHostStatus>;
 }
 export interface SdkJob {
@@ -239,7 +228,10 @@ export interface WorkflowRun {
   blockedReason?: string;
   definition?: DefinitionSnapshot;
   definitionFile?: string;
-  builtinDefinition?: import("./workflow-definition").BuiltinDefinitionName;
+  /** A retired name (`blog-v3`) stays readable on old runs; their snapshot holds the flow. */
+  builtinDefinition?: import("./workflow-definition").StoredBuiltinDefinitionName;
+  /** The name a run was created with; definitionFile holds the path it resolved to. */
+  sharedDefinition?: string;
   /** Local guide frozen at create; merged into each task after the definition's text. */
   guide?: GuideSnapshot;
   guideFile?: string;

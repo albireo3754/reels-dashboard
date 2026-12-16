@@ -38,7 +38,6 @@ npm start
 | **영상 편집** | Timed captions, a place-guide bundle, cover frame and two-line hook, video/audio and PNG cover export. | [editor workflow](docs/editor-workflow.md) |
 | **카드뉴스 릴스** | Photo/video cards with adjustable reading-time recommendations, card order, music controls, matching previews and vertical MP4 export. | [card news](docs/card-news.md) |
 | **블로그** | Manuscript projects, references, URL extraction, restoration previews and the canonical Markdown editor. | [blog workspace](docs/blog-workspace.md) |
-| **워크플로** | YAML and LangGraph runs with review history, tasks, durable checkpoints and shared input forms. | [workflow DSL](docs/workflow-dsl.md), [workflows](docs/workflows.md) |
 | **쇼츠** | Call recordings synced through Apple Notes, local transcription and the call-shorts batch pipeline's status. | [call shorts](pipelines/call-shorts/README.md) |
 | **캘린더** | This/next week's posting goal, publications, imported Google Calendar events and Linear issue links. | [publication calendar](docs/publication-calendar.md) |
 | **Instagram 인사이트** | Private reach/reaction/save/share history compared by weekday, 6-hour time slot and topic. | [Instagram insights](docs/instagram-insights.md) |
@@ -101,9 +100,9 @@ npm start
 - **Commands that work with the app closed**: `reels report`, `autopilot`, `blog-outreach`, `briefing-draft`, `store`, `warehouse` and `collect-instagram-insights`. `reels status` and `reels doctor` report connection problems.
 - **Agent guide**: `reels help agent` is the core every agent needs, and `reels help agent <topic>` covers `analysis`, `autopilot`, `blog`, `blog-outreach`, `content`, `delivery`, `editing`, `edits`, `forms`, `insights`, `photos`, `scheduler`, `store`, `warehouse` and `workflow`. Both are embedded in the installed CLI and mirrored in [skills/reels-cli](skills/reels-cli/SKILL.md). [Agent roles](docs/agent-roles.md) says which topics each kind of agent needs.
 - **MCP and CLI boundaries**: revision and expected-updated-at checks stop two agents from overwriting each other, `*_BUSY` means work is in progress, and the Edits app takes a shared lease. Outward actions (publishing, uploading, sending, `run-schedule-now`) need the user's explicit request for that item.
-- **YAML production workflows** define steps, skill/tool contracts, evidence and transitions; the current Codex session executes and resumes them, while Dashboard renders the stored definition plus live state. See [DSL contract](docs/workflow-dsl.md), [production example](docs/workflow-examples/production.yaml) and [session skill](skills/reels-workflow/SKILL.md).
+- **YAML production workflows** define steps, skill/tool contracts, evidence and transitions; the current Codex session executes and resumes them through the workflow CLI/MCP (`context`, `submit`), and each card shows the run's `definition · step · waiting` line. The app has no run screen (removed 2026-12-16). See [DSL contract](docs/workflow-dsl.md), [production example](docs/workflow-examples/production.yaml) and [session skill](skills/reels-workflow/SKILL.md).
 - **Headless editorial workflows** run on LangGraph with a local web server, CLI and independent MCP server; `npm run build:web` then `npm run start:server` runs it without the desktop app. See [workflow control and scope](docs/workflows.md).
-- **Shared input forms**: dashboard runs and Codex sessions use the same versioned forms, answers and application results. Sessions can create/open/wait/read forms through MCP or `npm run forms` without starting a workflow. See [shared input forms](docs/shared-input-forms.md).
+- **Shared input forms**: dashboard runs and Codex sessions use the same versioned forms, answers and application results, shown on the input form page (`/?form=<id>`, the window `reels_open_input_form` opens). Sessions can create/open/wait/read forms through MCP or `npm run forms` without starting a workflow. See [shared input forms](docs/shared-input-forms.md).
 - **Content evaluation history** keeps private revision evidence for repeatable imports and model/workflow comparisons; `npm run evals:demo` runs a synthetic comparison without a model. See [content evals](docs/content-evals.md).
 - **AI observability** uses the official OpenTelemetry JS SDK and Codex's native OTLP log export. Job JSON in the local SQLite store stays authoritative; external export is opt-in. See [AI execution observability](docs/ai-observability.md).
 
@@ -139,7 +138,7 @@ The desktop app combines an Electron host, a shared React renderer and bundled m
 | `scripts` | Build, packaging, signing, audit, verification, the mobile bridge and the Tailscale briefing host. |
 | `skills` | Agent skills shipped with the repo (`reels-cli`, `reels-workflow`, `reels-project-tidy`). |
 | `schemas`, `workflows`, `automation`, `tools` | JSON Schemas, YAML workflow examples, launchd/Claude automation and small local tools. |
-| `tests` | `unit` (178 files), `web` (38 Playwright specs), `electron` (69), `workflow` (6), fixtures. |
+| `tests` | `unit` (178 files), `web` (38 Playwright specs), `electron` (69), `workflow` (2, input form page), fixtures. |
 | `docs` | Design records and operating contracts. |
 
 ## Verification
@@ -159,7 +158,7 @@ npm run build
 npx playwright install chromium
 npm run test:web             # shared renderer in Chromium
 npm run test:electron        # Electron with the real preload/main
-npm run test:workflow-ui     # workflow screens
+npm run test:workflow-ui     # input form page
 REELS_NATIVE_QA=1 npm run test:electron -- tests/electron/native.spec.ts
 npm run audit:public         # worktree files (tracked and untracked) for private data
 ```

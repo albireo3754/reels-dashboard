@@ -86,27 +86,81 @@ export function builtinDefinition(
   };
 }
 
-export async function readDefinition(
-  raw: unknown,
-): Promise<DefinitionSnapshot> {
+const isFile = (file: string) =>
+  stat(file).then(
+    (s) => s.isFile(),
+    () => false,
+  );
+
+/**
+ * `<name>.yaml` in the `workflows/` folder of the nearest proper ancestor of `workspace`
+ * (a real path) that has one, and `<name>.guides.yaml` beside it when it exists. Only
+ * folders `resolveSharedDefinition` accepts are searched, so the result passes that rule.
+ */
+export async function findSharedDefinition(workspace: string, name: string) {
+  for (
+    let owner = path.dirname(workspace);
+    owner !== path.parse(owner).root;
+    owner = path.dirname(owner)
+  ) {
+    const definitionFile = path.join(owner, "workflows", name + ".yaml");
+    if (!(await isFile(definitionFile))) continue;
+    const guide = path.join(owner, "workflows", name + ".guides.yaml");
+    return {
+      definitionFile,
+      guideFile: (await isFile(guide)) ? guide : undefined,
+    };
+  }
+  throw new Error(
+    `SHARED_DEFINITION: no workflows/${name}.yaml in an ancestor of the workspace`,
+  );
+}
+
+/**
+ * The definition a create or validate request names, read and validated, and the guide
+ * file to use with it (the request's, or the shared definition's sibling guide).
+ */
+export async function readDefinition(raw: unknown): Promise<{
+  snapshot: DefinitionSnapshot;
+  definitionFile?: string;
+  guideFile?: string;
+}> {
   const input = definitionLocationInput.parse(raw);
-  if (!input.definitionFile === !input.builtinDefinition)
+  const chosen = [
+    input.definitionFile,
+    input.builtinDefinition,
+    input.sharedDefinition,
+  ].filter(Boolean).length;
+  if (chosen !== 1)
     throw new Error(
-      "DEFINITION: pass exactly one of definitionFile and builtinDefinition",
+      "DEFINITION: pass exactly one of definitionFile, builtinDefinition and sharedDefinition",
     );
   if (input.builtinDefinition)
-    return builtinDefinition(input.builtinDefinition);
+    return {
+      snapshot: builtinDefinition(input.builtinDefinition),
+      guideFile: input.guideFile,
+    };
   const workspace = await realpath(input.workspace);
+  const shared = input.sharedDefinition
+    ? await findSharedDefinition(workspace, input.sharedDefinition)
+    : undefined;
+  const definitionFile = shared?.definitionFile ?? input.definitionFile!;
   const { source } = await readLocalYaml(
     workspace,
-    input.definitionFile!,
+    definitionFile,
     "SHARED_DEFINITION",
   );
+  const definition = workflowDefinitionSchema.parse(
+    parseYaml(source, "workflow"),
+  );
+  if (input.sharedDefinition && definition.id !== input.sharedDefinition)
+    throw new Error(
+      `SHARED_DEFINITION: ${definitionFile} defines ${definition.id}, not ${input.sharedDefinition}`,
+    );
   return {
-    file: input.definitionFile!,
-    source,
-    sha256: sha256(source),
-    definition: workflowDefinitionSchema.parse(parseYaml(source, "workflow")),
+    snapshot: { file: definitionFile, source, sha256: sha256(source), definition },
+    definitionFile,
+    guideFile: input.guideFile ?? shared?.guideFile,
   };
 }
 

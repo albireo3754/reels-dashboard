@@ -57,7 +57,7 @@ export function ProjectCard({
   onReveal,
   onTerminal,
   progress,
-  onOpenRun,
+  onOpenRecall,
   onOpenManuscript,
 }: {
   project: Project;
@@ -69,9 +69,9 @@ export function ProjectCard({
   onEdit: () => void;
   onReveal?: (path: string) => void;
   onTerminal?: () => void;
-  /** Opens the card's run in the workflow tab (desktop). */
+  /** Opens the card's run in the blog tab's recall workbench when it waits for the recall note (desktop). */
   onOpenManuscript?: () => void;
-  onOpenRun?: (runId: string) => void;
+  onOpenRecall?: (runId: string) => void;
 }) {
   const resources = project.resources ?? [];
   const publications = project.publications ?? [];
@@ -153,7 +153,7 @@ export function ProjectCard({
         {onOpenManuscript && (
           <button type="button" className="small" onClick={onOpenManuscript} disabled={busy}>블로그 원고 열기</button>
         )}
-        <StageProgress project={project} progress={progress} onOpenRun={onOpenRun} />
+        <StageProgress project={project} progress={progress} onOpenRecall={onOpenRecall} />
         {!readOnly && bridge.editsFinalShare && canShareInstagramFromEdits(project) && (
           <EditsFinalShare project={project} bridge={bridge.editsFinalShare} disabled={busy} />
         )}

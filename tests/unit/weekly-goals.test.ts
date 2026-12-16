@@ -9,6 +9,9 @@ import { bookingQueue, defaultWeeklyTargets, finishedBlogRuns, targetFields, wee
 import type { Project } from "../../src/shared/contracts";
 import type { Publication } from "../../src/shared/publications";
 
+/** A workflow `list` entry: what finishedBlogRuns reads is the stored definition's id. */
+const listedRun = (id: string, projectId: string, status: string) => ({ definition: { definition: { id } }, projectId, status });
+
 // Monday 2026-11-16, 10:00 KST (the week runs from Sunday 11-15).
 const now = new Date("2026-11-16T01:00:00Z");
 const project = (id: string, publications: Publication[], extra: Partial<Project> = {}): Project =>
@@ -227,11 +230,11 @@ test("posting queue: a blog post whose blog run finished is proposed before it i
     project("in-review", [planned("blog")], { stage: "review" }),
   ];
   const finishedBlogs = finishedBlogRuns({ runs: [
-    { builtinDefinition: "blog", projectId: "run-ready", status: "ready" },
-    { builtinDefinition: "blog", projectId: "still-writing", status: "waiting" },
-    { builtinDefinition: "blog", projectId: "in-review", status: "ready" },
-    { builtinDefinition: "reels", projectId: "booked", status: "ready" },
-    { builtinDefinition: "blog", status: "ready" },
+    listedRun("blog", "run-ready", "ready"),
+    listedRun("blog", "still-writing", "waiting"),
+    listedRun("blog", "in-review", "ready"),
+    listedRun("reels", "booked", "ready"),
+    { definition: { definition: { id: "blog" } }, status: "ready" },
   ] });
   assert.deepEqual([...finishedBlogs].sort(), ["in-review", "run-ready"]);
   const blog = bookingQueue(planning, projects, now, { finishedBlogs }).channels.find(c => c.channel === "blog")!;
@@ -253,12 +256,15 @@ test("the view covers this week, next week and the queue from one snapshot", () 
   assert.deepEqual(view.targets, { ...defaultWeeklyTargets, "naver-clip": 3 });
 });
 
-test("a finished blog-v3 run counts as a finished blog like the blog run", () => {
+test("a finished blog-v3 run counts by its stored definition id, from the shared file or an old built-in run", () => {
   const finished = finishedBlogRuns({ runs: [
-    { builtinDefinition: "blog-v3", projectId: "v3-ready", status: "ready" },
-    { builtinDefinition: "blog-v3", projectId: "v3-writing", status: "waiting" },
+    { ...listedRun("blog-v3", "v3-file", "ready"), definitionFile: "/synthetic/workflows/blog-v3.yaml" },
+    { ...listedRun("blog-v3", "v3-old-builtin", "ready"), builtinDefinition: "blog-v3" },
+    listedRun("blog-v3", "v3-writing", "waiting"),
+    // The name alone is not enough: the id comes from the stored definition.
+    { builtinDefinition: "blog", projectId: "no-snapshot", status: "ready" },
   ] });
-  assert.deepEqual([...finished], ["v3-ready"]);
+  assert.deepEqual([...finished].sort(), ["v3-file", "v3-old-builtin"]);
 });
 
 test("the view follows the saved week start and updates save it", async () => {

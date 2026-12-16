@@ -16,7 +16,8 @@ export function readReels(file: string, target: DB) {
     "blog_references",
   ]);
   {
-    if (snapshot.version !== 2)
+    // v3 only adds workflow_runs.definition_id, which the warehouse does not read.
+    if (snapshot.version !== 2 && snapshot.version !== 3)
       fail("SOURCE_VERSION", "Unsupported reels source schema.", 5);
     const {
       projects,
