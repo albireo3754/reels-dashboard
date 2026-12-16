@@ -5,23 +5,24 @@ import "./api-credit.css";
 const labels: Record<CreditProvider, string> = { openai: "OpenAI", claude: "Claude" };
 const providers = ["openai", "claude"] as const;
 const money = (value: number) => new Intl.NumberFormat("ko-KR", { style: "currency", currency: "USD" }).format(value);
+const when = (iso: string) => new Date(iso).toLocaleString("ko-KR");
 const day = (iso?: string) => iso ? new Date(iso).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" }) : "";
 /** Short reasons for the sidebar; the dialog says what to do about each. */
 const reasonLabel: Record<ApiCreditReason, string> = {
   "no-observation": "잔액 미입력",
-  "stale-observation": "입력 8일 지남",
+  "stale-observation": "확인 후 8일 지남",
   "credit-expired": "크레딧 만료",
   "invalid-observation": "입력값 오류",
   "invalid-ledger": "사용 기록 오류",
   "no-key": "API 키 없음",
 };
 const consoleUrl: Record<CreditProvider, string> = {
-  openai: "platform.openai.com/settings/organization/billing",
-  claude: "platform.claude.com/settings/billing",
+  openai: "platform.openai.com/settings/organization/billing/credit-grants",
+  claude: "platform.claude.com/spending/billing",
 };
 function reasonDetail(credit?: ApiCredit): string {
   switch (credit?.reason) {
-    case "stale-observation": return `${day(credit.observedAt)}에 입력한 잔액이 8일을 넘겨 표시하지 않아요. 호출은 그대로 나가요. 콘솔에서 지금 잔액을 확인해 다시 입력하면 다시 보여요.`;
+    case "stale-observation": return `${day(credit.observedAt)}에 확인한 잔액이 8일을 넘겨 표시하지 않아요. 호출은 그대로 나가요. 콘솔에서 지금 잔액을 확인해 다시 입력하면 다시 보여요.`;
     case "credit-expired": return `${day(credit.expiresAt)}에 크레딧이 만료됐어요. 새 크레딧을 받았으면 그 잔액과 만료 시각을 입력하세요.`;
     case "invalid-observation": return "저장된 잔액 입력을 읽을 수 없어요. 콘솔 잔액을 다시 입력하면 바로잡혀요.";
     case "invalid-ledger": return "로컬 사용 기록(예약·정산 원장)을 읽을 수 없어 잔액을 계산하지 않았어요.";
@@ -36,17 +37,18 @@ function CreditRing({ credit, provider }: { credit?: ApiCredit; provider: Credit
   const percent = total && remaining !== undefined ? Math.max(0, Math.min(100, remaining / total * 100)) : null;
   const reason = credit?.reason ? reasonLabel[credit.reason] : "";
   const caption = percent === null ? `잔액 확인 안 됨${reason ? " · " + reason : ""}` :
-    `${credit?.status === "estimated" ? "로컬 추정" : "입력한 잔액"} · ${money(remaining!)} / ${money(total!)}`;
+    `${credit?.status === "estimated" ? "로컬 추정" : "확인한 잔액"} · ${money(remaining!)} / ${money(total!)}`;
+  const inference = credit?.inferredGrant ? " · 구독분 추정" : "";
   const off = credit?.enabled ? "" : !reason ? " · 호출 꺼짐" : percent === null ? "" : ` · 호출 꺼짐(${reason})`;
   return (
-    <span className="api-credit" title={`${labels[provider]} · ${caption}${credit?.observedAt ? " · " + new Date(credit.observedAt).toLocaleString() : ""}`}>
+    <span className="api-credit" title={`${labels[provider]} · ${caption}${inference}${credit?.observedAt ? " · " + when(credit.observedAt) : ""}`}>
       <svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true">
         <circle cx="18" cy="18" r="15" stroke="currentColor" opacity=".21" strokeWidth="3" fill="none" />
         {percent !== null && <circle cx="18" cy="18" r="15" pathLength="100" stroke="currentColor" strokeWidth="3"
           fill="none" strokeDasharray={`${percent} 100`} transform="rotate(-90 18 18)" />}
         <text x="18" y="21" textAnchor="middle">{percent === null ? "?" : Math.floor(percent)}</text>
       </svg>
-      <span><strong>{labels[provider]}</strong><small>{caption}{off}</small></span>
+      <span><strong>{labels[provider]}</strong><small>{caption}{inference}{off}</small></span>
     </span>
   );
 }
@@ -94,7 +96,16 @@ function CreditDialog({ provider, credit, record, onClose }: {
       <form noValidate onSubmit={event => { event.preventDefault(); if (!busy && !notice) void save(); }}>
         <h2 id="api-credit-dialog-title">{labels[provider]} API 크레딧</h2>
         {detail && <p role="status">{detail}</p>}
-        <p>잔액은 API로 조회할 수 없어요. <code>{consoleUrl[provider]}</code>에서 확인한 값을 넣으면 지금 시각으로 저장하고 8일 동안 써요.</p>
+        {credit?.observedRemainingUsd !== undefined && credit.observedAt && (
+          <p>
+            마지막 확인 <time dateTime={credit.observedAt}>{when(credit.observedAt)}</time>
+            {" · 콘솔 잔액 "}{money(credit.observedRemainingUsd)}
+            {credit.status === "estimated" && credit.remainingUsd !== undefined &&
+              <> · 로컬 추정 잔액 {money(credit.remainingUsd)}</>}
+            {credit.inferredGrant && <> · 금액과 결제 주기로 구독 지급분을 추정했어요.</>}
+          </p>
+        )}
+        <p><code>{consoleUrl[provider]}</code>에서 확인한 잔액을 입력하면 지금 시각부터 8일 동안 표시해요.</p>
         <label>총 크레딧(USD) <input inputMode="decimal" value={total} onChange={e => setTotal(e.target.value)} disabled={busy} /></label>
         <label>남은 잔액(USD) <input inputMode="decimal" value={remaining} onChange={e => setRemaining(e.target.value)} disabled={busy} autoFocus /></label>
         <label>만료 시각 <input type="datetime-local" value={expires} onChange={e => setExpires(e.target.value)} disabled={busy} /></label>
@@ -104,7 +115,7 @@ function CreditDialog({ provider, credit, record, onClose }: {
         {credit && credit.features.length > 0 && (
           <table className="api-credit-features">
             <caption>이 크레딧을 쓰는 기능</caption>
-            <thead><tr><th scope="col">기능</th><th scope="col">상태</th><th scope="col">입력 뒤 사용</th></tr></thead>
+            <thead><tr><th scope="col">기능</th><th scope="col">상태</th><th scope="col">확인 뒤 사용</th></tr></thead>
             <tbody>
               {credit.features.map(feature => (
                 <tr key={feature.id}>

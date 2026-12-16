@@ -38,6 +38,7 @@ test("an absent, stale, malformed or expired balance is shown as unknown and nev
   const weeklyCheck = await guard.credits();
   assert.equal(weeklyCheck[0].status, "estimated");
   assert.equal(weeklyCheck[1].status, "unknown");
+  assert.equal(weeklyCheck[1].observedRemainingUsd, undefined);
   assert.equal(weeklyCheck[1].reason, "stale-observation");
   assert.equal(weeklyCheck[1].enabled, true);
   assert.equal(weeklyCheck[1].totalUsd, undefined, "a stale balance is not shown as current");
@@ -46,6 +47,7 @@ test("an absent, stale, malformed or expired balance is shown as unknown and nev
     claude: snapshot({ observedAt: iso(NOW - (8 * 24 + 1) * 3600_000) }) });
   const expired = await guard.credits();
   assert.ok(expired.every(item => item.status === "unknown" && item.enabled));
+  assert.ok(expired.every(item => item.observedRemainingUsd === undefined));
   assert.deepEqual(expired.map(item => item.reason), ["credit-expired", "stale-observation"]);
   assert.equal(await reserve(guard, "openai", .01), keyEnv.OPENAI_API_KEY);
   await writeFile(path.join(root, snapshotName), "{");
@@ -68,13 +70,16 @@ test("reservations are recorded for the estimate but no balance, floor or broken
   const guard = new ApiCreditGuard(root, keyEnv, () => NOW);
   const outcomes = await Promise.all([reserve(guard, "openai", .6), reserve(guard, "openai", .6)]);
   assert.deepEqual(outcomes, [keyEnv.OPENAI_API_KEY, keyEnv.OPENAI_API_KEY]);
-  assert.equal((await guard.credits())[0].remainingUsd, 9.8);
-  assert.equal((await guard.credits())[0].status, "estimated");
+  const [credit] = await guard.credits();
+  assert.equal(credit.observedRemainingUsd, 11);
+  assert.equal(credit.remainingUsd, 9.8);
+  assert.equal(credit.status, "estimated");
   assert.doesNotMatch(await readFile(path.join(root, journalName), "utf8"), /sk-proj|sk-ant/);
   assert.equal(await reserve(guard, "openai", 50), keyEnv.OPENAI_API_KEY, "past the local estimate still goes out");
   assert.equal((await guard.credits())[0].remainingUsd, 0);
   await writeFile(path.join(root, journalName), "partial\n");
   const broken = (await guard.credits())[0];
+  assert.equal(broken.observedRemainingUsd, undefined);
   assert.deepEqual([broken.status, broken.reason, broken.enabled], ["unknown", "invalid-ledger", true]);
   assert.equal(await reserve(guard, "openai", .01), keyEnv.OPENAI_API_KEY);
 }));
@@ -112,6 +117,22 @@ test("recordObservation stores a console reading for one provider and renews the
   assert.deepEqual(saved.claude, snapshot(), "the other provider is untouched");
   assert.equal((await stat(path.join(root, snapshotName))).mode & 0o777, 0o600);
 }));
+test("a new console reading resets earlier spend and clears the inferred grant marker", async () => fixture(async root => {
+  await writeSnapshot(root, { openai: snapshot({ inferredGrant: true }), claude: snapshot({ inferredGrant: "true" }) });
+  let now = NOW;
+  const guard = new ApiCreditGuard(root, keyEnv, () => now);
+  await reserve(guard, "openai", 1);
+  const [openai, claude] = await guard.credits();
+  assert.equal(openai.inferredGrant, true);
+  assert.equal(claude.inferredGrant, undefined);
+  now += 1000;
+  const [current] = await guard.recordObservation({ provider: "openai", totalUsd: 100, remainingUsd: 0,
+    expiresAt: iso(now + 60_000), exclusiveSpend: false });
+  assert.equal(current.inferredGrant, undefined);
+  assert.equal(current.observedRemainingUsd, 0);
+  assert.equal(current.status, "snapshot");
+}));
+
 test("recordObservation rejects bad input", async () => fixture(async root => {
   await writeSnapshot(root, { openai: snapshot({ remainingUsd: 50 }) });
   const guard = new ApiCreditGuard(root, keyEnv, () => NOW);
