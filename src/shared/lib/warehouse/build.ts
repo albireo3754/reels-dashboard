@@ -189,7 +189,7 @@ export function validateDatabase(db: DB) {
     .prepare(
       `SELECT 1 FROM unstructured_docs d WHERE
  (entity_type='owned_project' AND NOT EXISTS(SELECT 1 FROM dim_projects p WHERE p.project_id=d.entity_id)) OR
- (entity_type IN ('owned_reel','owned_blog') AND NOT EXISTS(SELECT 1 FROM dim_content_items c WHERE c.content_key=d.entity_id)) OR
+ (entity_type IN ('owned_reel','owned_blog','owned_clip','owned_youtube','owned_content') AND NOT EXISTS(SELECT 1 FROM dim_content_items c WHERE c.content_key=d.entity_id)) OR
  (entity_type IN ('reference_reel','reference_blog') AND NOT EXISTS(SELECT 1 FROM dim_references r WHERE r.ref_id=d.entity_id)) OR
  (entity_type='agent_run' AND NOT EXISTS(SELECT 1 FROM dim_agent_runs r WHERE r.run_key=d.entity_id)) OR
  (entity_type='agent_decision' AND NOT EXISTS(SELECT 1 FROM fact_agent_decisions r WHERE r.decision_id=d.entity_id)) OR

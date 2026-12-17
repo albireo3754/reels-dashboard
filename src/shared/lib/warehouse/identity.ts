@@ -16,6 +16,14 @@ export const channelOf = (source: string) =>
     naver_clip: "clip",
     naver_blog: "blog",
   })[source] ?? source;
+/** Document type of an owned publication. Only Instagram is a reel; an unlisted channel is not guessed. */
+export const ownedEntityType = (channel: string) =>
+  ({
+    reels: "owned_reel",
+    blog: "owned_blog",
+    clip: "owned_clip",
+    youtube: "owned_youtube",
+  })[channel] ?? "owned_content";
 export function referenceIdentity(raw: string, platform?: string) {
   let u: URL;
   try {
