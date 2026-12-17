@@ -1,6 +1,11 @@
 import { rows, insert } from "../sqlite";
 import { sourceSnapshot } from "./snapshot";
-import { channelOf, contentKey, referenceIdentity } from "../identity";
+import {
+  channelOf,
+  contentKey,
+  ownedEntityType,
+  referenceIdentity,
+} from "../identity";
 import { iso, fail, type DB, type Row } from "../types";
 import { applyReference, document, parseReference } from "./references";
 export function readLake(file: string, target: DB) {
@@ -115,7 +120,7 @@ export function readLake(file: string, target: DB) {
       insert(target, "dim_video_features", features);
       document(target, {
         doc_id: `content:${key}`,
-        entity_type: channel === "blog" ? "owned_blog" : "owned_reel",
+        entity_type: ownedEntityType(channel),
         entity_id: key,
         project_id: out?.project_id,
         channel,

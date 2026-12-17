@@ -11,6 +11,7 @@ import {
   catalog,
   referenceIdentity,
   resolveDbPath,
+  searchWarehouse,
 } from "../../src/shared/lib/warehouse";
 import { validatePaths } from "../../src/shared/lib/warehouse/paths";
 import { lock } from "../../src/shared/lib/warehouse/lock";
@@ -663,4 +664,76 @@ test("Instagram reel, reels, p and tv URL variants share native identity", () =>
     ids.every((id) => id.nativeId === "DEMO001" && id.refId === ids[0].refId),
   );
   assert.equal(ids[0].url, ids[1].url);
+});
+
+test("owned YouTube and Naver Clip items keep their own entity type instead of owned_reel", () => {
+  const f = fixture();
+  try {
+    const lake = path.join(f.sources, "lake.sqlite");
+    lakeFixture(lake);
+    const source = new (requireSqlite().DatabaseSync)(lake);
+    source.exec(`INSERT INTO media_dim(platform,native_id,account_id,ownership,permalink,title,published_at_utc) VALUES
+ ('youtube','yt-demo','channel_demo','owned','https://www.youtube.com/watch?v=yt-demo','Demo long video','2026-01-01T00:00:00Z'),
+ ('naver_clip','clip-demo','creator_demo','owned','https://clip.naver.com/clips/clip-demo','Demo clip video','2026-01-01T00:00:00Z'),
+ ('threads','th-demo','creator_demo','owned','https://www.threads.net/t/th-demo','Demo thread post','2026-01-01T00:00:00Z');
+ INSERT INTO metric_observations VALUES ('youtube','media','yt-demo','views','views','count','cumulative',7000,'ok','2026-01-02T00:00:00Z','snap-y',24,'api','owned');`);
+    source.close();
+    syncWarehouse({ dbPath: f.dbPath, profileRoot: f.profile, lakeDb: lake });
+    const db = readOnly(f.dbPath, true);
+    try {
+      assert.deepEqual(
+        db
+          .prepare(
+            "SELECT channel,entity_type FROM unstructured_docs WHERE doc_id LIKE 'content:%' ORDER BY channel",
+          )
+          .all()
+          .map((r: any) => `${r.channel}:${r.entity_type}`),
+        [
+          "clip:owned_clip",
+          "reels:owned_reel",
+          "threads:owned_content",
+          "youtube:owned_youtube",
+        ],
+      );
+      assert.equal(
+        db
+          .prepare(
+            `SELECT sum(m.value) AS views FROM unstructured_docs d
+ JOIN v_content_metric_latest m ON m.content_key=d.entity_id
+ WHERE d.entity_type='owned_reel' AND m.metric='views' AND m.status='ok'`,
+          )
+          .get()!.views,
+        null,
+        "the reel's latest observation failed; YouTube views must not fill the reel total",
+      );
+    } finally {
+      db.close();
+    }
+    const search = readOnly(f.dbPath, true);
+    try {
+      const reels = searchWarehouse(search, "Demo", {
+        entityType: "owned_reel",
+      });
+      assert.deepEqual(
+        reels.results.map((r: any) => r.channel),
+        ["reels"],
+      );
+      const youtube: any = searchWarehouse(search, "Demo", {
+        entityType: "owned_youtube",
+        include: ["metrics"],
+      });
+      assert.equal(youtube.results.length, 1);
+      assert.equal(youtube.results[0].entity_table, "dim_content_items");
+      assert.equal(youtube.results[0].metrics[0].value, 7000);
+      assert.equal(
+        searchWarehouse(search, "Demo", { entityType: "owned_clip" }).results
+          .length,
+        1,
+      );
+    } finally {
+      search.close();
+    }
+  } finally {
+    f.cleanup();
+  }
 });
