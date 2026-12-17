@@ -249,7 +249,7 @@ CREATE TABLE fact_agent_failure_notes (
 CREATE TABLE unstructured_docs (
   rowid INTEGER PRIMARY KEY,
   doc_id TEXT NOT NULL UNIQUE,
-  entity_type TEXT NOT NULL CHECK(entity_type IN('owned_project','owned_reel','owned_blog','reference_reel','reference_blog','review_note','agent_run','agent_decision','agent_failure_sig','agent_failure_note')),
+  entity_type TEXT NOT NULL CHECK(entity_type IN('owned_project','owned_reel','owned_blog','owned_clip','owned_youtube','owned_content','reference_reel','reference_blog','review_note','agent_run','agent_decision','agent_failure_sig','agent_failure_note')),
   entity_id TEXT NOT NULL, project_id TEXT REFERENCES dim_projects(project_id),
   channel TEXT NOT NULL, ownership TEXT NOT NULL CHECK(ownership IN('owned','reference','agent')),
   title TEXT NOT NULL, body TEXT NOT NULL, tags TEXT NOT NULL,
