@@ -836,6 +836,16 @@ test("the Aside task asks for the like evidence the result is judged by", () => 
   expect(task).not.toContain("{blog}");
 });
 
+test("the Aside task does not stop on a bare 이웃추가 mark and never opens the pending screen", () => {
+  const task = w.asideTask(URL, BLOG);
+  // 2026-12-18: a bare ‘이웃추가’ mark used to read as "pending state unknown" and ended 10~11 rounds a day with no write.
+  for (const part of ["장부에서 이미 서로이웃·신청 대기로 기록된 곳을 뺀 후보", "신청 중·서로이웃 표시가 없으면 신청 대기가 아닌 것으로 보고 진행", "request=none"])
+    expect(task).toContain(part);
+  // The guards stay: no pending/cancel screen, one try per action, heart/login/own-comment unknown stops, sponsored skips.
+  for (const part of ["대기 화면 확인(신청 취소) 금지", "각각 최대 1회", "하트 상태를 확실히 읽을 수 없으면 아무것도 누르지 않고 중단", "광고·체험단 홍보 전용", "로그인 요구·CAPTCHA·제한 경고면 쓰기 전 중단"])
+    expect(task).toContain(part);
+});
+
 test("a 402 is retried only when nothing shows that a session may have started", () => {
   const proc = (stderr: string, stdout = "", code = 1) => ({ code, stdout: new TextEncoder().encode(stdout), stderr: new TextEncoder().encode(stderr) });
   for (const safe of ["Error: 402 Payment Required", "402 Payment Required", "\x1b[31mError\x1b[0m: insufficient credits (402)\n"])
