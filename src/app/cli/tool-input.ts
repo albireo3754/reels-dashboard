@@ -1,0 +1,154 @@
+import { readFile, stat } from "node:fs/promises";
+import path from "node:path";
+import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
+import { agentRequestLimit } from "../../shared/lib/agent-socket";
+import { errorMessage } from "../../shared/lib/errors";
+import { CliError } from "./outcome";
+import { reservedOptions } from "./tool-catalog";
+
+export type CliIO = {
+  stdin(): NodeJS.ReadableStream & { isTTY?: boolean };
+  stdout(text: string): void;
+  stderr(text: string): void;
+  env: NodeJS.ProcessEnv;
+  /** Throws when the working folder is gone; only relative paths need it. */
+  cwd(): string;
+  pollMs?: number;
+  /** The bundle this process runs (process.argv[1]); `reels doctor` compares it with the launcher's. */
+  script?: string;
+  /** Defaults to process.versions; injected by tests of `reels doctor`. */
+  versions?: { node: string; electron?: string };
+};
+
+/**
+ * True when `--help` or `-h` stands as an option. As the value of another option it
+ * stays a value, so strict parsing reports it instead of a write quietly not running.
+ */
+export function wantsHelp(
+  args: string[],
+  options: ParseArgsOptionsConfig = {},
+) {
+  const { tokens } = parseArgs({
+    args,
+    options: { ...options, help: reservedOptions.help },
+    strict: false,
+    tokens: true,
+  });
+  return tokens.some(
+    (token) => token.kind === "option" && token.name === "help",
+  );
+}
+
+/** `parseArgs` in strict mode, plus the duplicate check it does not do itself. */
+export function parseOptions<T extends ParseArgsOptionsConfig>(
+  args: string[],
+  options: T,
+  usage: string,
+) {
+  let parsed;
+  try {
+    parsed = parseArgs({ args, options, strict: true, tokens: true });
+  } catch (error) {
+    throw new CliError("USAGE", usageMessage(error, args), { usage });
+  }
+  const seen = new Set<string>();
+  for (const token of parsed.tokens)
+    if (token.kind === "option") {
+      if (seen.has(token.name) && !options[token.name]?.multiple)
+        throw new CliError(
+          "USAGE",
+          `--${token.name} was given more than once.`,
+          { usage },
+        );
+      seen.add(token.name);
+    }
+  return parsed.values;
+}
+
+function usageMessage(error: unknown, args: string[]) {
+  const text = errorMessage(error);
+  const flag = /^Option '(?:-\w, )?(--[\w-]+)[^']*' argument is ambiguous/.exec(
+    text,
+  )?.[1];
+  if (!flag) return text.split(/\n|\. /)[0];
+  const value = args[args.indexOf(flag) + 1];
+  return `${flag} value starts with a dash. Write it as ${flag}=${value}.`;
+}
+
+export const tooLarge = () =>
+  new CliError(
+    "REQUEST_TOO_LARGE",
+    `Input exceeds ${agentRequestLimit} bytes.`,
+  );
+
+export async function readStdin(io: CliIO) {
+  const stdin = io.stdin();
+  if (stdin.isTTY)
+    throw new CliError(
+      "USAGE",
+      "stdin is a terminal; pipe JSON into this command.",
+    );
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of stdin) {
+    const buffer = Buffer.from(chunk as Uint8Array);
+    size += buffer.length;
+    if (size > agentRequestLimit) throw tooLarge();
+    chunks.push(buffer);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+/** Only a relative path needs the working folder, so only it can fail on a deleted one. */
+export function localPath(file: string, flag: string, io: CliIO) {
+  if (path.isAbsolute(file)) return path.resolve(file);
+  try {
+    return path.resolve(io.cwd(), file);
+  } catch {
+    throw new CliError(
+      "USAGE",
+      `${flag} is relative but the working folder no longer exists. Use an absolute path.`,
+    );
+  }
+}
+
+export async function readInputFile(file: string, flag: string, io: CliIO) {
+  const target = localPath(file, flag, io);
+  try {
+    if ((await stat(target)).size > agentRequestLimit) throw tooLarge();
+    return await readFile(target, "utf8");
+  } catch (error) {
+    if (error instanceof CliError) throw error;
+    throw new CliError(
+      "USAGE",
+      `Could not read ${file}: ${errorMessage(error)}`,
+    );
+  }
+}
+
+export function parseJson(text: string, source: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new CliError(
+      "INVALID_JSON",
+      text.trim() ? `${source} is not valid JSON.` : `${source} is empty.`,
+    );
+  }
+}
+
+/** `--timeout` and `--wait-timeout` are seconds; returns milliseconds. */
+export function secondsOption(
+  value: string | undefined,
+  flag: string,
+  max: number,
+) {
+  if (value === undefined) return undefined;
+  const seconds = Number(value);
+  if (!(seconds > 0 && seconds <= max))
+    throw new CliError(
+      "USAGE",
+      `${flag} must be greater than 0 and at most ${max}.`,
+    );
+  return seconds * 1000;
+}
