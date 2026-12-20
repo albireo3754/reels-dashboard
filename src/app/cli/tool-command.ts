@@ -113,6 +113,14 @@ export function parseToolArgs(name: ToolName, args: string[]) {
   };
 }
 
+/** One argv word quoted so a suggested command line can be pasted into a shell as is. */
+export function shellArg(value: unknown) {
+  const text = String(value);
+  return /^[\w@%+=:,./-]+$/.test(text)
+    ? text
+    : `'${text.replaceAll("'", `'\\''`)}'`;
+}
+
 export async function readToolInput(
   parsed: ReturnType<typeof parseToolArgs>,
   io: CliIO,
