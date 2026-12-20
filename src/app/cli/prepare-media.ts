@@ -16,6 +16,7 @@ import {
   parseOptions,
   readInputFile,
   readStdin,
+  shellArg,
   wantsHelp,
   type CliIO,
 } from "./tool-command";
@@ -43,13 +44,6 @@ Example: echo '["/abs/clip.mov"]' | reels prepare-media --project-id sample --se
 export type PrepareMediaScope = {
   readOnly?: boolean;
   inFlight?: ErrorDetails;
-};
-
-const shellArg = (value: unknown) => {
-  const text = String(value);
-  return /^[\w@%+=:,./-]+$/.test(text)
-    ? text
-    : `'${text.replaceAll("'", `'\\''`)}'`;
 };
 
 export const storeFailure = (error: StoreUnreadable) =>

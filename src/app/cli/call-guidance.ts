@@ -3,16 +3,9 @@ import { z } from "zod";
 import type { ToolName } from "../../features/agent-tools";
 import type { Guidance } from "./outcome";
 import { openApp } from "./status";
-import { toolFlags } from "./tool-command";
+import { shellArg, toolFlags } from "./tool-command";
 
 type Input = Record<string, any>;
-
-export const shellArg = (value: unknown) => {
-  const text = String(value);
-  return /^[\w@%+=:,./-]+$/.test(text)
-    ? text
-    : `'${text.replaceAll("'", `'\\''`)}'`;
-};
 
 /** Writes whose input names nothing to read back; `reels status` covers the rest. */
 const listReads: Partial<Record<ToolName, string>> = {
