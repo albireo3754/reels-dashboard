@@ -98,7 +98,7 @@ test("the last {\"mutual\" line is read; requested drops mutual ids; a count mis
 
 test("complete needs Aside's flag, the logged-in account and both totals shown", () => {
   const full = { mutual: ["a"], requested: ["b", "c"], account: "me", mutual_total_shown: 1, requested_total_shown: 2, complete: true };
-  expect(parseSync(line(full), "me").slice(2)).toEqual([true, "", []]);
+  expect(parseSync(line(full), "me").slice(2, 5)).toEqual([true, "", []]);
   const cases: [Record<string, unknown>, string | undefined, string[]][] = [
     [{ ...full, complete: false }, "me", ["complete"]],
     [{ ...full, account: "someone_else" }, "me", ["account"]],
@@ -110,9 +110,20 @@ test("complete needs Aside's flag, the logged-in account and both totals shown",
     [{ ...full, requested_total_shown: undefined }, "me", ["requested_total"]],
     [{ ...full, requested_total_shown: 1 }, "me", ["requested_total"]],
   ];
-  for (const [data, account, unverified] of cases) expect(parseSync(line(data), account).slice(2)).toEqual([false, "", unverified]);
+  for (const [data, account, unverified] of cases) expect(parseSync(line(data), account).slice(2, 5)).toEqual([false, "", unverified]);
   // The total counts the requested list as shown, before ids that are also mutual are dropped.
   expect(parseSync(line({ ...full, requested: ["a", "b"], requested_total_shown: 2 }), "me")[2]).toBe(true);
+});
+
+test("checks tell a value Aside did not give from a different one, without the account id", () => {
+  const full = { mutual: ["a"], requested: ["a", "b"], account: "me", mutual_total_shown: 1, requested_total_shown: 2, complete: true };
+  const checks = (data: Record<string, unknown>) => parseSync(line(data), "me")[5];
+  expect(checks(full)).toEqual({ account: "ok", mutual_total_shown: 1, mutual_read: 1, requested_total_shown: 2, requested_read: 2 });
+  expect(checks({ ...full, account: null, requested_total_shown: null })).toEqual({ account: "missing", mutual_total_shown: 1, mutual_read: 1, requested_total_shown: null, requested_read: 2 });
+  expect(checks({ ...full, account: undefined, requested_total_shown: undefined }).account).toBe("missing");
+  const other = checks({ ...full, account: "someone_else", requested_total_shown: 5 });
+  expect(other).toEqual({ account: "mismatch", mutual_total_shown: 1, mutual_read: 1, requested_total_shown: 5, requested_read: 2 });
+  expect(JSON.stringify(other)).not.toContain("someone_else");
 });
 
 test("--only changes no other blog; a row updated after the read started is not lowered", () => {
@@ -194,7 +205,7 @@ test("a complete read from a file updates statuses, and lowers those no longer l
   const result = await sync({ fromFile: file });
   expect(result).toEqual({
     code: 0,
-    out: { ok: true, dry_run: false, complete: true, seen: { mutual: 2, requested: 1 }, changes: { mutual: 1, requested: 1, none: 1 }, to_none: ["c_req"], to_requested: ["e_new"], note: "끝까지 읽음", unverified: [], to_mutual: ["b_req"] },
+    out: { ok: true, dry_run: false, complete: true, seen: { mutual: 2, requested: 1 }, changes: { mutual: 1, requested: 1, none: 1 }, to_none: ["c_req"], to_requested: ["e_new"], note: "끝까지 읽음", unverified: [], to_mutual: ["b_req"], checks: { account: "ok", mutual_total_shown: 2, mutual_read: 2, requested_total_shown: 1, requested_read: 1 } },
   });
   expect(statuses()).toEqual({ a_mutual: "mutual", b_req: "mutual", c_req: "none", d_none: "none", e_new: "requested" });
   expect(calls).toEqual([]);
@@ -203,7 +214,7 @@ test("a complete read from a file updates statuses, and lowers those no longer l
 test("an incomplete read only raises; a dry run stores nothing", async () => {
   const file = saved(line({ mutual: ["b_req"], requested: [], complete: false, note: "2페이지에서 멈춤" }));
   const dry = await sync({ fromFile: file, dryRun: true });
-  expect(dry.out).toEqual({ ok: true, dry_run: true, complete: false, seen: { mutual: 1, requested: 0 }, changes: { mutual: 1, requested: 0, none: 0 }, to_none: [], to_requested: [], note: "2페이지에서 멈춤", unverified: ["complete", "account", "mutual_total", "requested_total"], to_mutual: ["b_req"] });
+  expect(dry.out).toEqual({ ok: true, dry_run: true, complete: false, seen: { mutual: 1, requested: 0 }, changes: { mutual: 1, requested: 0, none: 0 }, to_none: [], to_requested: [], note: "2페이지에서 멈춤", unverified: ["complete", "account", "mutual_total", "requested_total"], to_mutual: ["b_req"], checks: { account: "missing", mutual_total_shown: null, mutual_read: 1, requested_total_shown: null, requested_read: 0 } });
   expect(statuses().b_req).toBe("requested");
   await sync({ fromFile: file });
   expect(statuses()).toEqual({ a_mutual: "mutual", b_req: "mutual", c_req: "requested", d_none: "none" });
@@ -256,7 +267,7 @@ test("the CLI takes neighbor_sync.py's options and prints its JSON line", () => 
   const file = saved(line({ mutual: ["z_new"], requested: [], complete: false, note: "" }));
   const run = (...args: string[]) => spawnSync(process.execPath, [path.join(here, "cli.ts"), "--db", dbFile, "neighbor-sync", ...args], { encoding: "utf8", env: { ...process.env, REELS_USER_DATA: root } });
   const dry = run("--dry", "--from-file", file);
-  expect([dry.status, dry.stdout, dry.stderr]).toEqual([0, '{"ok": true, "dry_run": true, "complete": false, "seen": {"mutual": 1, "requested": 0}, "changes": {"mutual": 1, "requested": 0, "none": 0}, "to_none": [], "to_requested": [], "note": "", "unverified": ["complete", "account", "mutual_total", "requested_total"], "to_mutual": ["z_new"]}\n', ""]);
+  expect([dry.status, dry.stdout, dry.stderr]).toEqual([0, '{"ok": true, "dry_run": true, "complete": false, "seen": {"mutual": 1, "requested": 0}, "changes": {"mutual": 1, "requested": 0, "none": 0}, "to_none": [], "to_requested": [], "note": "", "unverified": ["complete", "account", "mutual_total", "requested_total"], "to_mutual": ["z_new"], "checks": {"account": "missing", "mutual_total_shown": null, "mutual_read": 1, "requested_total_shown": null, "requested_read": 0}}\n', ""]);
   const wrong = run("--from-file");
   expect([wrong.status, wrong.stderr.split("\n")[1]]).toEqual([2, "blog-outreach: error: argument --from-file: expected one argument"]);
   // --lock-wait-min is an int; with --from-file it is never used.
