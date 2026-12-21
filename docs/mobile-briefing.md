@@ -289,3 +289,16 @@ REELS_BRIDGE_URL=http://127.0.0.1:<port> REELS_BRIDGE_KEY_FILE=<0600 키 파일>
 Mac에서 Python 3.10 이상과 Pillow로 scripts/mobile-briefing/blog-reader-sync.py --root BLOG_ROOT --origin SITE_ORIGIN --helper KEYCHAIN_HELPER 를 실행한다. 기본 브리지의 승인된 registry.json 및 LaunchAgent와 Keychain을 사용한다. 별도 사용자 LaunchAgent가 5분마다 호출하며 앱 저장소에 운영 설정이나 개인 파일을 넣지 않는다. 원고 우선, 없으면 긴 초안, 둘 다 없으면 카드만 표시한다. 본문 이미지는 크기를 줄이고 EXIF를 제거한다. 글과 이미지 변경분을 올린 뒤 다시 읽어 확인하고 목록을 조건부 교체한다. --verify 는 기존 원고까지 다시 대조한다. 동기화 실패 시 기존 목록을 유지한다. 게시 작업과 기억 메모를 변경하지 않는다.
 
 사이트 빌드 후 node scripts/check-blog-reader.mjs 로 로그인 검사, 읽기, 쓰기 권한 분리와 목록 갱신 충돌을 확인한다.
+
+### 발행용 레이아웃을 쓰는 카드
+
+Mac에서 아래처럼 렌더러와 동기화 스크립트를 같은 폴더에 준비한다. Node 실행 경로는 LaunchAgent에서도 사용할 수 있도록 절대 경로로 전달한다.
+
+```sh
+node_modules/.bin/esbuild scripts/mobile-briefing/blog-preview.ts --platform=node --bundle --outfile=artifacts/blog-preview.cjs
+cp scripts/mobile-briefing/blog-reader-sync.py artifacts/
+node scripts/mobile-briefing/check-blog-preview.mjs
+python3 artifacts/blog-reader-sync.py --root "$BLOG_ROOT" --origin "$SITE_ORIGIN" --helper "$KEYCHAIN_HELPER" --node "$(command -v node)" --preview-id "$CONTENT_ID" --verify
+```
+
+정기 호출에도 같은 `--preview-id`를 유지한다. 여러 카드면 옵션을 반복한다. 생략한 카드는 기존 블록 방식으로 동기화된다. 선택한 카드에는 article.markup.md와 publishing/smarteditor-draft-layout.html이 필요하다. 발행용 renderHtml과 테마를 사용해 정본에서 매번 렌더링하고 레이아웃에서 스타일만 읽는다. 로컬 WOFF2를 포함하고 사진은 원본 비율과 EXIF를 제거한 축소본을 보낸다. 동영상은 포스터만 지원한다. 스티커는 발행 미리보기와 같은 자리 표시다. 사이트에서는 첫 블록이 publication이면 격리한 문서에 후속 사진 블록을 순서대로 연결한다. WebKit 검사는 선택적으로 원고 응답 JSON 경로와 발행용 HTML 경로를 차례로 받아 두 화면 폭에서 위치와 크기를 대조한다.
