@@ -79,6 +79,7 @@ node scripts/audit-public.mjs --worktree
 
 - **CI**(`.github/workflows/verify.yml`): `audit-public --history HEAD` → `check:architecture` → `typecheck` → 서명·Swift 테스트 → `verify:spec` → unit → editor-engine → build → CLI → web → workflow UI → Electron → 패키징 → audit. `mobile-briefing` 잡은 사이트 빌드와 built/preview 검사를 따로 돈다. `call-shorts` 워크플로는 그 파이프라인만 검사한다.
 - **Mac 전용 검증**(Photos·Keychain·LaunchAgent·서명·실제 앱·브리지)은 리모트/Linux에서 하지 않고 PR 본문에 "Mac 검증 필요"로 남긴다. 합성 데이터와 fixture 성공을 실제 Photos 접근의 증거로 쓰지 않는다.
+- **버그 수정은 재현부터.** 고치기 전 코드에서 실패하는 회귀 테스트(또는 재현 명령)를 먼저 세운다. 재현이 이미 통과하면 코드를 바꾸지 않고 "이미 해결됨"으로 보고한다. 테스트와 코드를 같은 에이전트가 함께 쓰면 초록불은 둘이 서로 맞다는 말일 뿐이므로, 새 테스트가 고치기 전 커밋에서 실제로 실패하는지 확인한다.
 - 토큰·Keychain 값·개인 경로·운영 데이터는 지시·커밋·PR에 넣지 않는다. 커밋 전 `node scripts/audit-public.mjs --worktree`, PR 전 이력까지 본다.
 
 ## 리모트 세션에 넘길 때
