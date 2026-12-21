@@ -81,5 +81,6 @@
   border: 0;
 }
 .blog-publication .blog-nav {
+  position: static;
   padding-inline: 18px;
 }
