@@ -1,4 +1,5 @@
 'use client';
+import {RecallLink} from "../components/recall";
 import {workflowProgressLabel} from "@briefing/model";
 import {useCallback,useEffect,useState} from 'react';
 import {SourceBoardIndex, SourceBoardPanel} from "../components/source-board";
@@ -67,7 +68,8 @@ export function Briefing(){
  <nav className="tabs" aria-label="제작 현황 탐색">{([['briefing','대시보드'],['contents','콘텐츠'],['captures','촬영함']] as const).map(([key,label])=><button key={key} className={tab===key?'active':''} onClick={()=>navigate(key)}>{label}{key!=='briefing'&&<span>{key==='contents'?contents.length:captureCount}</span>}</button>)}</nav>
  {error&&<div className="notice error" role="alert">{error} {data&&'마지막으로 불러온 정보를 표시하고 있어요.'}{authRequired&&<a className="reauth-link" href="/">로그인 다시 확인</a>}</div>}
  {data&&tab!=="captures"&&<a className="blog-jump" href="/blog">블로그 원고 보기 <ArrowUpRight size={18}/></a>}
- {data&&tab==='briefing'&&<ScheduledPublications contents={data.contents} monitor={data.monitor??null} onOpen={setSelectedId}/>}
+ {data&&tab==="briefing"&&<RecallLink/>}
+ {data&&tab==="briefing"&&<ScheduledPublications contents={data.contents} monitor={data.monitor??null} onOpen={setSelectedId}/>}
  {!authRequired&&<InstructionsPanel targets={instructTargets} showList={tab==='briefing'} request={instructRequest}/>}
  {!data&&<div className="empty">{loading?'제작 기록을 가져오고 있어요…':'새로고침해서 기록을 불러와 주세요.'}</div>}
  {data&&data.contents.length===0&&<div className="empty"><Cloud/><h2>첫 제작 기록을 기다리고 있어요</h2><p>로컬 대시보드가 연결되면 촬영 자료와 진행 상황이 여기에 모여요.</p></div>}

@@ -71,21 +71,16 @@
 .blog-library article {
   text-align: center;
 }
-.blog-library article p {
-  white-space: pre-line;
-  line-height: 1.85;
-  font-size: 18px;
-  margin: 25px 0;
+.blog-library.blog-publication {
+  max-width: none;
+  padding-inline: 0;
 }
-.blog-library article h2 {
-  font-size: 21px;
-  color: #85613f;
-  margin: 45px 0 20px;
-}
-.blog-library img {
+.blog-publication iframe {
   display: block;
   width: 100%;
-  height: auto;
-  margin: 10px auto;
-  border-radius: 10px;
+  border: 0;
+}
+.blog-publication .blog-nav {
+  position: static;
+  padding-inline: 18px;
 }

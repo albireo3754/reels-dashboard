@@ -79,10 +79,12 @@ async function ingest(req:Request){
  return json({runId,contents:data.contents.length,assets:data.assets.length,syncedAt:t});
 }
 const mediaEnabled=()=>E().MEDIA_READS_ENABLED==="true";
+import {recall} from './recall';
 export async function handleApi(req:Request){
  try{
  const url=new URL(req.url),p=url.pathname;
  if(p==='/api/blog-reader'||p==='/api/bridge/blog-reader')return blogReader(req,E());
+ if(/^\/api\/(bridge\/)?recall(\/draft)?$/.test(p))return await recall(req,E());
  if(p.startsWith('/api/bridge/')){
   if(!service(req))return json({error:'UNAUTHORIZED'},401);
   if(p===controlPath)return bridgeControl(req,handleApi);

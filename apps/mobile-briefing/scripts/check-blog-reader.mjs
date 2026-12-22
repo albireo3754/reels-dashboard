@@ -52,7 +52,12 @@ try {
   assert.equal((await put(route, user, "{}")).status, 405);
   const body = JSON.stringify({
     id: "demo",
-    blocks: [{ kind: "text", value: "테스트" }],
+    blocks: [
+      { kind: "text", value: "테스트\n두 번째 줄" },
+      { kind: "emoji", value: "😋" },
+      { kind: "sticker", value: "/icons/app-192.png", width: 80 },
+      { kind: "capture", value: "/icons/app-512.png" },
+    ],
   });
   const hash = (await import("node:crypto"))
     .createHash("sha256")
@@ -72,6 +77,17 @@ try {
       .status,
     204,
   );
+  const draft = JSON.stringify({
+    id: "content:sample",
+    blocks: [{kind:"heading",value:"기본찬"}, {kind:"photo",value:"/icons/app-192.png"}],
+  });
+  const draftKey = (await import("node:crypto")).createHash("sha256").update(draft).digest("hex");
+  const review = "?key=" + draftKey + "&review=content%3Asample";
+  assert.equal((await put(mac + "?key=" + draftKey, auth, draft)).status, 204);
+  assert.equal((await api(route + review)).status, 401);
+  assert.equal(await (await api(route + review, {headers:user})).text(), draft);
+  assert.equal(await (await api(mac + review, {headers:auth})).text(), draft);
+  assert.equal(await (await api(route + arg + "&review=content%3Asample", {headers:user})).text(), body);
   console.log("blog reader OK");
 } finally {
   await worker.dispose();
