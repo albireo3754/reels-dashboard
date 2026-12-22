@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync } from "node:fs";
 import path from "node:path";
 import { resignNativeHelpers } from "./release-resign.mjs";
+import { signApp } from "./sign-app.mjs";
 
 const args = process.argv.slice(2), swap = args.includes("--swap");
 const run = (file, argv, options = {}) => execFileSync(file, argv, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], ...options }).trim();
@@ -24,6 +25,8 @@ const app = path.join(staging, "Reels Dashboard.app");
 if (!existsSync(path.join(app, "Contents/MacOS/Reels Dashboard"))) throw new Error("The archive does not contain Reels Dashboard.app");
 // Cloud builds carry ad-hoc helpers; the grants on this Mac belong to the Developer ID identity.
 const signed = resignNativeHelpers(app);
+// Then the app itself, as a local package:mac does, so its grants also survive the swap.
+signApp(app, { ...process.env, PHOTOSINDEX_SIGNING_MODE: "developer-id" });
 run(path.join(app, "Contents/Resources/editor-runtime/reels-editor"), ["--help"], { env: { PATH: "/usr/bin:/bin", HOME: process.env.HOME } });
 if (!swap) {
   console.log(JSON.stringify({ tag, staged: app, signed, next: "npm run release:install -- " + tag + " --swap" }));

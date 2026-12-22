@@ -1,3 +1,4 @@
+import type { InstagramSnapshot } from "../../../shared/instagram-insights";
 import type { EditsBridge } from "../../../shared/edits";
 import type { BlogPublishCliInput, BlogPublishLaunch } from "../../../shared/blog-publication";
 import type {
@@ -49,6 +50,7 @@ export interface AgentPorts {
   publishInstagram?: (input: import("../../../shared/instagram-publish").InstagramPublishInput) => Promise<unknown>;
   edits?: EditsBridge;
   youtubeMetrics?: Pick<import("../../../shared/youtube-metrics").YoutubeMetricsBridge, "get" | "refresh" | "setWatch">;
+  latestInstagramSnapshot?: () => Promise<InstagramSnapshot | null>;
   instagramInsights?: Pick<import("../../../shared/instagram-insights").InstagramInsightsBridge, "get" | "refresh" | "setTopics">;
   planning?: import("../../../shared/planning").PlanningBridge;
   coverPreferences?: import("../../../shared/clip-upload").CoverPreferencesBridge;

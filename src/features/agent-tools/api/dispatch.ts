@@ -1,3 +1,5 @@
+import { instagramReelList } from "../../../shared/instagram-insights";
+import type { Dashboard } from "../../../shared/contracts";
 import type { EditsToolName } from "../../../shared/edits";
 import { inputFormTools } from "../../../shared/input-form-tools";
 import { patchProject } from "../../../entities/agent-session";
@@ -8,6 +10,20 @@ import { dispatchPhotosTool } from "./photos-dispatch";
 import { NOT_HANDLED, requirePort, type AgentEditorPort, type AgentPorts } from "./ports";
 
 export type { AgentEditorPort, AgentPorts };
+
+async function listInstagramReels(ports: AgentPorts, dashboard: Dashboard) {
+  const empty = { asOf: null, mayBePartial: true, total: null, unlinked: null, items: [] };
+  if (!ports.latestInstagramSnapshot) return { ...empty, status: "unavailable" };
+  try {
+    const snapshot = await ports.latestInstagramSnapshot();
+    return snapshot
+      ? instagramReelList(snapshot, dashboard.projects)
+      : { ...empty, status: "no_snapshot" };
+  } catch {
+    // A missing or corrupt private cache must not block the rest of the board.
+    return { ...empty, status: "read_error" };
+  }
+}
 
 export function createAgentDispatch(ports: AgentPorts) {
   const { editor, session } = ports;
@@ -128,6 +144,7 @@ export function createAgentDispatch(ports: AgentPorts) {
         const dashboard = await ports.dashboard();
         const now = new Date();
         return {
+          instagramReels: await listInstagramReels(ports, dashboard),
           editorProjects: await editor.list(),
           dashboard,
           projectStates: dashboard.projects.map((p) => projectState(p, now)),
