@@ -62,6 +62,7 @@ export default function Reader() {
     <main className="blog-library">
       <div className="blog-nav">
         <a href={id ? "/blog" : "/"}>← {id ? "블로그 목록" : "제작 현황"}</a>
+        {id && <a href={"/blog/edit?content=" + encodeURIComponent(id)}>수정</a>}
         {id && <a href={"/?content=" + encodeURIComponent(id)}>카드 열기 ↗</a>}
       </div>
       {failed ? (
