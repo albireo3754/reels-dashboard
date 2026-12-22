@@ -55,7 +55,6 @@ function reset(change = {}) {
 const id = (n) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
 function item(change) {
   serial += 1;
-  // Later calls are newer.
   const at = new Date(Date.now() - 3600_000 + serial * 1000).toISOString();
   return {
     id: id(serial),
@@ -264,7 +263,6 @@ try {
     finishedAt: now(),
   });
   setText("P3", "채팅이 보낸 글");
-  // No refresh here: a waiting proposal makes the page read again by itself.
   await expect(block("P3").getByText(/^반영됨 \d\d:\d\d$/)).toBeVisible({
     timeout: 9000,
   });
