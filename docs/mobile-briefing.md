@@ -289,3 +289,53 @@ REELS_BRIDGE_URL=http://127.0.0.1:<port> REELS_BRIDGE_KEY_FILE=<0600 키 파일>
 Mac에서 Python 3.10 이상과 Pillow로 scripts/mobile-briefing/blog-reader-sync.py --root BLOG_ROOT --origin SITE_ORIGIN --helper KEYCHAIN_HELPER 를 실행한다. 기본 브리지의 승인된 registry.json 및 LaunchAgent와 Keychain을 사용한다. 별도 사용자 LaunchAgent가 5분마다 호출하며 앱 저장소에 운영 설정이나 개인 파일을 넣지 않는다. 원고 우선, 없으면 긴 초안, 둘 다 없으면 카드만 표시한다. 본문 이미지는 크기를 줄이고 EXIF를 제거한다. 글과 이미지 변경분을 올린 뒤 다시 읽어 확인하고 목록을 조건부 교체한다. --verify 는 기존 원고까지 다시 대조한다. 동기화 실패 시 기존 목록을 유지한다. 게시 작업과 기억 메모를 변경하지 않는다.
 
 사이트 빌드 후 node scripts/check-blog-reader.mjs 로 로그인 검사, 읽기, 쓰기 권한 분리와 목록 갱신 충돌을 확인한다.
+
+## 모바일·GPT 채팅 원고 수정 — 2026-12-22
+
+휴대폰의 `/blog/edit`이나 GPT 채팅(`/api/mcp`)이 문단 하나를 바꾸는 제안을 사이트에 넣으면, Mac 브리지가 가져와 정본 `article.markup.md`에 반영하고 새 문단 목록을 다시 올린다. 정본은 Mac 파일 하나다. 사이트는 대기 중인 제안과 Mac이 마지막으로 올린 문단 목록만 가진다. 위 「모바일 블로그 원고 읽기」의 읽기 사본과는 별개다.
+
+코드: 사이트 `apps/mobile-briefing/lib/canon-edits.mts`·`canon-edits-mcp.mts`, Mac 적용 `src/app/blog-editor/remote-edit.ts`, 실행 루프 `scripts/mobile-briefing/blog-edits.ts`(`bridge.mjs`가 별도 루프로 부른다).
+
+### 흐름
+
+1. 브리지가 10초마다 발행 전이고 원고가 연결된 블로그 카드의 문단 목록을 만들어 `{contentId, revision}`만 `POST /api/bridge/blog-edits/sync`로 보낸다. 사이트가 요청한 글만 `PUT /api/bridge/blog-edits/outline`으로 올린다. 로컬 경로나 주석이 보이는 글은 올리지 않는다. 앱이 꺼져 있어도 프로필 저장소와 원고 파일을 직접 읽어 동작한다.
+2. `sync` 응답에 실려 온 대기 제안을 오래된 것부터 반영한다. 지금 문단이 제안의 `before`와 글자 단위로 같을 때만 데스크톱 편집기와 같은 `MarkupStore.save`로 저장한다. 다르면 쓰지 않고 `conflict`로 보고한다. 바뀌지 않은 단어의 강조는 남고, 빈 줄은 새 문단이 된다.
+3. 결과를 `<브리지 폴더>/blog-edits/<제안 id>.json`(0600, 본문 없음)에 먼저 쓰고 보고한다. 보고가 실패하면 다음 틱에 원고를 건드리지 않고 같은 결과만 다시 보낸다. 사이트에서 이미 취소한 제안도 Mac이 반영했으면 `applied`로 보고한다. 정본 잠금(`BUSY`)은 보고하지 않고 다시 하며, 그 밖의 실패는 3번째에 `APPLY_FAILED`로 끝낸다.
+4. 반영이 있으면 같은 틱에 새 문단 목록을 올린다. 읽기 화면(`/blog`)은 기존 5분 주기로 따라오고, 스위치에 `readerSyncLabel`이 있으면 그 LaunchAgent를 바로 깨운다.
+
+Mac이 꺼져 있으면 제안은 사이트에 만료 없이 남았다가 브리지가 다시 돌 때 반영된다. 원고 이력(`.history/<파일>/content-evals/transactions/`)의 `context.origin`에 `mobile:<제안 id>` 또는 `chat:<제안 id>`가 남는다. 로그에는 카드·제안 id와 상태 코드만 있다.
+
+### 켜는 값
+
+| 위치 | 값 | 뜻 |
+|---|---|---|
+| 사이트 | `BLOG_EDITS_ENABLED` | `"true"`일 때만 제안을 받고 브리지 `sync`가 동작한다 |
+| 사이트 | `BLOG_EDIT_CHAT_KEY` | 32자 이상이면 `/api/mcp`가 열린다. 없으면 404. 채팅 연결 방식을 정하기 전에는 비워 둔다 |
+| Mac | `<브리지 폴더>/blog-edits.json` | `{"enabled": true, "readerSyncLabel": "<LaunchAgent 이름>"}`. `readerSyncLabel`은 선택. 파일이 없거나 모르는 키·틀린 형식이면 꺼짐 |
+
+기본 브리지 폴더는 `<user-data>/mobile-bridge`이고, Tailscale 브리지는 `tailnet-briefing/bridge/`에 스위치를 따로 둔다. 앱 프로필 위치는 `REELS_USER_DATA`로 바꾼다.
+
+릴리스 순서: 사이트 DB의 0008 추가 마이그레이션 → 사이트 Worker → Mac 브리지. 옛 사이트는 `sync`에 404로 답하고 브리지는 그 틱을 그냥 끝낸다.
+
+### 검증
+
+```sh
+sh scripts/test-unit.sh tests/unit/blog-remote-edit.test.ts tests/unit/mobile-bridge-blog-edits.test.ts
+npm --prefix apps/mobile-briefing run test:blog-edits
+npm --prefix apps/mobile-briefing run dev -- --port 5227   # 다른 터미널. 아래 두 검사가 쓴다
+npm --prefix apps/mobile-briefing run test:blog-edits-ui   # 390px 화면, API는 흉내
+# 로컬 왕복: 실제 API와 실행 루프, 임시 원고만 쓴다
+REELS_BRIDGE_URL=http://127.0.0.1:5227 REELS_BRIDGE_KEY_FILE=<0600 키 파일> \
+  node --import tsx scripts/mobile-briefing/blog-edits-e2e.ts [검사 뒤 계속 돌 초]
+```
+
+로컬 왕복 준비: `apps/mobile-briefing/.dev.vars`(git 제외)에 `BLOG_EDITS_ENABLED=true`와 `BRIDGE_SECRET=<키 파일과 같은 임시 값>`을 두고, 로컬 D1(`.wrangler/state`)에 `drizzle/*.sql`을 순서대로 적용한다. 테이블이 없으면 `REQUEST_FAILED` 500이 난다. 로그인은 dev 서버의 로컬 로그인을 쓴다.
+
+로컬 왕복은 그 사이트의 문단 목록을 시험용 하나로 바꾸므로 실제 브리지가 쓰는 사이트에 돌리지 않는다.
+
+### 남은 확인
+
+- LaunchAgent로 뜬 브리지에서 스위치를 켠 왕복과 `readerSyncLabel`의 `launchctl kickstart`.
+- 실제 프로필에서 `readEditableProjects`가 읽기만 하는지와 앱 실행 중에 함께 읽는 경우. 저장소를 여는 것만으로 스키마 갱신이 돌 수 있다(`UnifiedStore`).
+- 배포한 Sites에서 `/api/mcp`가 우회 토큰(`OAI-Sites-Authorization`)과 채팅 키(`Authorization`)로 닿는지.
+- Tailscale 브리지 폴더에 스위치를 둔 왕복.

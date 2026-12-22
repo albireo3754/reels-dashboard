@@ -24,6 +24,8 @@
     "test:paseo-copy": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-paseo-copy.mjs",
     "test:instructions": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-instructions.mjs",
     "test:instructions-ui": "node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/check-instructions-ui.mjs",
+    "test:blog-edits": "node scripts/check-blog-edits.mjs",
+    "test:blog-edits-ui": "node scripts/check-blog-edit-ui.mjs",
     "tailnet": "node scripts/tailnet-host.mjs",
     "test:tailnet": "node scripts/check-tailnet-gateway.mjs"
   },

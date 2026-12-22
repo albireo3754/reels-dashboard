@@ -95,6 +95,21 @@ async function instructionLoop(){
  }
  await instructions.release().catch(()=>{});
 }
+// Manuscript edits from the mobile site or a GPT chat: off unless <root>/blog-edits.json enables them.
+// A bridge that cannot load this module keeps doing everything else.
+async function blogEditLoop(){
+ let runner;
+ try{
+  const {createBlogEditRunner,readEditableProjects}=await tsImport('./blog-edits.ts',import.meta.url);
+  const userData=process.env.REELS_USER_DATA||path.join(os.homedir(),'Library/Application Support/Reels Dashboard');
+  runner=createBlogEditRunner({root,request:rawRequest,projects:()=>readEditableProjects(userData),log});
+ }catch{log('Blog edits unavailable; the module could not be loaded.');return;}
+ let nextLog=0;
+ while(!shutdown.signal.aborted){
+  try{await runner.tick();}catch{if(Date.now()>nextLog){log('Blog edit tick failed. Retrying.');nextLog=Date.now()+60000;}}
+  for(let i=0;i<10&&!shutdown.signal.aborted;i++)await new Promise(r=>setTimeout(r,1000));
+ }
+}
 async function mcp(name){
  try{
   if(!client){
@@ -184,6 +199,7 @@ async function pollOriginal(){
 }
 let nextSync=0,nextHeartbeat=0,nextFailureLog=0;
 const instructionTask=instructionLoop();
+const blogEditTask=blogEditLoop();
 try{
  while(!shutdown.signal.aborted){
   try{
@@ -193,4 +209,4 @@ try{
   }catch{if(shutdown.signal.aborted)break;await reportStatus(bridgeConnected(lastReachable,Date.now())).catch(()=>{});if(Date.now()>nextFailureLog){log('Remote update unavailable; last accepted metadata retained. Retrying.');nextFailureLog=Date.now()+60000;}}
   await new Promise(r=>setTimeout(r,1000));
  }
-}finally{await jobs.stop();await instructionTask.catch(()=>{});await client?.close();}
+}finally{await jobs.stop();await instructionTask.catch(()=>{});await blogEditTask;await client?.close();}

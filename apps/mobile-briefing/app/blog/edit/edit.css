@@ -1,0 +1,157 @@
+.blog-edit {
+  max-width: 640px;
+  margin: auto;
+  padding: 0 18px calc(80px + env(safe-area-inset-bottom));
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.edit-nav {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 18px 0;
+  margin-bottom: 22px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.blog-edit a {
+  color: var(--green);
+  font-weight: 700;
+}
+.blog-edit h1 {
+  font-size: clamp(23px, 5vw, 30px);
+  line-height: 1.45;
+  letter-spacing: -0.04em;
+}
+.blog-edit h2 {
+  font-size: 15px;
+  letter-spacing: -0.02em;
+  color: #85613f;
+  margin: 34px 0 4px;
+}
+.blog-edit small {
+  display: block;
+  color: #56685a;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.edit-mac {
+  margin: 10px 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.edit-mac.online {
+  color: var(--green);
+}
+.edit-mac.offline {
+  color: #715c31;
+}
+.edit-notice {
+  margin: 10px 0;
+  color: var(--green);
+}
+.edit-entry {
+  display: block;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+.edit-entry strong {
+  display: block;
+  color: var(--ink);
+  font-size: 17px;
+  line-height: 1.5;
+}
+.edit-paragraph {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+.edit-text {
+  white-space: pre-wrap;
+  font-size: 17px;
+  line-height: 1.8;
+}
+.edit-sent {
+  white-space: pre-wrap;
+  font-size: 15px;
+  line-height: 1.7;
+  margin: 6px 0;
+}
+.edit-open {
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--green);
+  font-weight: 700;
+}
+.edit-form textarea {
+  display: block;
+  width: 100%;
+  min-height: 160px;
+  padding: 12px;
+  /* 16px or more keeps iOS from zooming in on focus. */
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.7;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--green);
+  border-radius: 12px;
+  resize: vertical;
+  margin-bottom: 6px;
+}
+.edit-form small.over,
+.edit-error {
+  color: #9a3030;
+}
+.edit-error {
+  margin-top: 8px;
+  line-height: 1.6;
+}
+.edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.edit-primary,
+.edit-secondary {
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  font-weight: 600;
+}
+.edit-primary {
+  background: var(--green);
+  color: white;
+}
+.edit-secondary {
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.edit-status,
+.edit-stale {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  line-height: 1.6;
+}
+.edit-status.queued,
+.edit-stale {
+  background: #f6f0df;
+  color: #5f4c26;
+}
+.edit-status.applied {
+  background: #e7f1eb;
+  color: #326b4c;
+}
+.edit-status.conflict,
+.edit-status.rejected {
+  background: #f6e4e2;
+  color: #7f3030;
+}
+.edit-stale {
+  margin: 0 0 10px;
+}
+.edit-stale button {
+  margin: 4px 8px 0 0;
+}
