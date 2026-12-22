@@ -153,17 +153,22 @@ If preview is blocked, choose **Edits 권한 확인**. It runs the Dashboard-own
 
 Before confirming, edit **Instagram 캡션** in the preview. The field starts with the text already in Edits. **카드 문안 불러오기** loads the caption from a linked Markdown document whose content ID matches the card. It changes the Dashboard draft only. **Edits에 캡션 반영** writes to the verified caption field, reads it back and refreshes the preview. A changed draft disables public sharing until the edit is applied or reverted. Line breaks and emoji are preserved; the limit is 2,200 grapheme clusters. An empty draft can intentionally clear a previous caption. Applying text uses no Share click or publication receipt.
 
-Dashboard only sends one AXPress to the revalidated button. The preview is valid for 90 seconds. A changed card, Edits window, caption, account or preview requires a fresh approval. If the display lock key is missing, leave Dashboard running, unlock the Mac, and choose **공유 창 다시 확인**. The dedicated route accepts an unlock observed by Electron in the current console login session. The observation is discarded on lock, suspend, resume, session switches, restart or loss of the in-flight heartbeat. The general Edits AX policy still guards Share.
+Dashboard only sends one AXPress to the revalidated button. The preview is valid for 90 seconds. A changed card, Edits window, caption, account or preview requires a fresh approval. If the display lock key is missing, leave Dashboard running, unlock the Mac, and choose **공유 창 다시 확인**. The dedicated route accepts an unlock observed by Electron in the current console login session. The observation is discarded on lock, suspend, resume, session switches, restart or loss of the in-flight heartbeat. An explicit native lock always blocks dispatch. The general Edits AX policy still guards Share.
 
 **요청 중단** revokes the in-flight authorization. If dispatch may already have happened, the result stays pending. Dashboard records both the card and the window before dispatch. Only Edits' success message and a matching Instagram permalink from the same window count as confirmed. The app observes the result for up to 45 seconds. For an unconfirmed result, keep the same Edits window open and choose **게시 결과 다시 확인**. This reads that window for success evidence, including after Dashboard restarts. A changed window or missing success evidence leaves the request pending. You can also inspect Instagram and use the existing publication recording flow. Dashboard keeps the preview and caption in memory.
 
 On a supported trusted Mac, the official Codex Computer Use session on a connected device can use the desktop UI. The Dashboard's native route still applies its local session check. Independent operation through official Computer Use requires a fresh check of the target and evidence the Dashboard has never dispatched it. This feature provides no remote write endpoint or inheritance of Locked Use privileges. [OpenAI remote Codex guide](https://openai.com/index/work-with-codex-from-anywhere/) · [Electron powerMonitor events](https://www.electronjs.org/docs/latest/api/power-monitor).
 
-### Locked screen — 2026-12-22
+### Locked screen — observed 2026-12-22
 
-Dashboard operates Edits while the Mac's screen is locked. The lease that Dashboard main keeps fresh for its helper carries `lockedUse`, and the helper then accepts a locked screen for every final-share step, including Share. It still requires this user's logged-in console session, a live lease from its own parent, and the Accessibility and Screen Recording grants. Sleep and a switched-out login block as before. `reels publish-instagram` no longer stops at `screenLocked: true`.
+While the screen is locked, macOS does not expose Edits' windows to other processes, so Dashboard cannot operate Edits and keeps refusing a locked session. Observed on this Mac with a read-only probe that had both grants:
 
-Whether Edits answers Accessibility reads, presses and window capture while locked or with the display off is a property of macOS and Edits. Record the observed result here before relying on it for an unattended publication; a failed read or capture stops the step and never dispatches Share.
+- Unlocked: the Edits home window returned its buttons (100 nodes) and a 1000×720 window capture.
+- Locked (`CGSSessionScreenIsLocked` true, on console): `AXWindows` still returned one element, but walking it only repeated the application root and menu bar (3,001 nodes, no `AXButton`). ScreenCaptureKit window capture failed with `SCStreamErrorDomain -3811`.
+- A Codex CLI Computer Use turn started locally on the locked Mac could not attach either (`cgWindowNotFound`).
+- Edits' own MCP endpoint answered while locked (`initialize` and `tools/list` on the home screen). It listed no share or publish tool there.
+
+This is the same shape as the earlier "application-root cycle, zero timeline objects" read, which was also taken on a locked screen. Removing Dashboard's lock check would not make publication work; the steps would stop at the missing share window. Publication needs an unlocked console session.
 
 ### App signature and permissions
 

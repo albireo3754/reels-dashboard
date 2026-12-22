@@ -14,9 +14,6 @@ import Foundation
     /// The current console session has finished login and carries no CGSSessionScreenIsLocked key.
     /// macOS adds that key only while the screen is locked; this is never treated as proof for Share.
     func finalShareLockKeyAbsent() -> Bool
-    /// The Dashboard main's live lease opts into operating Edits while the screen is locked.
-    /// Only a lease this helper's own parent keeps fresh can say so.
-    func finalShareLockedUse(lease: String) -> Bool
     /// The element belongs to Edits or to the system Open panel service that hosts Edits' file chooser.
     func finalSharePanelOwns(pid: Int32, element: Element) -> Bool
     /// The real file path behind an Open panel item's AXURL (a file reference URL), symlinks resolved.
@@ -26,7 +23,6 @@ import Foundation
 }
 
 public extension FinalShareBackend {
-    func finalShareLockedUse(lease: String) -> Bool { false }
     func finalShareCaptionEditable(_ element: Element, attributes: Attributes) throws -> Bool { attributes.enabled && attributes.settable }
     func preparationRole(_ element: Element) throws -> String { try attributes(element).role }
     func preparationIdentifier(_ element: Element) throws -> String { try attributes(element).identifier }
@@ -265,11 +261,9 @@ public extension FinalShareBackend {
 
     private func requireSession(_ lease: String, _ observe: (String) -> Bool?, needsPreview: Bool = true) throws -> Int32 {
         let status = try backend.status()
-        // Locked use still needs this user's logged-in console session and the parent's live lease.
-        let lockedUse = backend.finalShareLockedUse(lease: lease)
-        guard status.screenLocked != .locked || lockedUse else { throw AXFailure("FINAL_SHARE_LOCKED", "Screen is locked") }
+        guard status.screenLocked != .locked else { throw AXFailure("FINAL_SHARE_LOCKED", "Screen is locked") }
         guard backend.finalShareOnConsole(), let observedUnlock = observe(lease),
-              lockedUse || status.screenLocked == .unlocked || observedUnlock ||
+              status.screenLocked == .unlocked || observedUnlock ||
                 (inferredUnlock && status.screenLocked == .unknown && backend.finalShareLockKeyAbsent()) else {
             throw AXFailure("FINAL_SHARE_SESSION_UNKNOWN", "An active and unlocked console session could not be confirmed")
         }

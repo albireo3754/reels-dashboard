@@ -15,8 +15,7 @@ export class EditsShareSession {
   private inactive = false;
   private readonly watchers = new Set<() => void>();
 
-  /** lockedUse: the owner lets Dashboard operate Edits while the screen is locked. Sleep and a switched-out login still block. */
-  constructor(private readonly monitor: PowerMonitor, readonly lockedUse = false) {
+  constructor(private readonly monitor: PowerMonitor) {
     monitor.on("lock-screen", () => { this.locked = true; this.invalidate(); });
     monitor.on("unlock-screen", () => {
       this.invalidate();
@@ -31,9 +30,7 @@ export class EditsShareSession {
 
   get revision() { return this.generation; }
   get blocked() {
-    if (this.suspended || this.inactive) return true;
-    if (this.lockedUse) return false;
-    if (this.locked) return true;
+    if (this.locked || this.suspended || this.inactive) return true;
     if (this.monitor.getSystemIdleState(1) !== "locked") return false;
     this.invalidate();
     return true;
@@ -73,7 +70,6 @@ export class EditsShareSession {
         parentPid: process.pid,
         expiresAt: Date.now() + leaseMs,
         observedUnlock: this.observedUnlock,
-        lockedUse: this.lockedUse,
       }), { mode: 0o600 });
       renameSync(staged, file);
     };

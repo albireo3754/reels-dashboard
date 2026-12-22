@@ -284,33 +284,6 @@ import Testing
         #expect(b.calls.isEmpty)
     }
 
-    /// 2026-12-22: the owner runs publication while the Mac is locked. A lease that opts into locked use
-    /// replaces the unlock proof, but never the console session, the live lease or the permissions.
-    @Test func lockedUseLeaseAllowsShareOnALockedConsole() async throws {
-        let b = fixture()
-        b.appStatus.screenLocked = .locked
-        b.shareLockedUse = true
-        let approved = try await preview(b, observed: false)
-        _ = try await confirm(b, approved) { false }
-        #expect(b.calls.contains(where: { $0.hasPrefix("perform:") }))
-    }
-
-    @Test(arguments: ["offConsole", "noLease", "permission"])
-    func lockedUseStillNeedsConsoleLeaseAndPermission(_ reason: String) async throws {
-        let b = fixture()
-        b.appStatus.screenLocked = .locked
-        b.shareLockedUse = true
-        var lease: Bool? = false
-        let code: String
-        switch reason {
-        case "offConsole": b.shareOnConsole = false; code = "FINAL_SHARE_SESSION_UNKNOWN"
-        case "noLease": lease = nil; code = "FINAL_SHARE_SESSION_UNKNOWN"
-        default: b.appStatus.trusted = false; code = "FINAL_SHARE_PERMISSION"
-        }
-        await expectFailure(code) { _ = try await preview(b, observed: lease) }
-        #expect(b.calls.isEmpty)
-    }
-
     /// 2026-12-12: an unlocked Mac reported no CGSSessionScreenIsLocked key, so the strict state stayed
     /// unknown and the rehearsal never reached the share window. Only pre-Share steps may infer unlock.
     @Test func absentLockKeyUnblocksPreShareStepsButNeverShare() async throws {
