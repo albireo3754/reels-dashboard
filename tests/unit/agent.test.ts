@@ -400,3 +400,19 @@ test("Drive tools remain available during dirty edits and app state rediscovers 
   assert.deepEqual((await dispatch("reels_get_app_state", {}) as { icloudDownloads: unknown }).icloudDownloads, listing);
   assert.throws(() => validateRequest("icloud.download.request", { path: "/fixture" }));
 });
+
+test("list-projects keeps the board usable without a readable Instagram cache", async () => {
+  const ports = {
+    editor: { list: async () => [] },
+    dashboard: async () => ({ projects: [] }),
+  } as unknown as AgentPorts;
+  for (const status of ["unavailable", "no_snapshot", "read_error"]) {
+    const listed = await createAgentDispatch(ports)("reels_list_projects", {}) as any;
+    assert.equal(listed.instagramReels.status, status);
+    assert.equal(listed.instagramReels.total, null);
+    assert.deepEqual(listed.dashboard.projects, []);
+    ports.latestInstagramSnapshot = status === "unavailable"
+      ? async () => null
+      : async () => { throw new Error("private cache"); };
+  }
+});

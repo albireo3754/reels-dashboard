@@ -10,6 +10,7 @@ import {
   insightsCohort,
   insightsGroups,
   instagramProject,
+  instagramReelList,
 } from "../../src/shared/instagram-insights";
 import { fixturePost, fixtureSnapshot } from "../fixtures/instagram-insights";
 import { InstagramInsightsClient } from "../../packages/instagram-insights/index.mjs";
@@ -279,4 +280,26 @@ test("background collection reports failure after returning and keeps the old sn
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("project list keeps mobile Reels, excludes feed and preserves ambiguous card links", () => {
+  const snapshot = fixtureSnapshot();
+  const card = {
+    id: "one", title: "Test", publicURL: "https://instagram.com/demo/p/Example103/?test",
+    date: "2026-11-01", stage: "published" as const, nextAction: "", shared: false,
+    publications: [{ channel: "instagram" as const, status: "published" as const,
+      url: snapshot.media[2].permalink, publishedAt: "2026-11-01" }],
+  };
+  const result = instagramReelList(snapshot, [card, { ...card, id: "two", publications: [
+    { ...card.publications[0], url: snapshot.media[0].permalink },
+  ] }]);
+  assert.deepEqual(result.items.map(r => [r.shortcode, r.projectIds]), [
+    ["Example102", []], ["Example103", ["one", "two"]], ["Example101", ["two"]],
+  ]);
+  assert.equal(result.unlinked, 1);
+  assert.equal(result.items[2].title, card.title);
+  assert.equal(result.items[0].title, snapshot.media[1].captionHead);
+  assert.equal(result.items.length, 3);
+  assert.equal("metrics" in result.items[0], false);
+  assert.equal(snapshot.media[0].id, "101");
 });

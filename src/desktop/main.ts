@@ -1706,6 +1706,7 @@ async function awaitReady() {
       coverPreferences,
       planning,
       youtubeMetrics: youtube,
+      latestInstagramSnapshot: () => instagramInsights.latestSnapshot(),
       instagramInsights: { get: input => instagramInsights.get(input), refresh: refreshInstagramInsights, setTopics: input => instagramInsights.setTopics(input) },
       clipUpload: { create: createClipBundle },
       gif: { convert: convertGif },

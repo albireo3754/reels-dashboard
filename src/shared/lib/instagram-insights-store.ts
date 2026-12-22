@@ -179,7 +179,7 @@ export class InstagramInsightsStore {
       }
     }
   }
-  async get(value: unknown = {}): Promise<InstagramInsightsState> {
+  private async readSnapshot(value: unknown) {
     const input = stateInput.parse(value);
     const settings = await this.settings();
     const history = (await this.index()).filter(
@@ -206,6 +206,18 @@ export class InstagramInsightsStore {
           ),
         )
       : null;
+    if (snapshot && snapshot.account.username.toLowerCase() !== settings?.username.toLowerCase())
+      throw new Error("INSTAGRAM_SNAPSHOT: 수집 기록의 계정이 일치하지 않아요.");
+    return { settings, history, snapshot };
+  }
+
+  // The project list needs cached media only. Never open the credential file here.
+  async latestSnapshot() {
+    return (await this.readSnapshot({})).snapshot;
+  }
+
+  async get(value: unknown = {}): Promise<InstagramInsightsState> {
+    const { settings, history, snapshot } = await this.readSnapshot(value);
     const tokenReady = settings
       ? await this.token(settings.tokenFile).then(
           () => true,
