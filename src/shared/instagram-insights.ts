@@ -124,17 +124,54 @@ export function instagramCode(value: string): string | null {
     return null;
   }
 }
+function projectCodes(project: Project) {
+  const urls = [
+    project.publicURL,
+    ...(project.publications
+      ?.filter((v) => v.channel === "instagram" && v.status === "published")
+      .map((v) => v.url) ?? []),
+  ];
+  return new Set(urls.filter(Boolean).map(instagramCode));
+}
+
 export function instagramProject(post: InstagramPost, projects: Project[]) {
   const code = instagramCode(post.permalink);
-  return projects.find((p) =>
-    [
-      p.publicURL,
-      ...(p.publications
-        ?.filter((v) => v.channel === "instagram" && v.status === "published")
-        .map((v) => v.url) ?? []),
-    ].some((url) => code && instagramCode(url) === code),
-  );
+  return projects.find((project) => code && projectCodes(project).has(code));
 }
+
+export function instagramReelList(snapshot: InstagramSnapshot, projects: Project[]) {
+  const index = new Map<string, Project[]>();
+  for (const project of projects) {
+    for (const code of projectCodes(project)) {
+      if (!code) continue;
+      const matches = index.get(code) ?? [];
+      matches.push(project);
+      index.set(code, matches);
+    }
+  }
+  const items = snapshot.media
+    .filter((post) => post.mediaProductType === "REELS")
+    .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+    .map(({ permalink, publishedAt, captionHead }) => {
+      const shortcode = instagramCode(permalink)!;
+      const matches = index.get(shortcode) ?? [];
+      return {
+        shortcode, permalink, publishedAt, captionHead,
+        title: matches.length === 1 ? matches[0].title : captionHead,
+        projectIds: matches.map((project) => project.id),
+      };
+    });
+  return {
+    status: "available",
+    asOf: snapshot.completedAt,
+    mayBePartial: snapshot.media.length >= 100 ||
+      Math.max(snapshot.ownedMediaCount, snapshot.account.mediaCount ?? 0) > snapshot.media.length,
+    total: items.length,
+    unlinked: items.filter((item) => !item.projectIds.length).length,
+    items,
+  };
+}
+
 export function insightValue(
   post: InstagramPost,
   metric: string,
