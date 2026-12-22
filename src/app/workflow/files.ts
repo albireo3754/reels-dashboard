@@ -1,7 +1,6 @@
 import { readFile, realpath, stat } from "node:fs/promises";
-import { createReadStream } from "node:fs";
-import { createHash } from "node:crypto";
 import path from "node:path";
+import { sha256File } from "../../shared/lib/hash";
 export async function resolveFile(workspace: string, relative: string) {
   if (path.isAbsolute(relative) || relative.split(/[\\/]/).includes(".."))
     throw new Error("Use workspace-relative paths without '..'");
@@ -42,9 +41,7 @@ export async function hashes(workspace: string, files: string[]) {
   const entries = await Promise.all(
     files.map(async (name) => {
       const file = await resolveFile(workspace, name);
-      const hash = createHash("sha256");
-      for await (const chunk of createReadStream(file)) hash.update(chunk);
-      return [name, hash.digest("hex")];
+      return [name, await sha256File(file)];
     }),
   );
   return Object.fromEntries(entries) as Record<string, string>;

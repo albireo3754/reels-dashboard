@@ -14,8 +14,9 @@ import {
   type ClipUploadBridge,
   type ClipUploadResult,
 } from "../../../shared/clip-upload";
+import { sha256File } from "../../../shared/lib/hash";
 import type { ContentLibrary } from "./library";
-import { copyVerifiedFile, hash } from "./prepare-local-media";
+import { copyVerifiedFile } from "./prepare-local-media";
 
 const extensions = {
   video: [".mp4", ".mov", ".m4v"],
@@ -158,7 +159,7 @@ export class ClipUpload implements ClipUploadBridge {
       const describe = async (file: string) => ({
         path: file,
         bytes: (await stat(file)).size,
-        sha256: await hash(file),
+        sha256: await sha256File(file),
       });
       const result = {
         projectId: input.projectId,

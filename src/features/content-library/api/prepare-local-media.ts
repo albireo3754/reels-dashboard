@@ -1,23 +1,17 @@
-import { constants, createReadStream, type Stats } from "node:fs";
+import { constants, type Stats } from "node:fs";
 import { copyFile, mkdir, realpath, stat, writeFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
 import path from "node:path";
 import { errorMessage } from "../../../shared/lib/errors";
+import { sha256File } from "../../../shared/lib/hash";
 import { StoreUnreadable } from "../../../shared/lib/storage";
 import { mediaExtensions, UnsupportedMedia, type ContentLibrary } from "./library";
 
-export async function hash(file: string) {
-  const digest = createHash("sha256");
-  for await (const chunk of createReadStream(file)) digest.update(chunk);
-  return digest.digest("hex");
-}
-
 export async function copyVerifiedFile(source: string, output: string, before?: Stats) {
   const info = before ?? await stat(source);
-  const sourceHash = await hash(source);
+  const sourceHash = await sha256File(source);
   await copyFile(source, output, constants.COPYFILE_EXCL);
   const after = await stat(source);
-  const outputHash = await hash(output);
+  const outputHash = await sha256File(output);
   if (after.size !== info.size || after.mtimeMs !== info.mtimeMs || outputHash !== sourceHash)
     throw new Error(`Media changed or copy verification failed: ${path.basename(source)}. Inspect the incomplete destination before retrying.`);
   return {bytes:after.size,sha256:outputHash};
