@@ -35,7 +35,6 @@ const json=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Contr
 const iso=(ms:number)=>new Date(ms).toISOString();
 export const editsEnabled=(env:BlogEditEnv)=>env.BLOG_EDITS_ENABLED==='true';
 
-// ---- validation -----------------------------------------------------------
 export const validContentId=(v:unknown):v is string=>typeof v==='string'&&v.length>=1&&v.length<=EDIT_LIMITS.contentIdChars;
 export const validRevision=(v:unknown):v is string=>typeof v==='string'&&REVISION.test(v);
 export const validParagraphId=(v:unknown):v is string=>typeof v==='string'&&PARAGRAPH_ID.test(v);
@@ -79,7 +78,6 @@ export function cleanResult(v:unknown):EditResult|null{
  return {status:v.status,resultRevision:null,errorCode:v.errorCode as string,warning:null};
 }
 
-// ---- shared by the mobile API and the chat tools ----------------------------
 export async function applierOnline(db:D1Database){
  const src=await db.prepare('SELECT blog_edits_at AS at FROM sources WHERE id=?').bind('primary-mac').first<{at:string|null}>();
  return !!src?.at&&Date.now()-Date.parse(src.at)<EDIT_LIMITS.onlineMs;
@@ -104,7 +102,6 @@ export async function proposeEdit(env:BlogEditEnv,db:D1Database,who:{ownerId:str
  if(!editsEnabled(env))return fail(403,'DISABLED');
  const parsed=cleanEdit(input);if(!parsed.ok)return fail(parsed.status,parsed.error);
  const v=parsed.value,{ownerId,origin}=who;
- // Idempotency before everything else: a resend answers with the first proposal, whatever became of it.
  const existing=async():Promise<ProposeResult|null>=>{
   const row=await db.prepare('SELECT '+ITEM_COLUMNS+' FROM blog_edits WHERE owner_id=? AND idempotency_key=?').bind(ownerId,v.idempotencyKey).first<BlogEditItem>();
   if(!row)return null;
@@ -117,10 +114,8 @@ export async function proposeEdit(env:BlogEditEnv,db:D1Database,who:{ownerId:str
  if(!paragraph||paragraph.text!==v.before)return fail(409,'PARAGRAPH_CHANGED',{revision:outline.revision});
  if(paragraph.locked)return fail(409,'PARAGRAPH_LOCKED');
  const count=async(sql:string,...args:unknown[])=>(await db.prepare(sql).bind(...args).first<{n:number}>())?.n??0;
- // A second round only happens when the blocking proposal was settled between the insert and the lookups.
  for(let round=0;round<2;round++){
   const nowMs=Date.now(),at=iso(nowMs),minute=iso(nowMs-60_000);
-  // Limits and the insert are one statement; both unique indexes (resend, one queued per paragraph) refuse quietly.
   const item=await db.prepare("INSERT INTO blog_edits(id,owner_id,idempotency_key,origin,content_id,paragraph_id,base_revision,before,text,status,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,'queued',?,? WHERE (SELECT count(*) FROM blog_edits WHERE owner_id=? AND created_at>?)<? AND (SELECT count(*) FROM blog_edits WHERE status='queued')<? ON CONFLICT DO NOTHING RETURNING "+ITEM_COLUMNS)
    .bind(crypto.randomUUID(),ownerId,v.idempotencyKey,origin,v.contentId,v.paragraphId,v.baseRevision,v.before,v.text,at,at,ownerId,minute,EDIT_LIMITS.perMinute,EDIT_LIMITS.queueMax).first<BlogEditItem>();
   if(item)return {ok:true,status:201,item};
@@ -134,7 +129,6 @@ export async function proposeEdit(env:BlogEditEnv,db:D1Database,who:{ownerId:str
  return fail(429,'RATE_LIMITED');
 }
 
-// ---- site user API ----------------------------------------------------------
 export async function handleBlogEdits(req:Request,env:InstructionEnv&BlogEditEnv,db:D1Database,path:string):Promise<Response|null>{
  const cancel=/^\/api\/blog-edits\/([0-9a-f-]{36})\/cancel$/.exec(path);
  if(path!=='/api/blog-edits'&&!cancel)return null;
@@ -154,7 +148,6 @@ export async function handleBlogEdits(req:Request,env:InstructionEnv&BlogEditEnv
  if(!cancel&&!editsEnabled(env))return json({error:'DISABLED'},403);
  const body=await readBody(req,EDIT_LIMITS.bodyBytes);if(!body.ok)return json({error:body.error},body.status);
  if(cancel){
-  // Cancelling stays possible while the feature is off.
   if(!isObject(body.value)||Object.keys(body.value).length)return json({error:'INVALID_REQUEST'},400);
   const at=iso(Date.now());
   const item=await db.prepare("UPDATE blog_edits SET status='cancelled',updated_at=?,finished_at=? WHERE id=? AND status='queued' RETURNING "+ITEM_COLUMNS).bind(at,at,cancel[1]).first<BlogEditItem>();
@@ -166,7 +159,6 @@ export async function handleBlogEdits(req:Request,env:InstructionEnv&BlogEditEnv
  return r.ok?json({item:r.item,...(r.duplicate?{duplicate:true}:{})},r.status):json({error:r.error,...r.detail},r.status);
 }
 
-// ---- bridge API (service key only; the caller has already checked it) --------
 export async function handleBridgeBlogEdits(req:Request,env:BlogEditEnv,db:D1Database,path:string):Promise<Response|null>{
  const result=/^\/api\/bridge\/blog-edits\/([0-9a-f-]{36})\/result$/.exec(path);
  if(path==='/api/bridge/blog-edits/sync')return req.method==='POST'?sync(req,env,db):json({error:'METHOD_NOT_ALLOWED'},405);
@@ -205,7 +197,6 @@ async function report(req:Request,db:D1Database,id:string){
  const body=await readBody(req,EDIT_LIMITS.bodyBytes);if(!body.ok)return json({error:body.error},body.status);
  const next=cleanResult(body.value);if(!next)return json({error:'INVALID_REQUEST'},400);
  const at=iso(Date.now());
- // The manuscript is the fact: an edit the Mac applied is applied even if it was cancelled here meanwhile.
  const from=next.status==='applied'?"status IN ('queued','cancelled')":"status='queued'";
  const item=await db.prepare('UPDATE blog_edits SET status=?,updated_at=?,finished_at=?,result_revision=?,error_code=?,warning=? WHERE id=? AND '+from+' RETURNING '+ITEM_COLUMNS)
   .bind(next.status,at,at,next.resultRevision,next.errorCode,next.warning,id).first<BlogEditItem>();

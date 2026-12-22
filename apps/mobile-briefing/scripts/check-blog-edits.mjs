@@ -51,7 +51,6 @@ const is=(r,status,error)=>assert.deepEqual([r.status,r.data?.error],[status,err
 const release=(t)=>t.db.prepare("UPDATE blog_edits SET created_at='2026-01-01T00:00:00.000Z',status='cancelled' WHERE status='queued'").run();
 
 try{
- // ---- identity, same origin, switch
  {const t=await boot();await t.outline();
   is(await t.call('GET','/api/blog-edits'),401,'UNAUTHORIZED');
   is(await t.call('GET','/api/blog-edits',{bridge:true}),401,'UNAUTHORIZED');
@@ -78,7 +77,6 @@ try{
    r=await off.rpc('tools/call',{name,arguments:args});assert.deepEqual([r.status,r.data.result.isError,r.data.result.structuredContent],[200,true,{error:'DISABLED'}]);}
   ok('switch off: propose 403 DISABLED, sync empty without side effects, GET says enabled:false, chat tools DISABLED');}
 
- // ---- request validation
  {const t=await boot();await t.outline();
   is(await t.call('POST','/api/blog-edits',{user:OWNER,raw:'{}',type:'text/plain'}),415,'JSON_REQUIRED');
   is(await t.call('POST','/api/blog-edits',{user:OWNER,raw:'x'.repeat(16*1024+1)}),413,'BODY_TOO_LARGE');
@@ -100,7 +98,6 @@ try{
   const r=await t.propose({text:'가'.repeat(1200)});assert.equal(r.status,201,'1200 is allowed');
   ok('format errors: 415/413/400 codes, unknown key, key, revision, paragraph, text required/invalid, no change, 1200 limit by .length');}
 
- // ---- outline upsert, sync want/delete, applierOnline
  {const t=await boot();
   let r=await t.list();assert.deepEqual([r.status,r.data],[200,{enabled:true,applierOnline:false,contents:[],items:[]}]);
   r=await t.read();assert.deepEqual(r.data,{enabled:true,applierOnline:false,outline:null,items:[]});
@@ -129,7 +126,6 @@ try{
   assert.equal((await t.sync([])).status,200);assert.deepEqual((await t.list()).data.contents,[]);
   ok('outline upsert/validation/600 and 1MiB limits; sync want, delete, 300 ids; applierOnline 45s window');}
 
- // ---- propose, resend, conflicts
  {const t=await boot();await t.outline();
   const idempotencyKey=crypto.randomUUID();
   let r=await t.propose({idempotencyKey,text:' 고친 글\r\n둘째 줄 '});assert.equal(r.status,201,r.text);
@@ -144,7 +140,6 @@ try{
   for(const bad of [{before:P1.trim()},{paragraphId:'P9'}]){r=await t.propose(bad);assert.deepEqual([r.status,r.data],[409,{error:'PARAGRAPH_CHANGED',revision:REV_A}]);}
   is(await t.propose({paragraphId:'P2',before:P2,text:'잠긴 문단'}),409,'PARAGRAPH_LOCKED');
   r=await t.sync([{contentId:POST,revision:REV_A}]);assert.deepEqual(r.data.edits,[{id:item.id,contentId:POST,paragraphId:'P1',baseRevision:REV_A,before:P1,text:'고친 글\n둘째 줄',origin:'mobile',createdAt:item.createdAt}]);
-  // a resend is answered even after the outline moved on
   await t.outline({revision:REV_B,paragraphs:[{id:'P1',bundle:'도입',text:'Mac에서 바뀐 글'}]});
   assert.equal((await t.propose({idempotencyKey,text:'고친 글\n둘째 줄'})).status,200);
   r=await t.propose({text:'다른 글'});assert.deepEqual(r.data,{error:'PARAGRAPH_CHANGED',revision:REV_B});
@@ -155,7 +150,6 @@ try{
   const key=crypto.randomUUID(),twice=await Promise.all([1,2].map(()=>race.propose({idempotencyKey:key,paragraphId:'P3',before:P3})));assert.deepEqual(twice.map(p=>p.status).sort(),[200,201]);assert.equal(twice[0].data.item.id,twice[1].data.item.id);
   ok('create, resend, key conflict, same-text duplicate, PARAGRAPH_PENDING with id, PARAGRAPH_CHANGED with revision, locked, unknown content, concurrent sends → one queued');}
 
- // ---- limits
  {const t=await boot();const paragraphs=Array.from({length:40},(_,i)=>({id:'P'+i,bundle:'b',text:'문단 '+i}));await t.outline({paragraphs});
   const send=(i,opts)=>t.propose({paragraphId:'P'+i,before:'문단 '+i,text:'고침 '+i},opts);
   for(let i=0;i<10;i++)assert.equal((await send(i)).status,201);
@@ -169,7 +163,6 @@ try{
   r=await t.read();assert.equal(r.data.items.length,30);assert.equal(r.data.items[0].paragraphId,'P30','newest first');assert.equal((await t.list()).data.items.length,30);
   ok('10 per person per minute, 30 queued in total, sync hands out the 10 oldest, lists show the 30 newest');}
 
- // ---- cancel and results
  {const t=await boot();await t.outline();
   const make=async(text='고침 '+Math.random())=>{await release(t);const r=await t.propose({text});assert.equal(r.status,201,r.text);await t.db.prepare("UPDATE blog_edits SET created_at='2026-01-01T00:00:00.000Z' WHERE id=?").bind(r.data.item.id).run();return r.data.item;};
   let a=await make(),r;
@@ -179,10 +172,8 @@ try{
   is(await t.cancel(crypto.randomUUID()),404,'NOT_FOUND');
   assert.deepEqual((await t.sync([{contentId:POST,revision:REV_A}])).data.edits,[],'a cancelled proposal is not handed out');
   const applied={status:'applied',resultRevision:REV_B},conflict={status:'conflict',errorCode:'PARAGRAPH_CHANGED'},rejected={status:'rejected',errorCode:'APPLY_FAILED'};
-  // cancelled: conflict/rejected leave it, applied wins
   for(const body of [conflict,rejected]){r=await t.result(a.id,body);assert.deepEqual([r.status,r.data.unchanged,r.data.item.status,r.data.item.errorCode],[200,true,'cancelled',null]);}
   r=await t.result(a.id,{...applied,warning:'CONCURRENT_EDIT'});assert.deepEqual([r.status,r.data.unchanged,r.data.item.status,r.data.item.resultRevision,r.data.item.warning],[200,undefined,'applied',REV_B,'CONCURRENT_EDIT']);
-  // queued → each end state; the same state again is unchanged; anything else 409
   const all={applied,conflict,rejected};
   for(const [status,body] of Object.entries(all)){
    const e=await make();r=await t.result(e.id,body);
@@ -199,7 +190,6 @@ try{
   is(await t.result(crypto.randomUUID(),applied),404,'NOT_FOUND');
   ok('cancel; results queued→applied/conflict/rejected, repeat unchanged, cancelled→applied, cancelled keeps conflict/rejected, 409 otherwise, all error codes');}
 
- // ---- chat tools
  {for(const vars of [{},{BLOG_EDIT_CHAT_KEY:'short'}]){const closed=await boot(vars);is(await closed.rpc('ping'),404,'NOT_FOUND');is(await closed.rpc('ping',null,{headers:{authorization:'Bearer short'}}),404,'NOT_FOUND');}
   const t=await boot({BLOG_EDIT_CHAT_KEY:CHAT_KEY});await t.outline();await t.sync([{contentId:POST,revision:REV_A}]);
   for(const headers of [{},{authorization:'Bearer wrong'},{authorization:CHAT_KEY}])is(await t.rpc('ping',null,{headers}),401,'UNAUTHORIZED');
@@ -238,7 +228,6 @@ try{
   v=(await tool('blog_get_manuscript',{contentId:POST})).structuredContent;assert.deepEqual([v.items[0].status,v.items[0].resultRevision],['applied',REV_B]);
   ok('/api/mcp: closed 404, bad key 401, GET 405, batch -32600, initialize/ping/tools list, three tools, isError with the API error codes');}
 
- // ---- nothing sensitive leaves the server
  for(const text of responses)for(const s of [OWNER,OTHER,'owner_id','ownerId','idempotency_key','idempotencyKey',CHAT_KEY,KEY])assert.ok(!text.includes(s),s+' in a response');
  assert.ok(![P1,P3,OWNER,OTHER,CHAT_KEY,KEY].some(s=>runtimeOutput.includes(s)),'worker output contains manuscript text, an owner id or a key');
  ok(responses.length+' responses and the worker console without owner ids, idempotency keys or secrets');

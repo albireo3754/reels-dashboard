@@ -67,7 +67,6 @@ const API = "/api/blog-edits";
 const TEXT_MAX = 1200;
 const FAST_MS = 5000;
 const SLOW_MS = 30000;
-// The Mac reports a result just before it uploads the new list, so keep reading quickly for a moment.
 const SETTLE_MS = 60000;
 
 const clean = (text: string) => text.replace(/\r\n?/g, "\n").trim();
@@ -183,7 +182,6 @@ export default function BlogEdit({ contentId }: { contentId: string }) {
   const busy = useRef(false);
   const reading = useRef<AbortController | null>(null);
 
-  // force: after a write, replace any in-flight read so the list reflects the change.
   const load = useCallback(
     async (force = false) => {
       if (reading.current && !force) return;
@@ -207,7 +205,6 @@ export default function BlogEdit({ contentId }: { contentId: string }) {
         if (reading.current !== controller) return;
         setData(body);
         setAccess("ok");
-        // A request that seemed to fail but did arrive is already in the list.
         setDrafts((all) => {
           const left = Object.entries(all).filter(
             ([, { unsure }]) =>
@@ -300,7 +297,6 @@ export default function BlogEdit({ contentId }: { contentId: string }) {
     };
     return { ok: res.ok, status: res.status, answer };
   };
-  /** One write at a time. */
   async function exclusive(id: string, run: () => Promise<void>) {
     if (busy.current) return;
     busy.current = true;
@@ -380,7 +376,6 @@ export default function BlogEdit({ contentId }: { contentId: string }) {
             error: errorText(answer.error),
             blocker:
               answer.error === "PARAGRAPH_PENDING" ? answer.id : undefined,
-            // A definite refusal stored nothing, so the next try is a new request.
             unsure: ok || status >= 500 ? proposal : undefined,
           });
       } catch {
@@ -394,10 +389,8 @@ export default function BlogEdit({ contentId }: { contentId: string }) {
   const editable = new Set(
     outline?.paragraphs.filter((p) => !p.locked).map((p) => p.id),
   );
-  // Paragraphs without text only hold a place in the Mac file.
   const shown = outline?.paragraphs.filter((p) => p.text.trim()) ?? [];
   const listed = new Set(outline?.paragraphs.map((p) => p.id));
-  // Proposals and unsent text whose paragraph is gone must not disappear with it.
   const strayItems = [...latest.values()].filter(
     (i) => !listed.has(i.paragraphId) && i.status !== "applied",
   );
@@ -562,7 +555,6 @@ export default function BlogEdit({ contentId }: { contentId: string }) {
               onClick={
                 canOpen
                   ? () => {
-                      // Selecting text to copy is not a tap.
                       if (!window.getSelection()?.toString()) openEditor(p);
                     }
                   : undefined
