@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readJsonFile, writeJsonAtomic } from "../shared/lib/fs";
-import { createReadStream } from "node:fs";
+import { sha256File } from "../shared/lib/hash";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -59,11 +59,6 @@ async function fileVersion(file: string): Promise<FileVersion> {
   if (!value.isFile()) throw new Error(`Not a file: ${file}`);
   return { size: value.size, mtimeMs: value.mtimeMs };
 }
-async function fileHash(file: string) {
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(file)) hash.update(chunk);
-  return hash.digest("hex");
-}
 function uniqueIds(items: { id: string }[], label: string) {
   if (new Set(items.map((item) => item.id)).size !== items.length)
     throw new Error(`Duplicate ${label} ID`);
@@ -102,7 +97,7 @@ export async function prepareEvidence(
   const images: PreparedEvidence["images"] = [];
   for (const image of manifest.images) {
     await fileVersion(image.path);
-    images.push({ ...image, sha256: await fileHash(image.path) });
+    images.push({ ...image, sha256: await sha256File(image.path) });
   }
   return {
     manifest,
@@ -323,7 +318,7 @@ export async function analyzeEvidence(
             });
             // Never persist a successful batch for images that changed during its analysis.
             for (const image of batch)
-              if ((await fileHash(image.path)) !== image.sha256)
+              if ((await sha256File(image.path)) !== image.sha256)
                 throw new Error("Analysis image changed");
             await writeJson(batchFile, saved);
           }
@@ -372,7 +367,7 @@ export async function analyzeEvidence(
   }
   for (const image of images) {
     try {
-      if ((await fileHash(image.path)) !== image.sha256)
+      if ((await sha256File(image.path)) !== image.sha256)
         inputChanged.push(image.id);
     } catch {
       inputChanged.push(image.id);

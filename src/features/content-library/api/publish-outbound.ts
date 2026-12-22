@@ -14,8 +14,9 @@ import type {
   ProjectOutbound,
 } from "../../../shared/icloud-delivery";
 import { isMissing } from "../../../shared/lib/fs";
+import { sha256File } from "../../../shared/lib/hash";
 import type { ContentLibrary } from "./library";
-import { copyVerifiedFile, hash } from "./prepare-local-media";
+import { copyVerifiedFile } from "./prepare-local-media";
 
 const exists = async (p: string) => {
   try {
@@ -60,7 +61,7 @@ export async function publishOutbound(
         !info?.isFile() ||
         info.isSymbolicLink() ||
         info.size !== f.bytes ||
-        (await hash(file)) !== f.sha256
+        (await sha256File(file)) !== f.sha256
       )
         throw new Error(`OUTBOUND_CHANGED: ${f.name}`);
     }

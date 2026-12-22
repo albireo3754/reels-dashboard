@@ -1,9 +1,7 @@
 import path from "node:path";
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
 import { execFile } from "node:child_process";
 import { readFile, mkdir, unlink, writeFile } from "node:fs/promises";
-import { sha256Hex } from "../shared/lib/hash";
+import { sha256File, sha256Hex } from "../shared/lib/hash";
 import { readJsonFile } from "../shared/lib/fs";
 import { LocalStore } from "../shared/lib/storage";
 import { selectionQuery, selectionExecute, selectionUpdate, type SelectionDocument } from "../shared/analysis-selection";
@@ -76,11 +74,7 @@ export class AnalysisSelection {
       const project = dashboard.projects.find(p => p.id === i.projectId);
       const digestCache = new Map<string, string>();
       const digest = async (file: string) => {
-        if (!digestCache.has(file)) {
-          const hash = createHash("sha256");
-          for await (const chunk of createReadStream(file)) hash.update(chunk);
-          digestCache.set(file, hash.digest("hex"));
-        }
+        if (!digestCache.has(file)) digestCache.set(file, await sha256File(file));
         return digestCache.get(file)!;
       };
       for (const edit of project?.production?.edits ?? []) {
