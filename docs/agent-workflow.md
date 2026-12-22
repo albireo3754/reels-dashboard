@@ -59,6 +59,10 @@
 - **지표·비용**: Instagram 인사이트([instagram-insights](instagram-insights.md)), YouTube 영상 지표([youtube-metrics](youtube-metrics.md)), 앱 공통 API 크레딧([api-credit](api-credit.md)), AI 실행 관측(OpenTelemetry)([ai-observability](ai-observability.md)).
 - **쇼츠 파이프라인**: 통화 녹음 → 전사·화자분리 → 기획·대본 → 손그림 컷 → 렌더·메타데이터. 자동 업로드하지 않는다([call-shorts](../pipelines/call-shorts/README.md)).
 
+## 환경 변수를 새로 만들지 않는다 — 2026-12-22 사용자 지시
+
+동작을 켜고 끄는 스위치를 환경 변수로 만들지 않는다. 인자·저장된 설정·코드로 정한다. `npm run check:architecture`가 `scripts/check-env.mjs`로 코드가 읽는 환경 변수 이름을 `scripts/env-baseline.json`과 대조해, 목록에 없는 이름이 생기면 실패한다. 기존 이름은 마지막 사용처를 지울 때 목록에서도 뺀다. 목록에 이름을 더하는 것은 사용자가 그 변수를 직접 요청했을 때만 한다.
+
 ## 검증
 
 변경 범위에 맞는 것부터 돌린다. 전체 목록과 CI 구성은 [README](../README.md#verification)에 있다.

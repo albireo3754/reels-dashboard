@@ -65,9 +65,11 @@ export class EditsFinalShare {
 
   constructor(root: string, private readonly native: EditsNativePort,
     private readonly project: (id: string) => Promise<Project | undefined>,
-    private readonly session: Pick<EditsShareSession, "watch" | "revision" | "blocked" | "invalidate">) {
+    private readonly session: Pick<EditsShareSession, "watch" | "revision" | "blocked" | "invalidate" | "lockedUse">) {
     this.dir = path.join(root, "edits-final-share");
   }
+
+  get lockedUse() { return this.session.lockedUse; }
 
   async previous(projectId: string) {
     const previous = await this.read(this.projectFile(projectId));

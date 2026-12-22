@@ -8,9 +8,14 @@ import EditsAXCore
         let parentPid: Int32
         let expiresAt: Double
         let observedUnlock: Bool
+        let lockedUse: Bool?
     }
 
-    public static func finalShareObservation(_ path: String) -> Bool? {
+    public static func finalShareObservation(_ path: String) -> Bool? { lease(path)?.observedUnlock }
+
+    static func finalShareLockedUse(_ path: String) -> Bool { lease(path)?.lockedUse == true }
+
+    private static func lease(_ path: String) -> ShareLease? {
         let file = URL(fileURLWithPath: path)
         guard file.lastPathComponent == "lease.json",
               file.deletingLastPathComponent().lastPathComponent.hasPrefix("reels-share-session-"),
@@ -19,7 +24,7 @@ import EditsAXCore
               lease.parentPid == getppid() else { return nil }
         let remaining = lease.expiresAt - Date().timeIntervalSince1970 * 1000
         guard remaining > 0, remaining <= 2300 else { return nil }
-        return lease.observedUnlock
+        return lease
     }
 
     static func finalShareOnConsole() -> Bool {

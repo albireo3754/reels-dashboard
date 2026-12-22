@@ -996,7 +996,7 @@ async function awaitReady() {
       if (found !== expected || await shell.openPath(found))
         throw new Error("로컬 전사 폴더를 열 수 없어요.");
     });
-    const session = new EditsShareSession(powerMonitor);
+    const session = new EditsShareSession(powerMonitor, true);
     const share = new EditsFinalShare(root, editsNative,
       async (id) => (await store.load()).projects.find((project) => project.id === id), session);
     instagramPublisher = input => shutdown.track(async () => {

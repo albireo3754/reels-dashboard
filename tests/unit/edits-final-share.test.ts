@@ -24,11 +24,35 @@ class FakeMonitor extends EventEmitter {
   idle = "active";
   getSystemIdleState() { return this.idle; }
 }
-function session() {
+function session(lockedUse = false) {
   const monitor = new FakeMonitor();
-  const value = new EditsShareSession(monitor as unknown as PowerMonitor);
+  const value = new EditsShareSession(monitor as unknown as PowerMonitor, lockedUse);
   return { monitor, value };
 }
+
+test("locked use keeps the lease alive through a screen lock but not through sleep or a switched-out login", async () => {
+  const { monitor, value } = session(true);
+  const read = async () => {
+    const lease = value.watch();
+    try { return JSON.parse(await readFile(lease.file, "utf8")); }
+    finally { lease.close(); }
+  };
+  monitor.emit("lock-screen");
+  monitor.idle = "locked";
+  assert.equal(value.blocked, false);
+  assert.deepEqual((({ observedUnlock, lockedUse }) => ({ observedUnlock, lockedUse }))(await read()),
+    { observedUnlock: false, lockedUse: true });
+  monitor.emit("suspend");
+  assert.ok(value.blocked);
+  monitor.emit("resume");
+  assert.equal(value.blocked, false);
+  monitor.emit("user-did-resign-active");
+  assert.ok(value.blocked);
+  const strict = session();
+  const lease = strict.value.watch();
+  try { assert.equal(JSON.parse(await readFile(lease.file, "utf8")).lockedUse, false); }
+  finally { lease.close(); }
+});
 
 test("unlock belongs to the observed session, including across separate operations", async () => {
   const { monitor, value } = session();

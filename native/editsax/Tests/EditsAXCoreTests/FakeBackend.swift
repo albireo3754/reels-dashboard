@@ -14,6 +14,7 @@ import Foundation
     var shareWindowID: UInt32 = 99
     var shareOnConsole = true
     var shareLockKeyAbsent = false
+    var shareLockedUse = false
     var panelElements = Set<Int>()
     var filePaths: [Int: String] = [:]
     var selectedChildren: [Int: [Int]] = [:]
@@ -126,6 +127,7 @@ import Foundation
     }
     func finalShareOnConsole() -> Bool { shareOnConsole }
     func finalShareLockKeyAbsent() -> Bool { shareLockKeyAbsent }
+    func finalShareLockedUse(lease: String) -> Bool { shareLockedUse }
     func finalShareLink(_ element: Int) throws -> String? { nil }
     func preparationRole(_ element: Int) throws -> String {
         guard let value = metadata[element]?.role else { throw AXFailure("AX_TARGET_NOT_FOUND", "Missing fixture") }

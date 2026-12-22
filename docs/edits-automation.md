@@ -153,11 +153,21 @@ If preview is blocked, choose **Edits 권한 확인**. It runs the Dashboard-own
 
 Before confirming, edit **Instagram 캡션** in the preview. The field starts with the text already in Edits. **카드 문안 불러오기** loads the caption from a linked Markdown document whose content ID matches the card. It changes the Dashboard draft only. **Edits에 캡션 반영** writes to the verified caption field, reads it back and refreshes the preview. A changed draft disables public sharing until the edit is applied or reverted. Line breaks and emoji are preserved; the limit is 2,200 grapheme clusters. An empty draft can intentionally clear a previous caption. Applying text uses no Share click or publication receipt.
 
-Dashboard only sends one AXPress to the revalidated button. The preview is valid for 90 seconds. A changed card, Edits window, caption, account or preview requires a fresh approval. If the display lock key is missing, leave Dashboard running, unlock the Mac, and choose **공유 창 다시 확인**. The dedicated route accepts an unlock observed by Electron in the current console login session. The observation is discarded on lock, suspend, resume, session switches, restart or loss of the in-flight heartbeat. An explicit native lock always blocks dispatch. The general Edits AX policy still guards Share.
+Dashboard only sends one AXPress to the revalidated button. The preview is valid for 90 seconds. A changed card, Edits window, caption, account or preview requires a fresh approval. If the display lock key is missing, leave Dashboard running, unlock the Mac, and choose **공유 창 다시 확인**. The dedicated route accepts an unlock observed by Electron in the current console login session. The observation is discarded on lock, suspend, resume, session switches, restart or loss of the in-flight heartbeat. The general Edits AX policy still guards Share.
 
 **요청 중단** revokes the in-flight authorization. If dispatch may already have happened, the result stays pending. Dashboard records both the card and the window before dispatch. Only Edits' success message and a matching Instagram permalink from the same window count as confirmed. The app observes the result for up to 45 seconds. For an unconfirmed result, keep the same Edits window open and choose **게시 결과 다시 확인**. This reads that window for success evidence, including after Dashboard restarts. A changed window or missing success evidence leaves the request pending. You can also inspect Instagram and use the existing publication recording flow. Dashboard keeps the preview and caption in memory.
 
 On a supported trusted Mac, the official Codex Computer Use session on a connected device can use the desktop UI. The Dashboard's native route still applies its local session check. Independent operation through official Computer Use requires a fresh check of the target and evidence the Dashboard has never dispatched it. This feature provides no remote write endpoint or inheritance of Locked Use privileges. [OpenAI remote Codex guide](https://openai.com/index/work-with-codex-from-anywhere/) · [Electron powerMonitor events](https://www.electronjs.org/docs/latest/api/power-monitor).
+
+### Locked screen — 2026-12-22
+
+Dashboard operates Edits while the Mac's screen is locked. The lease that Dashboard main keeps fresh for its helper carries `lockedUse`, and the helper then accepts a locked screen for every final-share step, including Share. It still requires this user's logged-in console session, a live lease from its own parent, and the Accessibility and Screen Recording grants. Sleep and a switched-out login block as before. `reels publish-instagram` no longer stops at `screenLocked: true`.
+
+Whether Edits answers Accessibility reads, presses and window capture while locked or with the display off is a property of macOS and Edits. Record the observed result here before relying on it for an unattended publication; a failed read or capture stops the step and never dispatches Share.
+
+### App signature and permissions
+
+`package:mac` signs the app itself with the local Developer ID (`scripts/sign-app.mjs`, electron-builder `afterPack`). Before 2026-12-22 the app was ad-hoc signed, so its code requirement was the hash of one build, and every local build lost the Accessibility and Screen Recording grants without a prompt. With the Developer ID requirement (bundle identifier and team) the grants carry over to later builds. The first build signed this way needs both grants once more. Disposable CI builds stay ad-hoc.
 
 ### Scripted publication from the local CLI
 

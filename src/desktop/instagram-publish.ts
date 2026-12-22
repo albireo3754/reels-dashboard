@@ -49,7 +49,7 @@ export async function publishInstagram(input: InstagramPublishInput, share: Edit
     const status = await edits.request("reels_edits_status", {}) as {
       installed: boolean; running: boolean; screenLocked: boolean | string; trusted: boolean; screenCaptureAllowed: boolean
     };
-    if (!status.installed || !status.running || status.screenLocked === true || !status.trusted || !status.screenCaptureAllowed)
+    if (!status.installed || !status.running || (status.screenLocked === true && !share.lockedUse) || !status.trusted || !status.screenCaptureAllowed)
       return { state: "blocked", reason: "edits-connection", status };
     if (!input.dryRun && mode === "check") return { state: "checked", projectId, editsProjectId, account, cover: cover ?? "first-frame", caption, status };
     if (input.resumeExportPath) {

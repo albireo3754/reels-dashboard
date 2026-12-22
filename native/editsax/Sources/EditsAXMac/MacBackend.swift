@@ -225,6 +225,7 @@ public struct MacElement: Hashable {
 
     public func finalShareOnConsole() -> Bool { MacStatus.finalShareOnConsole() }
     public func finalShareLockKeyAbsent() -> Bool { MacStatus.finalShareLockKeyAbsent() }
+    public func finalShareLockedUse(lease: String) -> Bool { MacStatus.finalShareLockedUse(lease) }
 
     private static let openPanelService = "/System/Library/Frameworks/AppKit.framework/Versions/C/XPCServices/com.apple.appkit.xpc.openAndSavePanelService.xpc/Contents/MacOS/com.apple.appkit.xpc.openAndSavePanelService"
 

@@ -10,7 +10,7 @@ There is one Edits app on this Mac. Before any Edits call, take the shared Edits
 
 ## Order of work
 
-1. `reels edits-status`: the app, helper trust and whether the screen is locked. Stop when the screen is locked or the helper is not trusted.
+1. `reels edits-status`: the app, helper trust and whether the screen is locked. Stop when the helper is not trusted. A locked screen does not stop Instagram publication (`reels publish-instagram`).
 2. `reels edits-open-project` with the explicit project name or id, then `reels edits-clip-list` to read the timeline.
 3. Edits: `edits-import-media` (explicit local files), `edits-clip-trim`, `edits-clip-mute`, `edits-text-add` / `edits-text-set`, `edits-audio-search` / `edits-audio-add` / `edits-audio-volume` / `edits-audio-segment`.
 4. `reels edits-export --output-path <new path>`: waits for Edits' own export and copies the result to a new path.

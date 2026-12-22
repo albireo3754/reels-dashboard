@@ -31,6 +31,14 @@ test("Edits helper signing requires one stable Developer ID and no ad-hoc select
   assert.throws(() => developerIdentity(one, "-"), /found 0/);
 });
 
+test("The app is signed without --deep by the Developer ID, and stays ad-hoc only in disposable CI", async () => {
+  const { appSigningPlan } = await import(new URL("../../scripts/sign-app.mjs", import.meta.url).href);
+  const identity = "A".repeat(40);
+  assert.deepEqual(appSigningPlan("/x/App.app", identity),
+    [["--force", "--sign", identity, "/x/App.app"], ["--verify", "--strict", "/x/App.app"]]);
+  assert.deepEqual(appSigningPlan("/x/App.app", "-"), []);
+});
+
 test("Edits signing shares CI-only ad-hoc mode while local and default CI require Developer ID", async () => {
   const { signingIdentity } = await import(
     new URL("../../scripts/build-edits-native.mjs", import.meta.url).href
