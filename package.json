@@ -36,7 +36,7 @@
     "test:native-rebuild": "node scripts/test-native-rebuild.mjs",
     "test:native-install": "node --import tsx scripts/test-native-install.mjs",
     "build:editor": "node scripts/build-editor.mjs",
-    "check:architecture": "node scripts/check-architecture.mjs",
+    "check:architecture": "node scripts/check-architecture.mjs && node scripts/check-env.mjs",
     "test:editor-engine": "sh scripts/test-unit.sh tests/unit/editor-engine*.test.ts",
     "test:cli": "REELS_CLI_BUNDLE=dist-cli/reels.mjs node --import tsx --test tests/unit/reels-cli-bundle.test.ts",
     "test:mcp": "REELS_EDITOR_QA=1 playwright test --config playwright.electron.config.ts tests/electron/mcp.spec.ts",
@@ -176,7 +176,8 @@
     "asarUnpack": [
       "node_modules/node-pty/**"
     ],
-    "beforeBuild": "./scripts/prepare-desktop-dependencies.mjs"
+    "beforeBuild": "./scripts/prepare-desktop-dependencies.mjs",
+    "afterPack": "./scripts/sign-app.mjs"
   },
   "allowScripts": {
     "better-sqlite3@12.11.1": true

@@ -159,6 +159,21 @@ Dashboard only sends one AXPress to the revalidated button. The preview is valid
 
 On a supported trusted Mac, the official Codex Computer Use session on a connected device can use the desktop UI. The Dashboard's native route still applies its local session check. Independent operation through official Computer Use requires a fresh check of the target and evidence the Dashboard has never dispatched it. This feature provides no remote write endpoint or inheritance of Locked Use privileges. [OpenAI remote Codex guide](https://openai.com/index/work-with-codex-from-anywhere/) · [Electron powerMonitor events](https://www.electronjs.org/docs/latest/api/power-monitor).
 
+### Locked screen — observed 2026-12-22
+
+While the screen is locked, macOS does not expose Edits' windows to other processes, so Dashboard cannot operate Edits and keeps refusing a locked session. Observed on this Mac with a read-only probe that had both grants:
+
+- Unlocked: the Edits home window returned its buttons (100 nodes) and a 1000×720 window capture.
+- Locked (`CGSSessionScreenIsLocked` true, on console): `AXWindows` still returned one element, but walking it only repeated the application root and menu bar (3,001 nodes, no `AXButton`). ScreenCaptureKit window capture failed with `SCStreamErrorDomain -3811`.
+- A Codex CLI Computer Use turn started locally on the locked Mac could not attach either (`cgWindowNotFound`).
+- Edits' own MCP endpoint answered while locked (`initialize` and `tools/list` on the home screen). It listed no share or publish tool there.
+
+This is the same shape as the earlier "application-root cycle, zero timeline objects" read, which was also taken on a locked screen. Removing Dashboard's lock check would not make publication work; the steps would stop at the missing share window. Publication needs an unlocked console session.
+
+### App signature and permissions
+
+`package:mac` signs the app itself with the local Developer ID (`scripts/sign-app.mjs`, electron-builder `afterPack`). Before 2026-12-22 the app was ad-hoc signed, so its code requirement was the hash of one build, and every local build lost the Accessibility and Screen Recording grants without a prompt. With the Developer ID requirement (bundle identifier and team) the grants carry over to later builds. The first build signed this way needs both grants once more. Disposable CI builds stay ad-hoc.
+
 ### Scripted publication from the local CLI
 
 `reels publish-instagram` runs the same final-share service from the local Dashboard CLI. The app owns the accessibility helper. The Mac needs the Edits desktop app, the shared `~/.local/bin/edits-lock` lease manager, and the Dashboard permissions described above. An explicit `now` request for a planned/draft Instagram card takes the lease, checks the timeline UUID against visible clips, exports FHD/30/SDR, opens the resulting share sheet, imports the requested cover, and checks the account, Everyone audience and exact caption before dispatch. The command returns the new export path and the verified Instagram URL. If a cover is requested and its selection cannot be verified, the command stops before Share. The caller can explicitly choose the first frame by omitting the cover on a fresh run. A confirmed or pending receipt is reused across the card and CLI entry points. See [CLI examples](../skills/reels-cli/topics/edits.md#instagram-릴스-게시).
