@@ -58,3 +58,17 @@ test('a Site that closes with 1009 keeps preview results on HTTPS', async t => {
     server.close();
   }
 });
+
+test('a 500 on a still-open socket falls back to HTTPS with backoff',async()=>{
+ const {server,origin}=await fakeSite(socket=>{
+  const data=Buffer.from(JSON.stringify({id:1,status:500,payload:{error:'REQUEST_FAILED'}}));
+  socket.write(Buffer.concat([Buffer.from([0x81,data.length]),data]));
+  socket.on('data',()=>socket.destroy());
+ });
+ const shutdown=new AbortController();
+ try{
+  const control=createBridgeControl(origin,{},shutdown.signal);
+  assert.equal(await opened(control),null);
+  assert.equal(control('/api/bridge/jobs'),null);
+ }finally{shutdown.abort();server.close();}
+});

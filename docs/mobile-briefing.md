@@ -339,3 +339,25 @@ REELS_BRIDGE_URL=http://127.0.0.1:5227 REELS_BRIDGE_KEY_FILE=<0600 키 파일> \
 - 실제 프로필에서 `readEditableProjects`가 읽기만 하는지와 앱 실행 중에 함께 읽는 경우. 저장소를 여는 것만으로 스키마 갱신이 돌 수 있다(`UnifiedStore`).
 - 배포한 Sites에서 `/api/mcp`가 우회 토큰(`OAI-Sites-Authorization`)과 채팅 키(`Authorization`)로 닿는지.
 - Tailscale 브리지 폴더에 스위치를 둔 왕복.
+
+## 사진 초안과 경험 입력 · 2026-12-20
+
+Sites v24의 /recall은 기존 사이트의 로그인과 접근 범위를 따른다. 브리지 데이터 폴더의 recall.json에 명시한 projectId, runId, taskId 한 세트만 연결한다. 활성 recall 단계에서만 동작하며 작업 ID는 Mac에서 선택한다. 운영 설정과 촬영분은 소스 저장소에 두지 않는다.
+
+- Mac이 recall-read 및 등록된 recall-image를 읽고 내부 메모 구분선 앞 본문과 사진을 R2에 보낸다. 기존 초안 변경 시 브리지를 재시작하여 다시 투영한다. 작업 종료 확인 시 대기 메모가 없으면 초안과 메모를 내린다. 작업을 교체하기 전에 pending이 비었는지 확인한다.
+- 휴대폰의 경험 쓰기는 같은 출처에서만 저장하며, 사이트는 미반영 메모 한 건을 보관한다. Mac은 약 12초마다 확인하고 recall-append로 기존 메모 뒤에 붙인다. 충돌 시 최신 버전에서 다시 추가하고 이미 반영한 메모는 재사용한다. 저장과 제출은 별개다. 서버 응답이 끊긴 뒤에도 기록을 덮어쓰지 않도록 R2 조건부 쓰기를 쓴다.
+- 12월 20일 기존 소켓에서 요청 오류가 반복돼 브리지 재연결로 복구했다. 5xx 응답 시 소켓을 폐기하고 HTTPS로 재시도한다. Worker 최초 오류의 내부 원인은 로그에서 확인되지 않았다.
+- 확인 명령은 저장소 루트의 `npm test -- tests/unit/bridge-control-socket.test.ts tests/unit/bridge-recall.test.ts` 및 사이트 빌드 후 `node scripts/check-recall.mjs`. 합성 테스트에서 인증·다른 출처 거부, 중복·충돌, 대용량 본문, Worker → 브리지 → Markdown → 재조회 두 건을 검증했다. 실물 휴대폰 검증은 별도다.
+
+### 발행용 레이아웃을 쓰는 카드
+
+Mac에서 아래처럼 렌더러와 동기화 스크립트를 같은 폴더에 준비한다. Node 실행 경로는 LaunchAgent에서도 사용할 수 있도록 절대 경로로 전달한다.
+
+```sh
+node_modules/.bin/esbuild scripts/mobile-briefing/blog-preview.ts --platform=node --bundle --outfile=artifacts/blog-preview.cjs
+cp scripts/mobile-briefing/blog-reader-sync.py artifacts/
+node scripts/mobile-briefing/check-blog-preview.mjs
+python3 artifacts/blog-reader-sync.py --root "$BLOG_ROOT" --origin "$SITE_ORIGIN" --helper "$KEYCHAIN_HELPER" --node "$(command -v node)" --preview-id "$CONTENT_ID" --verify
+```
+
+정기 호출에도 같은 `--preview-id`를 유지한다. 여러 카드면 옵션을 반복한다. 생략한 카드는 기존 블록 방식으로 동기화된다. 선택한 카드에는 article.markup.md와 publishing/smarteditor-draft-layout.html이 필요하다. 발행용 renderHtml과 테마를 사용해 정본에서 매번 렌더링하고 레이아웃에서 스타일만 읽는다. 로컬 WOFF2를 포함하고 사진은 원본 비율과 EXIF를 제거한 축소본을 보낸다. 동영상은 포스터만 지원한다. 스티커는 발행 미리보기와 같은 자리 표시다. 사이트에서는 첫 블록이 publication이면 격리한 문서에 후속 사진 블록을 순서대로 연결한다. WebKit 검사는 선택적으로 원고 응답 JSON 경로와 발행용 HTML 경로를 차례로 받아 두 화면 폭에서 위치와 크기를 대조한다.

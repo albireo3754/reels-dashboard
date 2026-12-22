@@ -78,7 +78,37 @@ def preview(file):
         ImageOps.exif_transpose(pic).convert('RGB').save(out,'JPEG',quality=78,exif=b'')
         return 'data:image/jpeg;base64,'+base64.b64encode(out.getvalue()).decode()
 
-def collect(reg,root):
+def publication(path, root, layout, node):
+    if not within(layout, root):
+        raise ValueError('unexpected layout')
+    renderer = Path(__file__).with_name('blog-preview.cjs')
+    result = subprocess.run([node, renderer, layout], input=path.read_bytes(),
+                            stdout=subprocess.PIPE, check=True)
+    data = json.loads(result.stdout)
+    def font(match):
+        file = layout.parent / match[1].strip('"\' ')
+        if not within(file, root) or file.suffix.lower() != '.woff2':
+            raise ValueError('unexpected font')
+        return 'url(data:font/woff2;base64,' + base64.b64encode(file.read_bytes()).decode() + ')'
+    html = re.sub(r'url\(([^)]+)\)', font, data['html'])
+    if re.search(r'/(?:Users|home)/|file://|\.\./|!\[\[|side/blog/|<!--', html):
+        raise ValueError('internal preview text')
+    photos = []
+    for index, name in enumerate(data['photos']):
+        file = (path.parent / data['media'] / name).resolve(strict=True)
+        if not (within(file, root) or within(file, root.parents[2]/'side/reels/assets')) or file.suffix.lower() not in {'.png','.jpg','.jpeg','.gif','.webp'}:
+            raise ValueError('unexpected photo')
+        # Thumbnail rounding otherwise shifts every subsequent paragraph.
+        with Image.open(file) as image:
+            width, height = image.size
+            if image.getexif().get(274) in (5, 6, 7, 8):
+                width, height = height, width
+        src = f'src="preview-photo:{index}"'
+        html = html.replace(src, f'{src} style="aspect-ratio:{width}/{height}"')
+        photos.append(('photo', file))
+    return data['title'], [('publication', html), *photos]
+
+def collect(reg,root,node='node',preview_ids=()):
     paths={o['key']:Path(o['path']) for o in reg['objects']}
     snap=reg['snapshot']
     entries=[]
@@ -101,7 +131,13 @@ def collect(reg,root):
         if files:
             path=files[0]
             try:
-                title,blocks=parse(path,root)
+                layout = path.parent / 'publishing/smarteditor-draft-layout.html'
+                if c['id'] in preview_ids:
+                    if path.name != 'article.markup.md' or not layout.is_file():
+                        raise ValueError('publication layout required')
+                    title,blocks = publication(path,root,layout,node)
+                else:
+                    title,blocks=parse(path,root)
             except Exception:
                 print('check',c['id'],flush=True)
                 raise
@@ -110,6 +146,8 @@ def collect(reg,root):
             fingerprint=[(k,str(v),v.stat().st_mtime_ns if k=='photo' else 0) for k,v in blocks]
             item['version']=digest(encode([1,c['id'],fingerprint]))
         entries.append((item,blocks if files else []))
+    if set(preview_ids) - {i['id'] for i,b in entries if b and b[0][0]=='publication'}:
+        raise ValueError('missing preview card')
     if not entries or len({x['id'] for x,_ in entries})!=len(entries):
         raise ValueError('check blog list')
     entries.sort(key=lambda row:row[0]['date'],reverse=True)
@@ -181,6 +219,8 @@ if __name__=='__main__':
     parser.add_argument('--root',type=Path,required=True)
     parser.add_argument('--origin',required=True)
     parser.add_argument('--helper',type=Path,required=True)
+    parser.add_argument('--preview-id', action='append', default=[])
+    parser.add_argument('--node', default='node')
     parser.add_argument('--verify',action='store_true')
     args=parser.parse_args()
     bridge=Path.home()/'Library/Application Support/Reels Dashboard/mobile-bridge'
@@ -188,4 +228,4 @@ if __name__=='__main__':
     state=json.loads((bridge/'status.json').read_bytes())
     if state['acceptedRevision']!=reg['snapshot']['sourceRevision'] or state['siteUrl']!=args.origin:
         raise ValueError('waiting for accepted snapshot')
-    synchronize(collect(reg,args.root),client(args.origin,args.helper),args.verify)
+    synchronize(collect(reg,args.root,args.node,args.preview_id),client(args.origin,args.helper),args.verify)

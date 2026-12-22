@@ -9,7 +9,7 @@ type Entry = {
   date: string;
   published: boolean;
 };
-type Block = { kind: "text" | "heading" | "photo"; value: string };
+import { BlogBody, type BlogBlock as Block } from "@briefing/ui";
 type Index = { items: Entry[]; updated: string };
 const route = "/api/blog-reader";
 async function get<T>(url: string) {
@@ -59,7 +59,13 @@ export default function Reader() {
         .includes(query.trim().toLowerCase()),
   );
   return (
-    <main className="blog-library">
+    <main
+      className={
+        blocks?.[0]?.kind === "publication"
+          ? "blog-library blog-publication"
+          : "blog-library"
+      }
+    >
       <div className="blog-nav">
         <a href={id ? "/blog" : "/"}>← {id ? "블로그 목록" : "제작 현황"}</a>
         {id && <a href={"/blog/edit?content=" + encodeURIComponent(id)}>수정</a>}
@@ -79,21 +85,13 @@ export default function Reader() {
             <small>
               {status(item)} · {item.label} · {item.photos}장
             </small>
-            <h1>{item.title}</h1>
+            {blocks?.[0]?.kind !== "publication" && <h1>{item.title}</h1>}
             {!item.key ? (
               <p>아직 연결된 원고가 없어요.</p>
             ) : !blocks ? (
               <p role="status">사진과 원고를 불러오고 있어요.</p>
             ) : (
-              blocks.map(({ kind, value }, n) =>
-                kind === "photo" ? (
-                  <img key={n} alt={"본문 사진 " + (n + 1)} src={value} />
-                ) : kind === "heading" ? (
-                  <h2 key={n}>{value}</h2>
-                ) : (
-                  <p key={n}>{value}</p>
-                ),
-              )
+              <BlogBody blocks={blocks} />
             )}
             <a className="blog-jump" href="/blog">
               목록으로 돌아가기

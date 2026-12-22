@@ -45,6 +45,9 @@ export function createBridgeControl(origin, headers, shutdown) {
       try {
         const { id, status, payload } = JSON.parse(data);
         if (!Number.isInteger(status) || status < 200 || status > 599) throw new Error();
+        // A live but exhausted Worker socket can return 5xx indefinitely.
+        // Retry safe routed calls over HTTPS and start a fresh connection.
+        if (status >= 500) return disconnect(socket);
         backoff = 1000;
         pending.get(id)?.(Response.json(payload, { status }));
       } catch { disconnect(socket); }

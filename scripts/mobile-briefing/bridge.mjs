@@ -198,6 +198,29 @@ async function pollOriginal(){
  }));
 }
 let nextSync=0,nextHeartbeat=0,nextFailureLog=0;
+// One explicitly selected draft; offline notes are retried separately from heartbeats.
+async function recallLoop(){
+ const file=path.join(root,'recall.json');
+ let sync, selection,failed=false;
+ while(!shutdown.signal.aborted){
+  try{
+   const config=await readFile(file,'utf8').catch(e=>{if(e.code!=='ENOENT')throw e;return ''});
+   if(!config){sync=null;selection=null;}
+   else if(selection!==config){
+    const {createRecallSync}=await import('./recall-sync.mjs');
+    const {workflowRequest}=await tsImport('../../src/app/workflow/client.ts',import.meta.url);
+    const target=JSON.parse(config);
+    sync=createRecallSync({target,request,workflow:(action,input)=>workflowRequest(action,input,undefined,AbortSignal.timeout(12000))});
+    selection=config;
+   }
+   if(sync)await sync();
+   if(failed)log('Recall sync recovered.');
+   failed=false;
+  }catch{if(!failed)log('Recall sync pending; local and remote notes retained.');failed=true;}
+  for(let i=0;i<12&&!shutdown.signal.aborted;i++)await new Promise(r=>setTimeout(r,1000));
+ }
+}
+const recallTask=recallLoop();
 const instructionTask=instructionLoop();
 const blogEditTask=blogEditLoop();
 try{
@@ -209,4 +232,4 @@ try{
   }catch{if(shutdown.signal.aborted)break;await reportStatus(bridgeConnected(lastReachable,Date.now())).catch(()=>{});if(Date.now()>nextFailureLog){log('Remote update unavailable; last accepted metadata retained. Retrying.');nextFailureLog=Date.now()+60000;}}
   await new Promise(r=>setTimeout(r,1000));
  }
-}finally{await jobs.stop();await instructionTask.catch(()=>{});await blogEditTask;await client?.close();}
+}finally{await jobs.stop();await instructionTask.catch(()=>{});await blogEditTask;await recallTask.catch(()=>{});await client?.close();}
