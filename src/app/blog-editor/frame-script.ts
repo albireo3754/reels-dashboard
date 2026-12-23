@@ -1,6 +1,6 @@
 import { componentFrame } from "./component-frame";
 import { FRAME_UI } from "./frame-theme";
-import { DEFAULT_PALETTE } from "../../shared/blog-markup";
+import { DEFAULT_PALETTE, EMPHASIS_COMBO } from "../../shared/blog-markup";
 
 /** Runs only inside the same-origin, dedicated editor frame. Never evaluates article HTML. */
 export const frameScript = String.raw`
@@ -48,6 +48,8 @@ function quickButton(label,action){const b=document.createElement('button');b.ty
 quickButton('적갈색',()=>formatRange('foreColor','#a64132'));
 quickButton('초록색',()=>formatRange('foreColor',${JSON.stringify(DEFAULT_PALETTE.find(p=>p.name==='초록')!.hex)}));
 quickButton('노랑 형광펜',()=>formatRange('hiliteColor','#fff8b2'));
+quickButton('연두 형광펜',()=>formatRange('hiliteColor',${JSON.stringify(DEFAULT_PALETTE.find(p=>p.name==='연두배경')!.hex)}));
+quickButton(${JSON.stringify(EMPHASIS_COMBO.label)},()=>formatRange('combo'));
 if(document.documentElement.dataset.markup==='true')quickButton('메모',()=>annotate(false));
 if(document.documentElement.dataset.markup==='true')quickButton('✓ 체크',()=>annotate(true));
 if(document.documentElement.dataset.markup==='true')quickButton('채팅에 추가',()=>attachToChat());
@@ -192,6 +194,11 @@ function formatRange(command,value){removeGhost();if(!selected||!savedRange||sav
   if(command==='size'&&[11,13,15,16,19,24,26,28,30,32,34,38,45].includes(Number(value))){
    document.execCommand('fontSize',false,'7');
    selected.querySelectorAll('[style],font[size="7"]').forEach(el=>{if(el.style.fontSize==='xxx-large'||el.getAttribute('size')==='7'){el.style.fontSize=Number(value)+'px';el.removeAttribute('size');}});
+  }else if(command==='combo'){
+   document.execCommand('foreColor',false,${JSON.stringify(EMPHASIS_COMBO.color)});
+   document.execCommand('hiliteColor',false,${JSON.stringify(EMPHASIS_COMBO.background)});
+   // bold is a toggle: a phrase that is already bold must stay bold.
+   if(!document.queryCommandState('bold'))document.execCommand('bold');
   }else if(command==='clearBackground')document.execCommand('hiliteColor',false,'transparent');
   else if(['bold','foreColor','hiliteColor','removeFormat'].includes(command))document.execCommand(command,false,value);
   change(selected);selectionState();

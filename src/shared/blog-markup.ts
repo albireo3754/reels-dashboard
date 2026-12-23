@@ -95,7 +95,11 @@ export const DEFAULT_PALETTE: readonly PaletteEntry[] = [
   { name: "초록", kind: "color", hex: "#54b800", use: "재방문 의사" },
   { name: "노랑배경", kind: "background", hex: "#fff8b2", use: "가장 센 감상·결과" },
   { name: "살구배경", kind: "background", hex: "#ffe3c8", use: "맛 감상·동행 취향" },
+  { name: "연두배경", kind: "background", hex: "#e3fdc8", use: "역할이 애매한 구절(버퍼)" },
 ];
+
+/** 글자색·배경·굵기를 한 번에 입히는 조합. 원고에는 팔레트 토큰으로 풀려 저장된다. */
+export const EMPHASIS_COMBO = { label: "갈색+노랑", color: "#85613f", background: "#fff8b2", use: "대표 메뉴의 결정적 특징" } as const;
 
 // ─── 컴포넌트 ───────────────────────────────────────────────────────────────
 
