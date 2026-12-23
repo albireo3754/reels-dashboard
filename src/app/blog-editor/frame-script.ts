@@ -49,6 +49,7 @@ quickButton('적갈색',()=>formatRange('foreColor','#a64132'));
 quickButton('초록색',()=>formatRange('foreColor',${JSON.stringify(DEFAULT_PALETTE.find(p=>p.name==='초록')!.hex)}));
 quickButton('노랑 형광펜',()=>formatRange('hiliteColor','#fff8b2'));
 quickButton('연두 형광펜',()=>formatRange('hiliteColor',${JSON.stringify(DEFAULT_PALETTE.find(p=>p.name==='연두배경')!.hex)}));
+quickButton('하늘 형광펜',()=>formatRange('hiliteColor',${JSON.stringify(DEFAULT_PALETTE.find(p=>p.name==='하늘배경')!.hex)}));
 quickButton(${JSON.stringify(EMPHASIS_COMBO.label)},()=>formatRange('combo'));
 if(document.documentElement.dataset.markup==='true')quickButton('메모',()=>annotate(false));
 if(document.documentElement.dataset.markup==='true')quickButton('✓ 체크',()=>annotate(true));

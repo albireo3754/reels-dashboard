@@ -19,6 +19,7 @@ const backgrounds = [
   ["노랑", "#fff8b2"],
   ["살구", "#ffe3c8"],
   ["연두", "#e3fdc8"],
+  ["하늘", "#bdfbfa"],
   ["연회색", "#e2e2e2"],
 ];
 export function FormattingToolbar({

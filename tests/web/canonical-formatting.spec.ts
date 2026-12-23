@@ -163,7 +163,7 @@ test("selection formatting survives palette focus, saves exact sizes and clears 
   }
 });
 
-test("the brown-on-yellow combo keeps bold on reuse and the buffer background saves", async ({
+test("the brown-on-yellow combo keeps bold on reuse and the buffer backgrounds save", async ({
   page,
 }, info) => {
   const f = await makeCanonicalFixture();
@@ -221,6 +221,14 @@ test("the brown-on-yellow combo keeps bold on reuse and the buffer background sa
     await page.getByRole("button", { name: "연두 배경", exact: true }).click();
     await save();
     expect((await saved()).bg).toBe("rgb(227,253,200)");
+    await page.reload();
+    await expect(paragraph).toContainText("잠시");
+    await selectWord();
+    await page.getByRole("button", { name: "배경색", exact: true }).click();
+    await page.getByRole("button", { name: "하늘 배경", exact: true }).click();
+    await page.screenshot({ path: info.outputPath("buffer.png") });
+    await save();
+    expect((await saved()).bg).toBe("rgb(189,251,250)");
   } finally {
     await page.close();
     await server.close();
