@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { frameScript } from "../../src/app/blog-editor/frame-script";
-import { DEFAULT_PALETTE, parse } from "../../src/shared/blog-markup";
+import { DEFAULT_PALETTE, EMPHASIS_COMBO, parse } from "../../src/shared/blog-markup";
 import { renderHtml } from "../../src/shared/blog-markup-render";
 import { paragraphNodes } from "../../src/shared/blog-markup-source";
 import { MarkupStore } from "../../src/app/blog-editor/markup-store";
@@ -39,6 +39,10 @@ test("selection toolbar exposes green and preserves selection on mouse down", ()
   buttons.find(b => b.textContent === "적갈색")!.listeners.click();
   buttons.find(b => b.textContent === "노랑 형광펜")!.listeners.click();
   assert.deepEqual(commands, [["foreColor", "#a64132"], ["hiliteColor", "#fff8b2"]]);
+  buttons.find(b => b.textContent === "연두 형광펜")!.listeners.click();
+  assert.deepEqual(commands.pop(), ["hiliteColor", "#e3fdc8"]);
+  buttons.find(b => b.textContent === EMPHASIS_COMBO.label)!.listeners.click();
+  assert.equal(commands.pop()![0], "combo");
 });
 
 test("green selection saves as the named markup token and renders after reopening", async () => {

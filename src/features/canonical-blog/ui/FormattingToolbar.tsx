@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { SE_FONT_STEPS } from "../../../shared/blog-markup";
+import { EMPHASIS_COMBO, SE_FONT_STEPS } from "../../../shared/blog-markup";
 export interface SelectionFormat {
   text: string;
   id: string;
@@ -18,6 +18,7 @@ const colors = [
 const backgrounds = [
   ["노랑", "#fff8b2"],
   ["살구", "#ffe3c8"],
+  ["연두", "#e3fdc8"],
   ["연회색", "#e2e2e2"],
 ];
 export function FormattingToolbar({
@@ -202,6 +203,22 @@ export function FormattingToolbar({
           </div>
         )}
       </div>
+      <button
+        title={`갈색 글자 · 노랑 배경 · 굵게 (${EMPHASIS_COMBO.use})`}
+        aria-label="갈색+노랑 조합"
+        disabled={!active}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => onFormat("combo")}
+      >
+        <mark
+          style={{
+            color: EMPHASIS_COMBO.color,
+            background: EMPHASIS_COMBO.background,
+          }}
+        >
+          <b>{EMPHASIS_COMBO.label}</b>
+        </mark>
+      </button>
       <button
         title="선택 구절의 굵기·크기·색·배경을 기본값으로"
         aria-label="서식 지우기"
