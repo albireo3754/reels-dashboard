@@ -1,27 +1,20 @@
 import fs from "node:fs";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
 import {
   appendAgentEvent,
   parseAgentEvent,
-  replayAgentJournal,
   verifyAgentJournalPrefix,
 } from "./agent-journal";
 import { normalizeFailure } from "./agent-normalize";
-import { indexAgentDocuments } from "./agent-records";
 import {
   cleanupTemps,
-  createDatabase,
-  newTemp,
-  publishTemp,
-  validateDatabase,
   verifyJournalPrefix,
-  replayJournal,
   statusWarehouse,
 } from "./build";
+import { rebuildWarehouseFromJournals } from "./journal-rebuild";
 import { validatePaths } from "./paths";
 import { lock } from "./lock";
-import { readOnly, sqlite, meta, setMeta, version } from "./sqlite";
+import { readOnly, meta, version } from "./sqlite";
 import { SCHEMA_VERSION } from "./schema";
 import { fail, WarehouseError, type DB, type Row } from "./types";
 import { limitValue } from "./query";
@@ -209,7 +202,6 @@ export async function logAgentEvent(
   validatePaths(dbPath);
   fs.mkdirSync(path.dirname(dbPath), { recursive: true, mode: 0o700 });
   const release = lock(dbPath);
-  let temp: string | undefined, db: DB | undefined;
   try {
     cleanupTemps(dbPath);
     if (fs.existsSync(dbPath)) {
@@ -247,44 +239,7 @@ export async function logAgentEvent(
       fail("PROJECT_MISSING", "Sync the project before logging its events.");
     const appended = appendAgentEvent(dbPath, payload);
     try {
-      temp = newTemp(dbPath);
-      if (fs.existsSync(dbPath)) {
-        const source = readOnly(dbPath, true);
-        try {
-          await sqlite().backup(source, temp);
-        } finally {
-          source.close();
-        }
-        db = new (sqlite().DatabaseSync)(temp, { allowExtension: false });
-        db.exec(
-          "PRAGMA journal_mode=DELETE; PRAGMA foreign_keys=ON; BEGIN IMMEDIATE",
-        );
-      } else db = createDatabase(temp);
-      const references = replayJournal(db, dbPath),
-        replay = replayAgentJournal(db, dbPath);
-      indexAgentDocuments(db);
-      setMeta(
-        db,
-        "warnings",
-        JSON.stringify([
-          ...new Set([
-            ...JSON.parse(meta(db, "warnings") ?? "[]").filter(
-              (warning: string) =>
-                warning !== "decision_supersede_target_missing",
-            ),
-            ...references.warnings,
-            ...replay.warnings,
-          ]),
-        ]),
-      );
-      setMeta(db, "build_id", randomUUID());
-      setMeta(db, "built_at", new Date().toISOString());
-      setMeta(db, "schema_version", String(SCHEMA_VERSION));
-      validateDatabase(db);
-      db.exec("COMMIT");
-      db.close();
-      db = undefined;
-      publishTemp(temp, dbPath, beforeRename);
+      const { agentEvents } = await rebuildWarehouseFromJournals(dbPath, beforeRename);
       return {
         durable: true,
         warehouseApplied: true,
@@ -298,7 +253,7 @@ export async function logAgentEvent(
             ? `cli:${appended.event.event_id}`
             : null,
         duplicate: appended.duplicate,
-        warnings: replay.warnings,
+        warnings: agentEvents.warnings,
         warehouse: statusWarehouse(dbPath),
       };
     } catch (error) {
@@ -320,10 +275,6 @@ export async function logAgentEvent(
       );
     }
   } finally {
-    db?.close();
-    if (temp)
-      for (const p of [temp, `${temp}-journal`])
-        if (fs.existsSync(p)) fs.unlinkSync(p);
     release();
   }
 }
