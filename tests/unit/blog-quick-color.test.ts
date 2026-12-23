@@ -41,6 +41,8 @@ test("selection toolbar exposes green and preserves selection on mouse down", ()
   assert.deepEqual(commands, [["foreColor", "#a64132"], ["hiliteColor", "#fff8b2"]]);
   buttons.find(b => b.textContent === "연두 형광펜")!.listeners.click();
   assert.deepEqual(commands.pop(), ["hiliteColor", "#e3fdc8"]);
+  buttons.find(b => b.textContent === "하늘 형광펜")!.listeners.click();
+  assert.deepEqual(commands.pop(), ["hiliteColor", "#bdfbfa"]);
   buttons.find(b => b.textContent === EMPHASIS_COMBO.label)!.listeners.click();
   assert.equal(commands.pop()![0], "combo");
 });
