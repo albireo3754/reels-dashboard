@@ -1,10 +1,9 @@
 import { DatabaseSync } from "node:sqlite";
 import { readdir, lstat, realpath, stat } from "node:fs/promises";
-import { createReadStream } from "node:fs";
-import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import type { AXSnapshot } from "../../../shared/edits";
+import { sha256File } from "../../../shared/lib/hash";
 
 export type EditsClip = {
   id: string;
@@ -238,12 +237,7 @@ export async function verifyEditsMediaSource(
   if (source === imported)
     return { method: "canonical-path+size", bytes: media.bytes };
   if (!media.managed) return null;
-  const digest = async (file: string) => {
-    const hash = createHash("sha256");
-    for await (const data of createReadStream(file)) hash.update(data);
-    return hash.digest("hex");
-  };
-  const [a, b] = await Promise.all([digest(source), digest(imported)]);
+  const [a, b] = await Promise.all([sha256File(source), sha256File(imported)]);
   if (a !== b) return null;
   const after = await stat(source);
   if (after.size !== sourceInfo.size || after.mtimeMs !== sourceInfo.mtimeMs)

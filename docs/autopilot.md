@@ -72,7 +72,7 @@
 **프로필 경로(근거 확인, 코드 읽기로 확인했고 Electron을 새로 띄워 확인하지는 않았다).** 기본 프로필은 개발 실행(`npm start`)과 패키지 앱 모두 `~/Library/Application Support/Reels Dashboard`다. 개발 실행이 표시 이름 "Reels Dashboard Dev"를 쓰지만 데이터 폴더는 바꾸지 않는다.
 
 - 앱: `src/desktop/main.ts` 74~75행이 `REELS_USER_DATA`가 있으면 `path.resolve`로 `userData`를 덮어쓰고, 76행이 `app.setName(APP_NAME)`(= "Reels Dashboard", `src/desktop/build-identity.ts`)을 먼저 부른 다음, 80~85행이 개발 빌드면 그때의 `userData`를 `app.setPath("userData", userData)`로 고정한 뒤에야 표시 이름을 "Reels Dashboard Dev"로 바꾼다(주석: "rename never moves app data"). 데이터 폴더는 `main.ts` 150행 `app.getPath("userData")`다. README 103행도 "Only the displayed name changes; the app-data directory (or `REELS_USER_DATA`) … stay where they were"라고 적는다.
-- CLI와 autopilot: `agentRoot`(`src/shared/lib/agent-socket.ts` 28~37행)가 `REELS_USER_DATA`가 있으면 `path.resolve`, 없으면 같은 `~/Library/Application Support/Reels Dashboard`를 쓰고, `profileRoot`(`src/app/cli/run.ts` 221~226행)는 상대 경로 `REELS_USER_DATA`만 작업 폴더 기준으로 해석한 뒤 `agentRoot`로 넘긴다.
+- CLI와 autopilot: `agentRoot`(`src/shared/lib/agent-socket.ts` 28~37행)가 `REELS_USER_DATA`가 있으면 `path.resolve`, 없으면 같은 `~/Library/Application Support/Reels Dashboard`를 쓰고, `profileRoot`(`src/app/cli/status.ts` 40~45행)는 상대 경로 `REELS_USER_DATA`만 작업 폴더 기준으로 해석한 뒤 `agentRoot`로 넘긴다.
 - 그래서 앱(개발·패키지)·CLI·스케줄러가 같은 폴더를 보려면 plist의 `REELS_USER_DATA`를 비우거나 앱과 같은 절대 경로로 둔다. `~/Library/Application Support/Reels Dashboard Dev`가 로컬에 있더라도 현재 코드가 가리키는 폴더가 아니므로 autopilot은 그 폴더를 읽지 않는다(오래된 메모에 "개발 실행은 Dev 폴더를 쓴다"고 적혀 있다면 그것은 이 핀 고정 이전 관찰이다). 지금 떠 있는 앱이 어느 폴더를 쓰는지 확인하려면 그 폴더의 `agent/connection.json`에 적힌 pid를 `ps`와 대조한다.
 
 ```json

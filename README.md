@@ -136,9 +136,9 @@ The desktop app combines an Electron host, a shared React renderer and bundled m
 | `native/editsax` | Swift 6 AX helper for the Meta Edits app. |
 | `pipelines/call-shorts`, `pipelines/blog-outreach-bun` | Independent Node/Bun batch pipelines with their own tests. |
 | `scripts` | Build, packaging, signing, audit, verification, the mobile bridge and the Tailscale briefing host. |
-| `skills` | Agent skills shipped with the repo (`reels-cli`, `reels-workflow`, `reels-project-tidy`). |
+| `skills` | Agent skills shipped with the repo (`reels-cli`, `reels-workflow`, `reels-project-tidy`, `reels-catch-up`). |
 | `schemas`, `workflows`, `automation`, `tools` | JSON Schemas, YAML workflow examples, launchd/Claude automation and small local tools. |
-| `tests` | `unit` (178 files), `web` (38 Playwright specs), `electron` (69), `workflow` (2, input form page), fixtures. |
+| `tests` | `unit` (183 files), `web` (39 Playwright specs), `electron` (70), `workflow` (2, input form page), fixtures. |
 | `docs` | Design records and operating contracts. |
 
 ## Verification

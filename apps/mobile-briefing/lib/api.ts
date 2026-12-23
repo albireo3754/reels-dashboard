@@ -1,3 +1,4 @@
+import {blogReader} from './blog-reader';
 import { bridgeConnected, revisionState, workflowSnapshotVersion } from "@briefing/model";
 import { bridgeControl } from './bridge-control';
 import { env } from 'cloudflare:workers';
@@ -5,8 +6,10 @@ import { handleDraft, isDraftRequest } from './drafts';
 import { snapshotSchema } from './contracts';
 import { acceptPreviewResult, listPreviewJobs, previewJobPath, previewMedia, previewStatus, reapExpiredPreviews } from './previews';
 import { acceptMediaJob, mediaState, readMedia, reapExpiredMedia } from './media';
+import { handleBlogEdits, handleBridgeBlogEdits, type BlogEditEnv } from './canon-edits.mjs';
+import { handleBlogEditMcp } from './canon-edits-mcp.mjs';
 import { handleBridgeInstructions, handleInstructions, heartbeatReadiness, readable as readableFor, whoami, service as serviceFor, type InstructionEnv } from './instructions.mjs';
-const E=()=>env as Cloudflare.Env & InstructionEnv & {MEDIA_READS_ENABLED?:string;MEDIA_PREVIEWS_ENABLED?:string};
+const E=()=>env as Cloudflare.Env & InstructionEnv & BlogEditEnv & {MEDIA_READS_ENABLED?:string;MEDIA_PREVIEWS_ENABLED?:string};
 const db=()=>{if(!E().DB)throw new Error('DATABASE_UNAVAILABLE');return E().DB!;};
 const previewsEnabled=()=>E().MEDIA_PREVIEWS_ENABLED==='true';
 function previewBindings(){
@@ -76,9 +79,12 @@ async function ingest(req:Request){
  return json({runId,contents:data.contents.length,assets:data.assets.length,syncedAt:t});
 }
 const mediaEnabled=()=>E().MEDIA_READS_ENABLED==="true";
+import {recall} from './recall';
 export async function handleApi(req:Request){
  try{
  const url=new URL(req.url),p=url.pathname;
+ if(p==='/api/blog-reader'||p==='/api/bridge/blog-reader')return blogReader(req,E());
+ if(/^\/api\/(bridge\/)?recall(\/draft)?$/.test(p))return await recall(req,E());
  if(p.startsWith('/api/bridge/')){
   if(!service(req))return json({error:'UNAUTHORIZED'},401);
   if(p===controlPath)return bridgeControl(req,handleApi);
@@ -110,6 +116,7 @@ export async function handleApi(req:Request){
    const jobs=await db().prepare("SELECT * FROM media_requests WHERE status='pending' AND expires_at>? ORDER BY created_at LIMIT 4").bind(now()).all();return json({jobs:jobs.results});
   }
   const instructions=await handleBridgeInstructions(req,E(),db(),p);if(instructions)return instructions;
+  const blogEdits=await handleBridgeBlogEdits(req,E(),db(),p);if(blogEdits)return blogEdits;
   const match=/^\/api\/bridge\/jobs\/([a-f0-9-]{36})$/.exec(p);
   if(match&&req.method==='PUT'){
    if(!E().BUCKET)return json({error:'RELAY_UNAVAILABLE'},503);
@@ -120,6 +127,8 @@ export async function handleApi(req:Request){
  // Booleans only, never an id.
  if(p==='/api/whoami'&&req.method==='GET')return whoami(req,E());
  if(p==='/api/instructions'||p.startsWith('/api/instructions/')){const r=await handleInstructions(req,E(),db(),p);if(r)return r;}
+ if(p==='/api/blog-edits'||p.startsWith('/api/blog-edits/')){const r=await handleBlogEdits(req,E(),db(),p);if(r)return r;}
+ if(p==='/api/mcp')return await handleBlogEditMcp(req,E(),db);
  if(!readable(req))return json({error:'UNAUTHORIZED'},401);
  if(isDraftRequest(req))return await handleDraft(req,db(),E().BUCKET);
  if(p==='/api/briefing'&&req.method==='GET'){

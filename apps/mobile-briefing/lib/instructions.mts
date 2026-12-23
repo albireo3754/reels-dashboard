@@ -114,7 +114,7 @@ export function cleanSessionName(v:unknown):Check<string|null>{
  if(typeof v!=='string'||!v||codePoints(v)>LIMITS.sessionNameChars||!SESSION_NAME.test(v)||unsafeLine(v))return {ok:false,status:400,error:'SESSION_NAME_INVALID'};
  return {ok:true,value:v};
 }
-async function readBody(req:Request,limit:number):Promise<{ok:true;value:unknown}|{ok:false;status:400|413|415;error:string}>{
+export async function readBody(req:Request,limit:number):Promise<{ok:true;value:unknown}|{ok:false;status:400|413|415;error:string}>{
  if(!/^application\/json(\s*;|$)/i.test(req.headers.get('content-type')??''))return {ok:false,status:415,error:'JSON_REQUIRED'};
  const declared=Number(req.headers.get('content-length')||0);if(declared>limit)return {ok:false,status:413,error:'BODY_TOO_LARGE'};
  const chunks:Uint8Array[]=[];let size=0;
@@ -122,8 +122,8 @@ async function readBody(req:Request,limit:number):Promise<{ok:true;value:unknown
  const all=new Uint8Array(size);let at=0;for(const c of chunks){all.set(c,at);at+=c.byteLength;}
  try{return {ok:true,value:JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(all))};}catch{return {ok:false,status:400,error:'INVALID_JSON'};}
 }
-const isObject=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
-const onlyKeys=(v:Record<string,unknown>,keys:string[])=>Object.keys(v).every(k=>keys.includes(k));
+export const isObject=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
+export const onlyKeys=(v:Record<string,unknown>,keys:string[])=>Object.keys(v).every(k=>keys.includes(k));
 
 // ---- database helpers -----------------------------------------------------
 const iso=(ms:number)=>new Date(ms).toISOString();

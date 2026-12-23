@@ -6,6 +6,8 @@ export const sources = sqliteTable('sources', {
  // Bridge readiness for mobile instructions, reported with the heartbeat (null when an older bridge never reported it).
  projectedRevision:text('projected_revision'), projectionReportedAt:text('projection_reported_at'),
  instructionsReady:integer('instructions_ready'), instructionsReason:text('instructions_reason'), instructionsAt:text('instructions_at'),
+ // Last blog-edits sync from the Mac applier; fresh within 45s means it is online.
+ blogEditsAt:text('blog_edits_at'),
 });
 export const syncRuns=sqliteTable('sync_runs', {
  id:text('id').primaryKey(), sourceId:text('source_id').notNull().references(()=>sources.id),
@@ -58,3 +60,25 @@ export const instructionEvents=sqliteTable('instruction_events',{
  id:text('id').primaryKey(),instructionId:text('instruction_id').notNull().references(()=>instructions.id),at:text('at').notNull(),
  actor:text('actor').notNull(),fromStatus:text('from_status'),toStatus:text('to_status').notNull(),note:text('note'),
 },t=>[index('instruction_events_instruction').on(t.instructionId,t.at)]);
+
+// Paragraph lists of the Mac's canonical manuscripts, as last uploaded. The Mac file stays the source of truth.
+// paragraphs is JSON: [{id, bundle, text, locked?}].
+export const blogOutlines=sqliteTable('blog_outlines',{
+ contentId:text('content_id').primaryKey(),title:text('title').notNull(),revision:text('revision').notNull(),
+ paragraphs:text('paragraphs').notNull(),updatedAt:text('updated_at').notNull(),
+});
+// One-paragraph edit proposals waiting for (or settled by) the Mac.
+// API responses never include owner_id or idempotency_key.
+export const blogEdits=sqliteTable('blog_edits',{
+ id:text('id').primaryKey(),ownerId:text('owner_id').notNull(),idempotencyKey:text('idempotency_key').notNull(),origin:text('origin').notNull(),
+ contentId:text('content_id').notNull(),paragraphId:text('paragraph_id').notNull(),baseRevision:text('base_revision').notNull(),
+ before:text('before').notNull(),text:text('text').notNull(),status:text('status').notNull(),
+ createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull(),finishedAt:text('finished_at'),
+ resultRevision:text('result_revision'),errorCode:text('error_code'),warning:text('warning'),
+},t=>[
+ uniqueIndex('blog_edits_owner_key').on(t.ownerId,t.idempotencyKey),
+ // At most one queued proposal per paragraph.
+ uniqueIndex('blog_edits_pending').on(t.contentId,t.paragraphId).where(sql`status='queued'`),
+ index('blog_edits_status').on(t.status,t.createdAt),
+ index('blog_edits_content').on(t.contentId,t.createdAt),
+]);

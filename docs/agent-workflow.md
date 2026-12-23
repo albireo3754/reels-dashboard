@@ -59,6 +59,10 @@
 - **지표·비용**: Instagram 인사이트([instagram-insights](instagram-insights.md)), YouTube 영상 지표([youtube-metrics](youtube-metrics.md)), 앱 공통 API 크레딧([api-credit](api-credit.md)), AI 실행 관측(OpenTelemetry)([ai-observability](ai-observability.md)).
 - **쇼츠 파이프라인**: 통화 녹음 → 전사·화자분리 → 기획·대본 → 손그림 컷 → 렌더·메타데이터. 자동 업로드하지 않는다([call-shorts](../pipelines/call-shorts/README.md)).
 
+## 환경 변수를 새로 만들지 않는다 — 2026-12-22 사용자 지시
+
+동작을 켜고 끄는 스위치를 환경 변수로 만들지 않는다. 인자·저장된 설정·코드로 정한다. `npm run check:architecture`가 `scripts/check-env.mjs`로 코드가 읽는 환경 변수 이름을 `scripts/env-baseline.json`과 대조해, 목록에 없는 이름이 생기면 실패한다. 기존 이름은 마지막 사용처를 지울 때 목록에서도 뺀다. 목록에 이름을 더하는 것은 사용자가 그 변수를 직접 요청했을 때만 한다.
+
 ## 검증
 
 변경 범위에 맞는 것부터 돌린다. 전체 목록과 CI 구성은 [README](../README.md#verification)에 있다.
@@ -79,6 +83,7 @@ node scripts/audit-public.mjs --worktree
 
 - **CI**(`.github/workflows/verify.yml`): `audit-public --history HEAD` → `check:architecture` → `typecheck` → 서명·Swift 테스트 → `verify:spec` → unit → editor-engine → build → CLI → web → workflow UI → Electron → 패키징 → audit. `mobile-briefing` 잡은 사이트 빌드와 built/preview 검사를 따로 돈다. `call-shorts` 워크플로는 그 파이프라인만 검사한다.
 - **Mac 전용 검증**(Photos·Keychain·LaunchAgent·서명·실제 앱·브리지)은 리모트/Linux에서 하지 않고 PR 본문에 "Mac 검증 필요"로 남긴다. 합성 데이터와 fixture 성공을 실제 Photos 접근의 증거로 쓰지 않는다.
+- **버그 수정은 재현부터.** 고치기 전 코드에서 실패하는 회귀 테스트(또는 재현 명령)를 먼저 세운다. 재현이 이미 통과하면 코드를 바꾸지 않고 "이미 해결됨"으로 보고한다. 테스트와 코드를 같은 에이전트가 함께 쓰면 초록불은 둘이 서로 맞다는 말일 뿐이므로, 새 테스트가 고치기 전 커밋에서 실제로 실패하는지 확인한다.
 - 토큰·Keychain 값·개인 경로·운영 데이터는 지시·커밋·PR에 넣지 않는다. 커밋 전 `node scripts/audit-public.mjs --worktree`, PR 전 이력까지 본다.
 
 ## 리모트 세션에 넘길 때

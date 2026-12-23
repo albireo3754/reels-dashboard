@@ -118,7 +118,7 @@ function sample(source:string,start:number,end:number):InlineRun[]{
     return lo<hi?[{...r,text:r.text.slice(lo,hi)}]:[];
   });
 }
-const COLOR_NAMES:Record<string,string>={"#333333":"기본색","#a64132":"적갈색","#85613f":"갈색","#0096dc":"하늘색","#54b800":"초록","#fff8b2":"노랑","#ffe3c8":"살구","#e2e2e2":"연회색"};
+const COLOR_NAMES:Record<string,string>={"#333333":"기본색","#a64132":"적갈색","#85613f":"갈색","#0096dc":"하늘색","#54b800":"초록","#fff8b2":"노랑","#ffe3c8":"살구","#e3fdc8":"연두","#e2e2e2":"연회색"};
 function colorName(value:string|undefined,fallback:string){
   if(!value)return fallback;
   const rgb=value.match(/\d+/g);

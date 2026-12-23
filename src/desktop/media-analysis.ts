@@ -1,11 +1,13 @@
-import { sha256Hex } from "../shared/lib/hash";
+import {
+  sha256File,
+  sha256Hex,
+  sourceVersion as versionOf,
+} from "../shared/lib/hash";
 import { errorMessage } from "../shared/lib/errors";
 import { readJsonFile } from "../shared/lib/fs";
 import { ExecutionLogs } from "../shared/lib/execution-logs";
 import { loggedExecFile } from "../shared/lib/logged-process";
-import { createHash, randomUUID } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { sourceVersion as versionOf } from "../shared/lib/hash";
+import { randomUUID } from "node:crypto";
 import {
   mkdir,
   readFile,
@@ -523,8 +525,4 @@ export class MediaAnalysis {
   }
 }
 
-export async function analysisContentDigest(file: string) {
-  const hash = createHash("sha256");
-  for await (const chunk of createReadStream(file)) hash.update(chunk);
-  return hash.digest("hex");
-}
+export const analysisContentDigest = sha256File;

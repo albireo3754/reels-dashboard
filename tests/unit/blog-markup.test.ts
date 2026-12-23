@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   COMPONENTS,
   DEFAULT_PALETTE,
+  EMPHASIS_COMBO,
   MarkupParseError,
   SE_FONT_STEPS,
   SIZE_ROLES,
@@ -100,6 +101,8 @@ test("서식 토큰은 팔레트 이름과 크기 단계를 오간다", () => {
     const style = parseStyleTokens([p.name]);
     assert.deepEqual(styleTokens(style), [p.name]);
   }
+  assert.deepEqual(styleTokens({ color: EMPHASIS_COMBO.color, background: EMPHASIS_COMBO.background, weight: 700 }), ["갈색", "노랑배경", "굵게"]);
+  assert.deepEqual(parseStyleTokens(["연두배경"]), { background: "#e3fdc8" });
   assert.deepEqual(parseStyleTokens(["aside13"]), { size: 13, sizeRole: "aside" });
   assert.throws(() => parseStyleTokens(["보라"]), /모르는 서식 토큰/);
   for (const r of Object.values(SIZE_ROLES)) assert.ok((SE_FONT_STEPS as readonly number[]).includes(r.px));

@@ -35,6 +35,8 @@ monitor에 실리는 값이 바뀐 릴리스는 지금처럼 모바일 사이트
 
 ## 서명
 
+앱 본체도 로컬 패키징 때 Developer ID로 서명한다(`scripts/sign-app.mjs`). ad-hoc 서명이면 빌드마다 손쉬운 사용·화면 기록 허용이 무효가 된다([Edits 자동화](edits-automation.md#app-signature-and-permissions)).
+
 네이티브 보조(`editsax`, PhotosIndex.app)는 Developer ID로 서명돼야 한다. Mac의 사진·손쉬운 사용 권한이 서명 주체를 따라가기 때문이다. 인증서 개인 키는 GitHub에 올리지 않는다. 대신 둘로 나눴다.
 
 - **러너**: `PHOTOSINDEX_SIGNING_MODE=ci-adhoc`으로 패키징한다. 릴리스에 올라가는 zip의 보조는 ad-hoc 서명이라 그대로는 권한을 받지 못한다.

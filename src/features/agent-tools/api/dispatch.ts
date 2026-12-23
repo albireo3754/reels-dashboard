@@ -1,3 +1,4 @@
+import { instagramReelList, type InstagramSnapshot } from "../../../shared/instagram-insights";
 import { findPhotos } from "../../../shared/photos-find";
 import type { EditsBridge, EditsToolName } from "../../../shared/edits";
 import type { BlogPublishCliInput, BlogPublishLaunch } from "../../../shared/blog-publication";
@@ -62,6 +63,7 @@ export interface AgentPorts {
   publishInstagram?: (input: import("../../../shared/instagram-publish").InstagramPublishInput) => Promise<unknown>;
   edits?: EditsBridge;
   youtubeMetrics?: Pick<import("../../../shared/youtube-metrics").YoutubeMetricsBridge, "get" | "refresh" | "setWatch">;
+  latestInstagramSnapshot?: () => Promise<InstagramSnapshot | null>;
   instagramInsights?: Pick<import("../../../shared/instagram-insights").InstagramInsightsBridge, "get" | "refresh" | "setTopics">;
   planning?: import("../../../shared/planning").PlanningBridge;
   coverPreferences?: import("../../../shared/clip-upload").CoverPreferencesBridge;
@@ -132,6 +134,20 @@ export interface AgentPorts {
   /** Saved multi-date Photos catalog shared by the desktop UI and MCP. */
   photosCatalog?: import("../../../shared/photos-catalog").PhotosCatalogBridge;
 }
+async function listInstagramReels(ports: AgentPorts, dashboard: Dashboard) {
+  const empty = { asOf: null, mayBePartial: true, total: null, unlinked: null, items: [] };
+  if (!ports.latestInstagramSnapshot) return { ...empty, status: "unavailable" };
+  try {
+    const snapshot = await ports.latestInstagramSnapshot();
+    return snapshot
+      ? instagramReelList(snapshot, dashboard.projects)
+      : { ...empty, status: "no_snapshot" };
+  } catch {
+    // A missing or corrupt private cache must not block the rest of the board.
+    return { ...empty, status: "read_error" };
+  }
+}
+
 export function createAgentDispatch(ports: AgentPorts) {
   const { editor, session } = ports;
   const port = <K extends "youtubeMetrics" | "instagramInsights" | "planning" | "coverPreferences" | "icloud" | "downloads" | "blog" | "blogComments" | "scheduler" | "transcription" | "analysis" | "analysisSelection" | "photosCatalog">(
@@ -341,6 +357,7 @@ export function createAgentDispatch(ports: AgentPorts) {
         const dashboard = await ports.dashboard();
         const now = new Date();
         return {
+          instagramReels: await listInstagramReels(ports, dashboard),
           editorProjects: await editor.list(),
           dashboard,
           projectStates: dashboard.projects.map((p) => projectState(p, now)),

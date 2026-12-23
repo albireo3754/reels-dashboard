@@ -332,7 +332,7 @@ export const toolDefinitions = {
   },
   reels_list_projects: {
     description:
-      "List saved editing projects and production dashboard entries. Editing tools take editorProjects[].id; content tools take dashboard.projects[].id. projectStates[] is the shared reading of each entry (complete, scheduled, channel_pending, review, in_progress; needsUserReview); use it instead of judging stage alone. projects[].priority is the user's working order (1 first); rank by state, then priority. stage done means the work is finished, not that anything was posted. Content prose remains in the content workspace.",
+      "List saved editing projects, production dashboard entries and instagramReels.items (latest cached owner Reels, newest first, including mobile posts without cards). Check status and asOf before inferring publication. projectIds are exact link matches. Editing tools take editorProjects[].id; content tools take dashboard.projects[].id. projectStates[] is the shared reading of each entry (complete, scheduled, channel_pending, review, in_progress; needsUserReview); use it instead of judging stage alone. projects[].priority is the user's working order (1 first); rank by state, then priority. stage done means the work is finished, not that anything was posted. Content prose remains in the content workspace.",
     input: z.strictObject({}),
     readOnly: true,
   },

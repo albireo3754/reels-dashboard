@@ -18,9 +18,8 @@ import {
 } from "../../../shared/publish-readiness";
 import { errorMessage } from "../../../shared/lib/errors";
 import { isMissing } from "../../../shared/lib/fs";
-import { sha256Hex } from "../../../shared/lib/hash";
+import { sha256File, sha256Hex } from "../../../shared/lib/hash";
 import type { ContentLibrary } from "./library";
-import { hash } from "./prepare-local-media";
 import { publishOutbound } from "./publish-outbound";
 
 /** One persistent outbound folder per project; history stays in app-local storage. */
@@ -114,7 +113,7 @@ export class ICloudDelivery implements ICloudBridge {
               ? "document"
               : "final",
         bytes: source.info.size,
-        sha256: await hash(source.path),
+        sha256: await sha256File(source.path),
       });
     }
     return this.library.configureOutbound(
@@ -243,7 +242,7 @@ export class ICloudDelivery implements ICloudBridge {
             !info.isFile() ||
             info.isSymbolicLink() ||
             info.size !== f.bytes ||
-            (await hash(file)) !== f.sha256
+            (await sha256File(file)) !== f.sha256
           ) {
             job.state = "failed";
             job.error = "OUTBOUND_CHANGED";
