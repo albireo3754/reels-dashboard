@@ -1,9 +1,6 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
 import { chmod, mkdir, mkdtemp, open, readFile, readdir, rename, rm, stat, utimes } from "node:fs/promises";
 import path from "node:path";
-import { pipeline } from "node:stream/promises";
 import { draftLimits, looksLikeMp4 } from "../../../packages/briefing/model";
 import {
   HDR_TRANSFERS,
@@ -13,6 +10,7 @@ import {
   previewOutputArgs,
 } from "../../../scripts/mobile-briefing/preview-preset.mjs";
 import { errorMessage } from "../../shared/lib/errors";
+import { sha256File } from "../../shared/lib/hash";
 import {
   badInput,
   localFailure,
@@ -120,10 +118,9 @@ const keptConversions = 6;
  * under the source's sha256 and the preset; only the newest few stay.
  */
 async function convertOnce(source: string, hdr: boolean, media: MediaTools, cacheDir: string, signal: AbortSignal) {
-  const hash = createHash("sha256");
-  await pipeline(createReadStream(source), hash, { signal });
+  const digest = await sha256File(source, { signal });
   await mkdir(cacheDir, { recursive: true, mode: 0o700 });
-  const name = hash.digest("hex") + "-" + PREVIEW_PRESET + ".mp4";
+  const name = digest + "-" + PREVIEW_PRESET + ".mp4";
   const kept = path.join(cacheDir, name);
   const cached = await readFile(kept).catch(() => null);
   if (cached?.byteLength && looksLikeMp4(cached)) {
