@@ -67,12 +67,12 @@ bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 
 ## 이웃 동기화 (neighbor-sync, neighbor_sync.py와 대응)
 
-- Aside가 이웃관리의 서로이웃 목록과 보낸 신청 목록을 읽기 전용으로 끝까지 읽고 마지막 `{"mutual"…` JSON 줄을 남긴다. `--from-file`이면 저장된 출력을 쓰고 Aside를 부르지 않는다.
-- 서로이웃은 `mutual`, 보낸 신청은 `requested`(서로이웃과 겹치면 뺀다)로 올린다. 목록에 없는 `requested`·`mutual`을 `none`으로 내리는 것은 다음이 모두 맞을 때만이다: Aside의 `complete: true`, `account`(로그인된 blogId)가 `naverBlogId`와 같음, 화면에 표시된 `mutual_total_shown`·`requested_total_shown`이 각 목록 길이와 같음. 하나라도 빠지면 올리기만 하고, 출력 `unverified`에 빠진 확인(`complete`·`account`·`mutual_total`·`requested_total`)을 적는다. neighbor_sync.py는 `mutual_total_shown`이 없어도 내렸다.
+- Aside가 먼저 `MyBlog.naver`(내 블로그 바로가기)가 옮겨 간 주소에서 로그인된 blogId를 `account`로 읽는다. 이웃관리 화면에는 로그인 계정이 표시되지 않고, 이웃관리 주소의 `blogId`는 관리 대상이라 증거로 쓰지 않는다. 그다음 이웃관리의 서로이웃 목록과 보낸 신청 목록을 읽기 전용으로 끝까지 읽고 마지막 `{"mutual"…` JSON 줄을 남긴다. `--from-file`이면 저장된 출력을 쓰고 Aside를 부르지 않는다.
+- 서로이웃은 `mutual`, 보낸 신청은 `requested`(서로이웃과 겹치면 뺀다)로 올린다. 목록에 없는 `requested`·`mutual`을 `none`으로 내리는 것은 다음이 모두 맞을 때만이다: Aside의 `complete: true`, `account`(로그인된 blogId)가 `naverBlogId`와 같음, 화면에 표시된 `mutual_total_shown`·`requested_total_shown`이 각 목록 길이와 같음. 보낸 신청 목록은 총수를 표시하지 않을 수 있어, 표시가 없고 Aside가 마지막 페이지까지 넘겼음을 확인했을 때(`requested_list_end: true`)만 읽은 개수를 그 총수로 쓴다. 표시된 총수가 있으면 그것이 우선한다. 하나라도 빠지면 올리기만 하고, 출력 `unverified`에 빠진 확인(`complete`·`account`·`mutual_total`·`requested_total`)을 적는다. neighbor_sync.py는 `mutual_total_shown`이 없어도 내렸다.
 - Aside를 부르기 직전 시각 이후에 갱신된 행은 내리지 않는다. 읽는 동안 이웃 소통 회차가 새로 기록한 신청을 지우지 않기 위해서다(`--from-file`에는 시작 시각이 없어 적용하지 않는다).
 - `--only a,b`: 쉼표로 준 blogId만 바꾸고 나머지는 그대로 둔다. 매일 09시 최근 신청 확인에 쓴다. 두 목록 전체를 읽는 것과 내리기 조건은 같다.
 - Aside 프로필 하나를 이웃 소통과 같이 쓰므로 DB 폴더의 `aside-profile.lock`으로 겹치지 않게 한다. neighbor-sync는 잠금을 `--lock-wait-min`분(기본 20분, 0이면 바로 포기) 기다리고, 못 얻으면 `ValueError: Aside 프로필 사용 중(<주인>)`으로 끝난다. 이웃 소통(`decide`)은 잠금이 잡혀 있으면 선점 없이 `Aside 프로필 사용 중(<주인>)으로 이번 회차 건너뜀`을 반환한다. 주인 프로세스가 없거나 2시간이 지난 잠금은 넘겨받는다.
-- 성공 줄 끝에 `unverified`와 `to_mutual`을 더했다(neighbor_sync.py에는 없음).
+- 성공 줄 끝에 `unverified`와 `to_mutual`을 더했다(neighbor_sync.py에는 없음). `checks`는 계정 검사 결과(`ok`·`missing`·`mismatch`, ID는 담지 않음), 표시된 총수와 읽은 개수, 보낸 신청 검사에 쓴 `requested_total`과 그 출처 `requested_total_source`(`shown`·`list_end`·`null`)를 남긴다.
 - `--dry-run`은 바뀔 내용만 출력한다. 원본처럼 DB는 연다(없으면 만든다).
 - Aside 호출에는 `naverBlogId`·`asideProfile`·`asideModelFile` 설정이 필요하다(없으면 `ValueError: 설정 누락 …`). 타임아웃 30분. 읽기만 하므로 402면 `fallbackModel`로 한 번 다시 부른다(같은 확인 규칙, `workflow-errors.log`에 한 줄).
 
