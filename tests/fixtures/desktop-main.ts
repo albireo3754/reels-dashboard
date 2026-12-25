@@ -8,24 +8,32 @@ import path from "node:path";
 type Handler = (event: unknown, ...args: unknown[]) => Promise<any>;
 type DialogName = "showOpenDialog" | "showSaveDialog" | "showMessageBox";
 
+/** Demo mode in the background: no real credential, channel or library is read. */
+export const startDemoMain = () => startMain({ REELS_DEMO: "1", REELS_BACKGROUND_QA: "1" });
+
 /**
- * Runs the real src/desktop/main.ts in this process, in demo mode and on a stand-in for Electron, so a unit
- * test can call a channel as the dashboard window does. The profile and the home folder are temporary and
- * nothing is shown. One run per test file, because main.ts reads the environment when it loads.
+ * Runs the real src/desktop/main.ts in this process, on a stand-in for Electron, so a unit test can call a
+ * channel as the dashboard window does. The profile and the home folder are temporary and nothing is shown.
+ * `prepare` fills them before main.ts loads and returns more environment for it. One run per test file,
+ * because main.ts reads the environment when it loads.
  */
-export async function startDemoMain() {
+export async function startMain(
+  mode: { REELS_DEMO: "0" | "1"; REELS_BACKGROUND_QA: "0" | "1" },
+  prepare: (folder: string, profile: string) => Promise<Record<string, string>> = async () => ({}),
+) {
   const folder = await realpath(await mkdtemp(path.join(tmpdir(), "reels-main-test-")));
   const profile = path.join(folder, "profile");
   await mkdir(profile);
+  for (const name of ["REELS_WORKFLOW_URL", "REELS_DEV_MODE", "REELS_TERMINAL_BACKEND", "PHOTOSINDEX_EXPORT_ROOT"]) delete process.env[name];
   Object.assign(process.env, {
+    ...mode,
     HOME: folder,
     REELS_USER_DATA: profile,
-    REELS_DEMO: "1",
-    REELS_BACKGROUND_QA: "1",
     REELS_WORKFLOW_PORT: "0",
     REELS_WORKFLOW_DATA: path.join(folder, "workflow"),
+    REELS_MCP_PORT: "0",
+    ...await prepare(folder, profile),
   });
-  for (const name of ["REELS_WORKFLOW_URL", "REELS_DEV_MODE", "REELS_TERMINAL_BACKEND", "PHOTOSINDEX_EXPORT_ROOT"]) delete process.env[name];
 
   // Electron sets this one; plain Node does not.
   Object.assign(process, { resourcesPath: folder });
@@ -45,6 +53,8 @@ export async function startDemoMain() {
     getAppPath: () => folder,
     setActivationPolicy() {},
     setBadgeCount() {},
+    setAboutPanelOptions() {},
+    getVersion: () => "0.0.0",
     requestSingleInstanceLock: () => true,
     whenReady: async () => {},
     quit() {
@@ -66,8 +76,16 @@ export async function startDemoMain() {
       windows.push(this);
     }
     isDestroyed() { return false; }
+    isVisible() { return false; }
+    isFocused() { return false; }
     async loadFile() {}
   }
+  class Tray extends EventEmitter {
+    setToolTip() {}
+    setContextMenu() {}
+    destroy() {}
+  }
+  const powerMonitor = new EventEmitter();
   const refuse = () => { throw new Error("The test opens nothing outside the app"); };
   (globalThis as { desktopMainElectron?: unknown }).desktopMainElectron = {
     app, BrowserWindow, dialog,
@@ -79,8 +97,9 @@ export async function startDemoMain() {
     },
     shell: { openExternal: refuse, openPath: refuse, showItemInFolder: refuse },
     protocol: { registerSchemesAsPrivileged() {}, handle() {} },
-    powerMonitor: new EventEmitter(),
-    nativeImage: {},
+    powerMonitor, Tray,
+    Menu: { buildFromTemplate: () => ({}) },
+    nativeImage: { createFromPath: () => ({ setTemplateImage() {} }) },
     Notification: class { static isSupported() { return false; } },
   };
 
@@ -108,7 +127,7 @@ export async function startDemoMain() {
     return handler({ sender, senderFrame }, ...args);
   };
   return {
-    folder, window, sent,
+    folder, profile, window, sent, powerMonitor,
     /** A test replaces a function here to answer a dialog; every dialog is cancelled otherwise. */
     dialog: dialog as Record<DialogName, typeof cancelled>,
     channels: () => [...handlers.keys()].sort(),
