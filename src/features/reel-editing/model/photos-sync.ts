@@ -127,6 +127,8 @@ export async function syncPhotos(
     const permission = await deps.permission();
     report = { ...report, permission };
     if (!["authorized", "limited"].includes(permission)) return await finish("permission-required");
+    // Access can change while the days are read; only a day read with full access is settled.
+    const readInFull = new Set<string>();
     const accessLost = async () => {
       const current = await deps.permission().catch(() => undefined);
       report = { ...report, permission: current && current !== permission ? current : undefined };
@@ -145,6 +147,10 @@ export async function syncPhotos(
       if (deps.signal.aborted) return await finish("interrupted");
       try {
         scans.push(await deps.scan(date));
+        const current = await deps.permission().catch(() => "unknown");
+        if (permission === "authorized" && current === "authorized") readInFull.add(date);
+        else if (current !== "unknown") report = { ...report, permission: current };
+        report = { ...report, ranges: dateRanges(scans.map((s) => s.date)) };
       } catch (error) {
         const code = errorCode(error);
         if (code === "photos-permission-required") {
@@ -153,6 +159,7 @@ export async function syncPhotos(
         }
         firstScanError ||= code;
         unread.push(date);
+        report = { ...report, unreadDates: [...unread] };
       }
     }
     if (!scans.length) return await finish("failed", firstScanError === "copy-failed" ? "scan-failed" : firstScanError);
@@ -221,20 +228,16 @@ export async function syncPhotos(
       const remaining = queue.filter((q) => outcome.get(q.asset.id) === "remaining");
       report = {
         ...report,
-        ranges: dateRanges(scans.map((s) => s.date)),
         copied: { ...copied },
         skipped: { ...skipped },
         remaining: remaining.length,
         failedCount: failures.length,
         failures: failures.slice(0, MAX_LISTED_FAILURES),
-        unreadDates: unread,
         visits: visits(),
       };
       // Limited access hides assets: those days stay owed until access is full.
-      if (permission === "authorized") {
-        const owed = new Set([...unread, ...failures.map((f) => f.localDate), ...remaining.map((q) => q.date)]);
-        state = { ...state, scannedThrough: today, retryDates: dates.filter((date) => owed.has(date)) };
-      }
+      const owed = new Set([...failures.map((f) => f.localDate), ...remaining.map((q) => q.date)]);
+      state = { ...state, scannedThrough: today, retryDates: dates.filter((date) => owed.has(date) || !readInFull.has(date)) };
       await store();
     };
     await progress();

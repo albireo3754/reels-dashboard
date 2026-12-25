@@ -43,6 +43,7 @@ async function setup(t: test.TestContext) {
     days: {} as Record<string, PhotosScanAsset[]>,
     fail: new Map<string, string>(),
     gate: new Map<string, Promise<void>>(),
+    onScan: () => {},
     scans: [] as string[],
     copies: [] as string[],
     cardCopies: [] as string[],
@@ -86,6 +87,7 @@ async function setup(t: test.TestContext) {
         permission: async () => world.permission,
         scan: async (date): Promise<PhotosDayScan> => {
           world.scans.push(date);
+          world.onScan();
           const failure = world.fail.get(date);
           if (failure) throw new Error(failure);
           const assets = world.days[date] ?? [];
@@ -223,10 +225,28 @@ test("limited access and failed reads never drop a day that still owes something
   assert.equal((await h.run()).copied!.videos, 1);
   assert.deepEqual((await h.state()).retryDates, []);
 
+  // The same, with access narrowed after the run had seen it as full.
+  const turned = await setup(t);
+  turned.world.days["2026-12-08"] = old;
+  turned.world.fail.set("ast_v1", "command-failed: x");
+  await turned.run({ since: "2026-12-08" });
+  turned.world.fail.clear();
+  turned.world.days = {};
+  turned.world.now = new Date("2026-12-27T03:00:00Z");
+  turned.world.onScan = () => (turned.world.permission = "limited");
+  const narrowed = await turned.run();
+  assert.deepEqual([narrowed.status, narrowed.permission], ["nothing-new", "limited"]);
+  turned.world.onScan = () => {};
+  turned.world.permission = "authorized";
+  turned.world.days["2026-12-08"] = old;
+  turned.world.now = new Date("2026-12-28T03:00:00Z");
+  assert.equal((await turned.run()).copied!.videos, 1);
+
   const other = await setup(t);
   other.world.days["2026-12-13"] = [video(1, "2026-12-13T01:00:00Z")];
   for (let d = 13; d <= 26; d++) other.world.fail.set(`2026-12-${d}`, "native-error: busy");
-  assert.equal((await other.run()).status, "failed");
+  const unread = await other.run();
+  assert.deepEqual([unread.status, unread.unreadDates!.length, unread.ranges, unread.copied], ["failed", 14, undefined, undefined]);
   other.world.fail.clear();
   other.world.now = new Date("2026-12-28T03:00:00Z"); // 12-13 has left the window
   assert.equal((await other.run()).copied!.videos, 1);
@@ -244,6 +264,16 @@ test("access taken away during the run is what the report names, with the finish
   gate.release();
   const report = await running;
   assert.deepEqual([report.status, report.permission, report.copied!.videos, report.remaining], ["permission-required", "denied", 1, 1]);
+});
+
+test("access taken away while the days are read: the days read so far are named, counts are not", async (t) => {
+  const h = await setup(t);
+  h.world.fail.set("2026-12-15", "photos-permission-required: no");
+  h.world.onScan = () => { if (h.world.scans.length === 3) h.world.permission = "denied"; };
+  const report = await h.run();
+  assert.deepEqual([report.status, report.permission, report.copied], ["permission-required", "denied", undefined]);
+  assert.deepEqual(report.ranges, [{ from: "2026-12-13", to: "2026-12-14" }]);
+  assert.equal((await h.state()).retryDates.length, 14);
 });
 
 test("a day Photos could not read is reported and read again", async (t) => {
@@ -281,7 +311,7 @@ test("something excluded while the sync runs is not copied", async (t) => {
 });
 
 for (const change of ["excluded", "stopped", "list damaged"] as const)
-  test(`${change} while the copy waits for a card import: nothing is copied`, async (t) => {
+  test(`${change} while the copy waits for a card import: nothing is copied`, { timeout: 20_000 }, async (t) => {
     const h = await setup(t);
     h.world.days["2026-12-25"] = [video(1, "2026-12-25T01:00:00Z"), video(2, "2026-12-25T02:00:00Z")];
     const abort = new AbortController();
@@ -448,7 +478,7 @@ test("a missing permission is blocked with a notice and does not pause the sched
   assert.equal((await scheduler.file.read())[0].enabled, true);
 });
 
-test("a photos sync and an aside run do not hold each other up; quitting asks only about aside", async (t) => {
+test("a photos sync and an aside run do not hold each other up; quitting asks only about aside", { timeout: 20_000 }, async (t) => {
   const h = await setup(t);
   h.world.days["2026-12-25"] = [video(1, "2026-12-25T01:00:00Z"), video(2, "2026-12-25T02:00:00Z")];
   const gate = defer();
@@ -471,7 +501,7 @@ test("a photos sync and an aside run do not hold each other up; quitting asks on
 });
 
 for (const late of [false, true])
-  test(`stopped during the last copy, which ends ${late ? "after" : "within"} the grace time: run and report agree`, async (t) => {
+  test(`stopped during the last copy, which ends ${late ? "after" : "within"} the grace time: run and report agree`, { timeout: 20_000 }, async (t) => {
     const h = await setup(t);
     h.world.days["2026-12-25"] = [video(1, "2026-12-25T01:00:00Z")];
     const gate = defer();

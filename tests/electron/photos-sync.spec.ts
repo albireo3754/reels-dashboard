@@ -50,6 +50,5 @@ test.describe("daily Photos sync", () => {
     const section = page.getByRole("region", { name: "Photos 자동 동기화" });
     await expect(section.getByRole("status")).toContainText(`영상 ${report.copied.videos}개 · 사진 ${report.copied.photos}개 복사`);
     await expect(section).toContainText("연결된 카드 없음");
-    await page.screenshot({ path: test.info().outputPath("photos-sync.png") });
   });
 });

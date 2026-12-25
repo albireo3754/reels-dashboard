@@ -30,7 +30,7 @@ public final class PhotoKitLibrary: PhotoLibraryReading, @unchecked Sendable {
     }
 
     public func asset(id: String, from start: Date, to end: Date) throws -> PhotoAsset? {
-        try readAssets(from: start, to: end, center: nil, radius: 0, includeFilenames: true, onlyID: id).assets.first
+        try readAssets(from: start, to: end, center: nil, radius: 0, includeFilenames: true, includeSizes: true, onlyID: id).assets.first
     }
 
     private func readAssets(
