@@ -38,7 +38,7 @@ export interface RunRecord {
   title: string;
   /** `builtin:<name>`, the definition file as given, or null for the legacy fixed stages. */
   definition: string | null;
-  /** The `id` of the definition stored in the run (`blog`, `blog-v3`), whatever file it came from. */
+  /** The `id` of the definition stored in the run (`blog`; `blog-v3` on older runs), whatever file it came from. */
   definitionId: string | null;
   definitionTitle: string | null;
   status: WorkflowRun["status"];
@@ -132,6 +132,9 @@ function headline(runs: readonly RunRecord[]) {
   return latest(runs.filter(isOpen)) ?? latest(runs.filter((r) => r.status === "ready")) ?? latest(runs);
 }
 
+/** Runs made before 2026-12-25 store the flow's old title, "블로그 v3 · …"; show its current name. */
+const flowName = (title: string) => title.split(" · ")[0].replace(/^블로그 v3$/, "블로그");
+
 export function progressSummary(r: Pick<RunRecord, "definitionTitle" | "stepTitle" | "status" | "waitingOn" | "blockedReason">) {
   const why =
     r.status === "waiting" && r.waitingOn
@@ -139,7 +142,7 @@ export function progressSummary(r: Pick<RunRecord, "definitionTitle" | "stepTitl
       : r.status === "blocked" && r.blockedReason
         ? `${runStatusLabels.blocked}: ${r.blockedReason}`
         : runStatusLabels[r.status];
-  return [r.definitionTitle?.split(" · ")[0] ?? "워크플로", r.stepTitle, why]
+  return [r.definitionTitle ? flowName(r.definitionTitle) : "워크플로", r.stepTitle, why]
     .filter(Boolean)
     .join(" · ");
 }

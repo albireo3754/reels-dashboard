@@ -86,7 +86,7 @@ YAML runs are documented in [workflow-dsl.md](workflow-dsl.md). Since protocol 5
 
 Protocol 7 adds `builtinDefinition` (an app-owned definition by name, now only `blog`) and `guideFile` (a local per-step guide: documents to read, extra instructions, skills/tools) to `create` and `validate-definition`. The flow is owned by the app; a guide cannot change steps, transitions, kinds or outputs. See [built-in definitions and local guides](workflow-dsl.md#built-in-definitions-and-local-guides--2026-11-13). The fixed editorial stages (non-DSL runs) are unrelated and unchanged.
 
-Protocol 11 (2026-12-16) adds `sharedDefinition` (a shared definition by name: `<name>.yaml` in the nearest ancestor's `workflows/` folder, with its sibling guide) and removes the built-in `blog-v3`. The blog v3 flow has one definition, the content workspace's `workflows/blog-v3.yaml`; the app runs it and keeps no copy. Old `builtin:blog-v3` runs read their stored snapshot. See [blog v3: one shared definition](workflow-dsl.md#blog-v3-one-shared-definition--2026-12-16).
+Protocol 11 (2026-12-16) adds `sharedDefinition` (a shared definition by name: `<name>.yaml` in the nearest ancestor's `workflows/` folder, with its sibling guide) and removes the built-in `blog-v3`. The content workspace's blog flow has one definition, `workflows/blog.yaml`; the app runs it and keeps no copy. Old `builtin:blog-v3` runs read their stored snapshot. See [one shared definition](workflow-dsl.md#content-workspace-blog-flow-one-shared-definition--2026-12-16).
 
 ## 블로그 기억 작업판
 

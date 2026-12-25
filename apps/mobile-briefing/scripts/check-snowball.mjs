@@ -34,7 +34,7 @@ async function checkPlaybook(page, edition, width) {
     assert.equal(await card.evaluate(node => node.open), false);
     await summary.click();
     const expanded = (await card.innerText()).replace(/\s+/g, ' ');
-    for (const field of ['hypothesis', 'evidenceGrade', 'control', 'targetAndV3Hook', 'passRule', 'failRollbackRule', 'riskGuardrail']) {
+    for (const field of ['hypothesis', 'evidenceGrade', 'control', 'targetAndHook', 'passRule', 'failRollbackRule', 'riskGuardrail']) {
       assert.ok(expanded.includes(experiment[field].replace(/\s+/g, ' ')), 'Missing experiment detail: ' + field);
     }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);

@@ -36,11 +36,11 @@ test("a finished run is visible on both dashboard cards even when the manual sta
     const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "테스트 식당" }) });
     await card.getByRole("button", { name: "테스트 식당 미디어 보기" }).click();
     const detail = page.getByRole("dialog", { name: "테스트 식당 자료와 진행사항" });
-    await expect(detail).toContainText("블로그 v3 · 최종 화면 검토 · 검토 완료");
+    await expect(detail).toContainText("블로그 · 최종 화면 검토 · 검토 완료");
     await expect(detail.getByLabel("카드 단계: 아이디어")).toBeVisible();
     await detail.getByRole("button", { name: "미디어 닫기" }).click();
     for (const item of [now, card]) {
-      await expect(item).toContainText("블로그 v3 · 최종 화면 검토 · 검토 완료");
+      await expect(item).toContainText("블로그 · 최종 화면 검토 · 검토 완료");
       await expect(item.getByLabel("카드 단계: 아이디어")).toBeVisible();
     }
     // Only a run waiting for the recall note has a button (it opens the blog tab's workbench).
