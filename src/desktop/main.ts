@@ -1,5 +1,4 @@
-import { blogPublishWebhook } from "../backend/blog/blog-publish-webhook";
-import { blogBookingChecker } from "../backend/blog/scheduled-blog-publications";
+import { startBlogBookingLoop } from "../backend/blog/blog-booking-loop";
 import { AnalysisSelection } from "../backend/analysis/analysis-selection";
 import { constants as fsConstants } from "node:fs";
 import { InputFormWindows } from "./windows/input-form-window";
@@ -453,51 +452,19 @@ async function awaitReady() {
     );
   workflowNotifications.start();
   if (!fixture && !backgroundQA) {
-    let timer: NodeJS.Timeout | undefined;
-    let checking = false;
-    let catchUp = true;
-    const webhook = blogPublishWebhook(store);
-    const tick = blogBookingChecker(
+    const bookings = startBlogBookingLoop({
       store,
-      input => shutdown.track(() => {
+      setPublication: (input) => shutdown.track(() => {
         agentSession.assertWritable();
         return contentLibrary.setPublication(input);
       }),
-      { published: webhook.enqueue },
-    );
-    const checkBookings = async () => {
-      if (checking || shutdown.started) return;
-      checking = true;
-      clearTimeout(timer);
-      const everything = catchUp;
-      catchUp = false;
-      let wakeAt = Infinity;
-      try {
-        wakeAt = await tick(Date.now(), everything);
-      } catch (error) {
-        console.warn("[blog-publications]", error instanceof Error ? error.message : error);
-      }
-      try {
-        await webhook.flush(Date.now(), everything);
-      } catch (error) {
-        console.warn("[blog-webhook]", error instanceof Error ? error.message : error);
-      } finally {
-        checking = false;
-        // At most a minute apart, so cards changed by any session are picked up.
-        if (!shutdown.started)
-          timer = setTimeout(checkBookings, Math.min(60_000, Math.max(1_000, wakeAt - Date.now())));
-      }
-    };
-    const resumeBookings = () => {
-      catchUp = true;
-      void checkBookings();
-    };
-    powerMonitor.on("resume", resumeBookings);
+      closing: () => shutdown.started,
+    });
+    powerMonitor.on("resume", bookings.wake);
     stopBlogSync = () => {
-      clearTimeout(timer);
-      powerMonitor.off("resume", resumeBookings);
+      bookings.stop();
+      powerMonitor.off("resume", bookings.wake);
     };
-    void checkBookings();
   }
   // Catch-up after the app was closed or the Mac slept: tick at start, on resume/unlock and every minute.
   scheduler?.start();
