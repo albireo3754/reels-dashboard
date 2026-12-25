@@ -27,10 +27,7 @@ import {
   type SdkJob,
 } from "../../domain/workflow/workflow";
 import { WorkflowRuntime } from "./runtime";
-import {
-  CodexObserver,
-  type CodexObservationPort,
-} from "../../middleware/observability/codex-observer";
+import type { CodexObservationPort } from "./codex-observation";
 import {
   buildSuggestPrompt,
   cleanSuggestions,
@@ -149,7 +146,7 @@ export class CodexExecutor {
     private root: string,
     private factory: SdkFactory = (options) => new Codex(options),
     private env: NodeJS.ProcessEnv = process.env,
-    private observer: CodexObservationPort = new CodexObserver(),
+    private observer: CodexObservationPort,
   ) {}
   /** In-flight SDK work that closing the server would interrupt. */
   get running() {

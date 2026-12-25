@@ -8,12 +8,10 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import {
   briefingDraftCommand,
-  startsWithMoov,
-  uploadBlocker,
   type BriefingDraftContext,
-  type MediaTools,
-  type VideoProbe,
 } from "../../src/agent/cli/offline/briefing-draft";
+import { uploadBlocker } from "../../src/backend/briefing/briefing-draft-video";
+import { startsWithMoov, type PreviewTools, type VideoProbe } from "../../src/engine/media/preview-video";
 import { CliError, exitCodes, failureDocument } from "../../src/agent/cli/outcome";
 import { run } from "../../src/agent/cli/run";
 import type { CliIO } from "../../src/agent/cli/tool-command";
@@ -158,7 +156,7 @@ const io = (env: NodeJS.ProcessEnv = {}): CliIO => ({
   cwd: () => folder,
 });
 let conversions = 0;
-const media = (probe: VideoProbe = fits, calls: unknown[] = []): MediaTools => ({
+const media = (probe: VideoProbe = fits, calls: unknown[] = []): PreviewTools => ({
   async probe() {
     return probe;
   },
