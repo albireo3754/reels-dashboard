@@ -3,7 +3,7 @@ import {
   SLOWMO_MAX_OUTPUT_SECONDS,
   SLOWMO_MAX_SOURCE_SECONDS,
   type SlowmoStartInput,
-} from "../../../shared/slowmo";
+} from "../../../domain/editing/slowmo";
 
 export interface Probe {
   width: number;

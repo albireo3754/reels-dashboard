@@ -1,4 +1,4 @@
-import type { CanonicalEditorTab } from '../../../shared/blog';
+import type { CanonicalEditorTab } from '../../../domain/blog/blog';
 
 export function blogTerminalContext(input: {
   mode: string;

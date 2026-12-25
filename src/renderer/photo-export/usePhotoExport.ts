@@ -7,13 +7,13 @@ import type {
   Inspection,
   PlanEnvelope,
 } from "../../domain/photos/native-protocol";
-import { decisionFileSchema } from "../../shared/decision";
-import type { EditorProject } from "../../shared/editor";
+import { decisionFileSchema } from "../../domain/analysis/decision";
+import type { EditorProject } from "../../domain/editing/editor";
 import type {
   PhotosCatalogDayView,
   PhotosCatalogOverview,
   PhotoReviewState,
-} from "../../shared/photos-catalog";
+} from "../../domain/photos/photos-catalog";
 import { localDate } from "../../shared/lib/format";
 import type { Tab } from "../pages";
 import { asRecord } from "../ui";

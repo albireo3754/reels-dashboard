@@ -2,7 +2,7 @@ import {
   workflowEndpoint,
   workflowFetchInit,
   type WorkflowAction,
-} from "./workflow";
+} from "../domain/workflow/workflow";
 export async function workflowCall(action: WorkflowAction, input: any = {}) {
   if (window.reels?.workflow)
     return window.reels.workflow.request(action, input);

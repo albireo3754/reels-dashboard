@@ -3,7 +3,7 @@ import { readJsonFile, writeFileAtomic, writeJsonAtomic } from "../../../shared/
 import { errorMessage } from "../../../shared/lib/errors";
 import { ExecutionLogs } from "../../../shared/node/execution-logs";
 import { loggedSpawn } from "../../../shared/node/logged-process";
-import { editOwner, upsertExportedProject } from "../../../shared/production-project";
+import { editOwner, upsertExportedProject } from "../../../domain/content/production-project";
 import { type ChildProcess } from "node:child_process";
 import {
   access,
@@ -24,9 +24,9 @@ import type {
   EditorProject,
   EditorSource,
   RenderJob,
-} from "../../../shared/editor";
-import { defaultEditSettings } from "../../../shared/editor";
-import { validateEditSettings } from "../../../shared/editor-model";
+} from "../../../domain/editing/editor";
+import { defaultEditSettings } from "../../../domain/editing/editor";
+import { validateEditSettings } from "../../../domain/editing/editor-model";
 import type { LocalStore } from "../../../backend/storage/local-store";
 import type { LocalResource, Dashboard } from "../../../domain/content/project";
 import { safeID, serveMedia } from "./media-handler";

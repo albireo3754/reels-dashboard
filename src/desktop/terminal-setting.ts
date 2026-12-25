@@ -2,7 +2,7 @@ import path from "node:path";
 import { mkdir } from "node:fs/promises";
 import { readJsonFile, writeJsonAtomic } from "../shared/node/fs";
 import type { TerminalSetting } from "../domain/workbench/terminal-setting";
-import { developmentModeEnabled } from "./development-mode";
+import { developmentModeEnabled } from "../domain/workbench/development-mode";
 
 /**
  * Settings toggle for the terminal workspace, stored per Mac in userData.

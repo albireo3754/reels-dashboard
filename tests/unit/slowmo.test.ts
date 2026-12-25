@@ -7,9 +7,9 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { SlowmoService, slowmoPlan, type SlowmoRunner as Runner } from "../../src/features/slowmo";
-import { slowmoStartInput } from "../../src/shared/slowmo";
+import { slowmoStartInput } from "../../src/domain/editing/slowmo";
 import { createAgentDispatch, toolDefinitions } from "../../src/features/agent-tools";
-import { AgentSession } from "../../src/entities/agent-session";
+import { AgentSession } from "../../src/domain/editing/agent-session";
 
 const execute = promisify(execFile);
 const native = path.resolve(process.env.SLOWMO_BIN ?? "native/editor-engine/.build/reels-slowmo");

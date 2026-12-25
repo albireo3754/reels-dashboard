@@ -9,7 +9,7 @@ import {
   slowmoStartInput,
   type SlowmoBridge,
   type SlowmoJob,
-} from "../../../shared/slowmo";
+} from "../../../domain/editing/slowmo";
 import type { ExecutionLogs } from "../../../shared/node/execution-logs";
 import { loggedSpawn } from "../../../shared/node/logged-process";
 import { plan, type Plan, type Probe } from "../model/plan";

@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readdir, lstat, realpath, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { AXSnapshot } from "../../../shared/edits";
+import type { AXSnapshot } from "../../../domain/publishing/edits";
 import { sha256File } from "../../../shared/node/hash";
 
 export type EditsClip = {

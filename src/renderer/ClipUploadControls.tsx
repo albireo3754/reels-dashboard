@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from "react";
 import type { DashboardBridge } from "../middleware/ipc/contract";
 import type { Project } from "../domain/content/project";
-import type { ClipUploadResult } from "../shared/clip-upload";
+import type { ClipUploadResult } from "../domain/publishing/clip-upload";
 import { Button, Dialog, Notice } from "../shared/ui/primitives";
 
 /**

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type {
   AnalysisBridge,
   MosaicRegion,
-} from "../../../shared/media-analysis";
+} from "../../../domain/analysis/media-analysis";
 import { Button, Notice, StatusText } from "../../../shared/ui/primitives";
 
 export function MosaicReview({

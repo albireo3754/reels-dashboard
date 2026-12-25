@@ -9,7 +9,7 @@ import {
   apiCreditFeatureOn, apiCreditFeatures, creditProviderList, isApiCreditFeature,
   type ApiCredit, type ApiCreditFeatureId, type ApiCreditFeatureState, type ApiCreditObservation, type ApiCreditReason,
   type CreditProvider,
-} from "../shared/api-credit";
+} from "../domain/credit/api-credit";
 import { isPrivateFile, readPrivateFile } from "../shared/node/private-file";
 
 // A reading older than this is shown as stale. It does not stop calls.

@@ -7,7 +7,7 @@ import {
   type EditsFinalShareBridge,
   type EditsShareBlock,
   type EditsShareResult,
-} from "../shared/edits-final-share";
+} from "../domain/publishing/edits-final-share";
 
 const connectedDeviceHelp = "연결된 기기는 지원되는 공식 Codex Computer Use 세션에서 화면과 상태를 확인할 수 있어요. Dashboard의 잠금 확인은 계속 적용돼요.";
 const blockedMessage: Record<EditsShareBlock, string> = {

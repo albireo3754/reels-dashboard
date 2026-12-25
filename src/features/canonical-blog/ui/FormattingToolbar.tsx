@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { EMPHASIS_COMBO, SE_FONT_STEPS } from "../../../shared/blog-markup";
+import { EMPHASIS_COMBO, SE_FONT_STEPS } from "../../../domain/blog/blog-markup";
 export interface SelectionFormat {
   text: string;
   id: string;

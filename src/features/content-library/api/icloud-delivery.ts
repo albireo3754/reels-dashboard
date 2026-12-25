@@ -9,13 +9,13 @@ import {
   type ICloudBridge,
   type ICloudDeliveryJob,
   type ICloudUploadStatus,
-} from "../../../shared/icloud-delivery";
+} from "../../../domain/publishing/icloud-delivery";
 import { type OutboundFile } from "../../../domain/content/outbound";
 import {
   evaluatePublishReadiness,
   publishReadinessInput,
   type PublishReadiness,
-} from "../../../shared/publish-readiness";
+} from "../../../domain/publishing/publish-readiness";
 import { errorMessage } from "../../../shared/lib/errors";
 import { isMissing } from "../../../shared/node/fs";
 import { sha256File, sha256Hex } from "../../../shared/node/hash";

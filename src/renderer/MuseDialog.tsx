@@ -4,7 +4,7 @@ import {
   museMessageLimit,
   type MuseBridge,
   type MuseResult,
-} from "../shared/muse-chat";
+} from "../domain/workbench/muse-chat";
 import { ConversationFeed } from "../shared/ui/ConversationFeed";
 import { Button, Dialog, Notice } from "../shared/ui/primitives";
 

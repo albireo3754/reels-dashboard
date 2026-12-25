@@ -1,4 +1,4 @@
-import type { LocalRouteMap } from "./route-map";
+import type { LocalRouteMap } from "../domain/photos/route-map";
 /** Synthetic map; never a real person's location or itinerary. */
 export const demoRouteMap: LocalRouteMap = {
   data: {

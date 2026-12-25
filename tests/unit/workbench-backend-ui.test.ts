@@ -15,7 +15,7 @@ import {
 import type {
   TerminalBackendState,
   WorkTerminal,
-} from "../../src/shared/workbench";
+} from "../../src/domain/workbench/workbench";
 
 const term = (over: Partial<WorkTerminal> = {}): WorkTerminal => ({
   id: "t",

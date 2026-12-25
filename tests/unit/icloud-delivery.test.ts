@@ -16,12 +16,12 @@ import { randomUUID } from "node:crypto";
 import { ContentLibrary } from "../../src/features/content-library";
 import { ICloudDelivery } from "../../src/features/content-library/api/icloud-delivery";
 import { LocalStore } from "../../src/backend/storage/local-store";
-import { toSnapshot } from "../../src/shared/data";
+import { toSnapshot } from "../../src/domain/content/data";
 import {
   createAgentDispatch,
   type AgentPorts,
 } from "../../src/features/agent-tools";
-import { AgentSession } from "../../src/entities/agent-session";
+import { AgentSession } from "../../src/domain/editing/agent-session";
 
 async function fixture() {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "outbound-")));

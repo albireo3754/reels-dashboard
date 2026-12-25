@@ -1,5 +1,5 @@
 import type { DashboardBridge } from "../middleware/ipc/contract";
-import { fromSnapshot } from "./data";
+import { fromSnapshot } from "../domain/content/data";
 export function createWebBridge(): DashboardBridge {
   const desktopOnly = async (): Promise<never> => {
     throw new Error("이 작업은 데스크톱 앱에서 사용할 수 있어요.");

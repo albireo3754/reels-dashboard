@@ -2,12 +2,12 @@ import { assertRecall, readRecall, saveRecall, appendRecall, recallAppendInput, 
 import {
   followupManifestSchema,
   openFollowupsInput,
-} from "../../shared/followups";
+} from "../../domain/workflow/followups";
 import {
   experienceFormSchema,
   saveExperienceInput,
   experienceMediaInput,
-} from "../../shared/experience";
+} from "../../domain/workflow/experience";
 import {
   Annotation,
   Command,
@@ -29,7 +29,7 @@ import {
   formIdInput,
   saveFormInput,
   type InputFormRecord,
-} from "../../shared/input-forms";
+} from "../../domain/workflow/input-forms";
 import { mkdir, realpath, stat, readFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -44,16 +44,16 @@ import {
   followupReopenStages,
   isReviewStage,
   requiresSessionWork,
-} from "../../shared/workflow";
+} from "../../domain/workflow/workflow";
 
 import { readDefinition, readGuide } from "./definition";
-import { guidedStep } from "../../shared/workflow-guide";
+import { guidedStep } from "../../domain/workflow/workflow-guide";
 import { adoptStep, previewAdoption } from "./adopt";
 import {
   definitionStage,
   definitionEdges,
   type DefinitionStep,
-} from "../../shared/workflow-definition";
+} from "../../domain/workflow/workflow-definition";
 
 const intakeInstruction = `
 자료 준비 후 experience-form.json을 만들고 결과 evidence에 포함하세요. 촬영물 선별·메뉴/장소 메타정보·요청한 레퍼런스 추출 및 분석을 먼저 수행하고 완료/한계를 구분하세요. 사진으로 알 수 없는 본인의 감정·맛·방문 계기·동행 반응·아쉬움·다음 선택을 중립적인 질문으로 묶으세요. 알려진 답은 반복 질문하지 마세요. 완식·남긴 양·대기 장면 등 촬영물로 확인할 사항은 전체 관련 촬영물을 먼저 검사하고, 글에 필요하면서 자료로도 해결되지 않은 개인 경험만 질문하세요. 이미지에 빈 접시가 보인다고 누가 전부 먹었는지나 정확한 대기시간까지 단정하지 마세요. 선호/맛을 미리 단정하거나 예시 답변으로 유도하지 마세요.

@@ -1,7 +1,7 @@
 import type { Project } from "../../../domain/content/project";
-import type { EditorSummary } from "../../../shared/editor";
-import { currentRunProgress, type ProjectProgress } from "../../../shared/project-progress";
-import { projectState, type ProjectStateView } from "../../../shared/project-state";
+import type { EditorSummary } from "../../../domain/editing/editor";
+import { currentRunProgress, type ProjectProgress } from "../../../domain/content/project-progress";
+import { projectState, type ProjectStateView } from "../../../domain/content/project-state";
 
 /** How far back an edit, export or workflow step still counts as "being made now". */
 export const nowMakingWindowHours = 72;

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { EpisodeTranscription } from "./EpisodeTranscription";
-import { isYoutubeEpisode } from "../shared/episode-transcription";
+import { isYoutubeEpisode } from "../domain/transcription/episode-transcription";
 import { ClipUploadControls } from "./ClipUploadControls";
 import { EditsFinalShare } from "./EditsFinalShare";
-import { canShareInstagramFromEdits } from "../shared/edits-final-share";
+import { canShareInstagramFromEdits } from "../domain/publishing/edits-final-share";
 import type { DashboardBridge } from "../middleware/ipc/contract";
 import type { LocalResource, Project } from "../domain/content/project";
 import { ContentMediaCard, StageProgress } from "../features/content-board";
@@ -13,12 +13,12 @@ import { Icon } from "./ui";
 import {
   publicationChannelLabels,
   publicationStatusLabels,
-} from "../shared/publications";
+} from "../domain/content/publications";
 import {
   publishReadinessLabels,
   type PublishReadiness,
-} from "../shared/publish-readiness";
-import type { ProjectProgress } from "../shared/project-progress";
+} from "../domain/publishing/publish-readiness";
+import type { ProjectProgress } from "../domain/content/project-progress";
 
 /** Booked publish time in this computer's time zone, e.g. 11/20 15:56. */
 const scheduledLabel = (iso: string) => {

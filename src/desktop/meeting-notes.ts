@@ -10,8 +10,8 @@ import {
   creditUsageUsd,
 } from "../shared/lib/credit-provider";
 import { createAnthropicClient, createOpenAIClient, extractSdkErrorInfo } from "../shared/lib/llm-sdk";
-import type { MeetingResult } from "../shared/meeting-notes";
-import { type ApiCredit, type ApiCreditFeatureId, type CreditProvider } from "../shared/api-credit";
+import type { MeetingResult } from "../domain/transcription/meeting-notes";
+import { type ApiCredit, type ApiCreditFeatureId, type CreditProvider } from "../domain/credit/api-credit";
 import { analysisCodexEnvironment, analysisCodexSettings } from "./analysis-codex-isolation";
 import { runFile } from "./analysis-provider";
 import type { ApiCreditGuard } from "./api-credit";

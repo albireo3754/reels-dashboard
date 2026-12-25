@@ -2,7 +2,7 @@ import { errorMessage } from "../../../shared/lib/errors";
 import { useEffect, useRef, useState } from "react";
 import type { DashboardBridge } from "../../../middleware/ipc/contract";
 import type { Project } from "../../../domain/content/project";
-import { ROUTE_MAP_FILENAME, type LocalRouteMap } from "../../../shared/route-map";
+import { ROUTE_MAP_FILENAME, type LocalRouteMap } from "../../../domain/photos/route-map";
 import { Button, Dialog, Notice, StatusText } from "../../../shared/ui/primitives";
 import { playbackCopyStatus, useContentPlayback } from "../../../shared/ui/useContentPlayback";
 import { RouteMapView } from "./RouteMapView";

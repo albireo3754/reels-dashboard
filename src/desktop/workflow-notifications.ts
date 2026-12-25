@@ -1,4 +1,4 @@
-import type { SdkJob, WorkflowRun } from "../shared/workflow";
+import type { SdkJob, WorkflowRun } from "../domain/workflow/workflow";
 
 type RunSnapshot = Pick<WorkflowRun, "runId" | "title" | "execution">;
 export type WorkflowNotice = {

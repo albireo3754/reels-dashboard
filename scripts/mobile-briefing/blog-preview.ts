@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
-import { parse } from "../../src/shared/blog-markup";
-import { publicationPage } from "../../src/shared/blog-page";
+import { parse } from "../../src/domain/blog/blog-markup";
+import { publicationPage } from "../../src/domain/blog/blog-page";
 import { embeddedStyles } from "../../src/shared/blog-page-styles";
 
 // Reads a manuscript on stdin; argv[2] is where it lives, which decides its layout.

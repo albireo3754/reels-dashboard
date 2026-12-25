@@ -3,9 +3,9 @@ import {
   workflowEndpoint,
   workflowFetchInit,
   type WorkflowAction,
-} from "../../shared/workflow";
-import { finishedBlogRuns } from "../../shared/weekly-goals";
-import { finishedBlogProjects } from "../../shared/project-progress";
+} from "../../domain/workflow/workflow";
+import { finishedBlogRuns } from "../../domain/planning/weekly-goals";
+import { finishedBlogProjects } from "../../domain/content/project-progress";
 import { profileStore } from "../../backend/storage/unified-store";
 export async function workflowRequest(
   action: WorkflowAction,

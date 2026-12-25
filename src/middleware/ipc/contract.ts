@@ -1,4 +1,4 @@
-import type { EditorBridge, AgentUiBridge } from "../../shared/editor";
+import type { EditorBridge, AgentUiBridge } from "../../domain/editing/editor";
 import type { Dashboard } from "../../domain/content/project";
 import type { CommandMethod, Arguments } from "../../domain/photos/native-protocol";
 import type { TerminalSetting } from "../../domain/workbench/terminal-setting";
@@ -8,49 +8,49 @@ export interface OpenDocument {
   data: unknown;
 }
 export interface DashboardBridge {
-  readonly muse?: import("../../shared/muse-chat").MuseBridge;
-  readonly episodeTranscription?: import("../../shared/episode-transcription").EpisodeTranscriptionBridge;
-  readonly callShorts?: import("../../shared/call-shorts").CallShortsBridge;
-  readonly apiCredits?: import("../../shared/api-credit").ApiCreditBridge;
-  readonly meetingNotes?: import("../../shared/meeting-notes").MeetingNotesBridge;
-  readonly editsFinalShare?: import("../../shared/edits-final-share").EditsFinalShareBridge;
-  readonly instagramInsights?: import("../../shared/instagram-insights").InstagramInsightsBridge;
-  readonly youtubeMetrics?: import("../../shared/youtube-metrics").YoutubeMetricsBridge;
-  readonly planning?: import("../../shared/planning").PlanningBridge;
+  readonly muse?: import("../../domain/workbench/muse-chat").MuseBridge;
+  readonly episodeTranscription?: import("../../domain/transcription/episode-transcription").EpisodeTranscriptionBridge;
+  readonly callShorts?: import("../../domain/transcription/call-shorts").CallShortsBridge;
+  readonly apiCredits?: import("../../domain/credit/api-credit").ApiCreditBridge;
+  readonly meetingNotes?: import("../../domain/transcription/meeting-notes").MeetingNotesBridge;
+  readonly editsFinalShare?: import("../../domain/publishing/edits-final-share").EditsFinalShareBridge;
+  readonly instagramInsights?: import("../../domain/insights/instagram-insights").InstagramInsightsBridge;
+  readonly youtubeMetrics?: import("../../domain/insights/youtube-metrics").YoutubeMetricsBridge;
+  readonly planning?: import("../../domain/planning/planning").PlanningBridge;
   /** Read-only after-work queue summary; absent in the web demo and shared read-only views. */
-  readonly autopilot?: import("../../shared/autopilot").AutopilotBridge;
-  readonly coverPreferences?: import("../../shared/clip-upload").CoverPreferencesBridge;
-  readonly clipUpload?: import("../../shared/clip-upload").ClipUploadBridge;
-  readonly icloud?: import("../../shared/icloud-delivery").ICloudBridge;
+  readonly autopilot?: import("../../domain/autopilot/autopilot").AutopilotBridge;
+  readonly coverPreferences?: import("../../domain/publishing/clip-upload").CoverPreferencesBridge;
+  readonly clipUpload?: import("../../domain/publishing/clip-upload").ClipUploadBridge;
+  readonly icloud?: import("../../domain/publishing/icloud-delivery").ICloudBridge;
   /** Saved multi-date Photos capture lists and review state (desktop profile). */
-  readonly photosCatalog?: import("../../shared/photos-catalog").PhotosCatalogBridge;
+  readonly photosCatalog?: import("../../domain/photos/photos-catalog").PhotosCatalogBridge;
   /** Reports of the daily Photos sync (desktop profile). */
-  readonly photosSync?: import("../../shared/photos-sync").PhotosSyncBridge;
+  readonly photosSync?: import("../../domain/photos/photos-sync").PhotosSyncBridge;
   readonly executionLogs?: import("../../shared/lib/execution-log").ExecutionLogBridge;
-  readonly workflow?: import("../../shared/workflow").WorkflowBridge;
-  readonly blog?: import("../../shared/blog").BlogBridge;
-  readonly analysis?: import("../../shared/media-analysis").AnalysisBridge;
+  readonly workflow?: import("../../domain/workflow/workflow").WorkflowBridge;
+  readonly blog?: import("../../domain/blog/blog").BlogBridge;
+  readonly analysis?: import("../../domain/analysis/media-analysis").AnalysisBridge;
   readonly projects?: {
     merge(
-      input: import("../../shared/production-project").MergeProjectsInput,
+      input: import("../../domain/content/production-project").MergeProjectsInput,
     ): Promise<{ dashboard: Dashboard; backupPath: string }>;
     linkEdit(
-      input: import("../../shared/production-project").LinkEditInput,
+      input: import("../../domain/content/production-project").LinkEditInput,
     ): Promise<Dashboard>;
     listEdits(): Promise<
       Array<
-        import("../../shared/production-project").EditRef & {
+        import("../../domain/content/production-project").EditRef & {
           title: string;
           ownerId?: string;
         }
       >
     >;
     /** Run progress derived from the unified store; null before the profile is migrated. */
-    progress?(): Promise<import("../../shared/project-progress").ProgressSnapshot | null>;
+    progress?(): Promise<import("../../domain/content/project-progress").ProgressSnapshot | null>;
   };
-  readonly routeMap?: import("../../shared/route-map").RouteMapBridge;
-  readonly cardNews?: import("../../shared/card-news").CardNewsBridge;
-  readonly workbench?: import("../../shared/workbench").WorkbenchBridge;
+  readonly routeMap?: import("../../domain/photos/route-map").RouteMapBridge;
+  readonly cardNews?: import("../../domain/editing/card-news").CardNewsBridge;
+  readonly workbench?: import("../../domain/workbench/workbench").WorkbenchBridge;
   /** Settings toggle for the terminal workspace (desktop only; applies on restart). */
   readonly terminalSetting?: {
     get(): Promise<TerminalSetting>;
@@ -58,10 +58,10 @@ export interface DashboardBridge {
     relaunch(): Promise<void>;
   };
   readonly mobileBriefing?: {
-    status(): Promise<import("../../shared/mobile-briefing").MobileBriefingStatus>;
+    status(): Promise<import("../../domain/briefing/mobile-briefing").MobileBriefingStatus>;
     open(): Promise<void>;
   };
-  readonly contentMedia?: import("../../shared/content-media").ContentMediaBridge;
+  readonly contentMedia?: import("../../domain/editing/content-media").ContentMediaBridge;
   readonly editor: EditorBridge;
   readonly agent?: AgentUiBridge;
   readonly mode: "desktop" | "demo" | "web";

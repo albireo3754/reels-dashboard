@@ -1,7 +1,7 @@
 import {collectFeedback} from "./content-feedback";
 import { readJsonBody } from "../lib/http";
 import { errorMessage } from "../../shared/lib/errors";
-import type {VisualEvidence} from "../../shared/markup-review";
+import type {VisualEvidence} from "../../domain/blog/markup-review";
 import {MarkupReviewWorker} from "./review-worker";
 import { AnnotationStore } from "./annotations";
 import { MarkupStore } from "./markup-store";
@@ -13,7 +13,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { parseRange } from "../../shared/lib/http-range";
-import { blogPublishRequest, type BlogPublishLaunch, type BlogPublishRequest } from "../../shared/blog-publication";
+import { blogPublishRequest, type BlogPublishLaunch, type BlogPublishRequest } from "../../domain/blog/blog-publication";
 import path from "node:path";
 import { CanonicalStore, type EditorConfig } from "./store";
 import { frameScript } from "./frame-script";

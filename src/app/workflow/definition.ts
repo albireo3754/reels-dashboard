@@ -8,11 +8,11 @@ import {
   type BuiltinDefinitionName,
   type DefinitionSnapshot,
   type WorkflowDefinition,
-} from "../../shared/workflow-definition";
+} from "../../domain/workflow/workflow-definition";
 import {
   workflowGuideSchema,
   type GuideSnapshot,
-} from "../../shared/workflow-guide";
+} from "../../domain/workflow/workflow-guide";
 import { hashes, resolveFile } from "./files";
 import { builtinDefinitions } from "./builtin-definitions";
 

@@ -13,7 +13,7 @@ import {
 import { dayIn, type Schedule } from "../features/scheduler";
 import type { Dashboard } from "../domain/content/project";
 import { isMissing, readJsonFile, writeJsonAtomic } from "../shared/node/fs";
-import { editOwner } from "../shared/production-project";
+import { editOwner } from "../domain/content/production-project";
 import {
   emptyPhotosSyncState,
   getPhotosSyncInput,
@@ -23,7 +23,7 @@ import {
   type PhotosSyncState,
   type PhotosSyncStatus,
   type PhotosSyncView,
-} from "../shared/photos-sync";
+} from "../domain/photos/photos-sync";
 import type { ActionHandle, ActionOutcome, ActionRunner } from "./scheduler";
 import type { RunRow } from "./scheduler-store";
 

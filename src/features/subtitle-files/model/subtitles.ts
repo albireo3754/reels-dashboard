@@ -4,7 +4,7 @@
  * See public/licenses/opencut-MIT.txt and THIRD_PARTY_NOTICES.md.
  * App-specific validation, VTT handling and serialization are local additions.
  */
-import type { CaptionCue } from "../../../shared/editor";
+import type { CaptionCue } from "../../../domain/editing/editor";
 export const MAX_SUBTITLE_BYTES = 1024 * 1024;
 const stamp = /^(\d{2,}):(\d{2}):(\d{2})[,.](\d{1,3})$/;
 function timestamp(input: string): number {

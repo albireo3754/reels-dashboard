@@ -1,6 +1,6 @@
 import { Cron } from "croner";
 import { createHash } from "node:crypto";
-import type { RunTrigger, Schedule, ScheduleTrigger } from "./schema";
+import type { RunTrigger, Schedule, ScheduleTrigger } from "../../../domain/scheduler/schema";
 
 const MINUTE = 60_000;
 /** Scan at most this far back; older times are neither run nor recorded. */

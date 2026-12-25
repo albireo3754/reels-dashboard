@@ -1,4 +1,4 @@
-import type { AutopilotConfig } from "../../shared/autopilot";
+import type { AutopilotConfig } from "../../domain/autopilot/autopilot";
 import type { Project } from "../../domain/content/project";
 import { errorMessage } from "../../shared/lib/errors";
 import {
@@ -6,7 +6,7 @@ import {
   type LinearDeps, type LinearFailure, type LinearRefresh,
 } from "../../shared/lib/linear-source";
 import { PlanningStore } from "../../shared/lib/planning-store";
-import type { Planning } from "../../shared/planning";
+import type { Planning } from "../../domain/planning/planning";
 import { CliError, exitCodes } from "./outcome";
 import { loadSources, storeOf, type AutopilotContext, type AutopilotDeps } from "./autopilot-shared";
 

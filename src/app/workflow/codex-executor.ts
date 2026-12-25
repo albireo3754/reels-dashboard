@@ -1,7 +1,7 @@
 import { sha256Hex } from "../../shared/node/hash";
 import { errorMessage } from "../../shared/lib/errors";
 import { codexChildEnvironment } from "../../shared/node/codex-child-env";
-import {markupReviewInput,markupReviewResult,reviewDocument,validateMarkupReview} from "../../shared/markup-review";
+import {markupReviewInput,markupReviewResult,reviewDocument,validateMarkupReview} from "../../domain/blog/markup-review";
 import {
   Codex,
   type CodexOptions,
@@ -14,18 +14,18 @@ import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile, realpath, readFile } from "node:fs/promises";
 import path from "node:path";
-import { blogDraft } from "../../shared/blog";
-import { bundleParagraphs } from "../../shared/blog-markup";
+import { blogDraft } from "../../domain/blog/blog";
+import { bundleParagraphs } from "../../domain/blog/blog-markup";
 import {
   bundlesOf,
   reviewResult,
   validateResult,
   type ReviewRequest,
-} from "../../shared/blog-bundle-review";
+} from "../../domain/blog/blog-bundle-review";
 import {
   executeWorkflowInput,
   type SdkJob,
-} from "../../shared/workflow";
+} from "../../domain/workflow/workflow";
 import { WorkflowRuntime } from "./runtime";
 import {
   CodexObserver,
@@ -36,13 +36,13 @@ import {
   cleanSuggestions,
   inlineSuggestInput,
   inlineSuggestResult,
-} from "../../shared/inline-suggest";
+} from "../../domain/blog/inline-suggest";
 import {
   blogChatInput,
   blogChatResult,
   buildChatPrompt,
   cleanChatResult,
-} from "../../shared/blog-chat";
+} from "../../domain/blog/blog-chat";
 
 // Backend-only; no key is returned to clients or written to a project file.
 export function codexEnvironment(

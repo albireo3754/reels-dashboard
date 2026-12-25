@@ -11,7 +11,7 @@ import {
   WORKFLOW_PROTOCOL_VERSION,
   workflowAction,
   type WorkflowHostStatus,
-} from "../shared/workflow";
+} from "../domain/workflow/workflow";
 
 export const DEFAULT_WORKFLOW_PORT = 4318;
 export const defaultWorkflowRoot = () =>

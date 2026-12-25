@@ -5,8 +5,8 @@ import path from "node:path";
 import os from "node:os";
 import { markupFixture } from "../fixtures/markup-editor";
 import { startCanonicalEditor } from "../../src/app/blog-editor/server";
-import { parse } from "../../src/shared/blog-markup";
-import { stickerKey } from "../../src/shared/blog-stickers";
+import { parse } from "../../src/domain/blog/blog-markup";
+import { stickerKey } from "../../src/domain/blog/blog-stickers";
 import { chooseEditorMenu, closeEditorMenu, openEditorMenu } from "./canonical-editor-helpers";
 
 // Synthetic images only; the 1×1 fixture PNG stands in for analyzed frames.

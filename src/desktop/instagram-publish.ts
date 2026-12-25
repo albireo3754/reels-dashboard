@@ -6,9 +6,9 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
-import type { EditsBridge } from "../shared/edits";
-import { canShareInstagramFromEdits, isEditsCaption } from "../shared/edits-final-share";
-import type { InstagramPublishInput } from "../shared/instagram-publish";
+import type { EditsBridge } from "../domain/publishing/edits";
+import { canShareInstagramFromEdits, isEditsCaption } from "../domain/publishing/edits-final-share";
+import type { InstagramPublishInput } from "../domain/publishing/instagram-publish";
 import type { Project } from "../domain/content/project";
 import type { EditsFinalShare } from "./edits-final-share";
 

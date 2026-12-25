@@ -5,9 +5,9 @@ import { errorMessage } from "../../../shared/lib/errors";
 import type {
   ContentDocumentText,
   ContentMediaItem,
-} from "../../../shared/content-media";
-import { parse } from "../../../shared/blog-markup";
-import { DEFAULT_LAYOUT_CSS, publicationPage } from "../../../shared/blog-page";
+} from "../../../domain/editing/content-media";
+import { parse } from "../../../domain/blog/blog-markup";
+import { DEFAULT_LAYOUT_CSS, publicationPage } from "../../../domain/blog/blog-page";
 import { MarkdownView } from "../../../shared/ui/MarkdownView";
 import {
   blogAssetPath,

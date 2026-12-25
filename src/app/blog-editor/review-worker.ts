@@ -2,11 +2,11 @@ import {readFile,readdir,open,unlink,mkdir,stat} from "node:fs/promises";
 import path from "node:path";
 import {workflowRequest} from "../workflow/client";
 import {atomic,storeMarkupReviews} from "./review-store";
-import {markupReviewInput,validateMarkupReview} from "../../shared/markup-review";
-import {parse} from "../../shared/blog-markup";
+import {markupReviewInput,validateMarkupReview} from "../../domain/blog/markup-review";
+import {parse} from "../../domain/blog/blog-markup";
 import {bundleHashes} from "../../shared/blog-markup-source";
 import type {EditorConfig} from "./store";
-import type {SdkJob} from "../../shared/workflow";
+import type {SdkJob} from "../../domain/workflow/workflow";
 type Call=(action:"review-markup"|"job",input:unknown)=>Promise<any>;
 export class MarkupReviewWorker{
  private timer?:ReturnType<typeof setInterval>;

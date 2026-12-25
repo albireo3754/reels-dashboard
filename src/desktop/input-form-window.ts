@@ -1,5 +1,5 @@
 import { BrowserWindow, session } from "electron";
-import { formIdInput } from "../shared/input-forms";
+import { formIdInput } from "../domain/workflow/input-forms";
 import { workflowRequest } from "../app/workflow/client";
 export class InputFormWindows {
   private windows = new Map<string, BrowserWindow>();

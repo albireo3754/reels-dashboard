@@ -2,7 +2,7 @@ import { bridgeConnected, revisionState } from "../../packages/briefing/model";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import type { MobileBriefingStatus } from "../shared/mobile-briefing";
+import type { MobileBriefingStatus } from "../domain/briefing/mobile-briefing";
 
 const statusSchema = z.object({
   siteUrl: z

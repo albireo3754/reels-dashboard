@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { emptyPlanning, planningSchema, weekPlan, type Planning } from "../../src/shared/planning";
+import { emptyPlanning, planningSchema, weekPlan, type Planning } from "../../src/domain/planning/planning";
 import { PlanningStore } from "../../src/shared/lib/planning-store";
-import { bookingQueue, defaultWeeklyTargets, finishedBlogRuns, targetFields, weekGoals, weeklyGoalsView, weeklyTargetsOf } from "../../src/shared/weekly-goals";
+import { bookingQueue, defaultWeeklyTargets, finishedBlogRuns, targetFields, weekGoals, weeklyGoalsView, weeklyTargetsOf } from "../../src/domain/planning/weekly-goals";
 import type { Project } from "../../src/domain/content/project";
-import type { Publication } from "../../src/shared/publications";
+import type { Publication } from "../../src/domain/content/publications";
 
 /** A workflow `list` entry: what finishedBlogRuns reads is the stored definition's id. */
 const listedRun = (id: string, projectId: string, status: string) => ({ definition: { definition: { id } }, projectId, status });

@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {mkdtemp,readFile,writeFile,rm} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {parse} from "../../src/shared/blog-markup";
-import {renderHtml} from "../../src/shared/blog-markup-render";
+import {parse} from "../../src/domain/blog/blog-markup";
+import {renderHtml} from "../../src/domain/blog/blog-markup-render";
 import {MarkupStore} from "../../src/app/blog-editor/markup-store";
 import {markupFixture} from "../fixtures/markup-editor";
 

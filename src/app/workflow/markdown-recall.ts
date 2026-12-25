@@ -3,8 +3,8 @@ import { lstat, mkdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { isMissing, writeFileAtomic } from "../../shared/node/fs";
-import { mediaScenesSchema } from "../../shared/story-media";
-import { executeWorkflowInput, isMarkdownRecall, type WorkflowRun } from "../../shared/workflow";
+import { mediaScenesSchema } from "../../domain/workflow/story-media";
+import { executeWorkflowInput, isMarkdownRecall, type WorkflowRun } from "../../domain/workflow/workflow";
 import { checkedImage, readWorkspaceJson, resolveFile } from "./files";
 
 const draftPath = "drafts/long.markup.md";

@@ -5,7 +5,7 @@ import {
   isReadOnlyWorkflowAction,
   workflowAction,
   type WorkflowAction,
-} from "../../shared/workflow";
+} from "../../domain/workflow/workflow";
 
 /** Same-origin bridge to the single workflow backend; no second SDK runtime or credential store. */
 export async function proxyWorkflow(

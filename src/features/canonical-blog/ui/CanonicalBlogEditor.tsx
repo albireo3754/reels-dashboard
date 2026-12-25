@@ -1,20 +1,20 @@
-import type { ComponentEdit } from "../../../shared/blog-component-controls";
+import type { ComponentEdit } from "../../../domain/blog/blog-component-controls";
 import { StickerPlanner } from "./StickerPlanner";
 import { PhotoPicker } from "./PhotoPicker";
 import { PreviewImage } from "../../../shared/ui/PreviewImage";
-import { evidenceImageUrl, type PhotoInsert } from "../../../shared/blog-evidence";
-import { movedGap, stickerHtml, stickerKey, type StickerPlacement } from "../../../shared/blog-stickers";
-import {applyFinding,findingApplicability,findingTarget,replaceInlineText} from "../../../shared/review-applicability";
+import { evidenceImageUrl, type PhotoInsert } from "../../../domain/blog/blog-evidence";
+import { movedGap, stickerHtml, stickerKey, type StickerPlacement } from "../../../domain/blog/blog-stickers";
+import {applyFinding,findingApplicability,findingTarget,replaceInlineText} from "../../../domain/blog/review-applicability";
 import {UserAnnotations,type AnnotationTarget} from "./UserAnnotations";
 import {BlogChat,type ChatAttachment} from "./BlogChat";
-import {CHAT_LIMITS,type BlogChatRewrite} from "../../../shared/blog-chat";
+import {CHAT_LIMITS,type BlogChatRewrite} from "../../../domain/blog/blog-chat";
 import { FormattingToolbar, type SelectionFormat } from "./FormattingToolbar";
 import { CanonicalSdkReview } from "./CanonicalSdkReview";
 import { BlogPublishDialog } from "./BlogPublishDialog";
-import type { BlogPublishChoice, BlogPublishLaunch } from "../../../shared/blog-publication";
+import type { BlogPublishChoice, BlogPublishLaunch } from "../../../domain/blog/blog-publication";
 import { useEffect, useMemo, useRef, useState } from "react";
-import {planInlineProposals,proposalSignature,type InlineProposal} from "../../../shared/inline-review";
-import {safeRuns} from "../../../shared/blog-markup-edit";
+import {planInlineProposals,proposalSignature,type InlineProposal} from "../../../domain/blog/inline-review";
+import {safeRuns} from "../../../domain/blog/blog-markup-edit";
 import {createAutosave,type AutosaveState} from "../model/autosave";
 import {hasBodyMark,proposalChip,proposalSummary} from "../model/proposal-view";
 import {
@@ -25,7 +25,7 @@ import {
   type CanonicalDocument,
   type CanonicalFinding,
   type InlineRun,
-} from "../../../shared/canonical-blog";
+} from "../../../domain/blog/canonical-blog";
 import { Menu, Popover, type MenuEntry } from "../../../shared/ui/Popover";
 import { CloseIcon, Dot, Segmented } from "../../../shared/ui/primitives";
 import { errorMessage } from "../../../shared/lib/errors";

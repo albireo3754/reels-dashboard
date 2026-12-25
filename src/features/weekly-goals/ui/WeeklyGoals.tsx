@@ -1,9 +1,9 @@
 import { WeeklyChannelCard, GoalMeter } from "../../../../packages/briefing/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Project } from "../../../domain/content/project";
-import type { Planning, PlanningBridge } from "../../../shared/planning";
-import { addDays, weekStart, weekStartsOnOf, weekdayLabels } from "../../../shared/planning";
-import { finishedBlogRuns, goalChannels, goalChannelLabels, goalPhaseLabels, weeklyGoalsView, type ChannelQueue, type ChannelWeek, type GoalChannel, type GoalPhase, type WeeklyTargets } from "../../../shared/weekly-goals";
+import type { Planning, PlanningBridge } from "../../../domain/planning/planning";
+import { addDays, weekStart, weekStartsOnOf, weekdayLabels } from "../../../domain/planning/planning";
+import { finishedBlogRuns, goalChannels, goalChannelLabels, goalPhaseLabels, weeklyGoalsView, type ChannelQueue, type ChannelWeek, type GoalChannel, type GoalPhase, type WeeklyTargets } from "../../../domain/planning/weekly-goals";
 import { errorMessage } from "../../../shared/lib/errors";
 import { workflowCall } from "../../../shared/workflow-client";
 import { Badge, Button, Notice, Section, SectionHeader } from "../../../shared/ui/primitives";

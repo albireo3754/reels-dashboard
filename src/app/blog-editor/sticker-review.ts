@@ -2,9 +2,9 @@ import {createHash} from "node:crypto";
 import {mkdir,readFile,writeFile,realpath} from "node:fs/promises";
 import path from "node:path";
 import {z} from "zod";
-import {parse,serialize} from "../../shared/blog-markup";
+import {parse,serialize} from "../../domain/blog/blog-markup";
 import {fingerprint} from "../../shared/blog-markup-source";
-import {replaceStickers,stickerPlan,stickerAnchors,STICKER_PRESETS} from "../../shared/blog-stickers";
+import {replaceStickers,stickerPlan,stickerAnchors,STICKER_PRESETS} from "../../domain/blog/blog-stickers";
 import {MarkupStore} from "./markup-store";
 import type {EditorConfig} from "./store";
 

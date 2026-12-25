@@ -1,1 +1,1 @@
-export * from '../../../shared/blog-references';
+export * from '../../../domain/blog/blog-references';

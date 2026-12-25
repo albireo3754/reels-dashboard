@@ -2,7 +2,7 @@ import { errorMessage } from "../shared/lib/errors";
 import { readJsonFile } from "../shared/node/fs";
 import { ExecutionLogs } from "../shared/node/execution-logs";
 import { loggedSpawn, loggedExecFile } from "../shared/node/logged-process";
-import { upsertExportedProject } from "../shared/production-project";
+import { upsertExportedProject } from "../domain/content/production-project";
 import { type ChildProcess } from "node:child_process";
 import {
   mkdir,
@@ -24,8 +24,8 @@ import {
   type CardAsset,
   type CardJob,
   type CardNewsBridge,
-} from "../shared/card-news";
-import { timeline, musicError, videoError } from "../shared/card-news-model";
+} from "../domain/editing/card-news";
+import { timeline, musicError, videoError } from "../domain/editing/card-news-model";
 import type { LocalStore } from "../backend/storage/local-store";
 import type { Dashboard } from "../domain/content/project";
 

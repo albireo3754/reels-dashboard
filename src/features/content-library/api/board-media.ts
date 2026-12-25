@@ -11,7 +11,7 @@ import {
   mediaKind,
   type ContentMediaOpenOptions,
   type OpenedContentMedia,
-} from "../../../shared/content-media";
+} from "../../../domain/editing/content-media";
 import { ContentLibrary } from "./library";
 import { parseRange } from "../../../shared/lib/http-range";
 import {

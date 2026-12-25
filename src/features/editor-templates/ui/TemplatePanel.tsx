@@ -1,4 +1,4 @@
-import type { EditSettings } from "../../../shared/editor";
+import type { EditSettings } from "../../../domain/editing/editor";
 import {
   applyEditorPreset,
   editorPresets,

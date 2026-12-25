@@ -13,7 +13,7 @@ import {
   clipUploadInput,
   type ClipUploadBridge,
   type ClipUploadResult,
-} from "../../../shared/clip-upload";
+} from "../../../domain/publishing/clip-upload";
 import { sha256File } from "../../../shared/node/hash";
 import type { ContentLibrary } from "../index";
 import { copyVerifiedFile } from "../../../shared/node/copy-verified-file";

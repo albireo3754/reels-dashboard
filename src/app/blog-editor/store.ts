@@ -1,7 +1,7 @@
 import { sha256Hex } from "../../shared/node/hash";
 import { isMissing } from "../../shared/node/fs";
-import { EDITOR_FRAME_CSS } from "./frame-theme";
-import { PAGE_CSS } from "../../shared/blog-page";
+import { EDITOR_FRAME_CSS } from "../../domain/blog/frame-theme";
+import { PAGE_CSS } from "../../domain/blog/blog-page";
 import {
   readFile,
   stat,
@@ -22,7 +22,7 @@ import {
   type CanonicalDocument,
   type CanonicalFinding,
   type CanonicalReview,
-} from "../../shared/canonical-blog";
+} from "../../domain/blog/canonical-blog";
 export interface EditorConfig {
   projectId?: string;
   format?: "markup";

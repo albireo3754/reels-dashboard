@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
-import { EVIDENCE_ID, type EvidenceImage, type EvidenceLibrary } from "../../shared/blog-evidence";
+import { EVIDENCE_ID, type EvidenceImage, type EvidenceLibrary } from "../../domain/blog/blog-evidence";
 import { sha256Hex } from "../../shared/node/hash";
 
 const text = z.array(z.string()).catch([]);

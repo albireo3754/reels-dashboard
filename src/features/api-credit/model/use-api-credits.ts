@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { ApiCredit, ApiCreditBridge, ApiCreditObservation } from "../../../shared/api-credit";
+import type { ApiCredit, ApiCreditBridge, ApiCreditObservation } from "../../../domain/credit/api-credit";
 
 /** The shared credit list, refreshed every 30 s and right after a balance is entered. */
 export function useApiCredits(bridge?: ApiCreditBridge) {

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Project } from "../../src/domain/content/project";
-import type { ProjectProgress } from "../../src/shared/project-progress";
+import type { ProjectProgress } from "../../src/domain/content/project-progress";
 import { agoLabel, selectNowMaking } from "../../src/features/content-board/model/now-making";
 
 const now = new Date("2026-11-30T12:00:00+09:00");

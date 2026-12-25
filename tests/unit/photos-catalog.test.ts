@@ -17,7 +17,7 @@ import {
   recordPhotosDay,
   setPhotosReview,
   type PhotosCatalog,
-} from "../../src/shared/photos-catalog";
+} from "../../src/domain/photos/photos-catalog";
 
 const at = (iso: string) => new Date(iso);
 const group = (id: string, ids: string[], localDate = "2026-11-01") => ({
@@ -432,7 +432,7 @@ test("MCP reads and writes the same saved catalog the desktop library uses", asy
   const { createAgentDispatch } = await import(
     "../../src/features/agent-tools"
   );
-  const { AgentSession } = await import("../../src/entities/agent-session");
+  const { AgentSession } = await import("../../src/domain/editing/agent-session");
   const dispatch = createAgentDispatch({
     session: new AgentSession(),
     editor: {},

@@ -3,14 +3,14 @@ import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { privateSqliteFile, sqlite } from "./sqlite";
 import type { Dashboard } from "../../domain/content/project";
-import { knownProjectKeys, validateDashboard } from "../../shared/data";
-import type { Publication } from "../../shared/publications";
+import { knownProjectKeys, validateDashboard } from "../../domain/content/data";
+import type { Publication } from "../../domain/content/publications";
 import {
   outputChannels,
   type OutputChannel,
   type RunFacts,
   type RunRecord,
-} from "../../shared/project-progress";
+} from "../../domain/content/project-progress";
 import { applySchema, STORE_FILE } from "./schema";
 
 /** Where the unified store lives for an app profile folder (the folder that held dashboard.json). */

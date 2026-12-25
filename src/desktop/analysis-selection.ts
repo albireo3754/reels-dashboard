@@ -4,8 +4,8 @@ import { readFile, mkdir, unlink, writeFile } from "node:fs/promises";
 import { sha256File, sha256Hex } from "../shared/node/hash";
 import { readJsonFile } from "../shared/node/fs";
 import { LocalStore } from "../backend/storage/local-store";
-import { selectionQuery, selectionExecute, selectionUpdate, type SelectionDocument } from "../shared/analysis-selection";
-import type { AnalysisView } from "../shared/media-analysis";
+import { selectionQuery, selectionExecute, selectionUpdate, type SelectionDocument } from "../domain/analysis/analysis-selection";
+import type { AnalysisView } from "../domain/analysis/media-analysis";
 /** Selection is explicit, deterministic and independent of model analysis. */
 export class AnalysisSelection {
   constructor(private store: LocalStore, private analysis: { search(value: unknown): Promise<AnalysisView> }, private ffmpeg?: string) {}

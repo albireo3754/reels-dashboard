@@ -5,13 +5,13 @@ import type {
   ContentDocumentText,
   ContentMediaItem,
   ContentMediaPage,
-} from "../../../shared/content-media";
-import { mediaKind, resourceLabels } from "../../../shared/content-media";
+} from "../../../domain/editing/content-media";
+import { mediaKind, resourceLabels } from "../../../domain/editing/content-media";
 import { PreviewImage } from "../../../shared/ui/PreviewImage";
-import type { EditRef } from "../../../shared/production-project";
-import { projectState, projectStateLabels } from "../../../shared/project-state";
-import { currentRunProgress, waitsForRecall, type ProjectProgress } from "../../../shared/project-progress";
-import type { SlowmoResult } from "../../../shared/slowmo";
+import type { EditRef } from "../../../domain/content/production-project";
+import { projectState, projectStateLabels } from "../../../domain/content/project-state";
+import { currentRunProgress, waitsForRecall, type ProjectProgress } from "../../../domain/content/project-progress";
+import type { SlowmoResult } from "../../../domain/editing/slowmo";
 import {
   openingVideoStatus,
   playbackCopyStatus,
@@ -705,7 +705,7 @@ function GifMaker({
   const [state, setState] = useState<
     | { kind: "idle" }
     | { kind: "busy" }
-    | { kind: "done"; result: import("../../../shared/gif-convert").GifConvertResult }
+    | { kind: "done"; result: import("../../../domain/editing/gif-convert").GifConvertResult }
     | { kind: "error"; message: string }
   >({ kind: "idle" });
   const make = async () => {

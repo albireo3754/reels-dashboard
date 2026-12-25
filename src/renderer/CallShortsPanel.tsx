@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { callNotesPrefix, type CallNoteRecording, type CallNotesTranscription, type RecentCallNotesBridge } from "../shared/call-shorts";
+import { callNotesPrefix, type CallNoteRecording, type CallNotesTranscription, type RecentCallNotesBridge } from "../domain/transcription/call-shorts";
 import "./call-shorts-notes.css";
 
 const displayDate = new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul" });

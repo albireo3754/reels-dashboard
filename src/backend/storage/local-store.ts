@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { errorMessage } from "../../shared/lib/errors";
 import { readJsonFile, writeJsonAtomic } from "../../shared/node/fs";
 import { emptyDashboard, type Dashboard } from "../../domain/content/project";
-import { validateDashboard } from "../../shared/data";
+import { validateDashboard } from "../../domain/content/data";
 import {
   acquireDashboardWriteLock,
   hasStore,

@@ -2,7 +2,7 @@ import type {
   TerminalBackendId,
   TerminalBackendState,
   WorkTerminal,
-} from "../../../shared/workbench";
+} from "../../../domain/workbench/workbench";
 
 /** The host rejects a backend change while any session is running or detached. */
 export function backendLocked(sessions: readonly WorkTerminal[]): boolean {

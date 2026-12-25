@@ -8,7 +8,7 @@ import {
   warehouseOptions,
 } from "./warehouse";
 import { type ToolName } from "../../features/agent-tools";
-import type { RenderJob } from "../../shared/editor";
+import type { RenderJob } from "../../domain/editing/editor";
 import { version } from "../../../package.json";
 import { agentGuide, agentTopics } from "./agent-guide";
 import {

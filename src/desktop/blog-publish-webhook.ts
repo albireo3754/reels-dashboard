@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { parsePostUrl } from "../shared/blog-restore";
+import { parsePostUrl } from "../domain/blog/blog-restore";
 import { readJsonFile } from "../shared/node/fs";
 import type { LocalStore } from "../backend/storage/local-store";
 

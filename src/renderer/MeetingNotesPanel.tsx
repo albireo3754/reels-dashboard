@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { featureCredit, type ApiCredit } from "../shared/api-credit";
-import type { MeetingNotesBridge, MeetingResult } from "../shared/meeting-notes";
+import { featureCredit, type ApiCredit } from "../domain/credit/api-credit";
+import type { MeetingNotesBridge, MeetingResult } from "../domain/transcription/meeting-notes";
 import "./meeting-notes.css";
 
 const labels = { openai: "OpenAI", claude: "Claude", "codex-session": "Codex 세션" };

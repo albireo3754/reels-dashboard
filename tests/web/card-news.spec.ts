@@ -79,8 +79,8 @@ test("template contract rejects custom styles and removes editing escape hatches
     page.getByRole("img", { name: "1번 카드 미리보기", exact: true }),
   ).toBeVisible();
   const result = await page.evaluate(async () => {
-    const contract = "/src/shared/card-news.ts";
-    const model = "/src/shared/card-news-model.ts";
+    const contract = "/src/domain/editing/card-news.ts";
+    const model = "/src/domain/editing/card-news-model.ts";
     const { cardPlanSchema, templateContent } = await import(contract);
     const { newCardPlan } = await import(model);
     const plan = newCardPlan();

@@ -6,7 +6,7 @@ import { copyFile, mkdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type { LocalStore } from "../backend/storage/local-store";
-import type { BlogResult } from "../shared/blog";
+import type { BlogResult } from "../domain/blog/blog";
 import {
   blogExtractInput,
   checkCapture,
@@ -21,7 +21,7 @@ import {
   type BlogExtractResult,
   type MobileCheck,
   type PageCapture,
-} from "../shared/blog-restore";
+} from "../domain/blog/blog-restore";
 import { extractPost, loadImages, measureRestore, pageScript } from "./blog-extract-page";
 
 const VIEWPORT = { width: 1280, height: 1000 };

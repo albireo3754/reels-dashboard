@@ -2,10 +2,10 @@ import {captureMarkupReview} from "./markup-review-capture";
 import {clipboard,dialog,type BrowserWindow,type WebContents,type WebFrameMain} from "electron";
 import {startCanonicalEditor} from "../app/blog-editor/server";
 import type {EditorConfig} from "../app/blog-editor/store";
-import type {CanonicalEditorTab} from "../shared/blog";
+import type {CanonicalEditorTab} from "../domain/blog/blog";
 import {readBlogProjects,scanBlogProjects} from "./blog-projects";
 import {createBlogPublisher} from "./blog-publisher";
-import type {BlogPublishCliInput,BlogPublishLaunch,BlogPublishRequest} from "../shared/blog-publication";
+import type {BlogPublishCliInput,BlogPublishLaunch,BlogPublishRequest} from "../domain/blog/blog-publication";
 
 /** The one external page an embedded editor may open (the sticker help link). */
 export const CANONICAL_EDITOR_HELP_URL="https://help.naver.com/service/5593/contents/15529?lang=ko";

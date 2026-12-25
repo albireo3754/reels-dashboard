@@ -2,7 +2,7 @@ import { sha256Hex } from '../shared/node/hash';
 import { lstat, mkdir, open, readFile, realpath, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { blogDraft, type BlogDraft } from '../shared/blog';
+import { blogDraft, type BlogDraft } from '../domain/blog/blog';
 import { ContentLibrary } from '../features/content-library';
 import { LocalStore } from '../backend/storage/local-store';
 const hash = sha256Hex;

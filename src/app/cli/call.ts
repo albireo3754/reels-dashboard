@@ -4,7 +4,7 @@ import {
   toolDefinitions,
   type ToolName,
 } from "../../features/agent-tools";
-import type { RenderJob } from "../../shared/editor";
+import type { RenderJob } from "../../domain/editing/editor";
 import { callAgent } from "../../shared/lib/agent-socket";
 import { guidance, idGuidance, stateRead } from "./call-guidance";
 import { requireTool, toolHelp } from "./call-tools";

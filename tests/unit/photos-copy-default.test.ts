@@ -12,7 +12,7 @@ import {
   type AgentPorts,
 } from "../../src/features/agent-tools";
 import { validateRequest } from "../../src/desktop/native";
-import { AgentSession } from "../../src/entities/agent-session";
+import { AgentSession } from "../../src/domain/editing/agent-session";
 
 const readOnlyPhotosMethods = new Set([
   "status",

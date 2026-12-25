@@ -4,12 +4,12 @@ import { DOMParser } from "@xmldom/xmldom";
 import { parse as parseHtml } from "node-html-parser";
 import { z } from "zod";
 import type { ContentLibrary } from "../features/content-library";
-import { parse as parseManuscript } from "../shared/blog-markup";
-import { parsePostUrl } from "../shared/blog-restore";
+import { parse as parseManuscript } from "../domain/blog/blog-markup";
+import { parsePostUrl } from "../domain/blog/blog-restore";
 import { readJsonFile } from "../shared/node/fs";
 import type { LocalStore } from "../backend/storage/local-store";
-import { seoulDate } from "../shared/planning";
-import { publicationOn } from "../shared/publications";
+import { seoulDate } from "../domain/planning/planning";
+import { publicationOn } from "../domain/content/publications";
 import type { BlogPost } from "./blog-publish-webhook";
 import { linkedManuscripts } from "./blog-projects";
 

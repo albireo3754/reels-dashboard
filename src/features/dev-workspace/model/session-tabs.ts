@@ -3,7 +3,7 @@ import type {
   AgentProviderOption,
   TerminalKind,
   WorkTerminal,
-} from "../../../shared/workbench";
+} from "../../../domain/workbench/workbench";
 
 /** Roving tab focus: arrows wrap around, Home and End jump. Other keys return undefined. */
 export function tabKeyTarget(

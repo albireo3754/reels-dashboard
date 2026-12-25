@@ -4,10 +4,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { Project } from "../../src/domain/content/project";
-import { publicationsSchema } from "../../src/shared/publications";
-import { setPublicationSchema } from "../../src/shared/local-resources";
-import { emptyPlanning } from "../../src/shared/planning";
-import { weekGoals, bookingQueue } from "../../src/shared/weekly-goals";
+import { publicationsSchema } from "../../src/domain/content/publications";
+import { setPublicationSchema } from "../../src/domain/content/local-resources";
+import { emptyPlanning } from "../../src/domain/planning/planning";
+import { weekGoals, bookingQueue } from "../../src/domain/planning/weekly-goals";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import { ContentLibrary } from "../../src/features/content-library";
 

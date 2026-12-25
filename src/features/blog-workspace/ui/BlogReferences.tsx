@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { BlogBridge, BlogResult } from "../../../shared/blog";
+import type { BlogBridge, BlogResult } from "../../../domain/blog/blog";
 import {
   blockKind,
   blockLink,

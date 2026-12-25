@@ -6,7 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
   autopilotConfigFileSchema, autopilotConfigSchema, autopilotStateSchema, defaultAutopilotConfig, emptyAutopilotState,
   type AutopilotConfig, type AutopilotState,
-} from "../autopilot";
+} from "../../domain/autopilot/autopilot";
 import { isMissing, readJsonFile, writeFileAtomic, writeJsonAtomic } from "../node/fs";
 
 export const processAlive = (pid: number) => {

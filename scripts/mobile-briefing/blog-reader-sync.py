@@ -77,7 +77,7 @@ def motion(file):
     return 'data:image/webp;base64,'+base64.b64encode(out.getvalue()).decode()
 
 def publication(path, root, node):
-    """Every manuscript becomes the page the desktop app shows; see src/shared/blog-page.ts."""
+    """Every manuscript becomes the page the desktop app shows; see src/domain/blog/blog-page.ts."""
     draft = path.name == 'long.markup.md'
     text, files = draft_markup(path, root) if draft else (path.read_text(), None)
     renderer = Path(__file__).with_name('blog-preview.cjs')

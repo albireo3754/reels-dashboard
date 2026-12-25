@@ -3,7 +3,7 @@ import { createServer } from "node:http";
 import { realpath } from "node:fs/promises";
 import path from "node:path";
 import { startWorkflowServer } from "../../src/app/workflow/server";
-import { STALE_WORKFLOW_SERVER_MESSAGE, WORKFLOW_PROTOCOL_VERSION } from "../../src/shared/workflow";
+import { STALE_WORKFLOW_SERVER_MESSAGE, WORKFLOW_PROTOCOL_VERSION } from "../../src/domain/workflow/workflow";
 import { launchApp, makeProfile, closeApp, cleanProfile } from "./helpers";
 
 // Without REELS_WORKFLOW_URL the helpers give the app port 0 and a per-profile data

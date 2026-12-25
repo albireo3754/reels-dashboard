@@ -11,7 +11,7 @@ import {
   openCutTemplates,
   type OpenCutRecipe,
 } from "../../features/opencut-template";
-import { contentInputSchema } from "../../shared/local-resources";
+import { contentInputSchema } from "../../domain/content/local-resources";
 import { LocalStore } from "../../backend/storage/local-store";
 import { callAgent } from "../../shared/lib/agent-socket";
 

@@ -9,7 +9,7 @@ import {
   analysisFields,
   type AnalysisFields,
   type AnalysisSample,
-} from "../shared/media-analysis";
+} from "../domain/analysis/media-analysis";
 import {
   ANALYSIS_RETRY_DELAYS_MS,
   AnalysisRetryError,

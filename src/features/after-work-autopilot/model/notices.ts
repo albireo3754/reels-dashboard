@@ -1,1 +1,1 @@
-export { blockedNotice, statusLine } from "../../../shared/autopilot-notices";
+export { blockedNotice, statusLine } from "../../../domain/autopilot/autopilot-notices";

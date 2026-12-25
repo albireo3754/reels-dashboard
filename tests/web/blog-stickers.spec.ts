@@ -4,8 +4,8 @@ import path from "node:path";
 import os from "node:os";
 import { markupFixture } from "../fixtures/markup-editor";
 import { startCanonicalEditor } from "../../src/app/blog-editor/server";
-import { parse } from "../../src/shared/blog-markup";
-import { stickerPlan, stickerKey } from "../../src/shared/blog-stickers";
+import { parse } from "../../src/domain/blog/blog-markup";
+import { stickerPlan, stickerKey } from "../../src/domain/blog/blog-stickers";
 import { chooseEditorMenu } from "./canonical-editor-helpers";
 
 test("place, move, save and reopen native sticker slots alongside unsaved prose at desktop and mobile widths",async({page,context},info)=>{

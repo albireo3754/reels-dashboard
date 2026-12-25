@@ -2,13 +2,13 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { closeSync, openSync } from "node:fs";
 import type { Project } from "../../domain/content/project";
-import type { RunOutput } from "../../shared/autopilot";
+import type { RunOutput } from "../../domain/autopilot/autopilot";
 import { errorMessage } from "../../shared/lib/errors";
 import { AutopilotStore, processAlive, processStartTime } from "../../shared/lib/autopilot-store";
 import { defaultSecurityRunner, type FetchLike, type SecurityRunner } from "../../shared/lib/linear-source";
 import { PlanningStore } from "../../shared/lib/planning-store";
 import { LocalStore } from "../../backend/storage/local-store";
-import type { Planning } from "../../shared/planning";
+import type { Planning } from "../../domain/planning/planning";
 import { CliError, type ErrorDetails } from "./outcome";
 
 export interface AutopilotContext {

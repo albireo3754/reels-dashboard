@@ -2,9 +2,9 @@ import {
   admission, buildQueue, buildReviewInbox, freshnessOf, inFlight, maxAutoSlots, pickToday,
   planManual, reclaim, renderToday, runnerAlive, selectCandidates,
   type AutopilotState, type Queue, type QueueItem, type Reservation,
-} from "../../shared/autopilot";
+} from "../../domain/autopilot/autopilot";
 import { errorMessage } from "../../shared/lib/errors";
-import { seoulDate } from "../../shared/planning";
+import { seoulDate } from "../../domain/planning/planning";
 import { CliError } from "./outcome";
 import { startExecutor } from "./autopilot-execute";
 import {

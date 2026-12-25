@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { projectWorkPrompt } from "../../src/shared/workbench";
+import { projectWorkPrompt } from "../../src/domain/workbench/workbench";
 import { terminalCommand } from "../../src/desktop/workbench";
 
 test("project terminal carries exact identity and content request as one quoted argument", () => {

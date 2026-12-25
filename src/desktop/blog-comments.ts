@@ -11,7 +11,7 @@ import {
   type BlogCommentDeleteInput,
   type BlogCommentListInput,
   type BlogCommentUpdateInput,
-} from "../shared/blog-comments";
+} from "../domain/blog/blog-comments";
 
 const file = z.strictObject({ version: z.literal(1), comments: z.array(blogComment).max(10_000) });
 

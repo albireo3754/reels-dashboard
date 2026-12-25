@@ -14,7 +14,7 @@ import {
   type EditsNativePort,
   type EditsToolName,
   type EditsNativeOperation,
-} from "../../../shared/edits";
+} from "../../../domain/publishing/edits";
 import {
   readEditsProject,
   readEditsMedia,

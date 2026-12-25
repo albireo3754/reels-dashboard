@@ -1,5 +1,5 @@
 import type { Dashboard } from "../domain/content/project";
-import { toSnapshot } from "../shared/data";
+import { toSnapshot } from "../domain/content/data";
 export async function syncSnapshot(
   dashboard: Dashboard,
   endpoint: unknown,

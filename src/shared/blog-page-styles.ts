@@ -1,7 +1,7 @@
 import {readFile,realpath} from 'node:fs/promises';
 import path from 'node:path';
-import {parse} from './blog-markup';
-import {DEFAULT_LAYOUT_CSS} from './blog-page';
+import {parse} from '../domain/blog/blog-markup';
+import {DEFAULT_LAYOUT_CSS} from '../domain/blog/blog-page';
 import {profileLayout} from './blog-layout';
 import {isMissing} from './node/fs';
 

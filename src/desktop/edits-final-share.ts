@@ -4,8 +4,8 @@ import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { z } from "zod";
 import type { Project } from "../domain/content/project";
-import { canShareInstagramFromEdits, isEditsCaption, type EditsShareBlock, type EditsShareResult } from "../shared/edits-final-share";
-import type { EditsNativePort } from "../shared/edits";
+import { canShareInstagramFromEdits, isEditsCaption, type EditsShareBlock, type EditsShareResult } from "../domain/publishing/edits-final-share";
+import type { EditsNativePort } from "../domain/publishing/edits";
 import { sha256Hex } from "../shared/node/hash";
 import { readJsonFile } from "../shared/node/fs";
 

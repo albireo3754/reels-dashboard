@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm, symlink, realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { parseRouteMap, routeBounds } from "../../src/shared/route-map";
+import { parseRouteMap, routeBounds } from "../../src/domain/photos/route-map";
 import { demoRouteMap } from "../../src/shared/route-map-demo";
 import { RouteLibrary } from "../../src/desktop/route-library";
 import { LocalStore } from "../../src/backend/storage/local-store";

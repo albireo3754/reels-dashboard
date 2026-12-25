@@ -1,12 +1,12 @@
 import { recallAppendInput } from "./markdown-recall";
-import { definitionLocationInput } from "../../shared/workflow-definition";
+import { definitionLocationInput } from "../../domain/workflow/workflow-definition";
 import { mcpResult, mcpError } from "../../shared/mcp-result";
 import { inputFormTools } from "../../shared/input-form-tools";
-import { openFollowupsInput } from "../../shared/followups";
+import { openFollowupsInput } from "../../domain/workflow/followups";
 import {
   saveExperienceInput,
   experienceMediaInput,
-} from "../../shared/experience";
+} from "../../domain/workflow/experience";
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
@@ -17,7 +17,7 @@ import {
   sdkJobIdInput,
   isReadOnlyWorkflowAction,
   type WorkflowAction,
-} from "../../shared/workflow";
+} from "../../domain/workflow/workflow";
 
 export type WorkflowCall = (action: WorkflowAction, input: unknown) => Promise<unknown>;
 

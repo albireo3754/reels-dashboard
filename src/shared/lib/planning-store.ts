@@ -1,8 +1,8 @@
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
-import { emptyPlanning, planningSchema, planningUpdateSchema, type PlanningBridge } from "../planning";
+import { emptyPlanning, planningSchema, planningUpdateSchema, type PlanningBridge } from "../../domain/planning/planning";
 import { readJsonFile, writeJsonAtomic } from "../node/fs";
-import { targetFields } from "../weekly-goals";
+import { targetFields } from "../../domain/planning/weekly-goals";
 
 /** Private provider snapshots, not another calendar or issue database. No credentials. */
 export class PlanningStore implements PlanningBridge {

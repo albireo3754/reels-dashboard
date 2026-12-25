@@ -17,7 +17,7 @@ import {
   type WorkbenchEvent,
   type StartTerminal,
   type WorkbenchState,
-} from "../shared/workbench";
+} from "../domain/workbench/workbench";
 import {
   createHerdrClient,
   herdrLabel,

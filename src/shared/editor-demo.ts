@@ -4,9 +4,9 @@ import {
   type EditorBridge,
   type EditorProject,
   type RenderJob,
-} from "./editor";
+} from "../domain/editing/editor";
 
-import { validateEditSettings } from "./editor-model";
+import { validateEditSettings } from "../domain/editing/editor-model";
 
 // Generated from a solid-colour FFmpeg source; never a personal library asset.
 export const demoVideo =

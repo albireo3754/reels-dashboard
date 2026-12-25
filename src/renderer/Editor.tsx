@@ -15,8 +15,8 @@ import type {
   EditorProject,
   EditorSummary,
   RenderJob,
-} from "../shared/editor";
-import { followCoverDefaults } from "../shared/editor";
+} from "../domain/editing/editor";
+import { followCoverDefaults } from "../domain/editing/editor";
 import "./editor.css";
 import { TemplatePanel } from "../features/editor-templates";
 import { CaptionFileTools } from "../features/subtitle-files";
@@ -24,7 +24,7 @@ import {
   resetCoverAdjust,
   resetCoverCrop,
   selectCoverTemplate,
-} from "../shared/editor-model";
+} from "../domain/editing/editor-model";
 import {
   Button,
   ChevronDownIcon,

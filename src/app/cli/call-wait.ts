@@ -1,6 +1,6 @@
 // Follow a render job to a terminal state for `reels call --wait` / `start-render --wait`.
 import { setTimeout as delay } from "node:timers/promises";
-import type { RenderJob } from "../../shared/editor";
+import type { RenderJob } from "../../domain/editing/editor";
 import { callAgent } from "../../shared/lib/agent-socket";
 import type { CallScope } from "./call";
 import { guidance } from "./call-guidance";

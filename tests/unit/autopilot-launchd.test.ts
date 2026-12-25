@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { defaultAutopilotConfig } from "../../src/shared/autopilot";
+import { defaultAutopilotConfig } from "../../src/domain/autopilot/autopilot";
 
 // The trigger decides when autopilot work may start: one LaunchAgent for work inside the hours,
 // one that only refreshes around the clock. These checks read the templates as text, without launchd.

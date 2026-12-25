@@ -3,7 +3,7 @@ import path from "node:path";
 import {
   buildQueue, findItem, inFlight, interpretRun, maxAutoSlots,
   type AutopilotConfig, type AutopilotState, type QueueItem, type Reservation, type RunOutput,
-} from "../../shared/autopilot";
+} from "../../domain/autopilot/autopilot";
 import { errorMessage } from "../../shared/lib/errors";
 import type { AutopilotStore } from "../../shared/lib/autopilot-store";
 import { CliError } from "./outcome";

@@ -2,7 +2,7 @@ import type {
   InstagramInsightsState,
   InstagramPost,
   InstagramSnapshot,
-} from "../../src/shared/instagram-insights";
+} from "../../src/domain/insights/instagram-insights";
 export const snapshotId = "11111111-1111-4111-8111-111111111111";
 export function fixturePost(
   id: string,

@@ -1,4 +1,4 @@
-import { openFormInput } from "../../shared/input-forms";
+import { openFormInput } from "../../domain/workflow/input-forms";
 import { callAgent } from "../../shared/lib/agent-socket";
 import os from "node:os";
 import { readJsonBody } from "../lib/http";
@@ -12,7 +12,7 @@ import {
   sdkJobIdInput,
   workflowAction,
   WORKFLOW_PROTOCOL_VERSION,
-} from "../../shared/workflow";
+} from "../../domain/workflow/workflow";
 import { configureObservation } from "../observability/configure";
 import { ProjectRegistry } from "./project-registry";
 

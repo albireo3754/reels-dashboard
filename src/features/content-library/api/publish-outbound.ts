@@ -8,7 +8,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
-import type { ICloudDeliveryInput } from "../../../shared/icloud-delivery";
+import type { ICloudDeliveryInput } from "../../../domain/publishing/icloud-delivery";
 import type { OutboundFile, ProjectOutbound } from "../../../domain/content/outbound";
 import { isMissing } from "../../../shared/node/fs";
 import { sha256File } from "../../../shared/node/hash";

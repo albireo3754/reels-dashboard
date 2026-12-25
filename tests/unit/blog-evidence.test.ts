@@ -8,8 +8,8 @@ import path from "node:path";
 import { markupFixture } from "../fixtures/markup-editor";
 import { EvidenceStore } from "../../src/app/blog-editor/evidence-store";
 import { MarkupStore } from "../../src/app/blog-editor/markup-store";
-import { defaultAlt, insertPhotos, searchEvidence, type EvidenceImage } from "../../src/shared/blog-evidence";
-import { parse, serialize } from "../../src/shared/blog-markup";
+import { defaultAlt, insertPhotos, searchEvidence, type EvidenceImage } from "../../src/domain/blog/blog-evidence";
+import { parse, serialize } from "../../src/domain/blog/blog-markup";
 import { readBlogProjects } from "../../src/desktop/blog-projects";
 import { writeBlogCards } from "../fixtures/blog-cards";
 

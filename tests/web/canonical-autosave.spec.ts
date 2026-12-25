@@ -5,7 +5,7 @@ import path from "node:path";
 import {markupFixture} from "../fixtures/markup-editor";
 import {startCanonicalEditor} from "../../src/app/blog-editor/server";
 import {chooseEditorMenu,closeEditorMenu,openEditorMenu} from "./canonical-editor-helpers";
-import {parse} from "../../src/shared/blog-markup";
+import {parse} from "../../src/domain/blog/blog-markup";
 import {bundleHashes} from "../../src/shared/blog-markup-source";
 
 async function open(page:Page,extra="",prepare?:(config:Awaited<ReturnType<typeof markupFixture>>)=>Promise<object>){

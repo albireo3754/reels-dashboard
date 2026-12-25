@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { localPathSchema } from "../../../shared/local-resources";
+import { localPathSchema } from "../../../domain/content/local-resources";
 import {
   foodFocusTemplate,
   letterboxShortsTemplate,

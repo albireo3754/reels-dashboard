@@ -1,6 +1,6 @@
 import { errorMessage } from "../../../shared/lib/errors";
 import { useEffect, useRef, useState } from "react";
-import type { CaptionCue } from "../../../shared/editor";
+import type { CaptionCue } from "../../../domain/editing/editor";
 import {
   MAX_SUBTITLE_BYTES,
   parseSubtitleFile,

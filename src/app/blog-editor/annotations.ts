@@ -2,9 +2,9 @@ import {recordContentEvent,snapshot} from '../../backend/storage/content-history
 import {readFile,writeFile,open,rename,unlink} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {parse} from '../../shared/blog-markup';
+import {parse} from '../../domain/blog/blog-markup';
 import {paragraphNodes} from '../../shared/blog-markup-source';
-import type {BlogAnnotation} from '../../shared/blog-annotations';
+import type {BlogAnnotation} from '../../domain/blog/blog-annotations';
 const entry=z.strictObject({id:z.string().uuid(),paragraphId:z.string().min(1).max(100),quote:z.string().min(1).max(4000),context:z.string().min(1).max(20000),note:z.string().max(4000),checked:z.boolean(),createdAt:z.string()});
 const action=z.discriminatedUnion('action',[
   z.strictObject({action:z.literal('add'),id:z.string().uuid(),paragraphId:z.string().min(1),quote:z.string().min(1).max(4000),context:z.string().min(1).max(20000),note:z.string().max(4000),checked:z.boolean()}),

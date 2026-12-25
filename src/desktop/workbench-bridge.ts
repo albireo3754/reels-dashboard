@@ -1,5 +1,5 @@
 import type { KeyAction } from "../shared/lib/keymap";
-import type { WorkbenchBridge } from "../shared/workbench";
+import type { WorkbenchBridge } from "../domain/workbench/workbench";
 
 /** The slice of Electron's ipcRenderer the bridge uses, so tests can pass a fake. */
 export interface WorkbenchIpc {

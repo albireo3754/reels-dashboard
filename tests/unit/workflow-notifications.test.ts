@@ -5,7 +5,7 @@ import {
   WorkflowTransitions,
   type WorkflowNotice,
 } from "../../src/desktop/workflow-notifications";
-import type { WorkflowRun, SdkJob } from "../../src/shared/workflow";
+import type { WorkflowRun, SdkJob } from "../../src/domain/workflow/workflow";
 
 const at = "2026-11-02T03:00:00.000Z";
 const run = (id: string, status: SdkJob["status"], createdAt = at) =>

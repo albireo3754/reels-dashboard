@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type {
   ContentMediaBridge,
   OpenedContentMedia,
-} from "../content-media";
+} from "../../domain/editing/content-media";
 
 const errorText = (e: unknown, fallback: string) =>
   e instanceof Error

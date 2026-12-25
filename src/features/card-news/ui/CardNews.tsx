@@ -9,7 +9,7 @@ import {
   type CardAsset,
   type CardJob,
   type CardNewsBridge,
-} from "../../../shared/card-news";
+} from "../../../domain/editing/card-news";
 import {
   newCardPlan,
   cardLayouts,
@@ -21,7 +21,7 @@ import {
   recommendedSeconds,
   musicError,
   videoError,
-} from "../../../shared/card-news-model";
+} from "../../../domain/editing/card-news-model";
 import { drawCard } from "./frame";
 import {
   Button,

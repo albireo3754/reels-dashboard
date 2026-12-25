@@ -1,7 +1,7 @@
 import { AgentCallError } from "../../shared/lib/agent-socket";
 import { parseDataUrl } from "../../shared/lib/data-url";
 import { errorMessage } from "../../shared/lib/errors";
-import { editsErrorDetails, type TreeDiagnostics } from "../../shared/edits";
+import { editsErrorDetails, type TreeDiagnostics } from "../../domain/publishing/edits";
 
 export type Retry =
   | "safe"

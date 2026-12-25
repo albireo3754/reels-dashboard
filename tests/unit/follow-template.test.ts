@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultEditSettings, followCoverDefaults } from "../../src/shared/editor";
-import { validateEditSettings } from "../../src/shared/editor-model";
+import { defaultEditSettings, followCoverDefaults } from "../../src/domain/editing/editor";
+import { validateEditSettings } from "../../src/domain/editing/editor-model";
 import { applyEditorPreset, editorPresets } from "../../src/features/editor-templates/model/presets";
-import { patchProject, settingsPatchSchema } from "../../src/entities/agent-session";
+import { patchProject, settingsPatchSchema } from "../../src/domain/editing/agent-session";
 
 test("follow card seeds only an empty message and needs no place for PNG output", () => {
   const initial = defaultEditSettings(10);

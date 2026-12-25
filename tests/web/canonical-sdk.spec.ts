@@ -1,4 +1,4 @@
-import {readInline} from "../../src/shared/canonical-blog";
+import {readInline} from "../../src/domain/blog/canonical-blog";
 import { test, expect } from "@playwright/test";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";

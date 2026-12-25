@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {buildSuggestPrompt,cleanSuggestions,inlineSuggestInput,inlineSuggestResult} from "../../src/shared/inline-suggest";
+import {buildSuggestPrompt,cleanSuggestions,inlineSuggestInput,inlineSuggestResult} from "../../src/domain/blog/inline-suggest";
 
 // Synthetic manuscript text only.
 const input=(over:Record<string,unknown>={})=>({

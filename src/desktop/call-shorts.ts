@@ -5,7 +5,7 @@ import { z } from "zod";
 import { loadConfig } from "../../pipelines/call-shorts/src/config";
 import { isProcessable } from "../../pipelines/call-shorts/src/watcher";
 import { notesErrorStatus, syncNotesRecordings } from "./notes-recordings-sync";
-import type { CallShortsSnapshot, NotesRecordingStatus } from "../shared/call-shorts";
+import type { CallShortsSnapshot, NotesRecordingStatus } from "../domain/transcription/call-shorts";
 
 const stateSchema = z.object({
   files: z.record(z.string(), z.object({

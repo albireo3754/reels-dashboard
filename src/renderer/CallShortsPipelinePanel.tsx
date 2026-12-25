@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { CallShortsPipelineBridge, CallShortsSnapshot, NotesRecordingStatus } from "../shared/call-shorts";
+import type { CallShortsPipelineBridge, CallShortsSnapshot, NotesRecordingStatus } from "../domain/transcription/call-shorts";
 
 import { CallShortsReferences } from "./CallShortsReferences";
 

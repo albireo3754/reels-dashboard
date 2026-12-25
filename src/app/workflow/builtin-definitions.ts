@@ -1,4 +1,4 @@
-import type { BuiltinDefinitionName } from "../../shared/workflow-definition";
+import type { BuiltinDefinitionName } from "../../domain/workflow/workflow-definition";
 
 /**
  * App-owned workflow definitions, selected with `builtinDefinition: "<name>"`.

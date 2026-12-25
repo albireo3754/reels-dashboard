@@ -20,11 +20,11 @@ import {
 } from "../../src/features/agent-tools";
 import { EditorService } from "../../src/features/reel-editing";
 import { validateRequest } from "../../src/desktop/native";
-import { AgentSession, patchProject } from "../../src/entities/agent-session";
+import { AgentSession, patchProject } from "../../src/domain/editing/agent-session";
 import {
   defaultEditSettings,
   type EditorProject,
-} from "../../src/shared/editor";
+} from "../../src/domain/editing/editor";
 import { AgentCallError, callAgent, startAgentSocket } from "../../src/shared/lib/agent-socket";
 import { agentRoot } from "../../src/shared/node/agent-root";
 

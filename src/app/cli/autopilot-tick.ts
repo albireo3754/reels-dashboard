@@ -2,11 +2,11 @@ import {
   afterOffWork, buildQueue, freshnessOf, inActiveHours, pickToday,
   planTick, reclaim, renderToday,
   type AutopilotConfig, type AutopilotState, type TickResult,
-} from "../../shared/autopilot";
+} from "../../domain/autopilot/autopilot";
 import type { Project } from "../../domain/content/project";
 import { errorMessage } from "../../shared/lib/errors";
-import type { Planning } from "../../shared/planning";
-import { seoulDate } from "../../shared/planning";
+import type { Planning } from "../../domain/planning/planning";
+import { seoulDate } from "../../domain/planning/planning";
 import { summary } from "./autopilot-commands";
 import { startExecutor } from "./autopilot-execute";
 import { linearRefreshHook, strictRecheck, type Recheck } from "./autopilot-linear";

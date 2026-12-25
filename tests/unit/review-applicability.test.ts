@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {applyFinding,findingApplicability,findingTarget,replaceInlineText} from "../../src/shared/review-applicability";
-import {plainText,readInline,type CanonicalFinding} from "../../src/shared/canonical-blog";
+import {applyFinding,findingApplicability,findingTarget,replaceInlineText} from "../../src/domain/blog/review-applicability";
+import {plainText,readInline,type CanonicalFinding} from "../../src/domain/blog/canonical-blog";
 const baseline='**Disclosure**\nMenu 10\n<span style="color:#85613f">Beer</span> 5';
 const color:CanonicalFinding={id:"c",observation:"color",sourceAtReview:baseline,proposal:{layer:"emphasis",op:"add",entry:{id:"P",phrase:"Menu",style:{color:"#85613f"}}}};
 test("unrelated styles and prefix insertions do not lock other proposals; edited target style does",()=>{

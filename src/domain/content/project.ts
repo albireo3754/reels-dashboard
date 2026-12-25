@@ -34,7 +34,7 @@ export interface LocalResource {
 }
 export interface Project {
   outbound?: import("./outbound").ProjectOutbound;
-  production?: import("../../shared/production-project").Production;
+  production?: import("./production-project").Production;
   id: string;
   /** Omitted means `content`. */
   kind?: ProjectKind;
@@ -50,10 +50,10 @@ export interface Project {
   localNotes?: string;
   dateBasis?: "capture" | "publication" | "record";
   /** Per-channel posting state. `stage` and `publicURL` stay the project-wide summary. */
-  publications?: import("../../shared/publications").Publication[];
+  publications?: import("./publications").Publication[];
   /** Drafts of what to make next from this footage: a proven hook crossed with this source. */
-  pitches?: import("../../shared/topic-pitch").TopicPitch[];
-  sourceBoard?: import("../../shared/source-board").SourceBoard;
+  pitches?: import("./topic-pitch").TopicPitch[];
+  sourceBoard?: import("./source-board").SourceBoard;
 }
 export interface Dashboard {
   schemaVersion: 1;

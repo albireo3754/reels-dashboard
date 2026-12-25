@@ -3,7 +3,7 @@ import type {
   AgentProvider,
   AgentProviderOption,
   WorkPhase,
-} from "../shared/workbench";
+} from "../domain/workbench/workbench";
 
 interface ProviderAdapter extends AgentProviderOption {
   enabled: boolean;

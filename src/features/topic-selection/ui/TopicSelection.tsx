@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Project } from "../../../domain/content/project";
-import type { Planning, PlanningBridge } from "../../../shared/planning";
-import { weeklyGoalsView } from "../../../shared/weekly-goals";
+import type { Planning, PlanningBridge } from "../../../domain/planning/planning";
+import { weeklyGoalsView } from "../../../domain/planning/weekly-goals";
 import {
   topicBoard,
   topicGaps,
   type PitchDecision,
   type TopicBoardItem,
-} from "../../../shared/topic-pitch";
+} from "../../../domain/content/topic-pitch";
 import { errorMessage } from "../../../shared/lib/errors";
 import { Button, Notice } from "../../../shared/ui/primitives";
 import { TopicBoardView } from "../../../../packages/briefing/ui";

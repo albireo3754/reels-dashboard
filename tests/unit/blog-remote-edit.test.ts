@@ -10,9 +10,9 @@ import {
   trimStyleEdges,
   type RemoteEdit,
 } from "../../src/app/blog-editor/remote-edit";
-import { parse } from "../../src/shared/blog-markup";
+import { parse } from "../../src/domain/blog/blog-markup";
 import { fingerprint, paragraphNodes } from "../../src/shared/blog-markup-source";
-import { readInline } from "../../src/shared/canonical-blog";
+import { readInline } from "../../src/domain/blog/canonical-blog";
 
 type Config = Awaited<ReturnType<typeof markupFixture>>;
 const ID = "11111111-1111-4111-8111-111111111111";

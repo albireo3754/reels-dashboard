@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { stringify } from "yaml";
 import { WorkflowRuntime } from "../../src/app/workflow/runtime";
-import type { WorkflowRun } from "../../src/shared/workflow";
+import type { WorkflowRun } from "../../src/domain/workflow/workflow";
 
 // Synthetic, content-free fixtures: a shared definition in <root>/workflows and a
 // workspace at <root>/research/post.

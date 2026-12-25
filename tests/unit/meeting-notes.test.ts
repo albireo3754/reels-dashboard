@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { ApiCreditGuard } from "../../src/desktop/api-credit";
 import { MeetingNotes } from "../../src/desktop/meeting-notes";
-import type { ApiCredit, ApiCreditFeatureId, CreditProvider } from "../../src/shared/api-credit";
+import type { ApiCredit, ApiCreditFeatureId, CreditProvider } from "../../src/domain/credit/api-credit";
 
 const NOW = Date.parse("2026-11-22T10:00:00Z");
 const iso = (t: number) => new Date(t).toISOString();

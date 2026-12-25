@@ -1,4 +1,4 @@
-import { instagramCollectionSource } from "../../shared/instagram-insights";
+import { instagramCollectionSource } from "../../domain/insights/instagram-insights";
 import {
   InstagramInsightsStore,
   instagramFailure,

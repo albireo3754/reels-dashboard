@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { projectStages, projectStageLabels } from "../../src/domain/content/project";
-import { projectNextActionGuide } from "../../src/shared/project-next-action";
+import { projectNextActionGuide } from "../../src/domain/content/project-next-action";
 
 test("every stage provides distinct next steps and workflow completion guidance", () => {
   const guides = projectStages.map((stage) =>

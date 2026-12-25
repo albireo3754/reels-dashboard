@@ -16,7 +16,7 @@ import {
   type VideoFormat,
   type Publication,
   type PublicationChannel,
-} from "../shared/publications";
+} from "../domain/content/publications";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 /** ISO time with offset → value for a datetime-local input in this computer's time zone. */

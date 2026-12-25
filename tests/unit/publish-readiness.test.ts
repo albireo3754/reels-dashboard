@@ -11,9 +11,9 @@ import {
   toolDefinitions,
   type AgentPorts,
 } from "../../src/features/agent-tools";
-import { AgentSession } from "../../src/entities/agent-session";
-import { evaluatePublishReadiness } from "../../src/shared/publish-readiness";
-import type { ICloudUploadStatus } from "../../src/shared/icloud-delivery";
+import { AgentSession } from "../../src/domain/editing/agent-session";
+import { evaluatePublishReadiness } from "../../src/domain/publishing/publish-readiness";
+import type { ICloudUploadStatus } from "../../src/domain/publishing/icloud-delivery";
 
 const sha = "a".repeat(64);
 const outbound = (roles: Array<"final" | "cover" | "document">) => ({

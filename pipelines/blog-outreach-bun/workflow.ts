@@ -609,7 +609,7 @@ const decode = (bytes: Uint8Array) => decodeUtf8(bytes);
  * `aside` for one profile and model. The CLI's own default account is used, so no `--account`.
  * `--permission full-access` is the repository owner's standing instruction and a global option, so it
  * goes before the subcommand (`aside exec --permission …` fails with exit 0, see
- * src/features/scheduler/model/handoff.ts).
+ * src/domain/scheduler/handoff.ts).
  */
 export const asideArgv = (config: WorkflowConfig, model: string) => [
   config.asideCli,

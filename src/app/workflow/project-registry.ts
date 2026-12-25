@@ -1,8 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 import { LocalStore } from "../../backend/storage/local-store";
 import { migrationHolder, profileStore } from "../../backend/storage/unified-store";
-import { outputChannelOfRun, runFactsOf } from "../../shared/project-progress";
-import type { WorkflowRun } from "../../shared/workflow";
+import { outputChannelOfRun, runFactsOf } from "../../domain/content/project-progress";
+import type { WorkflowRun } from "../../domain/workflow/workflow";
 
 /**
  * The workflow runtime's view of the app profile: which cards exist, where forms live and where

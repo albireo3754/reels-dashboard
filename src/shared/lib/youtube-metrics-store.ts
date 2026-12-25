@@ -10,7 +10,7 @@ import {
   youtubeWatchInput,
   type YoutubeMetricsState,
   type YoutubeVideo,
-} from "../youtube-metrics";
+} from "../../domain/insights/youtube-metrics";
 import { readJsonFile, writeJsonAtomic } from "../node/fs";
 import { isPrivateFile } from "../node/private-file";
 

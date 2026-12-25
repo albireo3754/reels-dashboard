@@ -8,7 +8,7 @@ import {
   editsErrorDetails,
   editsHostRejectionReason,
   type TreeDiagnostics,
-} from "../../src/shared/edits";
+} from "../../src/domain/publishing/edits";
 import { agentFailure, failureDocument } from "../../src/app/cli/outcome";
 import { mcpError } from "../../src/shared/mcp-result";
 

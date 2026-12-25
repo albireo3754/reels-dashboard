@@ -1,37 +1,37 @@
-import { photosFindInput } from "../../../shared/photos-find";
-import { photoReviewStates } from "../../../shared/photos-catalog";
-import { getPhotosSyncInput } from "../../../shared/photos-sync";
-import { selectionQuery, selectionExecute, selectionUpdate } from "../../../shared/analysis-selection";
-import { editsTools } from "../../../shared/edits";
-import { clipUploadInput, coverPreferencesSchema } from "../../../shared/clip-upload";
-import { gifConvertInput } from "../../../shared/gif-convert";
-import { slowmoJobInput, slowmoStartInput } from "../../../shared/slowmo";
-import { planningUpdateSchema } from "../../../shared/planning";
-import { instagramTopicsInput } from "../../../shared/instagram-insights";
-import { youtubeGetInput, youtubeWatchInput } from "../../../shared/youtube-metrics";
+import { photosFindInput } from "../../../domain/photos/photos-find";
+import { photoReviewStates } from "../../../domain/photos/photos-catalog";
+import { getPhotosSyncInput } from "../../../domain/photos/photos-sync";
+import { selectionQuery, selectionExecute, selectionUpdate } from "../../../domain/analysis/analysis-selection";
+import { editsTools } from "../../../domain/publishing/edits";
+import { clipUploadInput, coverPreferencesSchema } from "../../../domain/publishing/clip-upload";
+import { gifConvertInput } from "../../../domain/editing/gif-convert";
+import { slowmoJobInput, slowmoStartInput } from "../../../domain/editing/slowmo";
+import { planningUpdateSchema } from "../../../domain/planning/planning";
+import { instagramTopicsInput } from "../../../domain/insights/instagram-insights";
+import { youtubeGetInput, youtubeWatchInput } from "../../../domain/insights/youtube-metrics";
 import {inputFormTools} from "../../../shared/input-form-tools";
-import {formIdInput} from "../../../shared/input-forms";
-import { analysisStart, analysisQuery, analysisCorrection } from "../../../shared/media-analysis";
-import { dashboardRevision, mergeProjectsSchema, linkEditSchema } from "../../../shared/production-project";
+import {formIdInput} from "../../../domain/workflow/input-forms";
+import { analysisStart, analysisQuery, analysisCorrection } from "../../../domain/analysis/media-analysis";
+import { dashboardRevision, mergeProjectsSchema, linkEditSchema } from "../../../domain/content/production-project";
 import { z } from "zod";
 import { absolutePathSchema } from "../../../shared/lib/path-schema";
-import { downloadStartInput, downloadIdInput, downloadGetInput, downloadCleanupInput } from "../../../shared/icloud-download";
-import { configureOutboundInput, icloudDeliveryInput, icloudStatusInput } from "../../../shared/icloud-delivery";
-import { publishReadinessInput } from "../../../shared/publish-readiness";
-import { blogExtractInput } from "../../../shared/blog-restore";
-import { instagramPublishInput } from "../../../shared/instagram-publish";
-import { blogPublishCliInput } from "../../../shared/blog-publication";
-import { blogCommentCreate, blogCommentDelete, blogCommentList, blogCommentUpdate } from "../../../shared/blog-comments";
+import { downloadStartInput, downloadIdInput, downloadGetInput, downloadCleanupInput } from "../../../domain/publishing/icloud-download";
+import { configureOutboundInput, icloudDeliveryInput, icloudStatusInput } from "../../../domain/publishing/icloud-delivery";
+import { publishReadinessInput } from "../../../domain/publishing/publish-readiness";
+import { blogExtractInput } from "../../../domain/blog/blog-restore";
+import { instagramPublishInput } from "../../../domain/publishing/instagram-publish";
+import { blogPublishCliInput } from "../../../domain/blog/blog-publication";
+import { blogCommentCreate, blogCommentDelete, blogCommentList, blogCommentUpdate } from "../../../domain/blog/blog-comments";
 import {
   contentInputSchema,
   localPathSchema,
   setPublicationSchema,
-} from "../../../shared/local-resources";
-import { getSourceBoardSchema, setSourceBoardSchema } from "../../../shared/source-board";
-import { decidePitchSchema, setPitchesSchema } from "../../../shared/topic-pitch";
-import { settingsPatchSchema } from "../../../entities/agent-session";
-import { getScheduleRunsInput, getSchedulesInput, runScheduleNowInput, setScheduleInput } from "../../../shared/scheduler";
-import { transcribeAudioInput, transcribeEpisodeInput } from "../../../shared/transcription";
+} from "../../../domain/content/local-resources";
+import { getSourceBoardSchema, setSourceBoardSchema } from "../../../domain/content/source-board";
+import { decidePitchSchema, setPitchesSchema } from "../../../domain/content/topic-pitch";
+import { settingsPatchSchema } from "../../../domain/editing/agent-session";
+import { getScheduleRunsInput, getSchedulesInput, runScheduleNowInput, setScheduleInput } from "../../../domain/scheduler/scheduler";
+import { transcribeAudioInput, transcribeEpisodeInput } from "../../../domain/transcription/transcription";
 
 /** Operating rules shared by the MCP server and the `reels` CLI. */
 export const agentGuidance =

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { CloseIcon } from "../../../shared/ui/primitives";
-import { STICKER_PRESETS, stickerGuidance, stickerKey, type StickerAnchor, type StickerPlacement } from "../../../shared/blog-stickers";
+import { STICKER_PRESETS, stickerGuidance, stickerKey, type StickerAnchor, type StickerPlacement } from "../../../domain/blog/blog-stickers";
 
 /** Non-modal right sheet: the writer clicks the manuscript to choose a position while it stays open. */
 export function StickerPlanner({ placements, anchors, target, disabled, nativeClipboard, onTarget, onChange, onReveal, onClose }: {

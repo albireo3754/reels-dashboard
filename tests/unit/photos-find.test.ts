@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findPhotos, photosFindInput } from "../../src/shared/photos-find";
+import { findPhotos, photosFindInput } from "../../src/domain/photos/photos-find";
 import { createDemoBridge } from "../../src/shared/demo";
 import { createAgentDispatch, type AgentPorts } from "../../src/features/agent-tools";
-import { AgentSession } from "../../src/entities/agent-session";
+import { AgentSession } from "../../src/domain/editing/agent-session";
 import { parseToolArgs, toolExample } from "../../src/app/cli/tool-command";
 
 test("find spans the full date and returns import identities with inclusive duration and filename filters", async () => {

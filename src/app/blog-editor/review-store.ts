@@ -1,9 +1,9 @@
 import {readFile,writeFile,rename,unlink,open} from "node:fs/promises";
 import {randomUUID} from "node:crypto";
 import type {z} from "zod";
-import {paragraphSource} from "../../shared/review-applicability";
+import {paragraphSource} from "../../domain/blog/review-applicability";
 import {paragraphNodes} from "../../shared/blog-markup-source";
-import {reviewDocument,type markupReviewInput,type MarkupReviewResult} from "../../shared/markup-review";
+import {reviewDocument,type markupReviewInput,type MarkupReviewResult} from "../../domain/blog/markup-review";
 
 export async function atomic(file:string,value:unknown){
  const temp=file+"."+randomUUID()+".tmp";

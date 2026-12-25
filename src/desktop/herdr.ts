@@ -2,7 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import { sha256Hex } from "../shared/node/hash";
 import { accessSync, constants } from "node:fs";
 import path from "node:path";
-import type { TerminalKind } from "../shared/workbench";
+import type { TerminalKind } from "../domain/workbench/workbench";
 
 /**
  * herdr CLI client for the development workspace terminal (no Electron dependency).

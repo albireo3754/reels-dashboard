@@ -4,7 +4,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import type {
   WorkbenchBridge,
   WorkbenchEvent,
-} from "../../../shared/workbench";
+} from "../../../domain/workbench/workbench";
 import { terminalTheme } from "../../../shared/ui/terminal-theme";
 import { namesSgrMouse, sgrWheelReports, wheelSteps } from "../model/wheel";
 import "@xterm/xterm/css/xterm.css";

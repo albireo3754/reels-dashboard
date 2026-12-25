@@ -13,7 +13,7 @@ import {
   type GifAttempt,
   type GifConvertBridge,
   type GifConvertResult,
-} from "../../../shared/gif-convert";
+} from "../../../domain/editing/gif-convert";
 import type { ExecutionLogs } from "../../../shared/node/execution-logs";
 import { loggedExecFile } from "../../../shared/node/logged-process";
 import {

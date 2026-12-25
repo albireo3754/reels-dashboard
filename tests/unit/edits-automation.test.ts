@@ -21,7 +21,7 @@ import {
   type AXNode,
   type AXSnapshot,
   type EditsNativeOperation,
-} from "../../src/shared/edits";
+} from "../../src/domain/publishing/edits";
 import { EditsNativeClient } from "../../src/desktop/edits-native";
 import {
   createAgentDispatch,

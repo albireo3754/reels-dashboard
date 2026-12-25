@@ -7,8 +7,8 @@ import {
   recommendTiming,
   recommendedSeconds,
   musicError,
-} from "../../src/shared/card-news-model";
-import { cardPlanSchema } from "../../src/shared/card-news";
+} from "../../src/domain/editing/card-news-model";
+import { cardPlanSchema } from "../../src/domain/editing/card-news";
 import { CardNewsService } from "../../src/desktop/card-news";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -91,7 +91,7 @@ test("saved plans survive restart, reject stale writes and ungranted assets", as
 });
 
 test("video source ranges reject overrun and non-finite offsets", async () => {
-  const { videoError } = await import("../../src/shared/card-news-model");
+  const { videoError } = await import("../../src/domain/editing/card-news-model");
   const p = newCardPlan();
   p.cards[0].seconds = 2;
   p.cards[0].videoStart = 1;
@@ -109,7 +109,7 @@ test("video source ranges reject overrun and non-finite offsets", async () => {
 });
 
 test("template inputs reject per-line typography and custom PNG bypasses", async () => {
-  const { templateContent } = await import("../../src/shared/card-news");
+  const { templateContent } = await import("../../src/domain/editing/card-news");
   const plan = newCardPlan();
   assert.throws(() =>
     cardPlanSchema.parse({

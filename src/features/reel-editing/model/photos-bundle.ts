@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { Dashboard, LocalResource } from "../../../domain/content/project";
-import { attachEdit, editOwner } from "../../../shared/production-project";
+import { attachEdit, editOwner } from "../../../domain/content/production-project";
 
 /**
  * Photos bundle import: every photo and video of one capture group (or a chosen

@@ -22,7 +22,7 @@ import {
   STALE_WORKFLOW_SERVER_MESSAGE,
   WORKFLOW_PROTOCOL_VERSION,
   workflowAction,
-} from "../../src/shared/workflow";
+} from "../../src/domain/workflow/workflow";
 
 // Synthetic only: every server here listens on an ephemeral port with a temp data
 // dir. Nothing touches 127.0.0.1:4318 or ~/.local/share/reels-dashboard.

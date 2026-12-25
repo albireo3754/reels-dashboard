@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import type { AutopilotBridge, AutopilotView } from "../../../shared/autopilot";
-import { outcomeLabel } from "../../../shared/autopilot";
+import type { AutopilotBridge, AutopilotView } from "../../../domain/autopilot/autopilot";
+import { outcomeLabel } from "../../../domain/autopilot/autopilot";
 import { errorMessage } from "../../../shared/lib/errors";
 import { Notice, Section, SectionHeader, StatusText } from "../../../shared/ui/primitives";
 import { blockedNotice, statusLine } from "../model/notices";

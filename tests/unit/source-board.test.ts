@@ -5,12 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { ContentLibrary } from "../../src/features/content-library";
 import { LocalStore } from "../../src/backend/storage/local-store";
-import { toSnapshot } from "../../src/shared/data";
-import { sourceBoardSchema, type SourceBoard } from "../../src/shared/source-board";
-import { mergeProjects } from "../../src/shared/production-project";
-import { mobileMonitor } from "../../src/shared/mobile-monitor";
-import { emptyPlanning } from "../../src/shared/planning";
-import { defaultAutopilotConfig, emptyAutopilotState } from "../../src/shared/autopilot";
+import { toSnapshot } from "../../src/domain/content/data";
+import { sourceBoardSchema, type SourceBoard } from "../../src/domain/content/source-board";
+import { mergeProjects } from "../../src/domain/content/production-project";
+import { mobileMonitor } from "../../src/domain/briefing/mobile-monitor";
+import { emptyPlanning } from "../../src/domain/planning/planning";
+import { defaultAutopilotConfig, emptyAutopilotState } from "../../src/domain/autopilot/autopilot";
 import type { Project, Dashboard } from "../../src/domain/content/project";
 
 const at = "2026-01-01T00:00:00.000Z";

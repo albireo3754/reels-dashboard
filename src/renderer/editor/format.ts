@@ -1,5 +1,5 @@
-import type { EditorProject } from "../../shared/editor";
-import { validateEditSettings } from "../../shared/editor-model";
+import type { EditorProject } from "../../domain/editing/editor";
+import { validateEditSettings } from "../../domain/editing/editor-model";
 
 export const formatSeconds = (value: number) =>
   `${Math.floor(value / 60)}:${(value % 60).toFixed(2).padStart(5, "0")}`;

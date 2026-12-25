@@ -2,8 +2,8 @@ import {
   templateContent,
   type Card,
   type CardPlan,
-} from "../../../shared/card-news";
-import presets from "../../../shared/card-template-presets.json";
+} from "../../../domain/editing/card-news";
+import presets from "../../../domain/editing/card-template-presets.json";
 
 // Browser-only practice preview. Desktop preview and export use the same native template renderer.
 export async function drawCard(

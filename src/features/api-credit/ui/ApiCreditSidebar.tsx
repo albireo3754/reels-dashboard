@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { ApiCredit, ApiCreditObservation, ApiCreditReason, CreditProvider } from "../../../shared/api-credit";
+import type { ApiCredit, ApiCreditObservation, ApiCreditReason, CreditProvider } from "../../../domain/credit/api-credit";
 import "./api-credit.css";
 
 const labels: Record<CreditProvider, string> = { openai: "OpenAI", claude: "Claude" };

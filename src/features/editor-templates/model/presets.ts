@@ -1,5 +1,5 @@
-import type { EditSettings } from "../../../shared/editor";
-import { selectCoverTemplate } from "../../../shared/editor-model";
+import type { EditSettings } from "../../../domain/editing/editor";
+import { selectCoverTemplate } from "../../../domain/editing/editor-model";
 
 // Stable numbers match the bundled reels_editor/app/presets.py catalogue.
 export const editorPresets = [

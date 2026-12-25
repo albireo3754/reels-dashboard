@@ -4,16 +4,16 @@ import {
   readInline,
   type CanonicalDocument,
   type CanonicalFinding,
-} from "../../../shared/canonical-blog";
+} from "../../../domain/blog/canonical-blog";
 import {
   bundlesOf,
   validateResult,
   type ReviewRequest,
   type ReviewResult,
-} from "../../../shared/blog-bundle-review";
+} from "../../../domain/blog/blog-bundle-review";
 import { workflowCall } from "../../../shared/workflow-client";
 import { SdkProgress } from "../../../shared/ui/SdkProgress";
-import type { SdkJob } from "../../../shared/workflow";
+import type { SdkJob } from "../../../domain/workflow/workflow";
 
 export function CanonicalSdkReview({
   document,

@@ -1,6 +1,6 @@
 import {readFile} from "node:fs/promises";
 import path from "node:path";
-import {escapeHtml} from "./canonical-blog";
+import {escapeHtml} from "../domain/blog/canonical-blog";
 import {isMissing} from "./node/fs";
 
 /**

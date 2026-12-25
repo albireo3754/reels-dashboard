@@ -3,7 +3,7 @@ import {
   creditProviders,
   creditReserveUsd,
 } from "../shared/lib/credit-provider";
-import { buildSuggestPrompt, SUGGEST_LIMITS, type InlineSuggestInput } from "../shared/inline-suggest";
+import { buildSuggestPrompt, SUGGEST_LIMITS, type InlineSuggestInput } from "../domain/blog/inline-suggest";
 import type { ApiCreditGuard } from "./api-credit";
 
 /**

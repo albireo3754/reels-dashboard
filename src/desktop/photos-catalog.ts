@@ -17,7 +17,7 @@ import {
   type PhotosCatalogDayView,
   type PhotosCatalogOverview,
   type PhotoReviewState,
-} from "../shared/photos-catalog";
+} from "../domain/photos/photos-catalog";
 
 /**
  * 앱 프로필의 `photos-catalog.json` 저장소.

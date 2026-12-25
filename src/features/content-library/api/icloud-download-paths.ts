@@ -4,7 +4,7 @@ import type {
   DownloadStart,
   DriveProvider,
   DriveStatus,
-} from "../../../shared/icloud-download";
+} from "../../../domain/publishing/icloud-download";
 import { isMissing } from "../../../shared/node/fs";
 
 export function fail(code: string, detail: string): never {

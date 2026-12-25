@@ -1,12 +1,12 @@
 import { lstat, mkdir, open, stat } from "node:fs/promises";
 import path from "node:path";
-import { computeAutopilotView } from "../../shared/autopilot";
+import { computeAutopilotView } from "../../domain/autopilot/autopilot";
 import { AutopilotStore, processAlive, processStartTime } from "../../shared/lib/autopilot-store";
 import { errorMessage } from "../../shared/lib/errors";
 import { writeFileAtomic } from "../../shared/node/fs";
 import { PlanningStore } from "../../shared/lib/planning-store";
 import { LocalStore, StoreUnreadable } from "../../backend/storage/local-store";
-import { buildStatusReport, renderStatusReportHtml, statusReportMarker } from "../../features/status-report";
+import { buildStatusReport, renderStatusReportHtml, statusReportMarker } from "../../domain/reporting";
 import { finishedBlogsFromServer } from "../workflow/client";
 import { CliError } from "./outcome";
 import { localPath, parseOptions, wantsHelp, type CliIO } from "./tool-command";

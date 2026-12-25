@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
-import { waitFormInput } from "../../shared/input-forms";
-import { formResultsSchema, formArtifactInput } from "../../shared/input-forms";
+import { waitFormInput } from "../../domain/workflow/input-forms";
+import { formResultsSchema, formArtifactInput } from "../../domain/workflow/input-forms";
 import type { DatabaseSync } from "node:sqlite";
 import { createHash, randomUUID } from "node:crypto";
 import { realpath, stat, readFile, writeFile } from "node:fs/promises";
@@ -9,7 +9,7 @@ import {
   answersForSubmission,
   type ExperienceRecord,
   type ExperienceForm,
-} from "../../shared/experience";
+} from "../../domain/workflow/experience";
 import {
   createFormInput,
   saveFormInput,
@@ -17,7 +17,7 @@ import {
   applyFormInput,
   listFormsInput,
   type InputFormRecord,
-} from "../../shared/input-forms";
+} from "../../domain/workflow/input-forms";
 import { checkedImage, resolveFile, hashes } from "./files";
 
 /** One form and answer store. No graph stages, model execution or UI assumptions. The owner serializes writes. */

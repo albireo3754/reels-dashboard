@@ -7,7 +7,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { errorMessage } from "../../shared/lib/errors";
-import { editsErrorDetails } from "../../shared/edits";
+import { editsErrorDetails } from "../../domain/publishing/edits";
 import {
   agentRequestLimit,
   agentResponseLimit,

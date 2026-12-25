@@ -7,7 +7,7 @@ import { AsideRunner, asideEnv, resolveAsideBin } from "../../src/desktop/schedu
 import { Scheduler } from "../../src/desktop/scheduler";
 import { ScheduleFileStore, SchedulerDb, type RunRow } from "../../src/desktop/scheduler-store";
 import { dayIn } from "../../src/features/scheduler";
-import type { BlogComment } from "../../src/shared/blog-comments";
+import type { BlogComment } from "../../src/domain/blog/blog-comments";
 import { exampleSchedule, writeFakeAside } from "../fixtures/scheduler";
 
 const recordedUrl = "https://m.blog.naver.com/example-blog/223000000001";

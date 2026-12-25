@@ -6,7 +6,7 @@ import {
   youtubeWatchInput,
   type YoutubeMetricsBridge,
   type YoutubeMetricsState,
-} from "../../../shared/youtube-metrics";
+} from "../../../domain/insights/youtube-metrics";
 import { errorMessage } from "../../../shared/lib/errors";
 import "./youtube-metrics.css";
 

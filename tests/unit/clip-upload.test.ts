@@ -18,13 +18,13 @@ import { ContentLibrary } from "../../src/features/content-library";
 import { ClipUpload } from "../../src/features/content-library/api/clip-upload";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import { CoverPreferencesStore } from "../../src/shared/lib/cover-preferences";
-import { toSnapshot } from "../../src/shared/data";
+import { toSnapshot } from "../../src/domain/content/data";
 import {
   createAgentDispatch,
   type AgentPorts,
   toolDefinitions,
 } from "../../src/features/agent-tools";
-import { AgentSession } from "../../src/entities/agent-session";
+import { AgentSession } from "../../src/domain/editing/agent-session";
 const digest = (data: Uint8Array) =>
   createHash("sha256").update(data).digest("hex");
 const jpeg = Buffer.from([255, 216, 1, 2, 255, 217]); // Service-port fixture; real decoding is checked in Electron.

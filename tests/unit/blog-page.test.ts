@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { MarkupStore } from "../../src/app/blog-editor/markup-store";
-import { parse } from "../../src/shared/blog-markup";
-import { publicationPage } from "../../src/shared/blog-page";
+import { parse } from "../../src/domain/blog/blog-markup";
+import { publicationPage } from "../../src/domain/blog/blog-page";
 import { documentBlogStyles, embeddedStyles, layoutPath } from "../../src/shared/blog-page-styles";
 
 const source = `---

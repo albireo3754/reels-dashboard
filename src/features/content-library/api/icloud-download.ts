@@ -6,7 +6,7 @@ import {
   type DownloadStart,
   type DriveProvider,
   type DriveStatus,
-} from "../../../shared/icloud-download";
+} from "../../../domain/publishing/icloud-download";
 import { DownloadCopies } from "./icloud-download-copies";
 import {
   checked,

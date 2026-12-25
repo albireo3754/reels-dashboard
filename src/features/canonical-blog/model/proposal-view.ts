@@ -1,5 +1,5 @@
-import type {InlineProposal} from "../../../shared/inline-review";
-import type {CanonicalDocument} from "../../../shared/canonical-blog";
+import type {InlineProposal} from "../../../domain/blog/inline-review";
+import type {CanonicalDocument} from "../../../domain/blog/canonical-blog";
 const clip=(text:string,limit:number)=>text.length>limit?text.slice(0,limit)+"…":text;
 /**
  * Whether the frame draws this proposal in the manuscript: an in-text diff at the

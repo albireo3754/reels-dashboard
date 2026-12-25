@@ -3,7 +3,7 @@ import { readFile, writeFile, open, rename, mkdir, readdir, unlink, stat } from 
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { isMissing } from "./node/fs";
-import { parse, validate, SE_FONT_STEPS } from "./blog-markup";
+import { parse, validate, SE_FONT_STEPS } from "../domain/blog/blog-markup";
 import { fingerprint, merge3, normalize, protectedText, paragraphNodes } from "./blog-markup-source";
 
 const historyDir = (file:string) => path.join(path.dirname(file),".history",path.basename(file));

@@ -5,10 +5,10 @@ import {
   demoUndecodableVideo,
   demoVideo,
 } from "./editor-demo";
-import { emptyPlanning, planningSchema, planningUpdateSchema } from "./planning";
-import { targetFields } from "./weekly-goals";
-import { autopilotStateSchema, computeAutopilotView, defaultAutopilotConfig, emptyAutopilotState } from "./autopilot";
-import { emptyInstagramState, instagramSnapshotSchema, instagramTopicsInput, type InstagramInsightsState } from "./instagram-insights";
+import { emptyPlanning, planningSchema, planningUpdateSchema } from "../domain/planning/planning";
+import { targetFields } from "../domain/planning/weekly-goals";
+import { autopilotStateSchema, computeAutopilotView, defaultAutopilotConfig, emptyAutopilotState } from "../domain/autopilot/autopilot";
+import { emptyInstagramState, instagramSnapshotSchema, instagramTopicsInput, type InstagramInsightsState } from "../domain/insights/instagram-insights";
 import type { DashboardBridge } from "../middleware/ipc/contract";
 import type {
   Arguments,
@@ -20,8 +20,8 @@ import type {
 } from "../domain/photos/native-protocol";
 import type { Dashboard, Snapshot } from "../domain/content/project";
 import { emptyDashboard } from "../domain/content/project";
-import { validateDashboard, toSnapshot } from "./data";
-import { evaluatePublishReadiness } from "./publish-readiness";
+import { validateDashboard, toSnapshot } from "../domain/content/data";
+import { evaluatePublishReadiness } from "../domain/publishing/publish-readiness";
 
 export function createDemoBridge(
   search = typeof window === "undefined" ? "" : window.location.search,

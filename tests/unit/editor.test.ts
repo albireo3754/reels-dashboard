@@ -1,12 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultEditSettings } from "../../src/shared/editor";
+import { defaultEditSettings } from "../../src/domain/editing/editor";
 import {
   resetCoverAdjust,
   resetCoverCrop,
   validateEditSettings,
-} from "../../src/shared/editor-model";
-import { patchProject } from "../../src/entities/agent-session";
+} from "../../src/domain/editing/editor-model";
+import { patchProject } from "../../src/domain/editing/agent-session";
 import { parseRange } from "../../src/features/reel-editing";
 const settings = () => {
   const s = defaultEditSettings(10);

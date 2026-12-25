@@ -1,7 +1,7 @@
 /** Fixed card templates. Content is data; typography cannot be overridden per line. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import CONFIG from "../../shared/card-template-presets.json";
+import CONFIG from "../../domain/editing/card-template-presets.json";
 import { Img, drawText, textBox, truetype } from "./pil";
 import { pyRound } from "./py";
 import { KR_FONT } from "./overlay";

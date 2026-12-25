@@ -1,5 +1,5 @@
 import {useEffect,useState} from "react";
-import type {BlogAnnotation} from "../../../shared/blog-annotations";
+import type {BlogAnnotation} from "../../../domain/blog/blog-annotations";
 export interface AnnotationTarget {id:string;text:string;context:string;checked:boolean;requestId:string}
 async function annotations(input?:unknown):Promise<BlogAnnotation[]>{
   const response=await fetch("/api/blog/annotations",input?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(input)}:undefined);

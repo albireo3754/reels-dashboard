@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { blogScheduledAt, type BlogPublishChoice, type BlogPublishLaunch } from "../../../shared/blog-publication";
+import { blogScheduledAt, type BlogPublishChoice, type BlogPublishLaunch } from "../../../domain/blog/blog-publication";
 import { errorMessage } from "../../../shared/lib/errors";
 import { Button, Dialog, Notice, Segmented } from "../../../shared/ui/primitives";
 

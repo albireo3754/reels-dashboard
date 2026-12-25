@@ -6,8 +6,8 @@ import path from "node:path";
 import { z } from "zod";
 import { LocalStore } from "../backend/storage/local-store";
 import { isMissing, readJsonFile } from "../shared/node/fs";
-import { parseReferences } from "../shared/blog-references";
-import type { BlogResult } from "../shared/blog";
+import { parseReferences } from "../domain/blog/blog-references";
+import type { BlogResult } from "../domain/blog/blog";
 const registry = z
   .array(
     z.strictObject({ id: z.string(), directory: z.string().startsWith("/") }),

@@ -6,16 +6,16 @@ import {
   experienceAnswerSchema,
   experienceFormSchema,
   type ExperienceForm,
-} from "../../shared/experience";
+} from "../../domain/workflow/experience";
 import {
   mediaScenesSchema,
   storyMediaPlanSchema,
   validateSceneCoverage,
-} from "../../shared/story-media";
+} from "../../domain/workflow/story-media";
 import type {
   DefinitionStep,
   WorkflowDefinition,
-} from "../../shared/workflow-definition";
+} from "../../domain/workflow/workflow-definition";
 import { checkedImage, hashes, readWorkspaceJson, resolveFile } from "./files";
 import { mediaSceneInputs } from "./story-media";
 

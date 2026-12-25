@@ -1,7 +1,7 @@
 import { koreanDateTime } from "../shared/lib/format";
 import { useEffect, useState } from "react";
 import type { DashboardBridge } from "../middleware/ipc/contract";
-import type { MobileBriefingStatus } from "../shared/mobile-briefing";
+import type { MobileBriefingStatus } from "../domain/briefing/mobile-briefing";
 import { Button, Section, SectionHeader } from "../shared/ui/primitives";
 
 const time = (value: string | null) =>

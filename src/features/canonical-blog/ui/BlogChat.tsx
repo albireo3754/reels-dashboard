@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from "react";
-import {CHAT_LIMITS,type BlogChatResponse,type BlogChatRewrite} from "../../../shared/blog-chat";
+import {CHAT_LIMITS,type BlogChatResponse,type BlogChatRewrite} from "../../../domain/blog/blog-chat";
 
 /** A phrase the writer dragged and attached with `채팅에 추가`. */
 export interface ChatAttachment{key:string;paragraphId:string;quote:string}

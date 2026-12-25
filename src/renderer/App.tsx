@@ -1,11 +1,11 @@
 import { ProductionOverview } from "../../packages/briefing/ui";
-import type { CanonicalEditorTab } from "../shared/blog";
-import type { ProjectProgress } from "../shared/project-progress";
+import type { CanonicalEditorTab } from "../domain/blog/blog";
+import type { ProjectProgress } from "../domain/content/project-progress";
 import { PublicationCalendar } from "../features/publication-calendar";
 import { AutopilotToday } from "../features/after-work-autopilot";
 import { WeeklyGoals } from "../features/weekly-goals";
 import { TopicSelection } from "../features/topic-selection";
-import { decidePitch, type PitchDecision } from "../shared/topic-pitch";
+import { decidePitch, type PitchDecision } from "../domain/content/topic-pitch";
 import { InstagramInsights } from "../features/instagram-insights";
 import { YoutubeMetrics } from "../features/youtube-metrics";
 import { ShortcutHint, useShortcut } from "../shared/ui/shortcuts";
@@ -23,8 +23,8 @@ import type { DashboardBridge } from "../middleware/ipc/contract";
 import type { Status } from "../domain/photos/native-protocol";
 import type { Dashboard, Project } from "../domain/content/project";
 import { emptyDashboard } from "../domain/content/project";
-import type { EditorProject, EditorSummary } from "../shared/editor";
-import type { EditRef } from "../shared/production-project";
+import type { EditorProject, EditorSummary } from "../domain/editing/editor";
+import type { EditRef } from "../domain/content/production-project";
 import { errorMessage } from "../shared/lib/errors";
 import { localDate } from "../shared/lib/format";
 import { ExecutionLogsPanel } from "../shared/ui/ExecutionLogs";
@@ -42,7 +42,7 @@ import {
   projectTidyTask,
   type BoardQuery,
 } from "../features/content-board";
-import { savedAgentPermission } from "../shared/workbench";
+import { savedAgentPermission } from "../domain/workbench/workbench";
 import { MuseDialog } from "./MuseDialog";
 import { ProjectTerminalDialog } from "./ProjectTerminalDialog";
 import { WorkflowHostNotice } from "./WorkflowHostNotice";
@@ -64,11 +64,11 @@ import { CallShortsPanel } from "./CallShortsPanel";
 import { MeetingNotesPanel } from "./MeetingNotesPanel";
 import { ApiCreditSidebar, useApiCredits } from "../features/api-credit";
 import { ProjectCard } from "./ProjectCard";
-import { publicationsSchema } from "../shared/publications";
+import { publicationsSchema } from "../domain/content/publications";
 import { ProjectDialog } from "./ProjectDialog";
 import { Empty, Icon } from "./ui";
 import { SettingsScreen } from "./SettingsScreen";
-import { isActiveState, projectState } from "../shared/project-state";
+import { isActiveState, projectState } from "../domain/content/project-state";
 import { readableTime } from "../shared/lib/readable-time";
 import { LibraryScreen } from "./photo-export/LibraryScreen";
 import { TransfersScreen } from "./photo-export/TransfersScreen";

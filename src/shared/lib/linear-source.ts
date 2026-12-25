@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { errorMessage } from "./errors";
 import { PlanningStore } from "./planning-store";
-import { addDays, linearImportSchema, seoulDate, type Planning } from "../planning";
+import { addDays, linearImportSchema, seoulDate, type Planning } from "../../domain/planning/planning";
 
 /**
  * Read-only Linear GraphQL source for the after-work autopilot. No model is involved: one team's issues

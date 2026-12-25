@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { routeBounds, type RouteMapData } from "../../../shared/route-map";
+import { routeBounds, type RouteMapData } from "../../../domain/photos/route-map";
 import "./route-map.css";
 
 /** Offline view: no routing, tile requests, geocoding, or local paths. */

@@ -6,8 +6,8 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import {
   admission, buildQueue, buildReviewInbox, defaultAutopilotConfig, phoneText, pickToday, type Reservation,
-} from "../../src/shared/autopilot";
-import { emptyPlanning, linearImportSchema, type Planning } from "../../src/shared/planning";
+} from "../../src/domain/autopilot/autopilot";
+import { emptyPlanning, linearImportSchema, type Planning } from "../../src/domain/planning/planning";
 import type { Project, Stage } from "../../src/domain/content/project";
 import { AutopilotStore } from "../../src/shared/lib/autopilot-store";
 import { autopilotCommand, resolveKey, type AutopilotContext, type AutopilotDeps, type CommandScope } from "../../src/app/cli/autopilot";

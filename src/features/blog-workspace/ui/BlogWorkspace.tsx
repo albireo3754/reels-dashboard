@@ -1,13 +1,13 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
-import type {BlogBlock,BlogBridge,BlogDraft,BlogSpan,BlogStyle,CanonicalEditorTab} from '../../../shared/blog';
+import type {BlogBlock,BlogBridge,BlogDraft,BlogSpan,BlogStyle,CanonicalEditorTab} from '../../../domain/blog/blog';
 import type {Project} from '../../../domain/content/project';
-import type {ContentMediaBridge,ContentMediaItem} from '../../../shared/content-media';
+import type {ContentMediaBridge,ContentMediaItem} from '../../../domain/editing/content-media';
 import './blog.css';
 import {BlogReferences} from './BlogReferences';
 import {BlogProjects} from './BlogProjects';
 import {BlogRecallProjects} from './BlogRecallProjects';
-import type {WorkflowRun} from '../../../shared/workflow';
-import type {ProgressSnapshot} from '../../../shared/project-progress';
+import type {WorkflowRun} from '../../../domain/workflow/workflow';
+import type {ProgressSnapshot} from '../../../domain/content/project-progress';
 import {workflowCall} from '../../../shared/workflow-client';
 import {recallRunsByProject} from '../model/recall-runs';
 import {importSpec} from '../model/import-spec';
@@ -147,7 +147,7 @@ export function BlogWorkspace({api,media,projects,active=true,onStartTerminal,re
   /** 블로그 탭이 보이는지. 프로젝트 목록은 보일 때 다시 읽는다. */
   active?:boolean;
   /** @deprecated 터미널 패널은 상단 툴바의 터미널 버튼·⌘N으로 연다. 호환을 위해 받기만 한다. */
-  onOpenTerminal?:()=>void;onStartTerminal?:(task:string,permission:import('../../../shared/workbench').AgentPermission,provider:import('../../../shared/workbench').AgentProvider)=>Promise<void>}) {
+  onOpenTerminal?:()=>void;onStartTerminal?:(task:string,permission:import('../../../domain/workbench/workbench').AgentPermission,provider:import('../../../domain/workbench/workbench').AgentProvider)=>Promise<void>}) {
   const [mode,setMode]=useState<string>('projects');
   const [recallRuns,setRecallRuns]=useState<WorkflowRun[]>([]);
   const [selectedRecall,setSelectedRecall]=useState<WorkflowRun>();

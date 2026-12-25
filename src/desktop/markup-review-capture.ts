@@ -3,7 +3,7 @@ import {BrowserWindow} from "electron";
 import {mkdir,writeFile} from "node:fs/promises";
 import path from "node:path";
 import {randomUUID} from "node:crypto";
-import type {VisualEvidence} from "../shared/markup-review";
+import type {VisualEvidence} from "../domain/blog/markup-review";
 export async function captureMarkupReview(frameUrl:string,bundleIds:string[],directory:string,sourceFingerprint:string):Promise<VisualEvidence[]>{
  if(bundleIds.length>20)throw new Error("화면 검토는 한 번에 20개 묶음까지 선택해주세요.");
  await mkdir(directory,{recursive:true});

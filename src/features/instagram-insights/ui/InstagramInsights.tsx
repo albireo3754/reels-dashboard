@@ -11,7 +11,7 @@ import {
   type InstagramInsightsBridge,
   type InstagramInsightsState,
   type InstagramPost,
-} from "../../../shared/instagram-insights";
+} from "../../../domain/insights/instagram-insights";
 import { errorMessage } from "../../../shared/lib/errors";
 import "./instagram-insights.css";
 

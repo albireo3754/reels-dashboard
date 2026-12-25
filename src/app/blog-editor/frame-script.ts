@@ -1,6 +1,6 @@
 import { componentFrame } from "./component-frame";
-import { FRAME_UI } from "./frame-theme";
-import { DEFAULT_PALETTE, EMPHASIS_COMBO } from "../../shared/blog-markup";
+import { FRAME_UI } from "../../domain/blog/frame-theme";
+import { DEFAULT_PALETTE, EMPHASIS_COMBO } from "../../domain/blog/blog-markup";
 
 /** Runs only inside the same-origin, dedicated editor frame. Never evaluates article HTML. */
 export const frameScript = String.raw`

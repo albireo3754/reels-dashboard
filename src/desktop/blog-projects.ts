@@ -2,14 +2,14 @@ import {open,readFile,realpath,stat} from "node:fs/promises";
 import path from "node:path";
 import {parseDocument} from "yaml";
 import {z} from "zod";
-import {parse} from "../shared/blog-markup";
+import {parse} from "../domain/blog/blog-markup";
 import type {Project} from "../domain/content/project";
-import type {CanonicalBlogProject} from "../shared/blog";
-import {isPublishedOn,publicationOn} from "../shared/publications";
+import type {CanonicalBlogProject} from "../domain/blog/blog";
+import {isPublishedOn,publicationOn} from "../domain/content/publications";
 import {errorMessage} from "../shared/lib/errors";
 import {LocalStore} from "../backend/storage/local-store";
 import {profileStore} from "../backend/storage/unified-store";
-import {projectProgress} from "../shared/project-progress";
+import {projectProgress} from "../domain/content/project-progress";
 import type {EditorConfig} from "../app/blog-editor/store";
 
 /**

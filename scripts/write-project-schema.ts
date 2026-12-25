@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { writeFile } from "node:fs/promises";
-import { productionSchema } from "../src/shared/production-project";
-import { localResourcesSchema, projectPrioritySchema } from "../src/shared/local-resources";
+import { productionSchema } from "../src/domain/content/production-project";
+import { localResourcesSchema, projectPrioritySchema } from "../src/domain/content/local-resources";
 import { outboundSchema } from "../src/domain/content/outbound";
-import { publicationsSchema } from "../src/shared/publications";
-import { topicPitchesSchema } from "../src/shared/topic-pitch";
+import { publicationsSchema } from "../src/domain/content/publications";
+import { topicPitchesSchema } from "../src/domain/content/topic-pitch";
 import { projectDateBases, projectKinds, projectStages } from "../src/domain/content/project";
 const project = z.strictObject({
   id: z.string().min(1).max(160),

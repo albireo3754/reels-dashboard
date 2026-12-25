@@ -10,7 +10,7 @@ import {
   occurrenceKey,
   type Cursor,
 } from "../../src/features/scheduler";
-import { cronTriggerSchema, scheduleSchema } from "../../src/features/scheduler/model/schema";
+import { cronTriggerSchema, scheduleSchema } from "../../src/domain/scheduler/schema";
 
 const trigger = { type: "cron" as const, expr: "10 18 * * *", timezone: "Asia/Seoul" };
 const schedule = { trigger, misfire: { catchUpWithinMinutes: 300 } };

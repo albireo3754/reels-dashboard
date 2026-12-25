@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { localPathSchema } from "../../shared/local-resources";
+import { localPathSchema } from "./local-resources";
 
 export const outboundName = z
   .string()

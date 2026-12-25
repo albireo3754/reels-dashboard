@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { classifyLinear, defaultAutopilotConfig, autopilotConfigSchema, type RunOutput } from "../../src/shared/autopilot";
+import { classifyLinear, defaultAutopilotConfig, autopilotConfigSchema, type RunOutput } from "../../src/domain/autopilot/autopilot";
 import {
   fetchLinearTeam, issueBlockersQuery, keychainAccount, keychainService, linearEndpoint, maskSecrets, maxIssues, maxPages, pageSize,
   linearFailureHint, refreshLinear, selectedFields, teamIssuesQuery, viewerOrganizationQuery,
@@ -13,7 +13,7 @@ import {
 import { AutopilotStore } from "../../src/shared/lib/autopilot-store";
 import { PlanningStore } from "../../src/shared/lib/planning-store";
 import { LocalStore } from "../../src/backend/storage/local-store";
-import { linearImportSchema } from "../../src/shared/planning";
+import { linearImportSchema } from "../../src/domain/planning/planning";
 import { autopilotCommand, execute, runManual, tick, type AutopilotContext, type AutopilotDeps, type ModelRun } from "../../src/app/cli/autopilot";
 import { CliError } from "../../src/app/cli/outcome";
 import { run as runCli } from "../../src/app/cli/run";
@@ -682,7 +682,7 @@ test("L14. the stored copy is read through the LocalStore-independent snapshot t
   const root = await makeRoot(t);
   await refreshLinear(root, settings, deps(fakeApi({ open: [[node(1, { state: state("triage", "Inbox") }), node(2, { state: state("started", "In Progress") })]], closed: [[]] })), { dryRun: false });
   await new LocalStore(root).save({ schemaVersion: 1, projects: [], updatedAt: "2026-11-16T00:00:00.000Z" });
-  const { computeAutopilotView, emptyAutopilotState } = await import("../../src/shared/autopilot");
+  const { computeAutopilotView, emptyAutopilotState } = await import("../../src/domain/autopilot/autopilot");
   const view = computeAutopilotView({ planning: await planningOf(root), projects: (await new LocalStore(root).load()).projects, state: emptyAutopilotState(), config: defaultAutopilotConfig(), now, probe: () => false });
   assert.equal(view.today?.kind, "review");
   assert.deepEqual([view.counts.review, view.counts.active, view.counts.occupancy], [1, 1, 1]);

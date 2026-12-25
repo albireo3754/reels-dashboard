@@ -1,25 +1,25 @@
-import { instagramReelList, type InstagramSnapshot } from "../../../shared/instagram-insights";
-import { findPhotos } from "../../../shared/photos-find";
-import type { EditsBridge, EditsToolName } from "../../../shared/edits";
-import type { BlogPublishCliInput, BlogPublishLaunch } from "../../../shared/blog-publication";
-import type { BlogCommentCreateInput, BlogCommentDeleteInput, BlogCommentListInput, BlogCommentUpdateInput } from "../../../shared/blog-comments";
+import { instagramReelList, type InstagramSnapshot } from "../../../domain/insights/instagram-insights";
+import { findPhotos } from "../../../domain/photos/photos-find";
+import type { EditsBridge, EditsToolName } from "../../../domain/publishing/edits";
+import type { BlogPublishCliInput, BlogPublishLaunch } from "../../../domain/blog/blog-publication";
+import type { BlogCommentCreateInput, BlogCommentDeleteInput, BlogCommentListInput, BlogCommentUpdateInput } from "../../../domain/blog/blog-comments";
 import {inputFormTools} from "../../../shared/input-form-tools";
-import type { MergeProjectsInput, LinkEditInput } from "../../../shared/production-project";
-import type { ContentInput } from "../../../shared/local-resources";
+import type { MergeProjectsInput, LinkEditInput } from "../../../domain/content/production-project";
+import type { ContentInput } from "../../../domain/content/local-resources";
 import type {
   EditorBridge,
   EditorProject,
   EditSettings,
   RenderJob,
-} from "../../../shared/editor";
+} from "../../../domain/editing/editor";
 import type { CommandMethod, Arguments } from "../../../domain/photos/native-protocol";
 import type { Dashboard } from "../../../domain/content/project";
-import { AgentSession, patchProject } from "../../../entities/agent-session";
+import { AgentSession, patchProject } from "../../../domain/editing/agent-session";
 import { toolDefinitions, type ToolName } from "../model/tools";
-import { projectState } from "../../../shared/project-state";
-import { topicBoard, topicGaps } from "../../../shared/topic-pitch";
-import { finishedBlogRuns, weeklyGoalsView } from "../../../shared/weekly-goals";
-import { finishedBlogProjects, projectProgress, type RunRecord } from "../../../shared/project-progress";
+import { projectState } from "../../../domain/content/project-state";
+import { topicBoard, topicGaps } from "../../../domain/content/topic-pitch";
+import { finishedBlogRuns, weeklyGoalsView } from "../../../domain/planning/weekly-goals";
+import { finishedBlogProjects, projectProgress, type RunRecord } from "../../../domain/content/project-progress";
 
 export interface AgentEditorPort extends EditorBridge {
   busy: boolean;
@@ -57,19 +57,19 @@ async function progressList(ports: Pick<AgentPorts, "runRecords">) {
   return [...projectProgress((await ports.runRecords?.()) ?? []).values()];
 }
 export interface AgentPorts {
-  publishInstagram?: (input: import("../../../shared/instagram-publish").InstagramPublishInput) => Promise<unknown>;
+  publishInstagram?: (input: import("../../../domain/publishing/instagram-publish").InstagramPublishInput) => Promise<unknown>;
   edits?: EditsBridge;
-  youtubeMetrics?: Pick<import("../../../shared/youtube-metrics").YoutubeMetricsBridge, "get" | "refresh" | "setWatch">;
+  youtubeMetrics?: Pick<import("../../../domain/insights/youtube-metrics").YoutubeMetricsBridge, "get" | "refresh" | "setWatch">;
   latestInstagramSnapshot?: () => Promise<InstagramSnapshot | null>;
-  instagramInsights?: Pick<import("../../../shared/instagram-insights").InstagramInsightsBridge, "get" | "refresh" | "setTopics">;
-  planning?: import("../../../shared/planning").PlanningBridge;
-  coverPreferences?: import("../../../shared/clip-upload").CoverPreferencesBridge;
-  clipUpload?: import("../../../shared/clip-upload").ClipUploadBridge;
-  gif?: import("../../../shared/gif-convert").GifConvertBridge;
-  slowmo?: import("../../../shared/slowmo").SlowmoBridge;
-  downloads?: import("../../../shared/icloud-download").DownloadPort;
-  icloud?: import("../../../shared/icloud-delivery").ICloudBridge;
-  forms?: import("../../../shared/workflow").WorkflowBridge;
+  instagramInsights?: Pick<import("../../../domain/insights/instagram-insights").InstagramInsightsBridge, "get" | "refresh" | "setTopics">;
+  planning?: import("../../../domain/planning/planning").PlanningBridge;
+  coverPreferences?: import("../../../domain/publishing/clip-upload").CoverPreferencesBridge;
+  clipUpload?: import("../../../domain/publishing/clip-upload").ClipUploadBridge;
+  gif?: import("../../../domain/editing/gif-convert").GifConvertBridge;
+  slowmo?: import("../../../domain/editing/slowmo").SlowmoBridge;
+  downloads?: import("../../../domain/publishing/icloud-download").DownloadPort;
+  icloud?: import("../../../domain/publishing/icloud-delivery").ICloudBridge;
+  forms?: import("../../../domain/workflow/workflow").WorkflowBridge;
   inputForms?: {open(input:unknown):Promise<unknown>};
   blog?: {
     publish?(input: BlogPublishCliInput): Promise<BlogPublishLaunch>;
@@ -90,9 +90,9 @@ export interface AgentPorts {
     runNow(input: unknown): Promise<unknown>;
     runs(input: unknown): Promise<unknown>;
   };
-  transcription?: import("../../../shared/transcription").TranscriptionPort;
-  analysisSelection?: import("../../../shared/analysis-selection").SelectionPort;
-  analysis?: Pick<import("../../../shared/media-analysis").AnalysisBridge, "providers" | "start" | "search" | "correct">;
+  transcription?: import("../../../domain/transcription/transcription").TranscriptionPort;
+  analysisSelection?: import("../../../domain/analysis/analysis-selection").SelectionPort;
+  analysis?: Pick<import("../../../domain/analysis/media-analysis").AnalysisBridge, "providers" | "start" | "search" | "correct">;
   editor: AgentEditorPort;
   session: AgentSession;
   dashboard(): Promise<Dashboard>;
@@ -106,11 +106,11 @@ export interface AgentPorts {
     get(projectId: string): Promise<unknown>;
     upsert(content: ContentInput, expectedUpdatedAt: string): Promise<unknown>;
     setPublication?(
-      input: import("../../../shared/local-resources").SetPublicationInput,
+      input: import("../../../domain/content/local-resources").SetPublicationInput,
     ): Promise<unknown>;
-    setSourceBoard?(input: import("../../../shared/source-board").SetSourceBoardInput): Promise<unknown>;
-    setPitches?(input: import("../../../shared/topic-pitch").SetPitchesInput): Promise<unknown>;
-    decidePitch?(input: import("../../../shared/topic-pitch").DecidePitchInput): Promise<unknown>;
+    setSourceBoard?(input: import("../../../domain/content/source-board").SetSourceBoardInput): Promise<unknown>;
+    setPitches?(input: import("../../../domain/content/topic-pitch").SetPitchesInput): Promise<unknown>;
+    decidePitch?(input: import("../../../domain/content/topic-pitch").DecidePitchInput): Promise<unknown>;
     listFolder(
       directory: string,
       offset: number,
@@ -129,9 +129,9 @@ export interface AgentPorts {
   open(project: EditorProject): void;
   photos(method: CommandMethod, args: Arguments): Promise<unknown>;
   /** Saved multi-date Photos catalog shared by the desktop UI and MCP. */
-  photosCatalog?: import("../../../shared/photos-catalog").PhotosCatalogBridge;
+  photosCatalog?: import("../../../domain/photos/photos-catalog").PhotosCatalogBridge;
   /** Reports of the daily Photos sync. */
-  photosSync?: Pick<import("../../../shared/photos-sync").PhotosSyncBridge, "get">;
+  photosSync?: Pick<import("../../../domain/photos/photos-sync").PhotosSyncBridge, "get">;
 }
 async function listInstagramReels(ports: AgentPorts, dashboard: Dashboard) {
   const empty = { asOf: null, mayBePartial: true, total: null, unlinked: null, items: [] };

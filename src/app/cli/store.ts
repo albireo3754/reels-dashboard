@@ -3,7 +3,7 @@ import path from "node:path";
 import { errorMessage } from "../../shared/lib/errors";
 import { profileStore, storeFileOf } from "../../backend/storage/unified-store";
 import { SCHEMA_VERSION, schemaVersionOf } from "../../backend/storage/schema";
-import { projectProgress } from "../../shared/project-progress";
+import { projectProgress } from "../../domain/content/project-progress";
 import { CliError, exitCodes } from "./outcome";
 import { localPath, parseOptions, wantsHelp, type CliIO } from "./tool-command";
 import { migrateStore, MigrationRefused, type MigrationMode } from "../../backend/migration/store-migrate";

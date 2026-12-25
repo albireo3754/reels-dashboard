@@ -1,4 +1,4 @@
-import { validateDashboard } from "../../../shared/data";
+import { validateDashboard } from "../../../domain/content/data";
 import { randomUUID } from "node:crypto";
 import {
   attachEdit,
@@ -11,18 +11,18 @@ import {
   type EditRef,
   type MergeProjectsInput,
   type LinkEditInput,
-} from "../../../shared/production-project";
+} from "../../../domain/content/production-project";
 import { lstat, open, readdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   allChannelsPublished,
   withPublication,
   withoutPublication,
-} from "../../../shared/publications";
+} from "../../../domain/content/publications";
 import {
   mediaKind,
   type ContentMediaPage,
-} from "../../../shared/content-media";
+} from "../../../domain/editing/content-media";
 import type { LocalResource, Dashboard, Project } from "../../../domain/content/project";
 import {
   contentInputSchema,
@@ -30,17 +30,17 @@ import {
   setPublicationSchema,
   type ContentInput,
   type SetPublicationInput,
-} from "../../../shared/local-resources";
+} from "../../../domain/content/local-resources";
 import { LocalStore } from "../../../backend/storage/local-store";
 import { scanOrphanEdits } from "./orphan-edits";
-import { setSourceBoardSchema, type SetSourceBoardInput } from "../../../shared/source-board";
+import { setSourceBoardSchema, type SetSourceBoardInput } from "../../../domain/content/source-board";
 import {
   decidePitch,
   decidePitchSchema,
   setPitchesSchema,
   type DecidePitchInput,
   type SetPitchesInput,
-} from "../../../shared/topic-pitch";
+} from "../../../domain/content/topic-pitch";
 import type { OutboundFile } from "../../../domain/content/outbound";
 
 const media = new Set([

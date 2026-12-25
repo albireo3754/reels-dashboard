@@ -8,7 +8,7 @@ import {
   listFormsInput,
   formArtifactInput,
   waitFormInput,
-} from "./input-forms";
+} from "../domain/workflow/input-forms";
 export const inputFormTools = [
   [
     "form-wait",

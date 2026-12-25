@@ -1,6 +1,6 @@
 import { z } from "zod";
-import type { ComponentNode, MarkupDoc } from "../../shared/blog-markup";
-import { videoIssues } from "../../shared/blog-video";
+import type { ComponentNode, MarkupDoc } from "../../domain/blog/blog-markup";
+import { videoIssues } from "../../domain/blog/blog-video";
 
 const target = { bundleId: z.string(), index: z.number().int().nonnegative() };
 const singleLine = z.string().max(20000).regex(/^[^\r\n\u2028\u2029]*$/)

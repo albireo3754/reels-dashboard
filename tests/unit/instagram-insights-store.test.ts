@@ -11,7 +11,7 @@ import {
   insightsGroups,
   instagramProject,
   instagramReelList,
-} from "../../src/shared/instagram-insights";
+} from "../../src/domain/insights/instagram-insights";
 import { fixturePost, fixtureSnapshot } from "../fixtures/instagram-insights";
 import { InstagramInsightsClient } from "../../packages/instagram-insights/index.mjs";
 const token = "synthetic-private-credential-" + "x".repeat(60);

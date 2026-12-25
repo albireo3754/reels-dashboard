@@ -8,7 +8,7 @@ import {
   inlineSource,
   inlineHtml,
   restyle,
-} from "../../src/shared/canonical-blog";
+} from "../../src/domain/blog/canonical-blog";
 
 import { makeCanonicalFixture } from "../fixtures/canonical-content";
 test("inline styles preserve nested colors, bold, highlights and links without executing markup", () => {

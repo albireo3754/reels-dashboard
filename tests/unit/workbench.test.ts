@@ -12,7 +12,7 @@ import {
   validateWorkspace,
   Workbench,
 } from "../../src/desktop/workbench";
-import { workPrompt } from "../../src/shared/workbench";
+import { workPrompt } from "../../src/domain/workbench/workbench";
 import {
   HerdrCommandError,
   herdrSourceTag,

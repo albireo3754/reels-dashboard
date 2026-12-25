@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { emptyPlanning, weekPlan, weekStart, weekStartsOnOf, calendarImportSchema, type Planning } from "../../src/shared/planning";
+import { emptyPlanning, weekPlan, weekStart, weekStartsOnOf, calendarImportSchema, type Planning } from "../../src/domain/planning/planning";
 import { PlanningStore } from "../../src/shared/lib/planning-store";
 import type { Project } from "../../src/domain/content/project";
 

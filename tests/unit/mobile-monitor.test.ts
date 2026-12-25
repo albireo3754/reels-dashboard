@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mobileMonitor } from "../../src/shared/mobile-monitor";
-import { emptyPlanning } from "../../src/shared/planning";
-import { defaultAutopilotConfig, emptyAutopilotState } from "../../src/shared/autopilot";
-import { weeklyGoalsView } from "../../src/shared/weekly-goals";
-import { projectState } from "../../src/shared/project-state";
+import { mobileMonitor } from "../../src/domain/briefing/mobile-monitor";
+import { emptyPlanning } from "../../src/domain/planning/planning";
+import { defaultAutopilotConfig, emptyAutopilotState } from "../../src/domain/autopilot/autopilot";
+import { weeklyGoalsView } from "../../src/domain/planning/weekly-goals";
+import { projectState } from "../../src/domain/content/project-state";
 import type { Dashboard, Project } from "../../src/domain/content/project";
 // @ts-expect-error Plain node SDK is also used by the LaunchAgent.
 import { projectSnapshot } from "../../packages/icloud-object-sdk/index.mjs";

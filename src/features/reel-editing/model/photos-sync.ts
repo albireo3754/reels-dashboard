@@ -4,7 +4,7 @@ import {
   type PhotosSyncState,
   type PhotosSyncStatus,
   type PhotosSyncVisit,
-} from "../../../shared/photos-sync";
+} from "../../../domain/photos/photos-sync";
 import type { BundleMediaKind, PhotosImportEntry, PhotosImportLedger } from "./photos-bundle";
 
 /** Copies stop before free space would drop below this. */

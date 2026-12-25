@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { DashboardBridge } from "../../middleware/ipc/contract";
-import { photosSyncSummary, type PhotosSyncReport, type PhotosSyncView } from "../../shared/photos-sync";
+import { photosSyncSummary, type PhotosSyncReport, type PhotosSyncView } from "../../domain/photos/photos-sync";
 import { readableTime } from "../../shared/lib/readable-time";
 
 const reasons: Record<string, string> = {

@@ -17,8 +17,8 @@ import {
   type TemplateBlock,
   type TemplateNode,
   type StructureBlock,
-} from "../../src/shared/blog-restore";
-import { parseReferences } from "../../src/shared/blog-references";
+} from "../../src/domain/blog/blog-restore";
+import { parseReferences } from "../../src/domain/blog/blog-references";
 import { extractPost, loadImages, measureRestore, pageScript } from "../../src/desktop/blog-extract-page";
 
 const slot = (id: string, sample: string, blank = false, text?: string): TemplateNode => ({ type: "text-slot", id, characters: sample.length, blank, sample, ...(text ? { text } : {}) });

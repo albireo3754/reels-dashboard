@@ -1,7 +1,7 @@
 import { errorMessage } from "../../../shared/lib/errors";
 import { useEffect, useState } from "react";
-import type { InputFormRecord } from "../../../shared/input-forms";
-import { answersForSubmission, type ExperienceAnswer } from "../../../shared/experience";
+import type { InputFormRecord } from "../../../domain/workflow/input-forms";
+import { answersForSubmission, type ExperienceAnswer } from "../../../domain/workflow/experience";
 import { workflowCall } from "../../../shared/workflow-client";
 import { PreviewImage } from "../../../shared/ui/PreviewImage";
 

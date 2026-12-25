@@ -1,4 +1,4 @@
-import type { SdkJob } from "../workflow";
+import type { SdkJob } from "../../domain/workflow/workflow";
 import { AiUsageDetails } from "./AiUsageDetails";
 import { ConversationFeed } from "./ConversationFeed";
 import { Dot, type Tone } from "./primitives";

@@ -1,8 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {hasBodyMark,proposalChip,proposalSummary} from "../../src/features/canonical-blog/model/proposal-view";
-import type {InlineProposal} from "../../src/shared/inline-review";
-import type {CanonicalDocument} from "../../src/shared/canonical-blog";
+import type {InlineProposal} from "../../src/domain/blog/inline-review";
+import type {CanonicalDocument} from "../../src/domain/blog/canonical-blog";
 
 const item=(over:Partial<InlineProposal>):InlineProposal=>({id:"F1",findingId:"F1",bundleId:"B1",kind:"text",observation:"obs",state:"available" as InlineProposal["state"],canApply:false,reason:"",sig:"s",...over});
 const doc=(bundleIds:string[])=>({bundles:bundleIds.map(id=>({id}))}) as unknown as CanonicalDocument;

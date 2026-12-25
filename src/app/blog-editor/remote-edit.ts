@@ -1,17 +1,17 @@
 import type { EditorConfig } from "./store";
 import { MarkupStore, followers } from "./markup-store";
-import { bundleParagraphs, parse } from "../../shared/blog-markup";
+import { bundleParagraphs, parse } from "../../domain/blog/blog-markup";
 import { fingerprint, paragraphNodes } from "../../shared/blog-markup-source";
 import { load } from "../../shared/blog-markup-store";
-import { editedParagraphs, safePlain } from "../../shared/blog-markup-edit";
-import { paragraphSource, replaceInlineText } from "../../shared/review-applicability";
+import { editedParagraphs, safePlain } from "../../domain/blog/blog-markup-edit";
+import { paragraphSource, replaceInlineText } from "../../domain/blog/review-applicability";
 import {
   inlineSource,
   plainText,
   readInline,
   type InlineRun,
   type InlineStyle,
-} from "../../shared/canonical-blog";
+} from "../../domain/blog/canonical-blog";
 
 /**
  * One-paragraph text edits that arrive from the mobile site or a GPT chat. The manuscript on

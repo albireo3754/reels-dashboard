@@ -5,9 +5,9 @@ import {z} from "zod";
 import {MarkupStore} from "./markup-store";
 import type {EditorConfig} from "./store";
 import {atomic,storeMarkupReviews} from "./review-store";
-import {markupReviewInput,markupReviewResult,validateMarkupReview} from "../../shared/markup-review";
+import {markupReviewInput,markupReviewResult,validateMarkupReview} from "../../domain/blog/markup-review";
 import {bundleHashes} from "../../shared/blog-markup-source";
-import {parse,serialize,type MarkupBundle} from "../../shared/blog-markup";
+import {parse,serialize,type MarkupBundle} from "../../domain/blog/blog-markup";
 
 /**
  * External executors (a Claude Code workflow, Codex subagents) run the same bundle review

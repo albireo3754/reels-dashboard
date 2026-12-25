@@ -4,11 +4,11 @@ import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { parse } from "../shared/blog-markup";
-import type { BlogPublishChoice, BlogPublishLaunch } from "../shared/blog-publication";
+import { parse } from "../domain/blog/blog-markup";
+import type { BlogPublishChoice, BlogPublishLaunch } from "../domain/blog/blog-publication";
 import { sha256Hex } from "../shared/node/hash";
 import { LocalStore } from "../backend/storage/local-store";
-import { publicationOn } from "../shared/publications";
+import { publicationOn } from "../domain/content/publications";
 import { blogProjectsFrom } from "./blog-projects";
 import { terminalEnvironment } from "./workbench";
 

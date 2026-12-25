@@ -6,12 +6,12 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import type { Dashboard, Project } from "../../domain/content/project";
 import { emptyDashboard } from "../../domain/content/project";
-import { validateDashboard } from "../../shared/data";
+import { validateDashboard } from "../../domain/content/data";
 import { processAlive } from "../../shared/lib/autopilot-store";
 import { errorMessage } from "../../shared/lib/errors";
 import { sqlite } from "../storage/sqlite";
 import { unknownProjectFields } from "../storage/unified-store";
-import type { WorkflowRun } from "../../shared/workflow";
+import type { WorkflowRun } from "../../domain/workflow/workflow";
 import { type MigrateOptions, MigrationRefused, SOURCE_JSON, SQLITE_SUFFIXES } from "./store-migrate-types";
 
 const blogResultsSchema = z.array(z.strictObject({ id: z.string(), directory: z.string().startsWith("/") })).max(100);

@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
-import type {WorkflowRun} from '../../../shared/workflow';
-import type {BlogBridge,CanonicalBlogProject,CanonicalEditorTab} from '../../../shared/blog';
+import type {WorkflowRun} from '../../../domain/workflow/workflow';
+import type {BlogBridge,CanonicalBlogProject,CanonicalEditorTab} from '../../../domain/blog/blog';
 import {Badge,Button,IconButton,Notice,Segmented,Spacer,StatusText,Toolbar} from '../../../shared/ui/primitives';
 import {DocumentIcon,RefreshIcon} from './icons';
 

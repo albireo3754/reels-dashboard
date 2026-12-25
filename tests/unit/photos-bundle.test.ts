@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { emptyDashboard } from "../../src/domain/content/project";
 import type { Dashboard, Project } from "../../src/domain/content/project";
-import { editOwner } from "../../src/shared/production-project";
+import { editOwner } from "../../src/domain/content/production-project";
 import {
   attachPhotosBundle,
   emptyPhotosImportLedger,

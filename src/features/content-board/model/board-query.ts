@@ -9,12 +9,12 @@ import {
   publicationChannels,
   publicationOn,
   type PublicationChannel,
-} from "../../../shared/publications";
+} from "../../../domain/content/publications";
 import {
   compareProductionPriority,
   isActiveState,
   projectState,
-} from "../../../shared/project-state";
+} from "../../../domain/content/project-state";
 
 export const channelLabels = {
   all: "모든 채널",

@@ -8,8 +8,8 @@ import type { PowerMonitor } from "electron";
 import { EditsFinalShare } from "../../src/desktop/edits-final-share";
 import { EditsShareSession } from "../../src/desktop/edits-share-session";
 import type { Project } from "../../src/domain/content/project";
-import { countEditsCaption, isEditsCaption } from "../../src/shared/edits-final-share";
-import type { EditsNativePort } from "../../src/shared/edits";
+import { countEditsCaption, isEditsCaption } from "../../src/domain/publishing/edits-final-share";
+import type { EditsNativePort } from "../../src/domain/publishing/edits";
 
 const preview = {
   fingerprint: "a".repeat(64), windowKey: "b".repeat(64),
@@ -230,7 +230,7 @@ test("scripted export applies copy to the prepared window and a repeated now reu
 });
 
 test("existing exports are rehearsal-only and cannot identify two projects by the same title", async t => {
-  const { instagramPublishInput } = await import("../../src/shared/instagram-publish");
+  const { instagramPublishInput } = await import("../../src/domain/publishing/instagram-publish");
   const { uniqueEditsProjectTitle } = await import("../../src/features/edits-automation");
   const { DatabaseSync } = await import("node:sqlite");
   const { mkdir } = await import("node:fs/promises");

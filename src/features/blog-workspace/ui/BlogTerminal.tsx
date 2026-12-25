@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { saveAgentPermission, savedAgentPermission, workPrompt, type AgentPermission, type AgentProvider } from '../../../shared/workbench';
+import { saveAgentPermission, savedAgentPermission, workPrompt, type AgentPermission, type AgentProvider } from '../../../domain/workbench/workbench';
 import { Button, Dialog, Notice, StatusText } from '../../../shared/ui/primitives';
 import { blogTerminalTask } from '../model/terminal-context';
 

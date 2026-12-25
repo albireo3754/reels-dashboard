@@ -24,7 +24,7 @@ import {
   toolDefinitions,
   type AgentPorts,
 } from "../../src/features/agent-tools";
-import { AgentSession } from "../../src/entities/agent-session";
+import { AgentSession } from "../../src/domain/editing/agent-session";
 import {
   ContentLibrary,
   mediaExtensions,
@@ -32,7 +32,7 @@ import {
 import { callAgent, startAgentSocket } from "../../src/shared/lib/agent-socket";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import { cliLauncher } from "../../src/shared/cli-launcher";
-import type { RenderJob } from "../../src/shared/editor";
+import type { RenderJob } from "../../src/domain/editing/editor";
 import { exitCodes } from "../../src/app/cli/outcome";
 import {
   builtinCommands,

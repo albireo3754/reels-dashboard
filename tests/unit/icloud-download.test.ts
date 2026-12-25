@@ -22,7 +22,7 @@ import { ICloudDownload } from "../../src/features/content-library/api/icloud-do
 import {
   type DriveProvider,
   type DriveStatus,
-} from "../../src/shared/icloud-download";
+} from "../../src/domain/publishing/icloud-download";
 
 const margin = 5 * 1024 ** 3;
 const local = {

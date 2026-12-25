@@ -4,7 +4,7 @@ import { chmod, mkdir, mkdtemp, rename, rm, stat, writeFile } from "node:fs/prom
 import path from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
-import type { NotesRecordingStatus } from "../shared/call-shorts";
+import type { NotesRecordingStatus } from "../domain/transcription/call-shorts";
 
 const exec = promisify(execFile);
 // Match on the Mac, then return attachment references only from the recording folder.

@@ -7,7 +7,7 @@ import {
   analysisContext,
   type AnalysisContext,
   type AnalysisView,
-} from "../../../shared/media-analysis";
+} from "../../../domain/analysis/media-analysis";
 import { Button, Dialog, Notice, StatusText } from "../../../shared/ui/primitives";
 import "./media-analysis.css";
 export function ProjectAnalysis({

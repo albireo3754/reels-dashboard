@@ -8,8 +8,8 @@ import { blogBookingChecker, reconcileScheduledBlogs } from "../../src/desktop/s
 import { ContentLibrary } from "../../src/features/content-library";
 import type { Project } from "../../src/domain/content/project";
 import { LocalStore } from "../../src/backend/storage/local-store";
-import { emptyPlanning, weekPlan } from "../../src/shared/planning";
-import { publicationOn } from "../../src/shared/publications";
+import { emptyPlanning, weekPlan } from "../../src/domain/planning/planning";
+import { publicationOn } from "../../src/domain/content/publications";
 
 const booking = "2026-11-19T00:10:00+09:00";
 const after = Date.parse("2026-11-22T10:00:00+09:00");

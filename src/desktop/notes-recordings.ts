@@ -4,7 +4,7 @@ import { chmod, copyFile, lstat, mkdir, mkdtemp, readdir, realpath, rm } from "n
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { callNotesPrefix, type CallNoteRecording } from "../shared/call-shorts";
+import { callNotesPrefix, type CallNoteRecording } from "../domain/transcription/call-shorts";
 import { isPrivateDirectory } from "../shared/node/private-file";
 
 // This is a narrow read-only adapter to the local copy of Notes. Do not pull

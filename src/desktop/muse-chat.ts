@@ -1,6 +1,6 @@
 import { MuseClient, type ConnectOptions } from "muse-client";
 import { loadCredentials, saveCredentials } from "muse-client/credentials";
-import { museMessageLimit, type MuseResult } from "../shared/muse-chat";
+import { museMessageLimit, type MuseResult } from "../domain/workbench/muse-chat";
 
 type Connect = (
   options: ConnectOptions,

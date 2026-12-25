@@ -1,4 +1,4 @@
-import { editsTools } from "../../shared/edits";
+import { editsTools } from "../../domain/publishing/edits";
 import type { ToolName } from "../../features/agent-tools";
 
 /**

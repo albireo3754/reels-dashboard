@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { DashboardBridge } from "../../middleware/ipc/contract";
 import type { Groups } from "../../domain/photos/native-protocol";
-import { findPhotos, type FoundPhoto, type PhotosFindResult } from "../../shared/photos-find";
+import { findPhotos, type FoundPhoto, type PhotosFindResult } from "../../domain/photos/photos-find";
 import { readableTime } from "../../shared/lib/readable-time";
 
 export function PhotoFinder({ date, bridge, disabled, importDisabled, run, indexRunId, onIndexed, onSearchStart, onImport, onGroup }: {

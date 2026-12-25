@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { WorkflowRun } from "../../../shared/workflow";
+import type { WorkflowRun } from "../../../domain/workflow/workflow";
 import { RecallWorkspace } from "../../../shared/ui/RecallWorkspace";
 import { Badge, Button, Notice } from "../../../shared/ui/primitives";
 

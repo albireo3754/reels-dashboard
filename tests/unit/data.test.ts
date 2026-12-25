@@ -4,7 +4,7 @@ import {
   validateDashboard,
   toSnapshot,
   fromSnapshot,
-} from "../../src/shared/data";
+} from "../../src/domain/content/data";
 import type { Dashboard } from "../../src/domain/content/project";
 const sample = (): Dashboard => ({
   schemaVersion: 1,

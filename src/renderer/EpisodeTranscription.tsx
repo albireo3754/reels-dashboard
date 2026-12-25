@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Project } from "../domain/content/project";
-import { isEpisodeVideo, type EpisodeTranscriptionBridge } from "../shared/episode-transcription";
+import { isEpisodeVideo, type EpisodeTranscriptionBridge } from "../domain/transcription/episode-transcription";
 
 export function EpisodeTranscription({ project, bridge }: { project: Project; bridge: EpisodeTranscriptionBridge }) {
   const sources = project.resources?.filter(r => r.role === "footage" && isEpisodeVideo(r.path)) ?? [];

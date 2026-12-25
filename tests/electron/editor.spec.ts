@@ -16,7 +16,7 @@ import {
 } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import type { EditorProject, RenderJob } from "../../src/shared/editor";
+import type { EditorProject, RenderJob } from "../../src/domain/editing/editor";
 import { editorRuntime, cleanProfile, closeApp, launchApp, makeProfile } from "./helpers";
 
 const execute = promisify(execFile);

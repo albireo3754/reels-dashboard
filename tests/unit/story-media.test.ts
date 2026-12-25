@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, readFile, mkdir, rm, symlink, realpath } from "node
 import os from "node:os";
 import path from "node:path";
 import { WorkflowRuntime } from "../../src/app/workflow/runtime";
-import { mediaScenesSchema, storyMediaPlanSchema, validateSceneCoverage } from "../../src/shared/story-media";
+import { mediaScenesSchema, storyMediaPlanSchema, validateSceneCoverage } from "../../src/domain/workflow/story-media";
 import { mediaSceneInputs, validateStoryMediaSubmission } from "../../src/app/workflow/story-media";
 import { hashes } from "../../src/app/workflow/files";
 

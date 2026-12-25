@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import type { BlogBridge } from "../../../shared/blog";
-import type { BlogExtractProgress, BlogExtractResult } from "../../../shared/blog-restore";
+import type { BlogBridge } from "../../../domain/blog/blog";
+import type { BlogExtractProgress, BlogExtractResult } from "../../../domain/blog/blog-restore";
 import { Button, Notice } from "../../../shared/ui/primitives";
 
 const STAGES: Record<BlogExtractProgress["stage"], string> = {

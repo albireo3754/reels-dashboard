@@ -1,7 +1,7 @@
 import { open, lstat, realpath } from "node:fs/promises";
 import path from "node:path";
 import type { Project } from "../domain/content/project";
-import { parseRouteMap, ROUTE_MAP_FILENAME, type LocalRouteMap } from "../shared/route-map";
+import { parseRouteMap, ROUTE_MAP_FILENAME, type LocalRouteMap } from "../domain/photos/route-map";
 
 export interface RouteLibraryAccess {
   get(id: string): Promise<{ project: Project }>;

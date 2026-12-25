@@ -6,12 +6,12 @@ import os from "node:os";
 import {markupFixture} from "../fixtures/markup-editor";
 import {MarkupStore} from "../../src/app/blog-editor/markup-store";
 import {startCanonicalEditor} from "../../src/app/blog-editor/server";
-import {parse} from "../../src/shared/blog-markup";
+import {parse} from "../../src/domain/blog/blog-markup";
 import {paragraphNodes} from "../../src/shared/blog-markup-source";
 import {load,save} from "../../src/shared/blog-markup-store";
-import {editedParagraphs,safePlain,safeRuns} from "../../src/shared/blog-markup-edit";
+import {editedParagraphs,safePlain,safeRuns} from "../../src/domain/blog/blog-markup-edit";
 import {createAutosave,type AutosaveState} from "../../src/features/canonical-blog/model/autosave";
-import {movedGap} from "../../src/shared/blog-stickers";
+import {movedGap} from "../../src/domain/blog/blog-stickers";
 
 async function withStore(run:(store:MarkupStore,config:Awaited<ReturnType<typeof markupFixture>>)=>Promise<void>){
  const root=await mkdtemp(path.join(os.tmpdir(),"blog-autosave-"));

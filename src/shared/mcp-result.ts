@@ -1,6 +1,6 @@
 import { errorMessage } from "./lib/errors";
 import type { CallToolResult } from "@modelcontextprotocol/server";
-import { editsErrorDetails } from "./edits";
+import { editsErrorDetails } from "../domain/publishing/edits";
 
 /** Keep text and structured responses identical for all JSON-based MCP tools. */
 export function mcpResult(result: unknown): CallToolResult {

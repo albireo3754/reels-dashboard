@@ -5,7 +5,7 @@ import path from 'node:path';
 import {markupFixture} from '../fixtures/markup-editor';
 import {startCanonicalEditor} from '../../src/app/blog-editor/server';
 import {contentHistoryDir} from '../../src/backend/storage/content-history';
-import {parse} from '../../src/shared/blog-markup';
+import {parse} from '../../src/domain/blog/blog-markup';
 import {bundleHashes} from '../../src/shared/blog-markup-source';
 
 test('two real editor edits, reject proposal, reload: durable revisions and feedback',async({page})=>{

@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
-import { mediaScenesSchema, storyMediaPlanSchema, validateSceneCoverage } from "../../shared/story-media";
+import { mediaScenesSchema, storyMediaPlanSchema, validateSceneCoverage } from "../../domain/workflow/story-media";
 import { hashes, readWorkspaceJson, resolveFile } from "./files";
 
 function named(files: string[], name: string) {

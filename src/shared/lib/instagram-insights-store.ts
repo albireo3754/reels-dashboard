@@ -15,7 +15,7 @@ import {
   instagramSnapshotSchema,
   instagramTopicsInput,
   type InstagramInsightsState,
-} from "../instagram-insights";
+} from "../../domain/insights/instagram-insights";
 import { readJsonFile, writeJsonAtomic } from "../node/fs";
 import { isPrivateFile } from "../node/private-file";
 

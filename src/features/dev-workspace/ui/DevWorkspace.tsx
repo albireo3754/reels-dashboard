@@ -18,7 +18,7 @@ import {
   type WorkbenchState,
   type TerminalBackendId,
   type TerminalKind,
-} from "../../../shared/workbench";
+} from "../../../domain/workbench/workbench";
 import { TerminalPane } from "./TerminalPane";
 import { reconcileSelection, toggleDrawer, type DrawerMode } from "../model/drawer";
 import {

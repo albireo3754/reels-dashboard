@@ -1,4 +1,4 @@
-import {blogSpan,blogStyle,type BlogBlock,type BlogStyle} from '../../../shared/blog';
+import {blogSpan,blogStyle,type BlogBlock,type BlogStyle} from '../../../domain/blog/blog';
 /** Imports only an explicitly selected spec; URLs never become remote image requests. */
 export function importSpec(selection:string, folder:string, createId:()=>string):{blocks:BlogBlock[];style:BlogStyle} {
   const match=selection.match(/```json\s*([\s\S]*?)```/i);

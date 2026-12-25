@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CloseIcon } from "../../../shared/ui/primitives";
 import { PreviewImage } from "../../../shared/ui/PreviewImage";
 import { errorMessage } from "../../../shared/lib/errors";
-import { stickerKey, type StickerAnchor } from "../../../shared/blog-stickers";
-import { PHOTO_ALT_LIMIT, defaultAlt, evidenceImageUrl, evidenceThumbnailUrl, searchEvidence, type EvidenceImage, type EvidenceLibrary, type PhotoInsert } from "../../../shared/blog-evidence";
+import { stickerKey, type StickerAnchor } from "../../../domain/blog/blog-stickers";
+import { PHOTO_ALT_LIMIT, defaultAlt, evidenceImageUrl, evidenceThumbnailUrl, searchEvidence, type EvidenceImage, type EvidenceLibrary, type PhotoInsert } from "../../../domain/blog/blog-evidence";
 
 const PAGE = 60;
 const when = (item: EvidenceImage) => item.time === null ? "사진" : Number(item.time).toFixed(1) + "초";
