@@ -21,6 +21,7 @@ export function registerInsights(handle: Handle, {
     if (selected.canceled || !selected.filePaths[0]) return null;
     return youtubeMetrics.connect(selected.filePaths[0]);
   });
+
   handle(channels.instagram.get, (input: unknown) => fixture ? demo.instagramInsights!.get() : instagramInsights.get(input ?? {}));
   handle(channels.instagram.topics, (input: unknown) => fixture ? demo.instagramInsights!.setTopics(input as Record<string,string>) : instagramInsights.setTopics(input));
   handle(channels.instagram.refresh, refreshInstagramInsights);

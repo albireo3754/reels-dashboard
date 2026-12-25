@@ -37,6 +37,7 @@ export function registerWorkbench(handle: Handle, {
     handle(openPreview, () => shell.openExternal(PREVIEW_URL));
     handle(hideWindow, () => window().hide());
   }
+
   const terminalSetting = async () =>
     resolveTerminalSetting(process.env, await terminalSettings.get(), developmentMode);
   handle(channels.terminalSetting.get, terminalSetting);
@@ -50,6 +51,7 @@ export function registerWorkbench(handle: Handle, {
     app.relaunch();
     app.quit();
   });
+
   if (!fixture && process.platform === "darwin") {
     const muse = new MuseChat(backgroundQA ? path.join(root, "muse-qa") : undefined);
     handle(channels.muse.paired, () => muse.paired());

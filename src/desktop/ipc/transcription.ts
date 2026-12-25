@@ -41,6 +41,7 @@ export function registerTranscription(handle: Handle, {
     return meeting.transcribe(result.filePaths[0], context);
   });
   handle(channels.meetingNotes.summarize, (input: unknown) => meeting.summarize(input));
+
   if (process.platform !== "darwin") return undefined;
   let transcribingEpisode = false;
   // QA only (`tests/electron/episode-api-transcript.spec.ts`): the file holds what OpenAI
@@ -150,6 +151,7 @@ export function registerTranscription(handle: Handle, {
         : { status: outcome.api.status, directory: outcome.api.directory },
     };
   });
+
   const notesRoot = path.join(os.homedir(), "Library/Group Containers/group.com.apple.notes");
   const notesOutput = path.join(root, "call-shorts-notes");
   let runningNotes = false;
@@ -168,5 +170,6 @@ export function registerTranscription(handle: Handle, {
     if (found !== expected || await shell.openPath(found))
       throw new Error("로컬 전사 폴더를 열 수 없어요.");
   });
+
   return transcribeForAgent;
 }

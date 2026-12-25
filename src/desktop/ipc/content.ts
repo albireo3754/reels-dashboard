@@ -32,6 +32,7 @@ export function registerContent(handle: Handle, {
     await store.save(value, revision);
     emit(events.dashboardChanged, await store.load());
   });
+
   handle(channels.contentMedia.list, (id: string, folder?: string, offset?: number) =>
     fixture
       ? demo.contentMedia!.list(id, folder, offset)

@@ -205,6 +205,7 @@ export function registerPhotos(handle: Handle, {
     queue = result.catch(() => {});
     return result;
   };
+
   handle(channels.photos.request, requestPhotos);
   handle(channels.photosSync.get, (input: unknown) => photosSync.view(input));
   handle(channels.photosCatalog.overview, () => photosCatalog.overview());
@@ -277,5 +278,6 @@ export function registerPhotos(handle: Handle, {
     return `data:image/jpeg;base64,${image.toString("base64")}`;
   });
   handle(channels.routeMap.load, (id: string) => fixture ? demo.routeMap!.load(id) : routeLibrary.load(id));
+
   return { request: requestPhotos, verifyDay: verifyPhotosCatalogDay };
 }

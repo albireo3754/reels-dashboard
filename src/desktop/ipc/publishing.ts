@@ -2,6 +2,7 @@ import { app, shell, powerMonitor } from "electron";
 import { EditsFinalShare } from "../../backend/publishing/edits-final-share";
 import { publishInstagram } from "../../backend/publishing/instagram-publish";
 import { instagramCode } from "../../domain/insights/instagram-insights";
+import type { EditsConnectionStatus } from "../../domain/publishing/edits-final-share";
 import { icloudStatusInput } from "../../domain/publishing/icloud-delivery";
 import type { InstagramPublishInput } from "../../domain/publishing/instagram-publish";
 import { channels } from "../../middleware/ipc/channels";
@@ -16,6 +17,7 @@ export function registerPublishing(handle: Handle, {
   handle(channels.coverPreferences.get, () => coverPreferences.get());
   handle(channels.coverPreferences.set, (input: unknown) => coverPreferences.set(input));
   handle(channels.clipUpload.create, createClipBundle);
+
   handle(channels.icloud.status, (value: unknown) => icloudDelivery.status(icloudStatusInput.parse(value).paths));
   handle(channels.icloud.list, () => icloudDelivery.list());
   handle(channels.icloud.configure, (input: unknown) => {
@@ -28,6 +30,7 @@ export function registerPublishing(handle: Handle, {
   });
   handle(channels.icloud.get, (jobId: string) => icloudDelivery.get(jobId));
   handle(channels.icloud.readiness, (input: unknown) => icloudDelivery.readiness(input));
+
   if (fixture || process.platform !== "darwin") return undefined;
   const session = new EditsShareSession(powerMonitor);
   const share = new EditsFinalShare(root, editsNative,
@@ -43,11 +46,12 @@ export function registerPublishing(handle: Handle, {
       return { ...result, permalink: post?.permalink ?? result.url, publishedAt: post?.publishedAt ?? null };
     } catch { return { ...result, permalink: result.url, publishedAt: null }; }
   });
+
   const textArgument = (value: unknown) => {
     if (typeof value !== "string" || !value || value.length > 256) throw new Error("Invalid Edits Share argument");
     return value;
   };
-  handle(channels.editsFinalShare.connectionStatus, () => shutdown.track(async (): Promise<import("../../domain/publishing/edits-final-share").EditsConnectionStatus> => {
+  handle(channels.editsFinalShare.connectionStatus, () => shutdown.track(async (): Promise<EditsConnectionStatus> => {
     try {
       const status = await editsNative.invoke("status", {});
       if (!status || [status.trusted, status.screenCaptureAllowed, status.installed, status.running]
@@ -76,6 +80,7 @@ export function registerPublishing(handle: Handle, {
   handle(channels.editsFinalShare.recheck, (id: unknown) =>
     shutdown.track(() => share.recheck(textArgument(id))));
   handle(channels.editsFinalShare.cancel, (token: unknown) => share.cancel(textArgument(token)));
+
   app.once("will-quit", () => session.invalidate());
   return publisher;
 }
