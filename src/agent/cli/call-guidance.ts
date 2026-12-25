@@ -1,7 +1,7 @@
 // What an agent can read next after a failed tool call, filled in from the input it sent.
 import { z } from "zod";
 import { toolDefinitions, type ToolName, type ToolRecord } from "../tools";
-import type { Guidance } from "./outcome";
+import type { ErrorDetails, Guidance } from "./outcome";
 import { openApp } from "./status";
 import { propertyFlag, shellArg, toolFlags } from "./tool-command";
 
@@ -27,6 +27,17 @@ export function stateRead(tool: ToolName, input: Input) {
     );
   return `reels ${editing ? "get-project" : "get-content"} --project-id ${shellArg(id)}`;
 }
+
+/** How a call reads once it was sent and no answer came: a read can be repeated, a write has to be looked up. */
+export const inFlight = (tool: ToolName, input: Input): ErrorDetails =>
+  toolDefinitions[tool].readOnly
+    ? { retry: "safe" }
+    : {
+        retry: "inspect_first",
+        writeOutcome: "unknown",
+        next: [stateRead(tool, input)],
+        hint: "The app may still apply this write. Check its state before repeating it.",
+      };
 
 /** What an agent can do next, filled in from the input it just sent. */
 export function guidance(code: string, input: Input, tool: ToolName): Guidance {

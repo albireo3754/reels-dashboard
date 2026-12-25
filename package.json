@@ -39,6 +39,7 @@
     "check:architecture": "node scripts/check-architecture.mjs && node scripts/check-env.mjs",
     "test:editor-engine": "sh scripts/test-unit.sh tests/unit/editor-engine*.test.ts",
     "test:cli": "REELS_CLI_BUNDLE=dist-cli/reels.mjs node --import tsx --test tests/unit/reels-cli-bundle.test.ts",
+    "cli:surface": "node --import tsx src/agent/cli/write-surface.ts tests/fixtures/cli-surface.json",
     "test:mcp": "REELS_EDITOR_QA=1 playwright test --config playwright.electron.config.ts tests/electron/mcp.spec.ts",
     "workflow": "node --import tsx src/agent/workflow/main.ts",
     "start:server": "node --import tsx src/agent/workflow/main.ts serve",

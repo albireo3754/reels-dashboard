@@ -6,7 +6,7 @@ import {
 } from "../tools";
 import type { RenderJob } from "../../domain/editing/editor";
 import { callAgent } from "../../middleware/agent/agent-socket";
-import { guidance, idGuidance, stateRead } from "./call-guidance";
+import { guidance, idGuidance, inFlight } from "./call-guidance";
 import { requireTool, toolHelp } from "./call-tools";
 import { waitForJob } from "./call-wait";
 import { checkOutputPath, saveImage } from "./image-output";
@@ -111,14 +111,7 @@ export async function runTool(
       : await checkOutputPath(parsed.out, io);
   const root = profileRoot(io);
   const input = checked.data as Input;
-  scope.inFlight = definition.readOnly
-    ? { retry: "safe" }
-    : {
-        retry: "inspect_first",
-        writeOutcome: "unknown",
-        next: [stateRead(name, input)],
-        hint: "The app may still apply this write. Check its state before repeating it.",
-      };
+  scope.inFlight = inFlight(name, input);
   let data: unknown;
   try {
     data = await callAgent(root, name, input, {
