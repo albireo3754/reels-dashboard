@@ -1,6 +1,6 @@
 # 블로그 이웃 소통 (Bun · bun:sqlite)
 
-`pipelines/blog-outreach`(Python)의 기록 계층과 OpenBot 예약 실행기를 Bun으로 옮긴 것이다. SQLite 스키마 3에서 7일 블랙리스트·대기 인원 제외가, 스키마 4에서 선정 행의 회차(`actions.slot`)가 추가됐다. 이전 Python 스크립트는 스키마 3 기능이 없으므로 실행기로 되돌리지 않는다. 기록 명령(`init`~`export`)은 DB만 사용하고 네이버·카카오톡에 아무것도 보내지 않는다. `start`·`vote`는 예약 실행이라 카카오톡 방을 읽고, 공개 글을 내려받고, Aside에 글 하나를 맡긴다.
+`pipelines/blog-outreach`(Python)의 기록 계층과 OpenBot 예약 실행기를 Bun으로 옮긴 것이다. SQLite 스키마 3에서 7일 블랙리스트·대기 인원 제외가, 스키마 4에서 선정 행의 회차(`actions.slot`)가 추가됐다. 스키마 5부터 공감·댓글·서이추는 시작 경로와 상관없이 `actions` 한 표에 쌓인다: `origin`이 `outreach`(이 CLI)·`incoming_comment`(받은 댓글 답방)·`neighbor_request`(받은 서이추 수락 답방)·`manual`(직접 단 댓글)이다. 뒤의 셋은 이 CLI 밖의 스크립트가 쓰며, 글 없이 보낸 서이추는 `post_url`이 비어 있다. 관계가 처음 시작된 경로는 저장하지 않고 뷰 `blog_origins`·`analytics_blogs`가 가장 이른 접촉으로 계산한다. 이웃 소통만 셀 때는 `origin = 'outreach'` 조건을 붙인다. 이전 Python 스크립트는 스키마 3 기능이 없으므로 실행기로 되돌리지 않는다. 기록 명령(`init`~`export`)은 DB만 사용하고 네이버·카카오톡에 아무것도 보내지 않는다. `start`·`vote`는 예약 실행이라 카카오톡 방을 읽고, 공개 글을 내려받고, Aside에 글 하나를 맡긴다.
 
 ## 실행
 
