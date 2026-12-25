@@ -57,7 +57,8 @@ test("a repository that follows the rules passes", () => {
     "src/frontend/ui/button.tsx": 'import { useState } from "react";\nexport const button = useState;',
     "src/frontend/features/card/index.ts": 'export { button } from "../../ui/button";\nexport type * from "../../../middleware/ipc/contract";',
     "src/frontend/main.tsx": 'import "./features/card";\ndocument.title = "x";',
-    "src/desktop/main.ts": 'import { app, ipcMain } from "electron";\nimport "../agent/tools";\nipcMain.handle(app.name, () => 1);',
+    "src/desktop/main.ts": 'import { app } from "electron";\nimport "../agent/tools";\nimport "./ipc/register";\napp.quit();',
+    "src/desktop/ipc/register.ts": 'import { ipcMain } from "electron";\nipcMain.handle("a", () => 1);',
     "scripts/tool.mjs": 'import "../src/backend/content/library.ts";',
   }), []);
 });
@@ -79,7 +80,7 @@ test("domain folders use the listed names only", () => {
 test("desktop holds only the listed files and folders", () => {
   for (const file of ["src/desktop/new-publisher.ts", "src/desktop/misc/a.ts"])
     assertOne(check({ [file]: 'import "node:fs";' }), file, /src\/desktop holds only main\.ts, /, guide);
-  assert.deepEqual(check({ "src/desktop/main.ts": "", "src/desktop/preload.ts": "", "src/desktop/windows/a.ts": "", "src/desktop/lifecycle/a.ts": "" }), []);
+  assert.deepEqual(check({ "src/desktop/main.ts": "", "src/desktop/preload.ts": "", "src/desktop/runtime-paths.ts": "", "src/desktop/services.ts": "", "src/desktop/windows/a.ts": "", "src/desktop/lifecycle/a.ts": "" }), []);
 });
 
 test("a layer imports only the layers below it, types included", () => {
@@ -158,8 +159,9 @@ test("ipcMain stays in one file, however it is reached", () => {
     'const { ipcMain: m } = await import("electron");',
     'export { ipcMain } from "electron";',
   ])
-    assertOne(check({ "src/desktop/windows/a.ts": text }), "src/desktop/windows/a.ts", /ipcMain is used only in src\/desktop\/main\.ts/, /Register the channel there/);
-  assert.deepEqual(check({ "src/desktop/windows/a.ts": '// ipcMain is in main.ts\nexport const a = "ipcMain";' }), []);
+    for (const file of ["src/desktop/windows/a.ts", "src/desktop/main.ts"])
+      assertOne(check({ [file]: text }), file, /ipcMain is used only in src\/desktop\/ipc\/register\.ts/, /Register the channel there/);
+  assert.deepEqual(check({ "src/desktop/windows/a.ts": '// ipcMain is in register.ts\nexport const a = "ipcMain";' }), []);
 });
 
 test("src loads modules only by a path the check can read", () => {

@@ -59,17 +59,18 @@ One name is used across the roles, so a domain is found the same way everywhere.
 
 ### Four transports, one use case
 
-A request reaches the same `backend` service by IPC, MCP, the CLI socket or local HTTP. Each transport unpacks the input, calls the service and wraps the result. Revision checks, `*_BUSY` guards, defaults and order belong to `backend`, so that they hold whichever way a request came in. Parts of `src/desktop/main.ts` and `src/agent/tools/api/dispatch.ts` still hold such rules themselves; put new ones in `backend`.
+A request reaches the same `backend` service by IPC, MCP, the CLI socket or local HTTP. Each transport unpacks the input, calls the service and wraps the result. Revision checks, `*_BUSY` guards, defaults and order belong to `backend`, so that they hold whichever way a request came in. Parts of `src/desktop/ipc` (the busy checks before cards are merged or an edit is linked, the insights lookup after an Instagram post, the one-at-a-time check of Notes recordings) and `src/agent/tools/api/dispatch.ts` still hold such rules themselves; put new ones in `backend`.
 
 | Transport | Entry | What it checks before the service runs |
 | --- | --- | --- |
-| IPC (the app window) | `handle` in `src/desktop/main.ts`, contract in `src/middleware/ipc/contract.ts` | `trustedIpcSender`: only the main frame of the live dashboard window |
+| IPC (the app window) | `createHandle` in `src/desktop/ipc/register.ts`, names in `src/middleware/ipc/channels.ts`, contract in `src/middleware/ipc/contract.ts` | `trustedIpcSender`: only the main frame of the live dashboard window |
 | MCP (`127.0.0.1:4319`) | `src/agent/mcp/http.ts` | Loopback Host, own Origin if one is sent, request and response size, a 180 s limit, and the tool locks in `src/middleware/agent/locks.ts` |
 | CLI socket (`reels <tool-slug>`) | `src/middleware/agent/agent-socket.ts` | An owner-only socket file and a per-run token, request and response size, a 180 s idle limit; no tool locks |
 | Local HTTP (workflow, forms, blog editor) | `src/middleware/workflow-http/server.ts`, `src/middleware/blog-http/server.ts` | Exact loopback Host and Origin; the blog editor also requires a same-origin JSON body for writes |
 
 - MCP and the socket share one dispatch (`src/agent/connect.ts`) over the definitions in `src/agent/tools`. A tool is added there once and both gain it.
-- `ipcMain` is used only in `src/desktop/main.ts`, so no channel can skip the sender check.
+- `ipcMain` is used only in `src/desktop/ipc/register.ts`, so no channel can skip the sender check. `src/desktop/ipc/<domain>.ts` answers the channels of one domain with the services and app state in `IpcContext`. `src/desktop/main.ts` calls those files; it gets the services from `createServices` (`src/desktop/services.ts`) and every bundled path from `src/desktop/runtime-paths.ts`. A service that has to ask the user something takes the question as a function: `createServices` fills it with a dialog from `ServiceHost`, and a test answers it directly.
+- To add a channel, put its name in `src/middleware/ipc/channels.ts`, call it in `src/desktop/preload.ts`, answer it in `src/desktop/ipc/<domain>.ts` and add the method to `DashboardBridge`. `tests/unit/desktop-ipc.test.ts` compares the preload and the demo main process with the table. `tests/unit/desktop-use-cases.test.ts` runs the main process with demo mode off, against stand-ins for the native tools and the network.
 - Commands that work with the app closed are in `src/agent/cli/offline` and call `backend` directly. A backend service throws its own error, and the command turns it into a `CliError` with the code and exit code (`offline/autopilot-errors.ts`, `offline/briefing-draft-errors.ts`, `offline/store.ts`). It takes the values it needs as arguments; the command reads the options, the environment and the checkout it runs from. A command that needs the running app goes through the socket.
 
 ### Rebasing a branch made before the move

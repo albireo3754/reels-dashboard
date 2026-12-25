@@ -125,7 +125,8 @@ async function regularFile(file: string) {
   const s = await lstat(file).catch(() => undefined);
   return Boolean(s?.isFile() && s.size > 0);
 }
-async function writeNew(file: string, body: string) {
+/** Writes a file that must not exist yet, readable by its owner only. */
+export async function writeNew(file: string, body: string) {
   const h = await open(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
   try { await h.writeFile(body); await h.sync(); } finally { await h.close(); }
 }
