@@ -51,25 +51,63 @@ final class PhotoLibrarySyncServiceTests: XCTestCase {
     }
 
     func testCopyStopsBeforeTheChunkThatWouldCrossTheReserve() throws {
-        // Three 10-byte chunks: room for exactly two above the reserve.
-        let exact = try makeFixture(free: { written in 20 * 1_000_000_000 + 20 - written })
+        // Three 10-byte chunks of unknown total size: room for exactly two above the reserve.
+        let floor = 20 * gigabyte + PhotoLibrarySyncService.headroomBytes
+        let exact = try makeFixture(expected: nil, free: { written in floor + 20 - written })
         let stopped = exact.router.handle(copy(exact.video))
         XCTAssertEqual(stopped.error?.code, "disk-reserve")
         XCTAssertEqual(exact.log.bytes, 20)
         XCTAssertEqual(try folders(exact), [])
-        // Exactly the reserve left at the end is allowed.
-        let fits = try makeFixture(free: { written in 20 * 1_000_000_000 + 30 - written })
+        let fits = try makeFixture(expected: nil, free: { written in floor + 30 - written })
         XCTAssertTrue(fits.router.handle(copy(fits.video)).ok)
         XCTAssertEqual(fits.log.bytes, 30)
         // The motion video counts too.
-        let motion = try makeFixture(free: { written in 20 * 1_000_000_000 + 39 - written })
+        let motion = try makeFixture(expected: nil, free: { written in floor + 39 - written })
         XCTAssertEqual(motion.router.handle(copy(motion.photo)).error?.code, "disk-reserve")
         XCTAssertEqual(motion.log.bytes, 30)
         XCTAssertEqual(try folders(motion), [])
+        // Data the disk does not show as used yet is still counted.
+        let late = try makeFixture(expected: nil, free: { _ in floor + 20 })
+        XCTAssertEqual(late.router.handle(copy(late.video)).error?.code, "disk-reserve")
+        XCTAssertEqual(late.log.bytes, 20)
+        // A known size that cannot fit starts nothing.
+        let known = try makeFixture(free: { _ in floor + 29 })
+        XCTAssertEqual(known.router.handle(copy(known.video)).error?.code, "disk-reserve")
+        XCTAssertEqual(known.log.stages, 0)
         // Unknown free space writes nothing.
         let unknown = try makeFixture(free: { _ in nil })
         XCTAssertEqual(unknown.router.handle(copy(unknown.video)).error?.code, "disk-reserve")
         XCTAssertEqual(unknown.log.bytes, 0)
+    }
+
+    func testBlocksAndTheFileListNeverCrossTheReserve() throws {
+        // Each write takes a whole 4 KiB block, and the last one is followed by the file list.
+        let reserve = 20 * gigabyte
+        let blocks = try makeFixture(expected: nil, free: { written in
+            reserve + PhotoLibrarySyncService.headroomBytes + 30 - written / 10 * 4096
+        })
+        _ = blocks.router.handle(copy(blocks.video))
+        XCTAssertGreaterThan(reserve + PhotoLibrarySyncService.headroomBytes + 30 - blocks.log.bytes / 10 * 4096, reserve)
+        // Something else filled the disk while the last chunk was written: nothing is committed.
+        let filled = try makeFixture(expected: nil, free: { written in written < 30 ? 500 * 1_000_000_000 : reserve - 1 })
+        XCTAssertEqual(filled.router.handle(copy(filled.video)).error?.code, "disk-reserve")
+        XCTAssertEqual(try folders(filled), [])
+    }
+
+    func testAnInterruptedCopyIsClearedBeforeTheSpaceCheckAndAFinishedOneNeedsNoSpace() throws {
+        let floor = 20 * gigabyte + PhotoLibrarySyncService.headroomBytes
+        let box = PathBox()
+        // 10 bytes free above the floor until the leftover is gone, then 40.
+        let f = try makeFixture(free: { written in
+            FileManager.default.fileExists(atPath: box.path) ? floor + 10 : floor + 40 - written
+        })
+        let leftover = f.support.appendingPathComponent("editor-sources/.sync-partial-" + f.video.id)
+        box.path = leftover.path
+        try FileManager.default.createDirectory(at: leftover, withIntermediateDirectories: true)
+        XCTAssertTrue(f.router.handle(copy(f.video)).ok)
+        box.path = "/"
+        XCTAssertTrue(f.router.handle(copy(f.video)).ok, "a finished copy is returned with no room left")
+        XCTAssertEqual(f.log.stages, 1)
     }
 
     func testLeftoverPartialFoldersAreRemovedButNothingElse() throws {
@@ -78,14 +116,15 @@ final class PhotoLibrarySyncServiceTests: XCTestCase {
         let outside = f.support.appendingPathComponent("outside", isDirectory: true)
         for folder in [sources.appendingPathComponent(".sync-partial-ast_00000000000000aa"),
                        sources.appendingPathComponent(".sync-partial-" + f.video.id),
+                       sources.appendingPathComponent(".sync-partial-backup"),
                        sources.appendingPathComponent("card-import"), outside] {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try Data("x".utf8).write(to: folder.appendingPathComponent("file"))
         }
         try FileManager.default.createSymbolicLink(
-            at: sources.appendingPathComponent(".sync-partial-link"), withDestinationURL: outside)
+            at: sources.appendingPathComponent(".sync-partial-ast_00000000000000bb"), withDestinationURL: outside)
         XCTAssertTrue(f.router.handle(copy(f.video)).ok)
-        XCTAssertEqual(try folders(f), [".sync-partial-link", "card-import", "sync-" + f.video.id])
+        XCTAssertEqual(try folders(f), [".sync-partial-ast_00000000000000bb", ".sync-partial-backup", "card-import", "sync-" + f.video.id])
         XCTAssertTrue(FileManager.default.fileExists(atPath: outside.appendingPathComponent("file").path))
     }
 
@@ -127,6 +166,7 @@ final class PhotoLibrarySyncServiceTests: XCTestCase {
 
     private func makeFixture(
         permission: String = "authorized",
+        expected: Int64? = 30,
         free: @escaping @Sendable (Int64) -> Int64? = { _ in 500 * 1_000_000_000 }
     ) throws -> SyncFixture {
         let support = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
@@ -138,7 +178,7 @@ final class PhotoLibrarySyncServiceTests: XCTestCase {
                 localIdentifier: "PRIVATE-" + id, capturedAt: date.addingTimeInterval(offset), mediaKind: kind,
                 durationSeconds: 0, pixelWidth: 1, pixelHeight: 1, coordinate: nil,
                 originalFilename: kind == .video ? "IMG_1.MOV" : "IMG_2.HEIC",
-                isScreenshot: screenshot, expectedBytes: 30
+                isScreenshot: screenshot, expectedBytes: expected
             ))
         }
         let video = asset("video", .video, 0), photo = asset("photo", .photo, 60)
@@ -175,6 +215,10 @@ private struct SyncFakeLibrary: PhotoLibraryReading {
     func assets(from start: Date, to end: Date) throws -> [PhotoAsset] {
         stored.filter { $0.capturedAt! >= start && $0.capturedAt! < end }
     }
+}
+
+private final class PathBox: @unchecked Sendable {
+    var path = ""
 }
 
 private final class CopyLog: @unchecked Sendable {

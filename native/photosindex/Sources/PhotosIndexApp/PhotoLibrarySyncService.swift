@@ -73,7 +73,11 @@ final class PhotoLibrarySyncService: @unchecked Sendable {
         )
     }
 
-    /// Copies one asset. No chunk is written when it would leave less than `reserveBytes`
+    /// Room kept above the reserve for what the chunk sizes do not show: partly filled
+    /// blocks, the file list, the import record and the report.
+    static let headroomBytes: Int64 = 4 * 1024 * 1024
+
+    /// Copies one asset. Nothing is written when it would leave less than `reserveBytes`
     /// free, or when the free space cannot be read.
     func materialize(date: String, assetID: String, reserveBytes: Int64) throws -> MediaMaterializationPayload {
         let (start, end) = try day(date)
@@ -83,13 +87,13 @@ final class PhotoLibrarySyncService: @unchecked Sendable {
         }
         let root = supportRoot
         let freeBytes = self.freeBytes
-        let materializer = makeMaterializer { incoming in
-            guard let free = freeBytes(root), free - Int64(incoming) >= reserveBytes else {
-                throw PhotoKitAssetMaterializerError.diskReserveReached
-            }
-        }
-        return try EditorSourceService(supportRoot: supportRoot, materializer: materializer)
-            .materializeForSync(asset: asset, registry: registry)
+        let space = CopySpace(reserve: reserveBytes + Self.headroomBytes) { freeBytes(root) }
+        let materializer = makeMaterializer { try space.take(Int64($0)) }
+        return try EditorSourceService(supportRoot: supportRoot, materializer: materializer).materializeForSync(
+            asset: asset, registry: registry,
+            beforeCopy: { try space.require(asset.expectedBytes ?? 0) },
+            beforeCommit: { try space.requireReserve(reserveBytes) }
+        )
     }
 
     private func day(_ value: String) throws -> (Date, Date) {
@@ -122,5 +126,46 @@ final class PhotoLibrarySyncService: @unchecked Sendable {
             current = item.userInfo[NSUnderlyingErrorKey] as? NSError
         }
         return false
+    }
+}
+
+/// Free space during one copy. Written data can reach the disk later than the write call,
+/// so the bytes written so far are also subtracted from what was free at the start.
+private final class CopySpace: @unchecked Sendable {
+    private let lock = NSLock()
+    private let reserve: Int64
+    private let free: @Sendable () -> Int64?
+    private var initial: Int64?
+    private var written: Int64 = 0
+
+    init(reserve: Int64, free: @escaping @Sendable () -> Int64?) {
+        self.reserve = reserve
+        self.free = free
+    }
+
+    func require(_ bytes: Int64) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        try check(bytes)
+    }
+
+    func take(_ bytes: Int64) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        try check(bytes)
+        written += bytes
+    }
+
+    func requireReserve(_ bytes: Int64) throws {
+        guard let now = free(), now >= bytes else { throw PhotoKitAssetMaterializerError.diskReserveReached }
+    }
+
+    private func check(_ bytes: Int64) throws {
+        guard let now = free() else { throw PhotoKitAssetMaterializerError.diskReserveReached }
+        let start = initial ?? now
+        initial = start
+        guard min(now, start - written) - bytes >= reserve else {
+            throw PhotoKitAssetMaterializerError.diskReserveReached
+        }
     }
 }

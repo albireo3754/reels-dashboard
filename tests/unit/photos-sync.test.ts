@@ -8,7 +8,7 @@ import { LocalStore } from "../../src/shared/lib/storage";
 import { PhotosCatalogStore } from "../../src/desktop/photos-catalog";
 import { PhotosSync, PhotosSyncRunner } from "../../src/desktop/photos-sync";
 import { runnersByKind, Scheduler } from "../../src/desktop/scheduler";
-import { ScheduleFileStore } from "../../src/desktop/scheduler-store";
+import { ScheduleFileStore, type RunRow } from "../../src/desktop/scheduler-store";
 import { EditorService, type BundleAsset, type MaterializedMedia, type PhotosDayScan, type PhotosScanAsset } from "../../src/features/reel-editing";
 import { photosSyncDates } from "../../src/features/reel-editing/model/photos-sync";
 import { FakeRunner, exampleSchedule } from "../fixtures/scheduler";
@@ -40,7 +40,6 @@ async function setup(t: test.TestContext) {
   const world = {
     now: new Date("2026-12-26T03:00:00Z"), // 12:00 KST
     permission: "authorized",
-    free: () => 500 * GB,
     days: {} as Record<string, PhotosScanAsset[]>,
     fail: new Map<string, string>(),
     gate: new Map<string, Promise<void>>(),
@@ -83,7 +82,6 @@ async function setup(t: test.TestContext) {
       excluded: () => catalog.excludedAssetIds(),
       dashboard: () => store.load(),
       now: () => world.now,
-      freeBytes: async () => world.free(),
       photos: {
         permission: async () => world.permission,
         scan: async (date): Promise<PhotosDayScan> => {
@@ -128,7 +126,7 @@ test("copies new material once, skips screenshots and exclusions, and touches no
     localDate: "2026-12-25", start: "2026-12-25T01:00:00Z", end: "2026-12-25T01:07:00Z",
     videos: 1, photos: 1, copied: 2, failed: 0, remaining: 0, cards: [],
   }]);
-  assert.deepEqual([first.from, first.to], ["2026-12-13", "2026-12-26"]);
+  assert.deepEqual(first.ranges, [{ from: "2026-12-13", to: "2026-12-26" }]);
   assert.deepEqual((await h.store.load()).projects, []);
   await assert.rejects(readdir(path.join(h.root, "editor")), /ENOENT/);
 
@@ -160,28 +158,20 @@ test("a failed asset does not stop the rest and only it is copied next time, eve
   assert.deepEqual((await h.state()).retryDates, []);
 });
 
-test("stops at the 20 GB reserve, reports what is left and continues from there", async (t) => {
+test("stops when the helper refuses at the 20 GB reserve, reports what is left and continues from there", async (t) => {
   const h = await setup(t);
-  h.world.days["2026-12-08"] = [1, 2, 3].map((n) => video(n, `2026-12-08T0${n}:00:00Z`, { expectedBytes: 2 * GB }));
-  h.world.free = () => (22 - 2 * h.world.copies.length) * GB; // exactly one fits
+  h.world.days["2026-12-08"] = [1, 2, 3].map((n) => video(n, `2026-12-08T0${n}:00:00Z`));
+  h.world.fail.set("ast_v2", "disk-reserve: no space");
   const first = await h.run({ since: "2026-12-08" });
-  assert.equal(first.from, "2026-12-08");
-  assert.equal(first.status, "disk-limit");
-  assert.deepEqual([first.copied!.videos, first.remaining], [1, 2]);
-  // The helper's own refusal, for a size Photos did not know.
-  h.world.free = () => 500 * GB;
-  h.world.fail.set("ast_v3", "disk-reserve: no space");
-  h.world.days["2026-12-08"][2] = video(3, "2026-12-08T03:00:00Z", { expectedBytes: undefined });
-  const second = await h.run({ since: "2026-12-08" });
-  assert.equal(second.status, "disk-limit");
-  assert.equal(second.remaining, 1);
-  assert.deepEqual(second.failures, []);
+  assert.equal(first.ranges![0].from, "2026-12-08");
+  assert.deepEqual([first.status, first.copied!.videos, first.remaining, first.failures], ["disk-limit", 1, 2, []]);
+  assert.deepEqual(h.world.copies, ["ast_v1", "ast_v2"], "nothing is tried after the refusal");
   h.world.fail.clear();
   h.world.now = new Date("2027-01-10T03:00:00Z");
-  const third = await h.run({ since: "2026-12-08" });
-  assert.equal(third.status, "copied");
-  assert.equal(third.from, "2026-12-08", "the unfinished day is read again after it left the window");
-  assert.deepEqual(new Set(h.world.copies).size, 3);
+  const second = await h.run({ since: "2026-12-08" });
+  assert.equal(second.status, "copied");
+  assert.deepEqual(second.ranges, [{ from: "2026-12-08", to: "2026-12-08" }, { from: "2026-12-26", to: "2027-01-10" }]);
+  assert.equal(second.copied!.videos, 2);
 });
 
 test("without permission it says so, reads nothing and keeps the days for later", async (t) => {
@@ -200,7 +190,7 @@ test("without permission it says so, reads nothing and keeps the days for later"
   h.world.permission = "authorized";
   h.world.now = new Date("2027-01-02T03:00:00Z");
   const full = await h.run({ since: "2026-12-08" });
-  assert.equal(full.from, "2026-12-08");
+  assert.equal(full.ranges![0].from, "2026-12-08");
   assert.equal(full.copied!.videos, 1);
   assert.equal((await h.state()).scannedThrough, "2027-01-02");
 });
@@ -214,6 +204,46 @@ test("which days are read: the window, unread days, and days that still owe some
   assert.deepEqual([gap[0], gap.length], ["2026-09-17", 101]);
   const retry = photosSyncDates({ scannedThrough: "2026-12-25", retryDates: ["2026-08-01"] }, "2026-12-26");
   assert.deepEqual([retry[0], retry[1], retry.length], ["2026-08-01", "2026-12-13", 15]);
+});
+
+test("limited access and failed reads never drop a day that still owes something", async (t) => {
+  const h = await setup(t);
+  const old = [video(1, "2026-12-08T01:00:00Z")];
+  h.world.days["2026-12-08"] = old;
+  h.world.fail.set("ast_v1", "command-failed: x");
+  await h.run({ since: "2026-12-08" });
+  h.world.fail.clear();
+  h.world.permission = "limited";
+  h.world.days = {}; // hidden by limited access
+  h.world.now = new Date("2026-12-27T03:00:00Z");
+  assert.equal((await h.run()).status, "nothing-new");
+  h.world.permission = "authorized";
+  h.world.days["2026-12-08"] = old;
+  h.world.now = new Date("2026-12-28T03:00:00Z");
+  assert.equal((await h.run()).copied!.videos, 1);
+  assert.deepEqual((await h.state()).retryDates, []);
+
+  const other = await setup(t);
+  other.world.days["2026-12-13"] = [video(1, "2026-12-13T01:00:00Z")];
+  for (let d = 13; d <= 26; d++) other.world.fail.set(`2026-12-${d}`, "native-error: busy");
+  assert.equal((await other.run()).status, "failed");
+  other.world.fail.clear();
+  other.world.now = new Date("2026-12-28T03:00:00Z"); // 12-13 has left the window
+  assert.equal((await other.run()).copied!.videos, 1);
+});
+
+test("access taken away during the run is what the report names, with the finished copies kept", async (t) => {
+  const h = await setup(t);
+  h.world.days["2026-12-25"] = [video(1, "2026-12-25T01:00:00Z"), video(2, "2026-12-25T02:00:00Z")];
+  h.world.fail.set("ast_v2", "photos-permission-required: no");
+  const gate = defer();
+  h.world.gate.set("ast_v2", gate.promise);
+  const running = h.run();
+  while (h.world.copies.length < 2) await new Promise((r) => setTimeout(r, 5));
+  h.world.permission = "denied";
+  gate.release();
+  const report = await running;
+  assert.deepEqual([report.status, report.permission, report.copied!.videos, report.remaining], ["permission-required", "denied", 1, 1]);
 });
 
 test("a day Photos could not read is reported and read again", async (t) => {
@@ -249,6 +279,35 @@ test("something excluded while the sync runs is not copied", async (t) => {
   assert.deepEqual(h.world.copies, ["ast_v1"]);
   assert.equal(report.skipped!.excluded, 1);
 });
+
+for (const change of ["excluded", "stopped", "list damaged"] as const)
+  test(`${change} while the copy waits for a card import: nothing is copied`, async (t) => {
+    const h = await setup(t);
+    h.world.days["2026-12-25"] = [video(1, "2026-12-25T01:00:00Z"), video(2, "2026-12-25T02:00:00Z")];
+    const abort = new AbortController();
+    const gate = defer();
+    h.world.gate.set("ast_v2", gate.promise);
+    // The card import takes the ledger as soon as the sync has read it.
+    let importing: Promise<unknown> | undefined;
+    const ledger = h.editor.photosLedger.bind(h.editor);
+    h.editor.photosLedger = async () => {
+      const value = await ledger();
+      importing ??= h.editor.fromPhotos({ groupID: "g", indexRunID: "r", assetID: "ast_v2" });
+      return value;
+    };
+    const running = h.run({ signal: abort.signal });
+    while (!h.world.cardCopies.length) await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setTimeout(r, 30));
+    if (change === "excluded") await h.exclude("2026-12-25", ["ast_v1"], ["ast_v1", "ast_v2"]);
+    else if (change === "stopped") abort.abort();
+    else await writeFile(h.catalog.file, "{broken");
+    gate.release();
+    const report = await running;
+    await importing;
+    assert.deepEqual(h.world.copies, []);
+    assert.equal(report.status, { excluded: "nothing-new", stopped: "interrupted", "list damaged": "failed" }[change]);
+    if (change === "excluded") assert.deepEqual([report.skipped!.excluded, report.skipped!.known], [1, 1]);
+  });
 
 test("a recorded copy the user deleted is counted, not brought back", async (t) => {
   const h = await setup(t);
@@ -337,6 +396,13 @@ async function scheduled(t: test.TestContext, h: Awaited<ReturnType<typeof setup
   await new ScheduleFileStore(h.root).update(() => ({ schedules, result: undefined }));
   const aside = new FakeRunner();
   const notices: { title: string; body: string }[] = [];
+  const settled = async () => {
+    for (;;) {
+      const report = (await h.sync.view({ limit: 1 })).reports[0];
+      if (report?.finishedAt) return report;
+      await new Promise((r) => setTimeout(r, 5));
+    }
+  };
   const open = () => {
     const scheduler = new Scheduler({
       root: h.root, now: () => h.world.now, log: () => {}, notify: (n) => notices.push(n),
@@ -345,7 +411,7 @@ async function scheduled(t: test.TestContext, h: Awaited<ReturnType<typeof setup
     t.after(() => scheduler.dispose());
     return scheduler;
   };
-  return { open, aside, notices };
+  return { open, aside, notices, settled };
 }
 
 test("days with the app closed end in exactly one catch-up, however late it opens", async (t) => {
@@ -399,9 +465,29 @@ test("a photos sync and an aside run do not hold each other up; quitting asks on
   s.aside.handles[0].finish({ status: "ok" });
   await scheduler.dispose(); // the file being written is not waited for past the grace time
   gate.release();
-  while (!(await h.editor.photosLedger()).assets.ast_v1) await new Promise((r) => setTimeout(r, 5));
+  const report = await s.settled();
   assert.deepEqual(h.world.copies, ["ast_v1"], "nothing new starts after the stop");
+  assert.deepEqual([report.status, report.copied!.videos, report.remaining], ["interrupted", 1, 1]);
 });
+
+for (const late of [false, true])
+  test(`stopped during the last copy, which ends ${late ? "after" : "within"} the grace time: run and report agree`, async (t) => {
+    const h = await setup(t);
+    h.world.days["2026-12-25"] = [video(1, "2026-12-25T01:00:00Z")];
+    const gate = defer();
+    t.after(gate.release);
+    h.world.gate.set("ast_v1", gate.promise);
+    const handle = await new PhotosSyncRunner(h.sync, late ? 20 : 5000).start({ schedule: daily(), run: { run_id: "r_1", trigger: "cron" } as RunRow });
+    while (!h.world.copies.length) await new Promise((r) => setTimeout(r, 5));
+    const stopping = handle.stop();
+    if (!late) gate.release();
+    await stopping;
+    assert.equal((await handle.done).status, "interrupted");
+    gate.release();
+    let report = (await h.state()).reports[0];
+    while (!report.finishedAt) report = (await h.state()).reports[0];
+    assert.deepEqual([report.status, report.copied.videos, report.remaining], ["interrupted", 1, 0]);
+  });
 
 test("set-schedule: photos-sync defaults, a fixed kind, and a hand-edited kind closes the waiting run", async (t) => {
   const h = await setup(t);

@@ -22,8 +22,9 @@ final class SyncCopyRegistry: @unchecked Sendable {
         defer { lock.unlock() }
         guard active.insert(assetID).inserted else { throw EditorSourceError.copyInProgress }
         for name in (try? FileManager.default.contentsOfDirectory(atPath: sources.path)) ?? []
-        where name.hasPrefix(EditorSourceService.partialPrefix) {
-            guard !active.contains(String(name.dropFirst(EditorSourceService.partialPrefix.count))) || name == EditorSourceService.partialPrefix + assetID else { continue }
+        where name.range(of: "^\\.sync-partial-ast_[0-9a-f]{16}$", options: .regularExpression) != nil {
+            let owner = String(name.dropFirst(EditorSourceService.partialPrefix.count))
+            guard owner == assetID || !active.contains(owner) else { continue }
             let leftover = sources.appendingPathComponent(name, isDirectory: true)
             guard EditorSourceService.isOwnedDirectory(leftover) else { continue }
             try? FileManager.default.removeItem(at: leftover)
@@ -83,8 +84,12 @@ struct EditorSourceService: Sendable {
 
     /// The daily sync's copy: one folder per asset, named after its public ID and renamed into
     /// place only when complete. A finished folder is returned as it is, so an app that stopped
-    /// before recording the copy never makes a second one.
-    func materializeForSync(asset: PhotoAsset, registry: SyncCopyRegistry) throws -> MediaMaterializationPayload {
+    /// before recording the copy never makes a second one. `beforeCopy` runs after leftovers were
+    /// removed and no finished folder was found; `beforeCommit` once everything is on disk.
+    func materializeForSync(
+        asset: PhotoAsset, registry: SyncCopyRegistry,
+        beforeCopy: () throws -> Void = {}, beforeCommit: () throws -> Void = {}
+    ) throws -> MediaMaterializationPayload {
         guard asset.id.range(of: "^ast_[0-9a-f]{16}$", options: .regularExpression) != nil else {
             throw EditorSourceError.unsafeDirectory
         }
@@ -95,6 +100,7 @@ struct EditorSourceService: Sendable {
         if let existing = try finishedCopy(in: finished) {
             return payload(asset, existing)
         }
+        try beforeCopy()
         let workspace = sources.appendingPathComponent(Self.partialPrefix + asset.id, isDirectory: true)
         guard mkdir(workspace.path, 0o700) == 0 else { throw EditorSourceError.unsafeDirectory }
         var completed = false
@@ -106,6 +112,14 @@ struct EditorSourceService: Sendable {
         let manifest = workspace.appendingPathComponent(Self.manifestName)
         try JSONEncoder().encode(names).write(to: manifest)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: manifest.path)
+        for file in [staged.source, staged.paired, manifest].compactMap({ $0 }) {
+            let handle = try FileHandle(forReadingFrom: file)
+            defer { try? handle.close() }
+            guard fsync(handle.fileDescriptor) == 0 else {
+                throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno))
+            }
+        }
+        try beforeCommit()
         guard rename(workspace.path, finished.path) == 0 else { throw EditorSourceError.unsafeDirectory }
         completed = true
         return payload(asset, (

@@ -26,12 +26,13 @@ function ReportDetail({ report }: { report: PhotosSyncReport }) {
         <p className="inline-warning">일부 사진만 허용되어 있어요. 허용하지 않은 사진은 이 결과에 없어요.</p>
       )}
       {report.reason && reasons[report.reason] && <p className="inline-warning">{reasons[report.reason]}</p>}
-      {report.from && (
+      {!!report.ranges?.length && (
         <p className="ui-meta">
-          촬영일 {report.from} ~ {report.to}
+          촬영일 {report.ranges.map(({ from, to }) => (from === to ? from : `${from} ~ ${to}`)).join(", ")}
           {passed.length > 0 && ` · 건너뜀: ${passed.map(([name, n]) => `${name} ${n}`).join(", ")}`}
         </p>
       )}
+      {!!report.unreadDates?.length && <p className="inline-warning">읽지 못한 날: {report.unreadDates.join(", ")}. 다음 실행에서 다시 봐요.</p>}
       {!!report.visits?.length && (
         <ul className="photos-sync-visits">
           {report.visits.map((visit) => (

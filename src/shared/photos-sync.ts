@@ -40,9 +40,8 @@ export const photosSyncReportSchema = z.object({
   startedAt: z.string(),
   finishedAt: z.string().optional(),
   permission: z.string().optional(),
-  /** First and last capture date that was read. */
-  from: localDate.optional(),
-  to: localDate.optional(),
+  /** Capture dates that were read, as unbroken ranges. */
+  ranges: z.array(z.object({ from: localDate, to: localDate })).optional(),
   /** Counts are absent when Photos could not be read: unknown is not zero. */
   copied: z.object({ videos: count, photos: count, bytes: count }).optional(),
   skipped: z.object({ known: count, screenshots: count, excluded: count, missingCopy: count }).optional(),
@@ -57,9 +56,9 @@ export type PhotosSyncVisit = z.infer<typeof photosSyncVisitSchema>;
 
 export const photosSyncStateSchema = z.object({
   schemaVersion: z.literal(1),
-  /** Every capture date up to this one has been read with full access at least once. */
+  /** Every capture date up to this one was read with full access, except those in `retryDates`. */
   scannedThrough: localDate.optional(),
-  /** Dates with failed, uncopied or unread material; read again on the next run. */
+  /** Dates with failed, uncopied or unread material, or not read with full access yet; read again next time. */
   retryDates: z.array(localDate),
   /** Newest first. */
   reports: z.array(photosSyncReportSchema),

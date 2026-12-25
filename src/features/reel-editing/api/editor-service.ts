@@ -642,14 +642,17 @@ export class EditorService implements EditorBridge {
    * Copy one asset for the daily sync and record it, without an edit project or a card.
    * The ledger is held only to check and to record, never while the file is written, so a
    * card import can run meanwhile; one that wants the same asset shares this copy.
+   * `admit` runs right before the copy starts, after any wait for the ledger, and throws to refuse it.
    */
   async copyPhotosAsset(
     asset: BundleAsset,
     copy: () => Promise<MaterializedMedia>,
+    admit: () => Promise<void> = async () => {},
   ): Promise<{ status: "copied" | "known"; entry: PhotosImportEntry }> {
     const started = await this.withPhotosLedger(async (ledger) => {
       const entry = ledger.assets[asset.id];
       if (entry) return { entry };
+      await admit();
       const copying = copy().then((copied) => this.resolved(copied));
       copying.catch(() => {});
       this.copying.set(asset.id, copying);

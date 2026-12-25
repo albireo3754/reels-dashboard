@@ -35,9 +35,11 @@ export interface PhotosSyncDeps {
   ledger(): Promise<PhotosImportLedger>;
   /** False only when the file is known to be gone; other read errors throw. */
   exists(file: string): Promise<boolean>;
-  freeBytes(): Promise<number>;
-  /** Copies and records one asset; "known" when someone else recorded another copy first. */
-  copy(asset: PhotosScanAsset, date: string): Promise<{ status: "copied" | "known"; entry: PhotosImportEntry }>;
+  /**
+   * Copies and records one asset; "known" when someone else recorded another copy first.
+   * `admit` runs last before the file is made and throws when it must not be.
+   */
+  copy(asset: PhotosScanAsset, date: string, admit: () => Promise<void>): Promise<{ status: "copied" | "known"; entry: PhotosImportEntry }>;
   bytes(entry: PhotosImportEntry): Promise<number>;
   /** Looks up the cards that use a copy, from one dashboard read. */
   cards(): Promise<(entry: PhotosImportEntry) => { id: string; title: string }[]>;
@@ -65,6 +67,17 @@ export function photosSyncDates(state: Pick<PhotosSyncState, "scannedThrough" | 
 export function errorCode(error: unknown) {
   const text = error instanceof Error ? error.message : String(error);
   return /^([a-z][a-z0-9-]{2,40}):/.exec(text)?.[1] ?? "copy-failed";
+}
+
+/** Sorted days as unbroken ranges, so a report never claims days it did not read. */
+export function dateRanges(dates: string[]) {
+  const ranges: { from: string; to: string }[] = [];
+  for (const date of dates) {
+    const last = ranges.at(-1);
+    if (last && addDays(last.to, 1) === date) last.to = date;
+    else ranges.push({ from: date, to: date });
+  }
+  return ranges;
 }
 
 /** Puts a report first, replacing the earlier version of the same run. */
@@ -104,12 +117,20 @@ export async function syncPhotos(
     await store();
     return report;
   };
+  const today = deps.today();
+  const dates = photosSyncDates(state, today, input.since);
+  // Every day of this run is owed until it was read with full access and all of it is in.
+  state = { ...state, retryDates: dates };
   await store();
 
   try {
     const permission = await deps.permission();
     report = { ...report, permission };
     if (!["authorized", "limited"].includes(permission)) return await finish("permission-required");
+    const accessLost = async () => {
+      const current = await deps.permission().catch(() => undefined);
+      report = { ...report, permission: current && current !== permission ? current : undefined };
+    };
     let excluded: Set<string>;
     try {
       excluded = await deps.excluded();
@@ -117,8 +138,6 @@ export async function syncPhotos(
       return await finish("failed", "catalog-unreadable");
     }
 
-    const today = deps.today();
-    const dates = photosSyncDates(state, today, input.since);
     const scans: PhotosDayScan[] = [];
     const unread: string[] = [];
     let firstScanError = "";
@@ -128,7 +147,10 @@ export async function syncPhotos(
         scans.push(await deps.scan(date));
       } catch (error) {
         const code = errorCode(error);
-        if (code === "photos-permission-required") return await finish("permission-required");
+        if (code === "photos-permission-required") {
+          await accessLost();
+          return await finish("permission-required");
+        }
         firstScanError ||= code;
         unread.push(date);
       }
@@ -199,8 +221,7 @@ export async function syncPhotos(
       const remaining = queue.filter((q) => outcome.get(q.asset.id) === "remaining");
       report = {
         ...report,
-        from: dates[0],
-        to: dates[dates.length - 1],
+        ranges: dateRanges(scans.map((s) => s.date)),
         copied: { ...copied },
         skipped: { ...skipped },
         remaining: remaining.length,
@@ -209,12 +230,11 @@ export async function syncPhotos(
         unreadDates: unread,
         visits: visits(),
       };
-      state = {
-        ...state,
-        // Limited access hides assets: those days are read again once access is full.
-        ...(permission === "authorized" ? { scannedThrough: today } : {}),
-        retryDates: [...new Set([...unread, ...failures.map((f) => f.localDate), ...remaining.map((q) => q.date)])].sort(),
-      };
+      // Limited access hides assets: those days stay owed until access is full.
+      if (permission === "authorized") {
+        const owed = new Set([...unread, ...failures.map((f) => f.localDate), ...remaining.map((q) => q.date)]);
+        state = { ...state, scannedThrough: today, retryDates: dates.filter((date) => owed.has(date)) };
+      }
       await store();
     };
     await progress();
@@ -225,25 +245,19 @@ export async function syncPhotos(
         stop = { status: "interrupted" };
         break;
       }
-      // The user may exclude something while the sync runs.
+      // Asked once the copy is about to start: the user may exclude something, or the run may be
+      // stopped, while it waits for a card import to finish.
+      const admit = async () => {
+        try {
+          excluded = await deps.excluded();
+        } catch {
+          throw new Error("catalog-unreadable: the exclusion list cannot be read");
+        }
+        if (excluded.has(asset.id)) throw new Error("asset-excluded: excluded while the sync ran");
+        if (deps.signal.aborted) throw new Error("sync-stopped: the run was stopped");
+      };
       try {
-        excluded = await deps.excluded();
-      } catch {
-        stop = { status: "failed", reason: "catalog-unreadable" };
-        break;
-      }
-      if (excluded.has(asset.id)) {
-        outcome.delete(asset.id);
-        skipped.excluded++;
-        continue;
-      }
-      // The native copy enforces the reserve per chunk; this only avoids starting a hopeless one.
-      if ((await deps.freeBytes()) - (asset.expectedBytes ?? 0) < PHOTOS_SYNC_RESERVE_BYTES) {
-        stop = { status: "disk-limit" };
-        break;
-      }
-      try {
-        const result = await deps.copy(asset, date);
+        const result = await deps.copy(asset, date, admit);
         if (result.status === "known") {
           outcome.delete(asset.id);
           skipped.known++;
@@ -255,13 +269,23 @@ export async function syncPhotos(
       } catch (error) {
         const code = errorCode(error);
         if (code === "disk-reserve") stop = { status: "disk-limit" };
-        else if (code === "photos-permission-required") stop = { status: "permission-required" };
+        else if (code === "sync-stopped") stop = { status: "interrupted" };
+        else if (code === "catalog-unreadable") stop = { status: "failed", reason: code };
+        else if (code === "photos-permission-required") {
+          await accessLost();
+          stop = { status: "permission-required" };
+        } else if (code === "asset-excluded") {
+          outcome.delete(asset.id);
+          skipped.excluded++;
+        }
         else fail(asset, date, code);
       }
       if (stop) break;
       await progress();
     }
     await progress();
+    // Stopped while the last file was written: it counts, but the run was cut short.
+    if (!stop && deps.signal.aborted) stop = { status: "interrupted" };
     if (stop) return await finish(stop.status, stop.reason);
     if (failures.length || unread.length) return await finish("partial");
     return await finish(copied.videos + copied.photos ? "copied" : "nothing-new");

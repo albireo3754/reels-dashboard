@@ -1,4 +1,4 @@
-import { stat, statfs } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import path from "node:path";
 import {
   closeCutOffReports,
@@ -37,13 +37,12 @@ export interface PhotosSyncOptions {
   } | null;
   editor: {
     photosLedger(): Promise<PhotosImportLedger>;
-    copyPhotosAsset(asset: BundleAsset, copy: () => Promise<MaterializedMedia>): Promise<{ status: "copied" | "known"; entry: PhotosImportEntry }>;
+    copyPhotosAsset(asset: BundleAsset, copy: () => Promise<MaterializedMedia>, admit: () => Promise<void>): Promise<{ status: "copied" | "known"; entry: PhotosImportEntry }>;
   };
   excluded(): Promise<Set<string>>;
   dashboard(): Promise<Dashboard>;
   changed?(): void;
   now?: () => Date;
-  freeBytes?: () => Promise<number>;
 }
 
 /** Cards that use a copy: as a resource, or through the video's edit project. */
@@ -93,7 +92,6 @@ export class PhotosSync {
   private async sync({ signal, ...input }: { runId: string; trigger: string; since?: string; signal: AbortSignal }) {
     const { photos, editor } = this.options;
     if (!photos) throw new Error("photos-unavailable: this app instance does not read Photos");
-    const root = this.options.root;
     return syncPhotos(input, {
       permission: photos.permission,
       scan: photos.scan,
@@ -107,15 +105,11 @@ export class PhotosSync {
           throw error;
         }
       },
-      freeBytes:
-        this.options.freeBytes ??
-        (async () => {
-          const disk = await statfs(root);
-          return disk.bavail * disk.bsize;
-        }),
-      copy: (asset, date) =>
-        editor.copyPhotosAsset(asset, () =>
-          photos.materialize({ date, assetId: asset.id, reserveBytes: PHOTOS_SYNC_RESERVE_BYTES }),
+      copy: (asset, date, admit) =>
+        editor.copyPhotosAsset(
+          asset,
+          () => photos.materialize({ date, assetId: asset.id, reserveBytes: PHOTOS_SYNC_RESERVE_BYTES }),
+          admit,
         ),
       bytes: async (entry) => {
         const files = [entry.sourcePath, ...(entry.pairedVideoPath ? [entry.pairedVideoPath] : [])];
