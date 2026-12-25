@@ -57,6 +57,7 @@ import type { Arguments, CommandMethod, Groups, GroupDetail, Inspection } from "
 import { channels, events, type EventName } from "../middleware/ipc/channels";
 import { registerInsights } from "./ipc/insights";
 import { registerCredit } from "./ipc/credit";
+import { registerPlanning } from "./ipc/planning";
 import { createHandle, handleMethods, type IpcContext } from "./ipc/register";
 import { runtimePaths } from "./runtime-paths";
 import { createServices } from "./services";
@@ -457,6 +458,7 @@ async function awaitReady() {
   };
   registerInsights(handle, ipc);
   registerCredit(handle, ipc);
+  registerPlanning(handle, ipc);
   let runEpisodeTranscriptionForAgent:
     | import("../domain/transcription/transcription").TranscriptionPort["transcribeEpisode"]
     | undefined;
@@ -852,8 +854,6 @@ async function awaitReady() {
     verifyPhotosCatalogDay(photosCatalogVerifyInput.parse(value).localDate),
   );
   handle(channels.coverPreferences.get, () => coverPreferences.get());
-  handle(channels.planning.get, () => planning.get());
-  handle(channels.planning.update, (input: unknown) => planning.update(input));
   // Read-only: the same queue the CLI computes. Starting or changing anything stays in `reels autopilot`.
   handle(channels.autopilot.get, async () => {
     const [snapshot, dashboard, config, state] = await Promise.all([planning.get(), store.load(), autopilot.readConfig(), autopilot.readState()]);
