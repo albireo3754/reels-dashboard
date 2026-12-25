@@ -133,6 +133,7 @@ async function awaitReady() {
       const result = await dialog.showSaveDialog(window, options);
       return result.canceled ? null : (result.filePath ?? null);
     },
+    askMessage: async (options) => (await dialog.showMessageBox(window, options)).response,
     reveal: (file) => shell.showItemInFolder(file),
     notify: ({ title, body }) => {
       if (Notification.isSupported()) new Notification({ title, body, silent: true }).show();
@@ -143,8 +144,8 @@ async function awaitReady() {
     activity, store, developmentMode, native, editsNative, edits, agentSession, creditGuard, workflowHost,
     requestWorkflow, workbench, contentLibrary, blogResults, blogComments, scheduler, analysis, coverPreferences,
     planning, instagramInsights, youtubeMetrics, youtube, refreshInstagramInsights, convertGif, slowmo,
-    createClipBundle, downloads, icloudDelivery, photosCatalog, editorService, photosSync, boardMedia, cardNews,
-    meeting, episodeTranscription,
+    createClipBundle, downloads, icloudDelivery, photosCatalog, photosCatalogRecorder, photosRequests, editorService,
+    photosSync, boardMedia, cardNews, meeting, episodeTranscription,
   } = services;
   let closeAgent: (() => Promise<void>) | undefined;
   const workflowToasts = new Set<Notification>();
@@ -315,7 +316,7 @@ async function awaitReady() {
   registerPlanning(handle, ipc);
   registerAutopilot(handle, ipc);
   registerBlog(handle, ipc);
-  const photos = registerPhotos(handle, ipc);
+  registerPhotos(handle, ipc);
   registerEditing(handle, ipc);
   const instagramPublisher = registerPublishing(handle, ipc);
   registerTranscription(handle, ipc);
@@ -536,13 +537,13 @@ async function awaitReady() {
         };
       },
       open: (project) => emit(events.projectOpened, project),
-      photos: photos.request,
+      photos: (method, args) => photosRequests.request(method, args),
       photosSync: { get: (input) => photosSync.view(input) },
       photosCatalog: {
         overview: () => photosCatalog.overview(),
         day: (input) => photosCatalog.day(input.localDate, { includeAssets: input.includeAssets ?? false }),
         select: (input) => photosCatalog.select(input),
-        verify: (input) => photos.verifyDay(input.localDate),
+        verify: (input) => photosCatalogRecorder.verifyDay(input.localDate),
       },
     }, requestWorkflow);
     closeAgent = agent.close;
@@ -550,8 +551,6 @@ async function awaitReady() {
       console.warn(`MCP HTTP endpoint unavailable: ${agent.mcp.error}`);
     else console.info(`MCP endpoints: ${agent.mcp.url} ${agent.mcp.workflowUrl}`);
   }
-  app.on("activate", () => {
-    showWindow();
-  });
+  app.on("activate", () => showWindow());
 }
 app.on("window-all-closed", () => app.quit());

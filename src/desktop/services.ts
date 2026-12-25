@@ -47,13 +47,15 @@ import { CardNewsService } from "../backend/editing/card-news";
 import type { EditorBridge } from "../domain/editing/editor";
 import { NativeClient } from "../engine/native/photosindex";
 import { PhotosCatalogStore } from "../backend/photos/photos-catalog";
+import { PhotosCatalogRecorder } from "../backend/photos/photos-catalog-recorder";
+import { PhotosRequests } from "../backend/photos/photos-requests";
 import { LocalStore } from "../backend/storage/local-store";
 import type { Arguments, CommandMethod, GroupDetail, Status } from "../domain/photos/native-protocol";
 import { events, type EventName } from "../middleware/ipc/channels";
 import { createDemoBridge } from "../middleware/ipc/demo/demo";
 import { ActiveOperations } from "./lifecycle/shutdown";
 import type { RuntimePaths } from "./runtime-paths";
-import type { nativeImage, OpenDialogOptions, SaveDialogOptions } from "electron";
+import type { MessageBoxOptions, nativeImage, OpenDialogOptions, SaveDialogOptions } from "electron";
 
 /** What the services need from Electron. main.ts passes it, so this file creates no window and no dialog. */
 export interface ServiceHost {
@@ -69,6 +71,8 @@ export interface ServiceHost {
   /** The chosen path, or null when the dialog was cancelled. */
   chooseFile(options: OpenDialogOptions): Promise<string | null>;
   chooseSaveFile(options: SaveDialogOptions): Promise<string | null>;
+  /** The index of the button that was pressed. */
+  askMessage(options: MessageBoxOptions): Promise<number>;
   reveal(file: string): void;
   notify(notice: { title: string; body: string }): void;
   images: Pick<typeof nativeImage, "createFromBuffer">;
@@ -244,6 +248,27 @@ export async function createServices(root: string, host: ServiceHost) {
     photosDemo ? demo.request(method, args) : native.request(method, args);
   const photosPermission = async () =>
     ((await photosCall("status", {})) as Status).permission;
+  const photosCatalogRecorder = new PhotosCatalogRecorder(photosCatalog, photosCall, photosPermission);
+  const photosRequests = new PhotosRequests({
+    root,
+    store,
+    catalog: photosCatalog,
+    recorder: photosCatalogRecorder,
+    call: photosCall,
+    demo: photosDemo,
+    demoDocument: fixture ? (name, data) => demo.saveDocument(name, data) : undefined,
+    confirmMove: async () =>
+      (await host.askMessage({
+        type: "warning",
+        buttons: ["취소", "검증 후 원본 이동"],
+        defaultId: 0,
+        cancelId: 0,
+        message: "Photos 원본을 최근 삭제된 항목으로 이동할까요?",
+        detail:
+          "대상 업로드와 해시 검증 후 선택한 원본을 삭제합니다. 복사만 원하면 취소하세요.",
+      })) === 1,
+    track: (operation) => activity.run(operation),
+  });
   const demoMedia = demoMaterializer({
     supportRoot: path.join(root, "native"),
     ffmpeg: paths.ffmpeg,
@@ -439,7 +464,7 @@ export async function createServices(root: string, host: ServiceHost) {
     creditGuard, workflowHost, requestWorkflow, workbench, workbenchError, contentLibrary, routeLibrary, blogs,
     blogResults, blogComments, scheduler, analysis, coverPreferences, planning, instagramInsights,
     youtubeMetrics, youtube, refreshInstagramInsights, convertGif, slowmo, createClipBundle, downloads,
-    icloudDelivery, photosCatalog, photosCall, photosPermission, editorService, photosSync, boardMedia, editor,
+    icloudDelivery, photosCatalog, photosCatalogRecorder, photosRequests, editorService, photosSync, boardMedia, editor,
     cardNews, meeting, episodeTranscription, autopilot,
   };
 }

@@ -3,7 +3,8 @@
 // 이 테스트는 move를 막지 않는다. 기본 경로가 복사라는 것만 고정한다.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile, readdir } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   agentGuidance,
@@ -11,6 +12,8 @@ import {
   toolDefinitions,
   type AgentPorts,
 } from "../../src/agent/tools";
+import { PhotosRequests } from "../../src/backend/photos/photos-requests";
+import { commandMethods } from "../../src/domain/photos/native-protocol";
 import { validateRequest } from "../../src/engine/native/photosindex";
 import { AgentSession } from "../../src/domain/editing/agent-session";
 
@@ -112,9 +115,34 @@ test("desktop copy is the primary plan action and move needs an explicit, cancel
   assert.match(library.slice(library.lastIndexOf("<button", copy), copy), /className="primary"/);
   assert.match(library.slice(library.lastIndexOf("<button", move), move), /className="secondary"/);
 
-  const channels = await readFile("src/desktop/ipc/photos.ts", "utf8");
-  const gate = channels.slice(channels.indexOf('if (method === "move.apply")'));
-  assert.match(gate.slice(0, 600), /defaultId: 0,\s*cancelId: 0/);
+  const services = await readFile("src/desktop/services.ts", "utf8");
+  const question = services.slice(services.indexOf("confirmMove: async"));
+  assert.match(question.slice(0, 600), /defaultId: 0,\s*cancelId: 0/);
+});
+
+test("move.apply asks before it reaches Photos, and no other request asks", async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), "photos-requests-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const steps: string[] = [];
+  let answer = false;
+  const photos = new PhotosRequests({
+    root,
+    store: { document: async (name) => { steps.push(name); return path.join(root, name); } },
+    catalog: { check: async () => ({ allowed: true, message: "" }) as never },
+    recorder: { record: async () => {} },
+    call: async (method) => { steps.push(method); return {}; },
+    demo: true,
+    confirmMove: async () => { steps.push("asked"); return answer; },
+    track: (operation) => operation(),
+  });
+  await assert.rejects(photos.request("move.apply", { digest: "d" }), /이동을 취소했어요/);
+  assert.deepEqual(steps.splice(0), ["asked"]);
+  answer = true;
+  await photos.request("move.apply", { digest: "d" });
+  assert.deepEqual(steps.splice(0), ["asked", "move.apply", "move-apply-receipt"]);
+  for (const method of commandMethods.filter((method) => method !== "move.apply"))
+    await photos.request(method, {});
+  assert.equal(steps.includes("asked"), false);
 });
 
 test("PhotoKit writes exist only behind the verified move path, never in copy or import", async () => {
