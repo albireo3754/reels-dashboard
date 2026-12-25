@@ -4,12 +4,12 @@ import { closeSync, openSync } from "node:fs";
 import type { Project } from "../../domain/content/project";
 import type { RunOutput } from "../../domain/autopilot/autopilot";
 import { errorMessage } from "../../shared/lib/errors";
-import { AutopilotStore, processAlive, processStartTime } from "../../backend/autopilot/autopilot-store";
-import { defaultSecurityRunner, type FetchLike, type SecurityRunner } from "../../backend/planning/linear-source";
-import { PlanningStore } from "../../backend/planning/planning-store";
-import { LocalStore } from "../../backend/storage/local-store";
+import { AutopilotStore, processAlive, processStartTime } from "./autopilot-store";
+import { defaultSecurityRunner, type FetchLike, type SecurityRunner } from "../planning/linear-source";
+import { PlanningStore } from "../planning/planning-store";
+import { LocalStore } from "../storage/local-store";
 import type { Planning } from "../../domain/planning/planning";
-import { CliError, type ErrorDetails } from "./outcome";
+import { AutopilotRefused } from "./autopilot-error";
 
 export interface AutopilotContext {
   /** The profile folder that holds dashboard.json, planning.json and autopilot/. */
@@ -17,8 +17,6 @@ export interface AutopilotContext {
   env: NodeJS.ProcessEnv;
   /** The reels bundle this process runs; the executor is started from it. */
   script?: string;
-  /** True when stdin and stdout are a terminal. `connect-linear` runs only then. */
-  interactive?: boolean;
 }
 export interface ModelRun { command: string; args: string[]; input: string; cwd: string; timeoutMs: number; env: NodeJS.ProcessEnv; }
 /** Everything that touches the clock, processes or the model, so tests can replace it. */
@@ -46,8 +44,6 @@ export interface AutopilotDeps {
 }
 /** `checked`: this call read Linear and it answered; a young copy is not read and leaves it false. */
 export type PlanningRefresh = { ok: true; refreshed: boolean; checked?: boolean; summary?: Record<string, unknown> } | { ok: false; reason: string; detail?: string };
-export type CommandScope = { readOnly?: boolean; inFlight?: ErrorDetails };
-export type CommandResult = { data: unknown };
 
 export const automatedEnv = "REELS_AUTOPILOT_AUTOMATED";
 /** The executor proves it is the one a tick or manual run started with this value; it is an id, not a credential. */
@@ -99,6 +95,6 @@ export async function loadSources(root: string): Promise<{ planning: Planning; p
     const [planning, dashboard] = await Promise.all([new PlanningStore(root).get(), new LocalStore(root).load()]);
     return { planning, projects: dashboard.projects };
   } catch (error) {
-    throw new CliError("STORE_UNREADABLE", `Linear 또는 Dashboard 상태를 읽지 못했어요: ${errorMessage(error)}`, { retry: "no" });
+    throw new AutopilotRefused("STORE_UNREADABLE", `Linear 또는 Dashboard 상태를 읽지 못했어요: ${errorMessage(error)}`);
   }
 }

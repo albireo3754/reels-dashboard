@@ -110,7 +110,7 @@ Workflow 소스는 `automation/claude-workflows/afterwork-autopilot.js`다. 항�
 
 ## Linear 자동 갱신 (모델 호출 0)
 
-구현은 `src/backend/planning/linear-source.ts`(조회·저장)와 `src/agent/cli/offline/autopilot.ts`(명령·tick 연결)다. 쓰기 mutation은 보내지 않는다.
+구현은 `src/backend/planning/linear-source.ts`(조회·저장), `src/backend/autopilot/autopilot-linear.ts`(tick 갱신·실행 직전 재확인·수동 갱신), `src/agent/cli/offline/autopilot-linear-key.ts`(터미널에서 키 등록·해제)다. 쓰기 mutation은 보내지 않는다.
 
 ### 두 인증을 구분한다
 

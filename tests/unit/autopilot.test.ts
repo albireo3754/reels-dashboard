@@ -13,9 +13,11 @@ import { PlanningStore } from "../../src/backend/planning/planning-store";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import { emptyPlanning, linearImportSchema, type Planning } from "../../src/domain/planning/planning";
 import type { Project, Stage } from "../../src/domain/content/project";
-import {
-  autopilotCommand, execute, outerPrompt, resolveKey, runManual, spillLongInput, status, tick, workflowInput, type AutopilotContext, type AutopilotDeps, type ModelRun,
-} from "../../src/agent/cli/offline/autopilot";
+import { execute, outerPrompt, spillLongInput, workflowInput } from "../../src/backend/autopilot/autopilot-execute";
+import type { AutopilotContext, AutopilotDeps, ModelRun } from "../../src/backend/autopilot/autopilot-shared";
+import { tick } from "../../src/backend/autopilot/autopilot-tick";
+import { autopilotCommand } from "../../src/agent/cli/offline/autopilot";
+import { resolveKey, runManual, status } from "../../src/agent/cli/offline/autopilot-commands";
 import { CliError } from "../../src/agent/cli/outcome";
 import { run as runCli } from "../../src/agent/cli/run";
 import { Readable } from "node:stream";

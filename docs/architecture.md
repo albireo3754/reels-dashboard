@@ -70,7 +70,7 @@ A request reaches the same `backend` service by IPC, MCP, the CLI socket or loca
 
 - MCP and the socket share one dispatch (`src/agent/connect.ts`) over the definitions in `src/agent/tools`. A tool is added there once and both gain it.
 - `ipcMain` is used only in `src/desktop/main.ts`, so no channel can skip the sender check.
-- Commands that work with the app closed are in `src/agent/cli/offline` and call `backend` directly, as do the `autopilot-*` and `briefing-draft-*` helpers they use in `src/agent/cli`. A command that needs the running app goes through the socket.
+- Commands that work with the app closed are in `src/agent/cli/offline` and call `backend` directly, as do the `briefing-draft-*` helpers in `src/agent/cli`. A backend service throws its own error, and the command turns it into a `CliError` with the code and exit code (`offline/autopilot-errors.ts`, `offline/store.ts`). A command that needs the running app goes through the socket.
 
 ### Rebasing a branch made before the move
 

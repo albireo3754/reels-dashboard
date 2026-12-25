@@ -1,20 +1,17 @@
 import {
   admission, buildQueue, buildReviewInbox, freshnessOf, inFlight, maxAutoSlots, pickToday,
-  planManual, reclaim, renderToday, runnerAlive, selectCandidates,
-  type AutopilotState, type Queue, type QueueItem, type Reservation,
+  planManual, queueSummary, reclaim, renderToday, runnerAlive, selectCandidates,
+  type AutopilotState, type QueueItem, type Reservation,
 } from "../../../domain/autopilot/autopilot";
 import { errorMessage } from "../../../shared/lib/errors";
 import { seoulDate } from "../../../domain/planning/planning";
 import { CliError } from "../outcome";
-import { startExecutor } from "../autopilot-execute";
+import { startExecutor } from "../../../backend/autopilot/autopilot-execute";
 import {
   automatedEnv, loadSources, probeOf, storeOf,
   type AutopilotContext, type AutopilotDeps,
-} from "../autopilot-shared";
+} from "../../../backend/autopilot/autopilot-shared";
 
-export const summary = (queue: Queue) => ({
-  review: queue.review.length, active: queue.active.length, candidates: queue.candidates.length, occupancy: queue.occupancy,
-});
 const itemView = (item: QueueItem) => ({
   key: item.key, kind: item.kind, title: item.title, ...(item.url ? { url: item.url } : {}),
   ...(item.identifier ? { identifier: item.identifier } : {}), ...(item.projectId ? { projectId: item.projectId } : {}),
@@ -110,7 +107,7 @@ export async function today(ctx: AutopilotContext, deps: AutopilotDeps): Promise
   const text = renderToday(seoulDate(now), pick, queue);
   const locked = await store.withLock(() => store.writeToday(text), 10_000);
   if (locked.busy) throw new CliError("AUTOPILOT_BUSY", "today.md를 쓰는 동안 다른 실행이 잠금을 잡고 있어요.");
-  return { date: seoulDate(now), today: pick, freshness: queue.freshness, queue: summary(queue), path: store.todayPath };
+  return { date: seoulDate(now), today: pick, freshness: queue.freshness, queue: queueSummary(queue), path: store.todayPath };
 }
 
 /**
