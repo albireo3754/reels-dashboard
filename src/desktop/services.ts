@@ -33,7 +33,7 @@ import { Workbench } from "../backend/workbench/workbench";
 import { TerminalSettingStore } from "../backend/workbench/terminal-setting";
 import { developmentModeEnabled } from "../domain/workbench/development-mode";
 import { AgentSession } from "../domain/editing/agent-session";
-import { ContentLibrary, BoardMedia } from "../backend/content";
+import { ContentLibrary, BoardMedia, VideoCopies } from "../backend/content";
 import { ClipUpload } from "../backend/publishing/clip-upload";
 import { ICloudDelivery } from "../backend/publishing/icloud-delivery";
 import { ICloudDownload } from "../backend/publishing/icloud-download";
@@ -204,6 +204,21 @@ export async function createServices(root: string, host: ServiceHost) {
   const gifConverter = new GifConverter(paths.editorRuntime, logs);
   const convertGif = (input: unknown) => activity.run(() => gifConverter.convert(input));
   const slowmo = new SlowmoService(paths.slowmo, logs);
+  const videoCopies = new VideoCopies({
+    content: contentLibrary,
+    convertGif,
+    slowmo,
+    chooseGif: (defaultPath) => host.chooseSaveFile({
+      title: "무음 GIF 저장",
+      defaultPath,
+      filters: [{ name: "GIF 이미지", extensions: ["gif"] }],
+    }),
+    chooseSlowmo: (defaultPath) => host.chooseSaveFile({
+      title: "슬로우 영상 저장",
+      defaultPath,
+      filters: [{ name: "동영상", extensions: ["mov", "mp4"] }],
+    }),
+  });
   const createClipBundle = async (input: unknown) => {
     agentSession.assertWritable();
     return activity.run(() => clipUpload.create(input));
@@ -463,9 +478,9 @@ export async function createServices(root: string, host: ServiceHost) {
     activity, logs, store, terminalSettings, developmentMode, native, editsNative, edits, demo, agentSession,
     creditGuard, workflowHost, requestWorkflow, workbench, workbenchError, contentLibrary, routeLibrary, blogs,
     blogResults, blogComments, scheduler, analysis, coverPreferences, planning, instagramInsights,
-    youtubeMetrics, youtube, refreshInstagramInsights, convertGif, slowmo, createClipBundle, downloads,
-    icloudDelivery, photosCatalog, photosCatalogRecorder, photosRequests, editorService, photosSync, boardMedia, editor,
-    cardNews, meeting, episodeTranscription, autopilot,
+    youtubeMetrics, youtube, refreshInstagramInsights, convertGif, slowmo, videoCopies, createClipBundle,
+    downloads, icloudDelivery, photosCatalog, photosCatalogRecorder, photosRequests, editorService, photosSync,
+    boardMedia, editor, cardNews, meeting, episodeTranscription, autopilot,
   };
 }
 
