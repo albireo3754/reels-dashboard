@@ -19,12 +19,6 @@
       "reason": "the pipeline runs on its own and keeps its folder"
     },
     {
-      "from": "src/backend/workflow/codex-executor.ts",
-      "to": "src/middleware/observability/codex-observer.ts",
-      "rule": "layer",
-      "reason": "S10c: the observer is passed in through a port"
-    },
-    {
       "from": "src/agent/cli/offline/blog-outreach.ts",
       "to": "scripts/find-bun.mjs",
       "rule": "outward",
