@@ -1,42 +1,16 @@
 import { type ParseArgsOptionsConfig } from "node:util";
 import { z } from "zod";
-import { imageResultOf, toolDefinitions, type ToolName } from "../tools";
+import { toolDefinitions, type ToolName, type ToolRecord } from "../tools";
 
-type ToolCliOption = {
-  imageField?: string;
-  wait?: boolean;
-  /** Example values, already quoted for a shell. An optional flag listed here joins the example. */
-  sample?: Record<string, string>;
-};
-/** The only hand-written tool metadata; schemas, image fields and annotations come from the definitions. */
-export const cliOptions = {
-  reels_set_source_board: { sample: { board: `'{"title":"Example","basis":"Footage quality","updatedAt":"2026-01-01T00:00:00Z","units":[]}'` } },
-  reels_update_analysis_selection: { sample: { candidate: `'{"sampleId":"sample","usable":true,"reason":"human review"}'` } },
-  reels_edits_ax_find: { sample: { selector: `'{"identifier":"editor.timecode"}'` } },
-  reels_edits_ax_press: { sample: { target: `'{"pid":1,"root":"application","path":[0],"fingerprint":"observed-target"}'` } },
-  reels_edits_ax_set_value: { sample: { target: `'{"pid":1,"root":"application","path":[0],"fingerprint":"observed-target"}'`, intent: "clip-volume", value: "0" } },
-  reels_edits_open_project: { sample: { name: "'Example project'" } },
-  reels_edits_menu: { sample: { path: "'File>Import Media'" } },
-  reels_edits_clip_trim: { sample: { inSeconds: "0", outSeconds: "1" } },
-  reels_preview_frame: { sample: { kind: "cover" } },
-  reels_start_render: { wait: true, sample: { outputPath: "/abs/new.mov" } },
-  reels_get_render_job: { wait: true },
-  reels_update_project: { sample: { patch: `'{"cover":{"time":7.25}}'` } },
-  reels_set_cover_source: { sample: { sourcePath: "/abs/cover.png" } },
-  reels_photos_find: { sample: { date: "2026-01-15", mediaKind: "video", minDuration: "90", maxDuration: "150" } },
-  reels_photos_search: { sample: { text: "cafe" } },
-  reels_sync_planning: { sample: { weeklyTargets: `'{"blog":2,"naver-clip":3,"instagram":2,"youtube":1}'` } },
-  reels_set_instagram_topics: { sample: { topics: `'{"123":"Example topic"}'` } },
-  reels_start_icloud_download: { sample: { paths: `'["/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/clip.mov"]'` } },
-  reels_set_youtube_watch: { sample: { videos: `'[{"label":"EP05","videoId":null}]'` } },
-  reels_start_slowmo: { sample: { outputPath: "/abs/slow.mov", speed: "0.5" } },
-  reels_convert_gif: { sample: { outputPath: "/abs/clip.gif", crop: `'{"x":0,"y":0.15,"width":1,"height":0.85}'` } },
-} satisfies Partial<Record<ToolName, ToolCliOption>>;
-export const toolCliOption = (name: ToolName): ToolCliOption => {
-  const option = (cliOptions as Partial<Record<ToolName, ToolCliOption>>)[name] ?? {};
-  const field = imageResultOf(name)?.field;
-  return field ? { ...option, imageField: field } : option;
-};
+/** The CLI side of a tool's record: its example values, `--wait`, and the result field that `--out` saves. */
+export function toolCliOption(name: ToolName) {
+  const { cli, image }: ToolRecord = toolDefinitions[name];
+  return {
+    sample: cli?.sample as Record<string, string> | undefined,
+    wait: cli?.wait,
+    imageField: image?.field,
+  };
+}
 
 export const reservedOptions = {
   input: { type: "string" },

@@ -1,9 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { workflowRequest } from "../../backend/workflow/client";
-import { inputFormTools } from "../tools/input-form-tools";
+import type { InputFormAction } from "../../domain/workflow/input-forms";
+import { sharedFormTools } from "../tools/groups/forms";
 const [command, arg, flag] = process.argv.slice(2);
 try {
-  let action: (typeof inputFormTools)[number][0];
+  let action: InputFormAction;
   let input: unknown;
   if (command === "wait") {
     action = "form-wait";
@@ -35,8 +36,8 @@ try {
     throw Error(
       "Usage: forms list [projectId] | get/results/sync <formId> | open <formId> [--desktop] | create/save/apply/media <json-file|->",
     );
-  const definition = inputFormTools.find((t) => t[0] === action)!;
-  definition[2].parse(input);
+  const tool = Object.values(sharedFormTools).find((t) => t.action === action)!;
+  tool.input.parse(input);
   console.log(JSON.stringify(await workflowRequest(action, input), null, 2));
 } catch (e) {
   console.error(e instanceof Error ? e.message : String(e));

@@ -1,0 +1,90 @@
+import type { z } from "zod";
+import type { AgentPorts } from "../api/ports";
+
+export type ImageResult = {
+  /** Result field holding the `data:image/...;base64,` value. */
+  field: string;
+  /** Fields that also reach the caller as text; without them only an MCP image block is sent. */
+  text?: readonly string[];
+  /** Returned as an MCP image content block; false keeps it inside the JSON body (CLI `--out` only). */
+  mcp?: false;
+  /** Rejection text when the field is not a PNG data URL. */
+  invalid?: string;
+};
+
+/** What a client should see before calling, besides `readOnly`. Only real effects belong here. */
+export type ToolEffects = {
+  /** Replaces or removes something that was there. */
+  destructive?: true;
+  /** Reaches outside this Mac: a connected account, a fetched public page, a signed-in browser. */
+  openWorld?: true;
+};
+
+/**
+ * What the MCP endpoint queues a call on; calls with the same key run one after another. A write that is already
+ * protected by an `updatedAt` revision, by a busy error the caller is meant to see (EDITS_BUSY, BLOG_EXTRACT_BUSY,
+ * ANALYSIS_BUSY) or by a store queue needs no key, and neither does a read.
+ *
+ * editor: the editor service runs one project operation at a time and refuses the rest with EDITOR_BUSY. These tools
+ * also load a project, compare its `updatedAt` and then save, so two sessions would interleave the load and the save.
+ * Queuing them gives the loser a real STALE_PROJECT instead of a misleading EDITOR_BUSY.
+ *
+ * analysis: one analysis run owns the app-wide provider and the `active.pid` lock. Starting and the selection runner
+ * both claim it; queuing makes the second caller see ANALYSIS_BUSY only after the first has actually claimed it.
+ *
+ * photos-index: rebuilds the native Photos index, a single database that two concurrent syncs would both write.
+ */
+export type ToolLock = "editor" | "analysis" | "photos-index";
+
+type ToolCli<Input> = {
+  /** Example values, already quoted for a shell. An optional flag listed here joins the example. */
+  sample?: Partial<Record<Extract<keyof Input, string>, string>>;
+  /** Answers with a render job that `--wait` can follow. */
+  wait?: true;
+};
+
+/**
+ * Which command shows what a failed or uncertain call left behind. By default the CLI reads the job, form or project
+ * that the input names, so this is only for the tools where that is wrong or not enough.
+ */
+export type ToolFailure = {
+  /** Replaces the default: this command, with the named id from the input if `by` is given. */
+  state?: { command: string; by?: "jobId" | "projectId" };
+  /** Used when the input names nothing to read back. */
+  list?: string;
+};
+
+export interface ToolSpec<Schema extends z.ZodType> {
+  /** Sent to the model as is; the first sentence is also the summary in `reels tools`. */
+  description: string;
+  input: Schema;
+  readOnly: boolean;
+  effects?: ToolEffects;
+  lock?: ToolLock;
+  /** Left out of the MCP tool list. */
+  cliOnly?: true;
+  /** Set when the result carries an image. */
+  image?: ImageResult;
+  cli?: ToolCli<z.input<Schema>>;
+  failure?: ToolFailure;
+  /** Whether the call has to reach the running app. A tool does unless it says otherwise. */
+  needsApp?: boolean;
+  /** Handles one call. The input has already passed the schema. */
+  run(ports: AgentPorts, input: z.output<Schema>): unknown;
+}
+
+/** Everything the MCP server and the `reels` CLI know about one tool. */
+export type ToolRecord<Schema extends z.ZodType = z.ZodType> = ToolSpec<Schema> & { needsApp: boolean };
+
+export const defineTool = <Schema extends z.ZodType>(tool: ToolSpec<Schema>): ToolRecord<Schema> => ({
+  needsApp: true,
+  ...tool,
+});
+
+/**
+ * One domain group. The summary is what `reels tools --group` shows; MCP clients do not see groups.
+ */
+export const toolGroup = <Tools extends Record<`reels_${string}`, ToolRecord<any>>>(
+  summary: string,
+  tools: Tools,
+) => ({ summary, tools });

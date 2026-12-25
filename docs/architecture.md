@@ -59,16 +59,16 @@ One name is used across the roles, so a domain is found the same way everywhere.
 
 ### Four transports, one use case
 
-A request reaches the same `backend` service by IPC, MCP, the CLI socket or local HTTP. Each transport unpacks the input, calls the service and wraps the result. Revision checks, `*_BUSY` guards, defaults and order belong to `backend`, so that they hold whichever way a request came in. Parts of `src/desktop/main.ts` and `src/agent/tools/api/dispatch.ts` still hold such rules themselves; put new ones in `backend`.
+A request reaches the same `backend` service by IPC, MCP, the CLI socket or local HTTP. Each transport unpacks the input, calls the service and wraps the result. Revision checks, `*_BUSY` guards, defaults and order belong to `backend`, so that they hold whichever way a request came in. Parts of `src/desktop/main.ts` and the tool handlers in `src/agent/tools/groups` still hold such rules themselves; put new ones in `backend`.
 
 | Transport | Entry | What it checks before the service runs |
 | --- | --- | --- |
 | IPC (the app window) | `handle` in `src/desktop/main.ts`, contract in `src/middleware/ipc/contract.ts` | `trustedIpcSender`: only the main frame of the live dashboard window |
-| MCP (`127.0.0.1:4319`) | `src/agent/mcp/http.ts` | Loopback Host, own Origin if one is sent, request and response size, a 180 s limit, and the tool locks in `src/middleware/agent/locks.ts` |
+| MCP (`127.0.0.1:4319`) | `src/agent/mcp/http.ts` | Loopback Host, own Origin if one is sent, request and response size, a 180 s limit, and the tool locks (`KeyedLock` in `src/middleware/agent/locks.ts`, with the lock each tool record names) |
 | CLI socket (`reels <tool-slug>`) | `src/middleware/agent/agent-socket.ts` | An owner-only socket file and a per-run token, request and response size, a 180 s idle limit; no tool locks |
 | Local HTTP (workflow, forms, blog editor) | `src/middleware/workflow-http/server.ts`, `src/middleware/blog-http/server.ts` | Exact loopback Host and Origin; the blog editor also requires a same-origin JSON body for writes |
 
-- MCP and the socket share one dispatch (`src/agent/connect.ts`) over the definitions in `src/agent/tools`. A tool is added there once and both gain it.
+- MCP and the socket share one dispatch (`src/agent/connect.ts`) over the tool records in `src/agent/tools`. Each tool is one record in its group's file, `src/agent/tools/groups/<group>.ts`: description, input schema, effects, lock, CLI example, what to read after a failure, and the handler. `src/agent/mcp` and `src/agent/cli` only read the records, so a tool is added there once and both gain it. The fields are described in `src/agent/tools/model/tool.ts`.
 - `ipcMain` is used only in `src/desktop/main.ts`, so no channel can skip the sender check.
 - Commands that work with the app closed are in `src/agent/cli/offline` and call `backend` directly, as do the `autopilot-*` and `briefing-draft-*` helpers they use in `src/agent/cli`. A command that needs the running app goes through the socket.
 

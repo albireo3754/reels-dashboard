@@ -26,7 +26,7 @@ One historical template name was used with changing sizes. A tool must return cu
 
 The app serves MCP over loopback streamable HTTP and the `reels` CLI uses the private socket; both run the same in-process dispatch and tool definitions, so they cannot drift apart. Neither has an independent project store or render queue. Electron owns state and jobs; closing an MCP connection or ending a CLI process does not cancel a render. A stopped app produces an explicit connection error, never synthetic data. The app must be opened before editing; an agent does not silently launch a second app instance.
 
-- `src/agent/tools`: typed tool definitions and handlers using injected ports (`AgentPorts`). This is the only place a tool is defined.
+- `src/agent/tools`: one record per tool, in the file of its domain group (`groups/<group>.ts`), with the schema, effects, lock, CLI example and the handler, which uses injected ports (`AgentPorts`). This is the only place a tool is defined.
 - `src/agent/mcp`, `src/agent/cli`: the MCP and `reels` CLI adapters over those definitions. `src/agent/connect.ts` connects both to one in-process dispatch.
 - `src/middleware/agent`: the private socket, tool locks and result format.
 - `src/backend/editing/reels`: the editor service. Its public API is `index.ts`.

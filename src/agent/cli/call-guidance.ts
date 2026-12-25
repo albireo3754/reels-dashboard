@@ -1,43 +1,24 @@
 // What an agent can read next after a failed tool call, filled in from the input it sent.
 import { z } from "zod";
-import type { ToolName } from "../tools";
+import { toolDefinitions, type ToolName, type ToolRecord } from "../tools";
 import type { Guidance } from "./outcome";
 import { openApp } from "./status";
-import { shellArg, toolFlags } from "./tool-command";
+import { propertyFlag, shellArg, toolFlags } from "./tool-command";
 
 type Input = Record<string, any>;
 
-/** Writes whose input names nothing to read back; `reels status` covers the rest. */
-const listReads: Partial<Record<ToolName, string>> = {
-  reels_import_video: "reels list-projects",
-  reels_import_photos_video: "reels list-projects",
-  reels_merge_projects: "reels list-projects",
-  // The entry may not exist yet, so get-content could be a dead end.
-  reels_upsert_content: "reels list-projects",
-  reels_form_create: "reels forms-list",
-  reels_extract_blog_reference: "reels list-blog-references",
-  reels_link_blog_reference: "reels list-blog-references",
-  reels_unlink_blog_reference: "reels list-blog-references",
-  reels_create_blog_comment: "reels list-blog-comments",
-  reels_update_blog_comment: "reels list-blog-comments",
-  reels_remove_blog_comment: "reels list-blog-comments",
-  reels_set_schedule: "reels get-schedules",
-  reels_run_schedule_now: "reels get-schedule-runs",
-};
-
 /** The read that shows what a write touched, filled in from the input it sent. */
 export function stateRead(tool: ToolName, input: Input) {
-  // A render's project does not say whether its job started; the job list does.
-  if (tool === "reels_start_render") return "reels status";
-  if (tool === "reels_cancel_icloud_download" && input.jobId)
-    return `reels get-icloud-download-job --job-id ${shellArg(input.jobId)}`;
+  const { failure = {} }: ToolRecord = toolDefinitions[tool];
+  const { state, list = "status" } = failure;
+  if (state && !state.by) return `reels ${state.command}`;
+  if (state?.by && input[state.by])
+    return `reels ${state.command} --${propertyFlag(state.by)} ${shellArg(input[state.by])}`;
   if (input.jobId)
     return `reels get-render-job --job-id ${shellArg(input.jobId)}`;
   if (input.formId) return `reels form-get --form-id ${shellArg(input.formId)}`;
   const id = input.projectId ?? input.reuse?.projectId;
-  if (id === undefined) return listReads[tool] ?? "reels status";
-  if (tool === "reels_start_analysis" || tool === "reels_correct_analysis")
-    return `reels search-analysis --project-id ${shellArg(id)}`;
+  if (id === undefined) return `reels ${list}`;
   // Editing tools take a uuid and content tools a dashboard id; the two are not interchangeable.
   const editing =
     input.reuse ||
