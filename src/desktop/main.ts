@@ -9,18 +9,15 @@ import { WorkflowNotifications } from "./lifecycle/workflow-notifications";
 import { BlogExtractor } from "./windows/blog-extractor";
 import { app, BrowserWindow, dialog, shell, protocol, nativeImage, powerMonitor, Notification } from "electron";
 import path from "node:path";
-import { lstat, open as openFile, writeFile } from "node:fs/promises";
+import { lstat, open as openFile } from "node:fs/promises";
 import os from "node:os";
-import { syncSnapshot } from "../backend/briefing/sync";
 import { DEFAULT_KEYMAP, matchAction, type KeyAction } from "../shared/lib/keymap";
 import { DEVELOPMENT_MODE_ARGUMENT } from "../domain/workbench/development-mode";
-import { readMobileBriefingStatus } from "../backend/briefing/mobile-briefing";
 import { installApplicationIdentity } from "./windows/application-identity";
 import { installCli } from "../agent/cli/cli-install";
 import { APP_NAME, DEV_BUILD_ARGUMENT, appDisplayName } from "./build-identity";
 import { connectAgent } from "../agent/connect";
-import { toSnapshot } from "../domain/content/data";
-import { channels, events, type EventName } from "../middleware/ipc/channels";
+import { events, type EventName } from "../middleware/ipc/channels";
 import { registerInsights } from "./ipc/insights";
 import { registerCredit } from "./ipc/credit";
 import { registerPlanning } from "./ipc/planning";
@@ -34,6 +31,7 @@ import { registerAnalysis } from "./ipc/analysis";
 import { registerWorkbench } from "./ipc/workbench";
 import { registerWorkflow } from "./ipc/workflow";
 import { registerContent } from "./ipc/content";
+import { registerBriefing } from "./ipc/briefing";
 import { createHandle, type IpcContext } from "./ipc/register";
 import { runtimePaths } from "./runtime-paths";
 import { createServices } from "./services";
@@ -327,28 +325,7 @@ async function awaitReady() {
   registerWorkbench(handle, ipc);
   registerWorkflow(handle, ipc);
   registerContent(handle, ipc);
-  handle(channels.mobileBriefing.status, () => readMobileBriefingStatus(root));
-  handle(channels.mobileBriefing.open, async () => {
-    const status = await readMobileBriefingStatus(root);
-    if (!status.siteUrl)
-      throw new Error("브리핑 사이트 연결 정보를 확인해주세요.");
-    await shell.openExternal(status.siteUrl);
-  });
-  handle(channels.snapshot.export, async () => {
-    const snapshot = toSnapshot(await store.load());
-    const result = await dialog.showSaveDialog(window, {
-      defaultPath: "snapshot.json",
-      filters: [{ name: "JSON", extensions: ["json"] }],
-    });
-    if (result.canceled || !result.filePath) return null;
-    await writeFile(result.filePath, JSON.stringify(snapshot, null, 2) + "\n", {
-      mode: 0o600,
-    });
-    return result.filePath;
-  });
-  handle(channels.snapshot.sync, async (endpoint: unknown, token: unknown) =>
-    syncSnapshot(await store.load(), endpoint, token),
-  );
+  registerBriefing(handle, ipc);
   const createWindow = () => {
     window = new BrowserWindow({
       show: !backgroundQA,
