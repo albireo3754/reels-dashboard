@@ -1,4 +1,4 @@
-// Pure IPC sender trust rule for main.ts. Electron objects are compared by
+// Pure IPC sender trust rule for desktop/ipc/register.ts. Electron objects are compared by
 // identity only, so tests can pass plain tokens.
 
 /** A window whose main frame may call IPC: its webContents and that mainFrame. */

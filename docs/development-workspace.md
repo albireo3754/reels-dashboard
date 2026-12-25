@@ -59,7 +59,7 @@ Codex가 기본 도구이며 **Codex 열기·Claude 열기**나 설정의 **세�
 | `src/backend/workbench/workbench-providers.ts` | Codex 기본값, 활성 도구 목록과 코딩 도구별 실행 인자 |
 | `src/backend/workbench/herdr.ts` | Electron에 의존하지 않는 herdr CLI 클라이언트: 세션 이름 검증, label 규칙, workspace 생성·조회·종료, attach 명령, pane 실행 줄 |
 | `src/backend/workbench/workbench.ts` | Electron에 의존하지 않는 세션 관리자(node-pty 직접 실행과 herdr attach), 소스 검증·설정 저장·프로세스 생명주기·복원 |
-| `src/desktop/main.ts` | 개발모드에서만 관리자·IPC·키 입력 활성화, 상위 renderer로 단축키 전달, 신뢰한 main frame 검사 |
+| `src/desktop/main.ts` | 개발모드에서만 관리자·IPC·키 입력 활성화, 상위 renderer로 단축키 전달. 신뢰한 main frame 검사는 `src/desktop/ipc/register.ts` |
 | `src/desktop/preload.ts` | main이 전달한 capability에 따라 typed WorkbenchBridge 노출 |
 | `src/frontend/features/dev-workspace` | 패널·탭 상태, 호스트 단축키 처리와 `model/shortcut-target.ts` 대상 규칙, `model/backend.ts`의 백엔드 선택·잠금·다시 연결 규칙, 단계·도구 선택, xterm 입출력, 격리된 웹 미리보기 |
 | `src/frontend/shell/App.tsx` | desktop bridge가 있을 때만 개발 메뉴 조합; 별도 chunk 로딩 |

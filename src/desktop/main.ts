@@ -4,123 +4,61 @@ import { blogPublishWebhook } from "../backend/blog/blog-publish-webhook";
 import { progressSnapshot } from "../domain/content/project-progress";
 import { blogBookingChecker } from "../backend/blog/scheduled-blog-publications";
 import { AnalysisSelection } from "../backend/analysis/analysis-selection";
-import { EditsAutomation } from "../engine/edits";
-import { EditsNativeClient } from "../engine/native/edits-native";
 import { publishInstagram } from "../backend/publishing/instagram-publish";
 import { EditsFinalShare } from "../backend/publishing/edits-final-share";
 import { EditsShareSession } from "./windows/edits-share-session";
-import { constants as fsConstants, watch as watchFiles } from "node:fs";
-import { CoverPreferencesStore } from "../backend/publishing/cover-preferences";
-import { PlanningStore } from "../backend/planning/planning-store";
-import { AutopilotStore, processAlive, processStartTime } from "../backend/autopilot/autopilot-store";
+import { constants as fsConstants } from "node:fs";
+import { processAlive, processStartTime } from "../backend/autopilot/autopilot-store";
 import { computeAutopilotView } from "../domain/autopilot/autopilot";
-import { InstagramInsightsStore } from "../backend/insights/instagram-insights-store";
 import { instagramConnectionInput } from "../domain/insights/instagram-insights";
-import { YoutubeMetricsStore } from "../backend/insights/youtube-metrics-store";
 import { emptyYoutubeState } from "../domain/insights/youtube-metrics";
-import {InputFormWindows} from "./windows/input-form-window";
-import { sha256Hex } from "../shared/node/hash";
-import { ExecutionLogs } from "../shared/node/execution-logs";
+import { InputFormWindows } from "./windows/input-form-window";
 import { CANONICAL_EDITOR_HELP_URL, DesktopCanonicalEditor } from "./windows/canonical-editor";
-import { BlogResults } from "../backend/blog/blog-results";
-import { demoMaterializer } from "../engine/native/demo-photos-materializer";
-import { BlogComments } from "../backend/blog/blog-comments";
-import { workflowRequest } from "../backend/workflow/client";
-import { workflowAction, type WorkflowAction } from "../domain/workflow/workflow";
-import { DesktopWorkflowHost } from "./lifecycle/workflow-host";
+import { workflowAction } from "../domain/workflow/workflow";
 import { liveWindow, ShutdownSequence } from "./lifecycle/shutdown";
 import { WorkflowNotifications } from "./lifecycle/workflow-notifications";
 import { BlogExtractor } from "./windows/blog-extractor";
-import { MediaAnalysis } from "../backend/analysis/media-analysis";
-import { BlogLibrary } from "../backend/blog/blog-library";
-import { runnersByKind, Scheduler, schedulerEnabled } from "../backend/scheduler/scheduler";
-import { PhotosSync, PhotosSyncRunner } from "../backend/photos/photos-sync";
-import { AsideRunner, asideEnv, resolveAsideBin } from "../backend/scheduler/scheduler-aside";
-import {
-  app,
-  BrowserWindow,
-  dialog,
-  ipcMain,
-  shell,
-  protocol,
-  nativeImage,
-  powerMonitor,
-  Notification,
-} from "electron";
+import { app, BrowserWindow, dialog, shell, protocol, nativeImage, powerMonitor, Notification } from "electron";
 import path from "node:path";
 import { MuseChat } from "../backend/workbench/muse-chat";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import {
-  appendFile,
-  lstat,
-  mkdir,
-  mkdtemp,
-  open as openFile,
-  readFile,
-  realpath,
-  writeFile,
-} from "node:fs/promises";
+import { appendFile, lstat, mkdir, mkdtemp, open as openFile, readFile, realpath, writeFile } from "node:fs/promises";
 import os from "node:os";
 import { syncSnapshot } from "../backend/briefing/sync";
-import { ApiCreditGuard, apiCreditObservationInput } from "../backend/credit/api-credit";
-import { createSuggestApi } from "../backend/blog/suggest-api";
+import { apiCreditObservationInput } from "../backend/credit/api-credit";
 import { callShortsSource } from "../backend/transcription/call-shorts";
-import { MeetingNotes, meetingContext } from "../backend/transcription/meeting-notes";
-import { callNotesPrefixSchema, recentNotesRecordings, withImportedCallNotes } from "../backend/transcription/notes-recordings";
+import { meetingContext } from "../backend/transcription/meeting-notes";
+import {
+  callNotesPrefixSchema,
+  recentNotesRecordings,
+  withImportedCallNotes,
+} from "../backend/transcription/notes-recordings";
 import { transcribeEpisode, episodeFiles, episodeWorkDir } from "../backend/transcription/episode-transcription";
 import { attachApiTranscript, apiFiles } from "../backend/transcription/episode-api-transcript";
 import { isYoutubeEpisode, isEpisodeVideo } from "../domain/transcription/episode-transcription";
 import { transcribeLocalCallRecordings } from "../engine/speech/call-shorts-local-stt";
-import { Workbench, PREVIEW_URL } from "../backend/workbench/workbench";
-import { TerminalSettingStore, resolveTerminalSetting } from "../backend/workbench/terminal-setting";
+import { PREVIEW_URL } from "../backend/workbench/workbench";
+import { resolveTerminalSetting } from "../backend/workbench/terminal-setting";
 import { DEFAULT_KEYMAP, matchAction, type KeyAction } from "../shared/lib/keymap";
-import { trustedIpcSender } from "../middleware/ipc/ipc-trust";
-import {
-  developmentModeEnabled,
-  DEVELOPMENT_MODE_ARGUMENT,
-} from "../domain/workbench/development-mode";
+import { DEVELOPMENT_MODE_ARGUMENT } from "../domain/workbench/development-mode";
 import { readMobileBriefingStatus } from "../backend/briefing/mobile-briefing";
 import { installApplicationIdentity } from "./windows/application-identity";
 import { installCli } from "../agent/cli/cli-install";
 import { APP_NAME, DEV_BUILD_ARGUMENT, appDisplayName } from "./build-identity";
 import { connectAgent } from "../agent/connect";
-import { AgentSession } from "../domain/editing/agent-session";
-import { ContentLibrary, BoardMedia } from "../backend/content";
-import { ClipUpload } from "../backend/publishing/clip-upload";
-import { ICloudDelivery } from "../backend/publishing/icloud-delivery";
-import { ICloudDownload } from "../backend/publishing/icloud-download";
-import { GifConverter } from "../engine/gif";
 import { SLOWMO_DEFAULT_SPEED } from "../domain/editing/slowmo";
-import { SlowmoService } from "../engine/slowmo";
-import type { DriveStatus, DriveVolume } from "../domain/publishing/icloud-download";
-import { icloudStatusInput, type ICloudUploadStatus } from "../domain/publishing/icloud-delivery";
-import { EditorService, type BundleAsset, type MaterializedMedia, type PhotosDayScan } from "../backend/editing/reels";
-import { RouteLibrary } from "../backend/photos/route-library";
-import { CardNewsService } from "../backend/editing/card-news";
-import type { EditorBridge } from "../domain/editing/editor";
-import { NativeClient, validateRequest } from "../engine/native/photosindex";
-import { PhotosCatalogStore } from "../backend/photos/photos-catalog";
+import { icloudStatusInput } from "../domain/publishing/icloud-delivery";
+import { validateRequest } from "../engine/native/photosindex";
 import {
   photosCatalogDayInput,
   photosCatalogSelectInput,
   photosCatalogVerifyInput,
 } from "../domain/photos/photos-catalog";
-import {
-  LocalStore,
-  resolveGrantedFile,
-  safeDocumentName,
-} from "../backend/storage/local-store";
+import { resolveGrantedFile, safeDocumentName } from "../backend/storage/local-store";
 import { toSnapshot } from "../domain/content/data";
-import type {
-  Arguments,
-  CommandMethod,
-  Groups,
-  GroupDetail,
-  Inspection,
-  Status,
-} from "../domain/photos/native-protocol";
-import { createDemoBridge } from "../middleware/ipc/demo/demo";
+import type { Arguments, CommandMethod, Groups, GroupDetail, Inspection } from "../domain/photos/native-protocol";
+import { createHandle } from "./ipc/register";
+import { runtimePaths } from "./runtime-paths";
+import { createServices } from "./services";
 if (process.env.REELS_USER_DATA)
   app.setPath("userData", path.resolve(process.env.REELS_USER_DATA));
 app.setName(APP_NAME);
@@ -198,60 +136,47 @@ if (app.requestSingleInstanceLock()) {
 async function awaitReady() {
   await app.whenReady();
   const root = app.getPath("userData");
-  const logs = new ExecutionLogs(root);
-  const store = new LocalStore(root);
-  await store.initialize();
-  const terminalSettings = new TerminalSettingStore(root);
-  // The settings toggle (or REELS_DEV_MODE=1) turns the terminal workspace on for this run.
-  const developmentMode =
-    developmentModeEnabled(process.env) || (await terminalSettings.get());
-  const nativeRoot = app.isPackaged
-    ? path.join(process.resourcesPath, "native")
-    : path.join(app.getAppPath(), "native/photosindex/.build");
-  const nativeBinary = path.join(
-    nativeRoot,
-    "PhotosIndex.app/Contents/MacOS/PhotosIndex",
-  );
-  const binaryFingerprint = await readFile(nativeBinary)
-    .then((b) => sha256Hex(b))
-    .catch(() => "missing");
-  const socket = path.join(
-    os.tmpdir(),
-    `reels-${process.getuid?.() ?? 0}-${sha256Hex(root + "|" + nativeRoot + "|" + binaryFingerprint)
-      .slice(0, 12)}.sock`,
-  );
-  const native = new NativeClient({
-    cli: path.join(nativeRoot, "photosindex"),
-    app: path.join(nativeRoot, "PhotosIndex.app"),
-    socket,
-    support: path.join(root, "native"),
+  const paths = runtimePaths({
+    packaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    appPath: app.getAppPath(),
+    home: os.homedir(),
     exportRoot: process.env.PHOTOSINDEX_EXPORT_ROOT,
   });
-  const editsNative = new EditsNativeClient(app.isPackaged
-    ? path.join(process.resourcesPath, "native/editsax")
-    : path.join(app.getAppPath(), "native/editsax/.build/editsax"));
-  const edits = new EditsAutomation(editsNative);
-  const demo = createDemoBridge();
-  const agentSession = new AgentSession();
-  const inputForms = new InputFormWindows(backgroundQA);
-  // One API credit for every paid feature (apiCreditFeatures), so reservations stay serialized.
-  const creditGuard = new ApiCreditGuard(root);
-  // Embedded workflow server: started before anything reads REELS_WORKFLOW_URL.
-  const workflowHost = new DesktopWorkflowHost({
-    webRoot: path.join(app.getAppPath(), "dist"),
-    profile: app.getPath("userData"),
-    openForm: (formId) => inputForms.open({ formId }),
-    suggestApi: createSuggestApi(creditGuard),
-  });
-  const workflowStatus = await workflowHost.start();
-  if (workflowStatus.message)
-    console.warn(`Workflow server (${workflowStatus.state}): ${workflowStatus.message}`);
-  const requestWorkflow = (action: WorkflowAction, input?: unknown) =>
-    workflowHost.request(() => workflowRequest(action, input));
-  let closeAgent: (() => Promise<void>) | undefined;
   const emit = (name: string, value: unknown) => {
     if (window && !window.isDestroyed()) window.webContents.send(name, value);
   };
+  const inputForms = new InputFormWindows(backgroundQA);
+  const services = await createServices(root, {
+    paths,
+    fixture,
+    photosDemo,
+    backgroundQA,
+    emit,
+    openForm: (formId) => inputForms.open({ formId }),
+    chooseFile: async (options) => {
+      const result = await dialog.showOpenDialog(window, options);
+      return result.canceled ? null : result.filePaths[0];
+    },
+    chooseSaveFile: async (options) => {
+      const result = await dialog.showSaveDialog(window, options);
+      return result.canceled ? null : (result.filePath ?? null);
+    },
+    reveal: (file) => shell.showItemInFolder(file),
+    notify: ({ title, body }) => {
+      if (Notification.isSupported()) new Notification({ title, body, silent: true }).show();
+    },
+    images: nativeImage,
+  });
+  const {
+    activity, logs, store, terminalSettings, developmentMode, native, editsNative, edits, demo, agentSession,
+    creditGuard, workflowHost, requestWorkflow, workbench, contentLibrary, routeLibrary, blogs, blogResults,
+    blogComments, scheduler, analysis, coverPreferences, planning, instagramInsights, youtubeMetrics, youtube,
+    refreshInstagramInsights, convertGif, slowmo, createClipBundle, downloads, icloudDelivery, photosCatalog,
+    photosCall, photosPermission, editorService, photosSync, boardMedia, editor, cardNews, meeting, autopilot,
+  } = services;
+  let { workbenchError } = services;
+  let closeAgent: (() => Promise<void>) | undefined;
   const workflowToasts = new Set<Notification>();
   const workflowNotifications = new WorkflowNotifications({
     enabled: !backgroundQA && !fixture,
@@ -274,184 +199,23 @@ async function awaitReady() {
       toast.show();
     },
   });
-  const workbench = developmentMode
-    ? new Workbench(root, (event) => emit("workbench:event", event))
-    : undefined;
-  let workbenchError: unknown;
-  if (workbench) {
-    try {
-      await workbench.initialize(
-        app.isPackaged
-          ? path.join(os.homedir(), "side/reels-dashboard")
-          : app.getAppPath(),
-      );
-    } catch (error) {
-      workbenchError = error;
-    }
-  }
-  const contentLibrary = new ContentLibrary(store, (value) =>
-    emit("dashboard:changed", value),
-    async () => [
-      ...(await editorService.list()).map(p => ({ kind: "video" as const, id: p.id, title: p.name })),
-      ...(await cardNews.list()).map(p => ({ kind: "card-news" as const, id: p.id, title: p.title })),
-    ],
-    path.resolve(process.env.PHOTOSINDEX_EXPORT_ROOT ?? path.join(os.homedir(), "Library/Mobile Documents/com~apple~CloudDocs/Naver Clip")),
-  );
-  const routeLibrary = new RouteLibrary(contentLibrary);
-  const blogs = new BlogLibrary(store, contentLibrary);
   // QA only: with REELS_QA_STUBBED_DIALOGS=1 a background-QA spec that stubbed
   // dialog.showMessageBoxSync reaches the real unsaved-change dialog branches.
   const canonicalEditor = new DesktopCanonicalEditor(
     root,
-    path.join(app.getAppPath(), "dist"),
+    paths.web,
     backgroundQA && process.env.REELS_QA_STUBBED_DIALOGS !== "1",
   );
-  const blogResults = new BlogResults(store, () => emit("blog:results-changed", null));
-  const blogComments = new BlogComments(store);
-  // Built-in schedules (docs/scheduler.md). A failure to open its database never stops the app.
-  let scheduler: Scheduler | undefined;
-  if (schedulerEnabled(process.env)) {
-    try {
-      const home = os.homedir();
-      scheduler = new Scheduler({
-        root,
-        runner: runnersByKind({
-          aside: new AsideRunner({
-            root,
-            asideBin: resolveAsideBin(process.env, home),
-            skillsDir: path.join(home, ".aside/u/0/skills/user"),
-            reelsCli: path.join(home, ".local/bin/reels"),
-            env: asideEnv(process.env, home),
-            comments: blogComments,
-            logs,
-          }),
-          // Created below; no run starts before scheduler.start().
-          "photos-sync": {
-            start: (context) => new PhotosSyncRunner(photosSync).start(context),
-            stopSession: async () => {},
-            stopOrphan: async () => {},
-          },
-        }),
-        notify: (notice) => {
-          if (Notification.isSupported()) new Notification({ title: notice.title, body: notice.body, silent: true }).show();
-        },
-      });
-    } catch (error) {
-      console.warn("[scheduler] unavailable:", error instanceof Error ? error.message : error);
-    }
-  }
   const schedulerRuns = () => scheduler?.running() ?? 0;
   const blogExtractor = new BlogExtractor({
     store,
-    viewerAssets: path.join(app.getAppPath(), "dist-electron/blog-restore-viewer"),
+    viewerAssets: paths.restoreViewer,
     register: (directory) => blogResults.register(directory),
     preview: (id) => blogResults.preview(id),
     progress: (event) => emit("blog:extract-progress", event),
   });
   // Shared by the Blog tab and MCP; counted as an active operation so quitting waits for it.
-  const extractBlog = async (input: unknown) => {
-    activeOperations++;
-    try {
-      return await blogExtractor.extract(input);
-    } finally {
-      activeOperations--;
-    }
-  };
-  const analysis = new MediaAnalysis(
-    store,
-    contentLibrary,
-    app.isPackaged
-      ? path.join(process.resourcesPath, "editor-runtime")
-      : path.join(app.getAppPath(), "native/editor-engine/.build/runtime"),
-    logs,
-  );
-  const coverPreferences = new CoverPreferencesStore(root);
-  const planning = new PlanningStore(root);
-  const instagramInsights = new InstagramInsightsStore(root, undefined, () => emit("instagram:changed", null));
-  watchFiles(root, { persistent: false }, (_event, file) => {
-    if (String(file) === "instagram-history.json") instagramInsights.clearError();
-    if (["instagram-history.json", "instagram-connection.json", "instagram-collection.lock"].includes(String(file)))
-      emit("instagram:changed", null);
-  });
-  const youtubeMetrics = new YoutubeMetricsStore(root);
-  // Test fixtures never read the real credential or channel.
-  const youtube = {
-    get: (input?: unknown) => (fixture ? Promise.resolve(emptyYoutubeState()) : youtubeMetrics.get(input ?? {})),
-    refresh: () => (fixture ? Promise.resolve(emptyYoutubeState()) : youtubeMetrics.refresh()),
-    setWatch: (watch: unknown) => (fixture ? Promise.resolve(emptyYoutubeState()) : youtubeMetrics.setWatch(watch)),
-  };
-  const refreshInstagramInsights = () => fixture ? demo.instagramInsights!.refresh() : instagramInsights.startRefresh();
-  const clipUpload = new ClipUpload(contentLibrary, async bytes => {
-    const image = nativeImage.createFromBuffer(Buffer.from(bytes));
-    if (image.isEmpty()) throw new Error("UPLOAD_COVER_INVALID: 표지 이미지를 읽지 못했어요.");
-    return image.toJPEG(95);
-  });
-  const gifConverter = new GifConverter(
-    app.isPackaged
-      ? path.join(process.resourcesPath, "editor-runtime")
-      : path.join(app.getAppPath(), "native/editor-engine/.build/runtime"),
-    logs,
-  );
-  const convertGif = async (input: unknown) => {
-    activeOperations++;
-    try { return await gifConverter.convert(input); }
-    finally { activeOperations--; }
-  };
-  const slowmo = new SlowmoService(
-    path.join(
-      app.isPackaged
-        ? path.join(process.resourcesPath, "editor-runtime")
-        : path.join(app.getAppPath(), "native/editor-engine/.build/runtime"),
-      "bin/reels-slowmo",
-    ),
-    logs,
-  );
-  const createClipBundle = async (input: unknown) => {
-    agentSession.assertWritable();
-    activeOperations++;
-    try { return await clipUpload.create(input); }
-    finally { activeOperations--; }
-  };
-  const downloads = new ICloudDownload({
-    home: os.homedir(), userData: root, root: path.join(os.homedir(), "Library/Mobile Documents/com~apple~CloudDocs"),
-    provider: {
-      inspect: file => native.request("icloud.download.inspect", { path: file }, 15_000) as Promise<DriveStatus>,
-      request: (file, identity) => native.request("icloud.download.request", { path: file, ...identity }, 15_000) as Promise<DriveStatus>,
-      volume: file => native.request("icloud.volume.inspect", { path: file }, 15_000) as Promise<DriveVolume>,
-    },
-  });
-  const icloudDelivery = new ICloudDelivery(
-    contentLibrary,
-    path.resolve(process.env.PHOTOSINDEX_EXPORT_ROOT ?? path.join(os.homedir(), "Library/Mobile Documents/com~apple~CloudDocs/Naver Clip")),
-    paths => native.request("icloud.status", { paths: JSON.stringify(paths) }) as Promise<ICloudUploadStatus>,
-    path.join(root,"outbound-history"),
-  );
-  // Read-only group membership for the Photos bundle import.
-  const photosGroupAssets = async (selection: {
-    groupID: string;
-    indexRunID: string;
-  }) => {
-    const args = { id: selection.groupID, "index-run": selection.indexRunID };
-    const detail = (await (photosDemo
-      ? demo.request("groups.show", args)
-      : native.request("groups.show", args))) as {
-      indexRunID: string;
-      assets: BundleAsset[];
-    };
-    if (detail.indexRunID !== selection.indexRunID)
-      throw new Error("stale-index-run: 날짜를 다시 색인하고 그룹을 다시 조회해주세요.");
-    return detail.assets;
-  };
-  /**
-   * 여러 날짜의 촬영 목록·선별 상태. UI와 MCP가 같은 `photos-catalog.json`을
-   * 보고, 색인·그룹 조회 응답에서 자동으로 채운다. 기록 실패는 원래 Photos
-   * 호출 결과를 막지 않는다.
-   */
-  const photosCatalog = new PhotosCatalogStore(root);
-  const photosCall = (method: CommandMethod, args: Arguments) =>
-    photosDemo ? demo.request(method, args) : native.request(method, args);
-  const photosPermission = async () =>
-    ((await photosCall("status", {})) as Status).permission;
+  const extractBlog = (input: unknown) => activity.run(() => blogExtractor.extract(input));
   /** 방금 색인한 날짜: groups.list 응답만으로는 날짜를 알 수 없을 때 쓴다. */
   let photosIndexDate: string | undefined;
   /** groups.show/inspect의 자산을 저장 목록 상세로 줄인다. */
@@ -564,200 +328,6 @@ async function awaitReady() {
       groups: groups.groups,
     });
   };
-  const demoMedia = demoMaterializer({
-    supportRoot: path.join(root, "native"),
-    ffmpeg: path.join(
-      app.isPackaged
-        ? path.join(process.resourcesPath, "editor-runtime")
-        : path.join(app.getAppPath(), "native/editor-engine/.build/runtime"),
-      "bin/ffmpeg",
-    ),
-    assets: async () =>
-      ((await demo.request("groups.show", {})) as { assets: BundleAsset[] }).assets,
-  });
-  const editorService = new EditorService({
-    logs,
-    dashboardChanged: (value) => emit("dashboard:changed", value),
-    root,
-    store,
-    runtime: app.isPackaged
-      ? path.join(process.resourcesPath, "editor-runtime")
-      : path.join(app.getAppPath(), "native/editor-engine/.build/runtime"),
-    chooseVideo: async () => {
-      const result = await dialog.showOpenDialog(window, {
-        properties: ["openFile"],
-        filters: [{ name: "영상", extensions: ["mov", "mp4", "m4v"] }],
-      });
-      return result.canceled ? null : result.filePaths[0];
-    },
-    chooseCoverSource: async () => {
-      const result = await dialog.showOpenDialog(window, {
-        title: "표지용 원본 선택",
-        properties: ["openFile"],
-        filters: [
-          {
-            name: "표지 원본 (영상·이미지)",
-            extensions: ["mov", "mp4", "m4v", "png", "jpg", "jpeg", "webp"],
-          },
-          { name: "영상", extensions: ["mov", "mp4", "m4v"] },
-          { name: "이미지", extensions: ["png", "jpg", "jpeg", "webp"] },
-        ],
-      });
-      return result.canceled ? null : result.filePaths[0];
-    },
-    chooseOutput: async (name) => {
-      const result = await dialog.showSaveDialog(window, {
-        defaultPath: name,
-        filters: name.endsWith(".png")
-          ? [{ name: "카드 이미지", extensions: ["png"] }]
-          : [{ name: "영상", extensions: ["mov", "mp4"] }],
-      });
-      return result.canceled ? null : (result.filePath ?? null);
-    },
-    materialize: async (selection) =>
-      (await native.request("editor.materialize", {
-        id: selection.groupID,
-        "index-run": selection.indexRunID,
-        "asset-id": selection.assetID,
-      })) as { sourcePath: string },
-    materializeMedia: async (selection) =>
-      photosDemo
-        ? demoMedia(selection)
-        : ((await native.request("media.materialize", {
-            id: selection.groupID,
-            "index-run": selection.indexRunID,
-            "asset-id": selection.assetID,
-          })) as MaterializedMedia),
-    groupAssets: photosGroupAssets,
-    reveal: (file) => shell.showItemInFolder(file),
-    changed: (project) => emit("agent:project-changed", project),
-    catalogEdits: (links) => {
-      void photosCatalog.linkEdits(links).catch((error) =>
-        console.warn(
-          "[photos-catalog] 편집 연결 기록",
-          error instanceof Error ? error.message : error,
-        ),
-      );
-    },
-    renderStarted: (job) => emit("agent:render-started", job),
-  });
-  // Daily Photos sync (docs/photos-sync.md): one day at a time, apart from the current date index.
-  const photosSync = new PhotosSync({
-    root,
-    editor: editorService,
-    excluded: () => photosCatalog.excludedAssetIds(),
-    dashboard: () => store.load(),
-    changed: () => emit("photos-sync:changed", null),
-    photos: photosDemo
-      ? {
-          permission: photosPermission,
-          // The demo library holds one visit, shown as today's.
-          scan: async (date) => {
-            const { assets } = (await demo.request("groups.show", {})) as GroupDetail;
-            const today = date === new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
-            return {
-              date,
-              assets: today ? assets.map((a) => ({ id: a.id, mediaKind: a.mediaKind, capturedAt: a.capturedAt, publicFilename: a.publicFilename, isScreenshot: a.id === "demo-asset-3" })) : [],
-              groups: today ? [{ start: assets[0]?.capturedAt, end: assets.at(-1)?.capturedAt, assetIDs: assets.map((a) => a.id) }] : [],
-            };
-          },
-          materialize: ({ assetId }) => demoMedia({ assetID: assetId }),
-        }
-      : backgroundQA
-        ? null
-        : {
-            permission: photosPermission,
-            scan: async (date) => (await native.request("library.scan", { date })) as PhotosDayScan,
-            materialize: async ({ date, assetId, reserveBytes }) =>
-              (await native.request("library.materialize", {
-                date,
-                "asset-id": assetId,
-                "reserve-bytes": String(reserveBytes),
-              })) as MaterializedMedia,
-          },
-  });
-  const runPreview = promisify(execFile);
-  const mediaRuntime = app.isPackaged
-    ? path.join(process.resourcesPath, "editor-runtime")
-    : path.join(app.getAppPath(), "native/editor-engine/.build/runtime");
-  const boardMedia = new BoardMedia(
-    contentLibrary,
-    path.join(root, "board-media"),
-    mediaRuntime,
-    logs,
-    async (file, maxSize) => {
-      const scale = `scale='min(${maxSize},iw)':'min(${maxSize},ih)':force_original_aspect_ratio=decrease:reset_sar=1`;
-      const { stdout } = await runPreview(
-        path.join(mediaRuntime, "bin/ffmpeg"),
-        [
-          "-nostdin", "-v", "error", "-protocol_whitelist", "file,pipe",
-          "-threads", "1", "-i", file, "-map", "0:V:0",
-          "-filter_threads", "1", "-vf", scale, "-frames:v", "1",
-          "-pix_fmt", "rgba", "-c:v", "png", "-threads", "1", "-f", "image2pipe", "pipe:1",
-        ],
-        { encoding: "buffer", timeout: 15_000, maxBuffer: 16 * 1024 ** 2 },
-      );
-      if (!stdout.length) throw new Error("미리보기 이미지를 읽을 수 없어요.");
-      return `data:image/png;base64,${stdout.toString("base64")}`;
-    },
-  );
-  const editor: EditorBridge = fixture ? demo.editor : editorService;
-  const cardNews = new CardNewsService({
-    logs,
-    root,
-    store,
-    runtime: app.isPackaged
-      ? path.join(process.resourcesPath, "editor-runtime")
-      : path.join(app.getAppPath(), "native/editor-engine/.build/runtime"),
-    chooseAsset: async (kind) => {
-      const result = await dialog.showOpenDialog(window, {
-        properties: ["openFile"],
-        filters: [
-          {
-            name:
-              kind === "image" ? "사진" : kind === "video" ? "영상" : "음악",
-            extensions:
-              kind === "image"
-                ? ["jpg", "jpeg", "png", "webp"]
-                : kind === "video"
-                  ? ["mp4", "mov", "m4v"]
-                  : ["mp3", "m4a", "wav", "aac"],
-          },
-        ],
-      });
-      return result.canceled ? null : result.filePaths[0];
-    },
-    chooseOutput: async (name) => {
-      const result = await dialog.showSaveDialog(window, {
-        defaultPath: name,
-        filters: [{ name: "MP4 영상", extensions: ["mp4"] }],
-      });
-      return result.canceled ? null : (result.filePath ?? null);
-    },
-    normalizeImage: (data) => {
-      const image = nativeImage.createFromBuffer(data);
-      if (image.isEmpty())
-        throw new Error(
-          "사진을 읽을 수 없어요. JPG·PNG·WebP 파일을 선택해주세요.",
-        );
-      const size = image.getSize();
-      return (
-        Math.max(size.width, size.height) > 1920
-          ? image.resize(
-              size.width > size.height ? { width: 1920 } : { height: 1920 },
-            )
-          : image
-      ).toPNG();
-    },
-    validateFrame: (data) => {
-      const image = nativeImage.createFromBuffer(data),
-        size = image.getSize();
-      if (image.isEmpty() || size.width !== 1080 || size.height !== 1920)
-        throw new Error("카드 이미지는 1080×1920이어야 해요.");
-    },
-    reveal: (file) => shell.showItemInFolder(file),
-    changed: (value) => emit("dashboard:changed", value),
-  });
   protocol.handle("reels-media", (request) =>
     new URL(request.url).host === "content"
       ? boardMedia.media(request)
@@ -765,7 +335,6 @@ async function awaitReady() {
   );
   const demoDocuments = new Map<string, string>();
   let queue: Promise<unknown> = Promise.resolve();
-  let activeOperations = 0;
   const shutdown = new ShutdownSequence();
   let stopBlogSync: (() => void) | undefined;
   // The dashboard window may already be destroyed (only editor windows left, or
@@ -777,7 +346,7 @@ async function awaitReady() {
       : dialog.showMessageBoxSync(options);
   };
   const workBusy = () =>
-    activeOperations > 0 || shutdown.busy || editorService.busy || slowmo.busy || cardNews.busy || icloudDelivery.busy || downloads.busy || instagramInsights.busy || youtubeMetrics.busy;
+    activity.busy || shutdown.busy || editorService.busy || slowmo.busy || cardNews.busy || icloudDelivery.busy || downloads.busy || instagramInsights.busy || youtubeMetrics.busy;
   const confirmAbortJobs = () =>
     messageBox({
       type: "warning",
@@ -879,26 +448,9 @@ async function awaitReady() {
       () => app.quit(),
     );
   });
-  // Only the dashboard window's main frame: the blog tab's embedded editors are subframes.
-  const handle = (name: string, fn: (...args: any[]) => unknown) =>
-    ipcMain.handle(`reels:${name}`, async (event, ...args) => {
-      const dashboard = liveWindow(window);
-      if (
-        !trustedIpcSender({
-          sender: event.sender,
-          frame: event.senderFrame,
-          dashboard: dashboard && {
-            sender: dashboard.webContents,
-            frame: dashboard.webContents.mainFrame,
-          },
-        })
-      )
-        throw new Error("Untrusted IPC sender");
-      return fn(...args);
-    });
+  const handle = createHandle(() => window);
   handle("apiCredits:list", () => creditGuard.credits());
   handle("apiCredits:record", (input: unknown) => creditGuard.recordObservation(apiCreditObservationInput.parse(input)));
-  const meeting = new MeetingNotes(creditGuard);
   let runEpisodeTranscriptionForAgent:
     | import("../domain/transcription/transcription").TranscriptionPort["transcribeEpisode"]
     | undefined;
@@ -930,7 +482,7 @@ async function awaitReady() {
           return { provider: "openai" as const, text: (await readFile(apiFixture, "utf8")).trim() };
         }
       : (file: string, context: string) => meeting.transcribe(file, context, "episode-transcript");
-    const executeEpisodeTranscription = async (options: {
+    const transcribeEpisodeCard = async (options: {
       id: string;
       linkedSource?: string;
       sourcePath?: string;
@@ -940,7 +492,6 @@ async function awaitReady() {
       agentSession.assertWritable();
       if (transcribingEpisode) throw new Error("다른 회차 원본을 전사 중이에요.");
       transcribingEpisode = true;
-      activeOperations++;
       try {
         const project = (await store.load()).projects.find(p => p.id === options.id);
         if (!project || !isYoutubeEpisode(project)) throw new Error("유튜브 회차 카드를 선택해 주세요.");
@@ -1003,8 +554,10 @@ async function awaitReady() {
             ? api
             : { ...api, files: apiFiles.map(name => path.join(api.directory, name)) },
         };
-      } finally { transcribingEpisode = false; activeOperations--; }
+      } finally { transcribingEpisode = false; }
     };
+    const executeEpisodeTranscription = (options: Parameters<typeof transcribeEpisodeCard>[0]) =>
+      activity.run(() => transcribeEpisodeCard(options));
     runEpisodeTranscriptionForAgent = async (input) => {
       const outcome = await shutdown.track(() => executeEpisodeTranscription({
         id: input.projectId,
@@ -1095,9 +648,9 @@ async function awaitReady() {
   }
   if (!fixture) {
     const shorts = callShortsSource(
-      app.isPackaged ? path.join(os.homedir(), "side/reels-dashboard") : app.getAppPath(),
+      paths.sourceFolder,
       root,
-      path.join(app.isPackaged ? path.join(process.resourcesPath, "editor-runtime") : path.join(app.getAppPath(), "native/editor-engine/.build/runtime"), "bin/ffprobe"),
+      paths.ffprobe,
       !backgroundQA && process.env.REELS_NOTES_AUTOMATION_DISABLED !== "1" && process.platform === "darwin",
     );
     app.once("will-quit", shorts.stop);
@@ -1312,10 +865,7 @@ async function awaitReady() {
       return result;
     };
     if (method === "status") return work();
-    activeOperations++;
-    const result = queue.then(work).finally(() => {
-      activeOperations--;
-    });
+    const result = activity.run(() => queue.then(work));
     queue = result.catch(() => {});
     return result;
   };
@@ -1351,7 +901,6 @@ async function awaitReady() {
   handle("planning:get", () => planning.get());
   handle("planning:update", (input: unknown) => planning.update(input));
   // Read-only: the same queue the CLI computes. Starting or changing anything stays in `reels autopilot`.
-  const autopilot = new AutopilotStore(root);
   handle("autopilot:get", async () => {
     const [snapshot, dashboard, config, state] = await Promise.all([planning.get(), store.load(), autopilot.readConfig(), autopilot.readState()]);
     return computeAutopilotView({ planning: snapshot, projects: dashboard.projects, state, config, now: new Date(), probe: { isAlive: processAlive, startedAt: processStartTime } });
@@ -1380,9 +929,8 @@ async function awaitReady() {
       defaultPath: path.join(os.homedir(), ".private", "meta-ig-token"),
     });
     if (selected.canceled || !selected.filePaths[0]) return null;
-    activeOperations++;
-    try { return await instagramInsights.connect(input, selected.filePaths[0]); }
-    finally { activeOperations--; }
+    const file = selected.filePaths[0];
+    return activity.run(() => instagramInsights.connect(input, file));
   });
   handle("cover-preferences:set", (input: unknown) => coverPreferences.set(input));
   handle("clip-upload:create", createClipBundle);
@@ -1437,12 +985,7 @@ async function awaitReady() {
     }
     const result = await dialog.showOpenDialog(window, {
       properties: ["openDirectory", "createDirectory"],
-      defaultPath:
-        process.env.PHOTOSINDEX_EXPORT_ROOT ??
-        path.join(
-          os.homedir(),
-          "Library/Mobile Documents/com~apple~CloudDocs/Naver Clip",
-        ),
+      defaultPath: paths.exportFolder,
     });
     if (result.canceled) return null;
     const destination = await realpath(result.filePaths[0]);
@@ -1679,7 +1222,7 @@ async function awaitReady() {
         } else cancelCloseAttempt();
       }
     });
-    void window.loadFile(path.join(app.getAppPath(), "dist/index.html"));
+    void window.loadFile(path.join(paths.web, "index.html"));
   };
   createWindow();
   const showWindow = () => {
@@ -1693,7 +1236,7 @@ async function awaitReady() {
   if (app.isPackaged && !backgroundQA)
     void installCli({
       executable: process.execPath,
-      bundle: path.join(process.resourcesPath, "cli/reels.mjs"),
+      bundle: paths.cliBundle,
       binDir: path.join(os.homedir(), ".local/bin"),
     }).then(
       (result) => console.info("[cli-install]", result.status, result.target, "reason" in result ? result.reason : ""),
@@ -1774,7 +1317,7 @@ async function awaitReady() {
       inputForms,
       forms: { request: requestWorkflow },
       analysis,
-      analysisSelection: new AnalysisSelection(store, analysis, path.join(app.isPackaged ? path.join(process.resourcesPath, "editor-runtime") : path.join(app.getAppPath(), "native/editor-engine/.build/runtime"), "bin/ffmpeg")),
+      analysisSelection: new AnalysisSelection(store, analysis, paths.ffmpeg),
       blog: {
         publish: (input) => shutdown.track(() => canonicalEditor.publishSaved(input)),
         extract: extractBlog,

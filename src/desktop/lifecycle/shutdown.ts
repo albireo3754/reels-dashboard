@@ -57,6 +57,28 @@ export class ShutdownSequence {
   }
 }
 
+/**
+ * Work that holds close and quit while it runs. Unlike `ShutdownSequence.track` it never
+ * refuses a request.
+ */
+export class ActiveOperations {
+  private count = 0;
+
+  get busy() {
+    return this.count > 0;
+  }
+
+  /** Counts from the call itself, so work waiting in a queue already holds the quit. */
+  async run<T>(operation: () => Promise<T>): Promise<T> {
+    this.count++;
+    try {
+      return await operation();
+    } finally {
+      this.count--;
+    }
+  }
+}
+
 /** A parent for modal dialogs, or undefined when the window is gone. */
 export function liveWindow<T extends { isDestroyed(): boolean }>(
   window: T | undefined,

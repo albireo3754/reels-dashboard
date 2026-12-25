@@ -63,13 +63,13 @@ A request reaches the same `backend` service by IPC, MCP, the CLI socket or loca
 
 | Transport | Entry | What it checks before the service runs |
 | --- | --- | --- |
-| IPC (the app window) | `handle` in `src/desktop/main.ts`, contract in `src/middleware/ipc/contract.ts` | `trustedIpcSender`: only the main frame of the live dashboard window |
+| IPC (the app window) | `createHandle` in `src/desktop/ipc/register.ts`, contract in `src/middleware/ipc/contract.ts` | `trustedIpcSender`: only the main frame of the live dashboard window |
 | MCP (`127.0.0.1:4319`) | `src/agent/mcp/http.ts` | Loopback Host, own Origin if one is sent, request and response size, a 180 s limit, and the tool locks in `src/middleware/agent/locks.ts` |
 | CLI socket (`reels <tool-slug>`) | `src/middleware/agent/agent-socket.ts` | An owner-only socket file and a per-run token, request and response size, a 180 s idle limit; no tool locks |
 | Local HTTP (workflow, forms, blog editor) | `src/middleware/workflow-http/server.ts`, `src/middleware/blog-http/server.ts` | Exact loopback Host and Origin; the blog editor also requires a same-origin JSON body for writes |
 
 - MCP and the socket share one dispatch (`src/agent/connect.ts`) over the definitions in `src/agent/tools`. A tool is added there once and both gain it.
-- `ipcMain` is used only in `src/desktop/main.ts`, so no channel can skip the sender check.
+- `ipcMain` is used only in `src/desktop/ipc/register.ts`, so no channel can skip the sender check. `src/desktop/main.ts` still names the channels; it gets the services from `createServices` (`src/desktop/services.ts`) and every bundled path from `src/desktop/runtime-paths.ts`.
 - Commands that work with the app closed are in `src/agent/cli/offline` and call `backend` directly, as do the `autopilot-*` and `briefing-draft-*` helpers they use in `src/agent/cli`. A command that needs the running app goes through the socket.
 
 ### Rebasing a branch made before the move
