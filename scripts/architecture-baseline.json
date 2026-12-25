@@ -44,6 +44,6 @@
     }
   ],
   "maxLines": {
-    "src/desktop/main.ts": 791
+    "src/desktop/main.ts": 732
   }
 }

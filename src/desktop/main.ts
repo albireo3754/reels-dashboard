@@ -12,12 +12,9 @@ import { WorkflowNotifications } from "./lifecycle/workflow-notifications";
 import { BlogExtractor } from "./windows/blog-extractor";
 import { app, BrowserWindow, dialog, shell, protocol, nativeImage, powerMonitor, Notification } from "electron";
 import path from "node:path";
-import { MuseChat } from "../backend/workbench/muse-chat";
 import { lstat, open as openFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import { syncSnapshot } from "../backend/briefing/sync";
-import { PREVIEW_URL } from "../backend/workbench/workbench";
-import { resolveTerminalSetting } from "../backend/workbench/terminal-setting";
 import { DEFAULT_KEYMAP, matchAction, type KeyAction } from "../shared/lib/keymap";
 import { DEVELOPMENT_MODE_ARGUMENT } from "../domain/workbench/development-mode";
 import { readMobileBriefingStatus } from "../backend/briefing/mobile-briefing";
@@ -38,7 +35,8 @@ import { registerEditing } from "./ipc/editing";
 import { registerPublishing } from "./ipc/publishing";
 import { registerTranscription } from "./ipc/transcription";
 import { registerAnalysis } from "./ipc/analysis";
-import { createHandle, handleMethods, type IpcContext } from "./ipc/register";
+import { registerWorkbench } from "./ipc/workbench";
+import { createHandle, type IpcContext } from "./ipc/register";
 import { runtimePaths } from "./runtime-paths";
 import { createServices } from "./services";
 if (process.env.REELS_USER_DATA)
@@ -148,13 +146,12 @@ async function awaitReady() {
     images: nativeImage,
   });
   const {
-    activity, store, terminalSettings, developmentMode, native, editsNative, edits, demo, agentSession,
-    creditGuard, workflowHost, requestWorkflow, workbench, contentLibrary, blogResults, blogComments, scheduler,
-    analysis, coverPreferences, planning, instagramInsights, youtubeMetrics, youtube, refreshInstagramInsights,
-    convertGif, slowmo, createClipBundle, downloads, icloudDelivery, photosCatalog, editorService, photosSync,
-    boardMedia, cardNews, meeting,
+    activity, store, developmentMode, native, editsNative, edits, demo, agentSession, creditGuard, workflowHost,
+    requestWorkflow, workbench, contentLibrary, blogResults, blogComments, scheduler, analysis, coverPreferences,
+    planning, instagramInsights, youtubeMetrics, youtube, refreshInstagramInsights, convertGif, slowmo,
+    createClipBundle, downloads, icloudDelivery, photosCatalog, editorService, photosSync, boardMedia, cardNews,
+    meeting,
   } = services;
-  let { workbenchError } = services;
   let closeAgent: (() => Promise<void>) | undefined;
   const workflowToasts = new Set<Notification>();
   const workflowNotifications = new WorkflowNotifications({
@@ -329,65 +326,9 @@ async function awaitReady() {
   const instagramPublisher = registerPublishing(handle, ipc);
   const runEpisodeTranscriptionForAgent = registerTranscription(handle, ipc);
   registerAnalysis(handle, ipc);
-  if (!fixture && process.platform === "darwin") {
-    const muse = new MuseChat(backgroundQA ? path.join(root, "muse-qa") : undefined);
-    handle(channels.muse.paired, () => muse.paired());
-    handle(channels.muse.send, async (message: unknown, id: unknown) => {
-      if (typeof id !== "string" || id.length !== 36) return { status: "invalid" };
-      let reply = "";
-      const status = await muse.send(message, text => {
-        reply = text;
-        emit(events.museReply, { id, text });
-      });
-      // A fast invoke can resolve before the last streaming event is dispatched.
-      return { status, reply };
-    });
-    handle(channels.muse.stop, () => muse.stop());
-    app.on("before-quit", () => muse.stop());
-
-  }
+  registerWorkbench(handle, ipc);
   handle(channels.workflow.request, (action, input) => requestWorkflow(workflowAction.parse(action), input));
   handle(channels.workflow.hostStatus, () => workflowHost.status());
-  if (workbench) {
-    const { chooseWorkspace, openPreview, hideWindow, ...sessionMethods } = channels.workbench;
-    handleMethods(
-      (channel, fn) =>
-        handle(channel, (...args) => {
-          if (workbenchError)
-            throw new Error(
-              "개발 작업공간 설정을 읽지 못했어요. 소스 폴더를 다시 연결해주세요.",
-            );
-          return fn(...args);
-        }),
-      sessionMethods,
-      workbench,
-    );
-    handle(chooseWorkspace, async () => {
-      const result = await dialog.showOpenDialog(window, {
-        title: "Reels Dashboard 소스 폴더",
-        properties: ["openDirectory"],
-      });
-      if (result.canceled) return workbench.state();
-      const state = await workbench.chooseWorkspace(result.filePaths[0]);
-      workbenchError = undefined;
-      return state;
-    });
-    handle(openPreview, () => shell.openExternal(PREVIEW_URL));
-    handle(hideWindow, () => window.hide());
-  }
-  const terminalSetting = async () =>
-    resolveTerminalSetting(process.env, await terminalSettings.get(), developmentMode);
-  handle(channels.terminalSetting.get, terminalSetting);
-  handle(channels.terminalSetting.set, async (enabled: unknown) => {
-    await terminalSettings.set(enabled);
-    return terminalSetting();
-  });
-  handle(channels.terminalSetting.relaunch, () => {
-    if (workBusy() || workflowHost.runningJobs() > 0 || schedulerRuns() > 0)
-      throw new Error("진행 중인 작업이 끝난 뒤 다시 시작해주세요.");
-    app.relaunch();
-    app.quit();
-  });
   handle(channels.dashboard.load, () => store.load());
   handle(channels.projects.listEdits, () => contentLibrary.listEdits());
   handle(channels.projects.progress, () => {
