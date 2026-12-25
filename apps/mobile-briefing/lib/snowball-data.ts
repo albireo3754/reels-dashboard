@@ -221,7 +221,7 @@ export type AdpostExperiment = {
   hypothesis: string;
   singleVariable: string;
   control: string;
-  targetAndV3Hook: string;
+  targetAndHook: string;
   primaryMetric: string;
   secondaryMetric: string;
   duration: string;

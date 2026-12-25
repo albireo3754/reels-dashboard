@@ -178,7 +178,7 @@ test("a run waiting at recall shows on its card, and the card itself is not rewr
     assert.equal(progress.runId, "current");
     assert.equal(progress.stepTitle, "기억 되살리기");
     assert.equal(progress.waitingOn, "input");
-    assert.equal(progress.summary, "블로그 v3 · 기억 되살리기 · 입력 대기");
+    assert.equal(progress.summary, "블로그 · 기억 되살리기 · 입력 대기");
     assert.equal(progress.openRuns, 1);
     // Derived, never written back: stage and next action stay what the user set.
     assert.deepEqual(store.dashboard(), before);
@@ -198,14 +198,16 @@ test("a finished run counts as a finished blog by its definition id; a v2 file g
   const file = storeFileOf(root);
   let store = UnifiedStore.open(file, { create: true });
   try {
-    store.transaction(() => store.writeDashboard({ schemaVersion: 1, updatedAt: "2026-11-20T00:00:00.000Z", projects: [card("old"), card("shared"), card("other")] }));
+    store.transaction(() => store.writeDashboard({ schemaVersion: 1, updatedAt: "2026-11-20T00:00:00.000Z", projects: [card("old"), card("shared"), card("renamed"), card("other")] }));
     const ready = (runId: string) => ({ ...runFactsOf(syntheticRun(runId)), status: "ready" as const, waitingOn: null });
     // An old run of the retired built-in, and a run of the shared definition file.
     store.recordRun(ready("old-v3"), { projectId: "old", channel: "blog" });
     store.recordRun({ ...ready("file-v3"), definition: "/synthetic/workflows/blog-v3.yaml" }, { projectId: "shared", channel: "blog" });
+    // The same flow after it was renamed to `blog`.
+    store.recordRun({ ...ready("renamed"), definition: "/synthetic/workflows/blog.yaml", definitionId: "blog" }, { projectId: "renamed", channel: "blog" });
     store.recordRun({ ...ready("other"), definition: "/synthetic/workflows/notes.yaml", definitionId: "notes" }, { projectId: "other", channel: "blog" });
     assert.deepEqual([store.run("old-v3")!.definitionId, store.run("file-v3")!.definitionId], ["blog-v3", "blog-v3"]);
-    assert.deepEqual([...finishedBlogProjects(store.runs())].sort(), ["old", "shared"]);
+    assert.deepEqual([...finishedBlogProjects(store.runs())].sort(), ["old", "renamed", "shared"]);
     store.close();
     // A file written by the previous schema: the built-in rows get their id when it is opened.
     const db = new (sqlite().DatabaseSync)(file);
@@ -354,7 +356,7 @@ test("blog list is a store query: a recall-stage card without a manuscript is li
     assert.deepEqual(pending.map((p) => p.id).sort(), ["card-blog", "card-recall"]);
     const recall = pending.find((p) => p.id === "card-recall")!;
     assert.equal(recall.manuscript, false);
-    assert.equal(recall.progress?.summary, "블로그 v3 · 기억 되살리기 · 입력 대기");
+    assert.equal(recall.progress?.summary, "블로그 · 기억 되살리기 · 입력 대기");
     assert.ok(!pending.some((p) => p.id === "card-plain"));
   } finally {
     closeProfileStores();

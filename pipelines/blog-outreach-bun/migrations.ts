@@ -139,4 +139,122 @@ ALTER TABLE actions ADD COLUMN slot TEXT;
 CREATE INDEX actions_slot ON actions (slot);
 `,
   },
+  {
+    version: 5,
+    name: "005_unified_contact.sql",
+    sql: `-- One ledger for the three routines that touch another blog: outreach (this CLI), replies to comments we
+-- received, and replies to neighbor requests we accepted. Every like, comment and neighbor request is an
+-- actions row; origin says which route it came from. post_url is empty for a request sent without a post.
+DROP VIEW excluded_blogs;
+DROP VIEW analytics_actions;
+CREATE TABLE actions_unified (
+  action_id TEXT PRIMARY KEY,
+  origin TEXT NOT NULL DEFAULT 'outreach'
+    CHECK (origin IN ('outreach', 'incoming_comment', 'neighbor_request', 'manual')),
+  post_url TEXT REFERENCES posts (post_url),
+  blog_id TEXT NOT NULL REFERENCES blogs (blog_id),
+  selected_at TEXT NOT NULL,
+  action_result TEXT NOT NULL DEFAULT 'pending'
+    CHECK (action_result IN ('pending', 'success', 'partial', 'failed', 'skipped', 'unknown')),
+  comment_text TEXT,
+  note TEXT,
+  finished_at TEXT,
+  neighbor_status TEXT
+    CHECK (neighbor_status IN ('unknown', 'none', 'requested', 'mutual')),
+  slot TEXT,
+  run_id TEXT,
+  reason TEXT,
+  like_before TEXT,
+  like_after TEXT,
+  comment_id TEXT,
+  app_recorded INTEGER,
+  checked_json TEXT,
+  reconcile_attempts INTEGER NOT NULL DEFAULT 0,
+  request_state TEXT CHECK (request_state IN ('pending', 'done', 'none', 'unknown')),
+  request_reason TEXT,
+  request_message TEXT
+);
+INSERT INTO actions_unified (action_id, post_url, blog_id, selected_at, action_result, comment_text, note, finished_at, neighbor_status, slot)
+  SELECT action_id, post_url, blog_id, selected_at, action_result, comment_text, note, finished_at, neighbor_status, slot FROM actions;
+DROP TABLE actions;
+ALTER TABLE actions_unified RENAME TO actions;
+CREATE INDEX actions_blog ON actions (blog_id, selected_at);
+CREATE INDEX actions_slot ON actions (slot);
+CREATE INDEX actions_post ON actions (post_url);
+
+-- What reached us. blog_id has no foreign key: a hidden comment has no readable author.
+CREATE TABLE incoming_comments (
+  comment_key TEXT PRIMARY KEY,
+  comment_no TEXT,
+  post_log_no TEXT NOT NULL,
+  blog_id TEXT,
+  user_name TEXT,
+  reg_time TEXT NOT NULL,
+  reg_ms INTEGER NOT NULL,
+  text_prefix TEXT,
+  classification TEXT NOT NULL,
+  status TEXT NOT NULL,
+  reason TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  action_id TEXT,
+  scan_id TEXT NOT NULL,
+  first_seen_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX incoming_queue ON incoming_comments (status, reg_ms);
+CREATE INDEX incoming_blog ON incoming_comments (blog_id);
+CREATE TABLE neighbor_accepts (
+  blog_id TEXT PRIMARY KEY REFERENCES blogs (blog_id),
+  accepted_at TEXT NOT NULL,
+  accepted_ms INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  reason TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  action_id TEXT,
+  first_seen_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE incoming_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE incoming_scans (
+  scan_id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  since_time TEXT NOT NULL,
+  newest_time TEXT,
+  rows_read INTEGER NOT NULL,
+  pages_read INTEGER,
+  reached_since INTEGER NOT NULL,
+  recorded_at TEXT NOT NULL
+);
+CREATE TABLE incoming_runs (
+  run_id TEXT PRIMARY KEY,
+  mode TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  finished_at TEXT,
+  status TEXT NOT NULL,
+  summary_json TEXT
+);
+
+CREATE VIEW excluded_blogs AS
+  SELECT blog_id FROM blogs WHERE neighbor_status IN ('requested', 'mutual') OR blacklisted_at IS NOT NULL
+  UNION
+  SELECT blog_id FROM actions WHERE action_result IN ('pending', 'success', 'partial', 'unknown');
+-- The route each relationship started from: the earliest contact in either direction. Derived, so it cannot
+-- drift from the rows. A blog without a row here was a neighbor before anything was recorded.
+CREATE VIEW blog_origins AS
+  SELECT blog_id, origin, MIN(at) AS first_at FROM (
+    SELECT blog_id, origin, selected_at AS at FROM actions WHERE action_result IN ('success', 'partial', 'unknown')
+    UNION ALL
+    SELECT blog_id, 'incoming_comment', strftime('%Y-%m-%dT%H:%M:%SZ', reg_ms / 1000, 'unixepoch')
+      FROM incoming_comments WHERE classification = 'first_visit' AND blog_id IS NOT NULL
+    UNION ALL
+    SELECT blog_id, 'neighbor_request', strftime('%Y-%m-%dT%H:%M:%SZ', accepted_ms / 1000, 'unixepoch') FROM neighbor_accepts
+  ) GROUP BY blog_id;
+CREATE VIEW analytics_actions AS
+  SELECT action_id, origin, post_url, blog_id, selected_at, action_result, neighbor_status, request_state, finished_at FROM actions;
+CREATE VIEW analytics_blogs AS
+  SELECT b.blog_id, b.neighbor_status, b.request_sent_at, b.blacklisted_at, o.origin, o.first_at
+  FROM blogs b LEFT JOIN blog_origins o ON o.blog_id = b.blog_id;
+`,
+  },
 ];

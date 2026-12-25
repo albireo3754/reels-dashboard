@@ -68,7 +68,7 @@ export function createWorkflowMcpServer(request: WorkflowCall) {
     [
       "validate-definition",
       definitionLocationInput,
-      'Validate a workflow definition without creating a run: definitionFile (workspace YAML or <ancestor>/workflows/*.yaml), builtinDefinition (app-owned: "blog") or sharedDefinition (by name: <nearest ancestor>/workflows/<name>.yaml, e.g. "blog-v3", with <name>.guides.yaml beside it as the default guide), plus optional guideFile (local per-step documents/instructions/skills). Returns the normalized definition, hash, edges, the leading steps a new run would skip and which guide additions attach to which step; does not execute tools.',
+      'Validate a workflow definition without creating a run: definitionFile (workspace YAML or <ancestor>/workflows/*.yaml), builtinDefinition (app-owned: "blog") or sharedDefinition (by name: <nearest ancestor>/workflows/<name>.yaml, e.g. "blog", with <name>.guides.yaml beside it as the default guide), plus optional guideFile (local per-step documents/instructions/skills). Returns the normalized definition, hash, edges, the leading steps a new run would skip and which guide additions attach to which step; does not execute tools.',
     ],
     [
       "context",
@@ -83,12 +83,12 @@ export function createWorkflowMcpServer(request: WorkflowCall) {
     [
       "recall-read",
       executeWorkflowInput,
-      "Read the current Blog V3 long draft and its right-hand recall note and revision. Use the author-selected run and current task.",
+      "Read the current blog long draft and its right-hand recall note and revision. Use the author-selected run and current task.",
     ],
     [
       "recall-append",
       recallAppendInput,
-      "Append author-provided speech-to-text or notes to the current Blog V3 recall panel using revision and noteLength from recall-read. Preserves existing notes; never submits, advances or publishes. Retry an uncertain delivery with the same arguments. On STALE_RECALL stop and check the note before making a new request.",
+      "Append author-provided speech-to-text or notes to the current blog recall panel using revision and noteLength from recall-read. Preserves existing notes; never submits, advances or publishes. Retry an uncertain delivery with the same arguments. On STALE_RECALL stop and check the note before making a new request.",
     ],
     [
       "experience-save",
@@ -129,7 +129,7 @@ export function createWorkflowMcpServer(request: WorkflowCall) {
     [
       "create",
       createWorkflowInput,
-      'Start a saved workflow; optionally load definitionFile (workspace-relative YAML or <ancestor>/workflows/*.yaml), builtinDefinition (app-owned flow by name: "blog") or sharedDefinition (shared flow by name, e.g. "blog-v3" for the blog v3 flow: <nearest ancestor>/workflows/<name>.yaml), an optional guideFile with local per-step documents/instructions/skills, and projectId. DSL runs are executed by the current session through declared skills/tools. Existing source files and workspace instructions are required.',
+      'Start a saved workflow; optionally load definitionFile (workspace-relative YAML or <ancestor>/workflows/*.yaml), builtinDefinition (app-owned flow by name: "blog") or sharedDefinition (shared flow by name, e.g. "blog", the flow kept in the content workspace, not the built-in of the same name: <nearest ancestor>/workflows/<name>.yaml), an optional guideFile with local per-step documents/instructions/skills, and projectId. DSL runs are executed by the current session through declared skills/tools. Existing source files and workspace instructions are required.',
     ],
     [
       "submit",

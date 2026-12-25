@@ -4,7 +4,7 @@ A versioned YAML file defines the steps, skill/tool contracts, input/output file
 
 ## Start and resume
 
-Use the [session skill](../skills/reels-workflow/SKILL.md). For blog production use the [built-in `blog` definition](#built-in-definitions-and-local-guides--2026-11-13), or for blog v3 the content workspace's [shared definition `workflows/blog-v3.yaml`](#blog-v3-one-shared-definition--2026-12-16), and put personal documents, instructions and skill names in a local guide file. For other work, copy [production.yaml](workflow-examples/production.yaml) into a private content workspace and add that workspace's skill names/paths and channel-specific instructions. Keep real media, facts and credentials outside this source repository. The sample uses real Desktop MCP tool names but does not grant permission to deliver or publish.
+Use the [session skill](../skills/reels-workflow/SKILL.md). For blog production use the [built-in `blog` definition](#built-in-definitions-and-local-guides--2026-11-13), or for the content workspace's own blog flow its [shared definition `workflows/blog.yaml`](#content-workspace-blog-flow-one-shared-definition--2026-12-16), and put personal documents, instructions and skill names in a local guide file. For other work, copy [production.yaml](workflow-examples/production.yaml) into a private content workspace and add that workspace's skill names/paths and channel-specific instructions. Keep real media, facts and credentials outside this source repository. The sample uses real Desktop MCP tool names but does not grant permission to deliver or publish.
 
 Validate through `reels_workflow_validate-definition` or CLI:
 
@@ -14,7 +14,7 @@ npm run --silent workflow -- create /absolute/path/to/run-input.json
 npm run --silent workflow -- context <run-id>
 ```
 
-Definition input: `{"workspace":"/absolute/path/to/content","definitionFile":"workflow.yaml"}`, `{"workspace":"…","builtinDefinition":"blog","guideFile":"/absolute/path/to/workflows/blog.guides.yaml"}` or `{"workspace":"…","sharedDefinition":"blog-v3"}` (exactly one of `definitionFile`/`builtinDefinition`/`sharedDefinition`; `guideFile` optional). With a guide the result has `guide: {file, sha256, base, steps}`, showing per step the documents (path and hash), instruction, skills and tools that will be attached. The result also carries `skippable: {skipped, startsAt}`, a dry run of the leading steps a new run would skip (see [Idempotent steps](#idempotent-steps--2026-11-13)).
+Definition input: `{"workspace":"/absolute/path/to/content","definitionFile":"workflow.yaml"}`, `{"workspace":"…","builtinDefinition":"blog","guideFile":"/absolute/path/to/workflows/blog.guides.yaml"}` or `{"workspace":"…","sharedDefinition":"blog"}` (exactly one of `definitionFile`/`builtinDefinition`/`sharedDefinition`; `guideFile` optional). With a guide the result has `guide: {file, sha256, base, steps}`, showing per step the documents (path and hash), instruction, skills and tools that will be attached. The result also carries `skippable: {skipped, startsAt}`, a dry run of the leading steps a new run would skip (see [Idempotent steps](#idempotent-steps--2026-11-13)).
 
 Run input:
 
@@ -99,11 +99,11 @@ Select one by name with `builtinDefinition` on `validate-definition` and `create
 
 `blog` outputs: `evidence/media-scenes.json` + `experience-form.json`; `article.markup.md`, `story-layout.md`, `evidence/story-media-plan.json`; `reviews/image-review-{attempt}.md` + `reviews/image-plan-{attempt}.md`; `reviews/text-review-{attempt}.md`; `publishing/smarteditor-draft-layout.html` + `reviews/layout-review.md`; `reviews/visual-review-{attempt}.md`. Step IDs and file names are kept stable so existing article folders are adopted by [idempotent steps](#idempotent-steps--2026-11-13).
 
-### Blog v3: one shared definition — 2026-12-16
+### Content workspace blog flow: one shared definition — 2026-12-16
 
-The blog v3 flow (long draft → recall → merge → prune → finishing reviews) has exactly one definition: `workflows/blog-v3.yaml` in the private content workspace, with its guide `workflows/blog-v3.guides.yaml`. The content workspace owns and edits that flow; the app only validates and runs it, and this repository does not describe its steps. Create v3 runs with `sharedDefinition: "blog-v3"` (or the same file as `definitionFile`).
+The content workspace's blog flow (long draft → recall → merge → prune → finishing reviews) has exactly one definition: `workflows/blog.yaml` in the private content workspace, with its guide `workflows/blog.guides.yaml`. The content workspace owns and edits that flow; the app only validates and runs it, and this repository does not describe its steps. Create runs with `sharedDefinition: "blog"` (or the same file as `definitionFile`). The built-in `blog` above is a different, older flow that shares only the name.
 
-The app used to carry a second copy as the built-in `blog-v3` (2026-11-26 to 2026-12-16). It drifted from the shared file and was deleted: `builtinDefinition: "blog-v3"` is now refused with a pointer to `sharedDefinition`. Runs created with it keep their stored snapshot (`definition.file` = `builtin:blog-v3`) and still open, continue and show as before. Whether a run is a v3 run is read from the id of its stored definition (`blog-v3`), never from the built-in name or the file path.
+The app used to carry a second copy as the built-in `blog-v3` (2026-11-26 to 2026-12-16). It drifted from the shared file and was deleted: `builtinDefinition: "blog-v3"` is now refused with a pointer to `sharedDefinition`. Runs created with it keep their stored snapshot (`definition.file` = `builtin:blog-v3`) and still open, continue and show as before. The shared flow itself was named `blog-v3` until 2026-12-25, so older runs keep that id in their stored definition; cards show it as 블로그. Which flow a run follows is read from its stored definition, never from the file path.
 
 ### Local guide file
 
