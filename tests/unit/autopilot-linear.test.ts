@@ -14,9 +14,9 @@ import { AutopilotStore } from "../../src/backend/autopilot/autopilot-store";
 import { PlanningStore } from "../../src/backend/planning/planning-store";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import { linearImportSchema } from "../../src/domain/planning/planning";
-import { autopilotCommand, execute, runManual, tick, type AutopilotContext, type AutopilotDeps, type ModelRun } from "../../src/app/cli/autopilot";
-import { CliError } from "../../src/app/cli/outcome";
-import { run as runCli } from "../../src/app/cli/run";
+import { autopilotCommand, execute, runManual, tick, type AutopilotContext, type AutopilotDeps, type ModelRun } from "../../src/agent/cli/offline/autopilot";
+import { CliError } from "../../src/agent/cli/outcome";
+import { run as runCli } from "../../src/agent/cli/run";
 import { Readable } from "node:stream";
 
 const now = new Date("2026-11-16T05:00:00Z"); // Monday 14:00 KST, inside the active hours

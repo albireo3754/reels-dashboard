@@ -3,7 +3,7 @@ import { mkdir, writeFile, realpath } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { launchApp, makeProfile, closeApp, cleanProfile } from "./helpers";
-import { callAgent } from "../../src/shared/lib/agent-socket";
+import { callAgent } from "../../src/middleware/agent/agent-socket";
 test("project analysis UI searches, corrects and persists through IPC; MCP reads same data", async () => {
   const profile = await realpath(await makeProfile());
   let app;

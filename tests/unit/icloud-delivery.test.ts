@@ -20,7 +20,7 @@ import { toSnapshot } from "../../src/domain/content/data";
 import {
   createAgentDispatch,
   type AgentPorts,
-} from "../../src/features/agent-tools";
+} from "../../src/agent/tools";
 import { AgentSession } from "../../src/domain/editing/agent-session";
 
 async function fixture() {

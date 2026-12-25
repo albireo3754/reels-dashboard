@@ -4,7 +4,7 @@ import {
   WorkflowNotifications,
   WorkflowTransitions,
   type WorkflowNotice,
-} from "../../src/desktop/workflow-notifications";
+} from "../../src/desktop/lifecycle/workflow-notifications";
 import type { WorkflowRun, SdkJob } from "../../src/domain/workflow/workflow";
 
 const at = "2026-11-02T03:00:00.000Z";

@@ -8,7 +8,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { SlowmoService, slowmoPlan, type SlowmoRunner as Runner } from "../../src/engine/slowmo";
 import { slowmoStartInput } from "../../src/domain/editing/slowmo";
-import { createAgentDispatch, toolDefinitions } from "../../src/features/agent-tools";
+import { createAgentDispatch, toolDefinitions } from "../../src/agent/tools";
 import { AgentSession } from "../../src/domain/editing/agent-session";
 
 const execute = promisify(execFile);

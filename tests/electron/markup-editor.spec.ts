@@ -134,7 +134,7 @@ test("real configured manuscript renders read-only with photos and no source wri
 });
 
 test("markup review button runs engine and refreshes completed results without reload",async({},testInfo)=>{
-  const {startWorkflowServer}=await import("../../src/app/workflow/server");
+  const {startWorkflowServer}=await import("../../src/middleware/workflow-http/server");
   const profile=await makeProfile();let app,server;
   try{
     const config={...await markupFixture(profile),review:path.join(profile,"reviews.json")};

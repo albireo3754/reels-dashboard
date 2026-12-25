@@ -19,7 +19,7 @@ import {
   type StructureBlock,
 } from "../../src/domain/blog/blog-restore";
 import { parseReferences } from "../../src/domain/blog/blog-references";
-import { extractPost, loadImages, measureRestore, pageScript } from "../../src/desktop/blog-extract-page";
+import { extractPost, loadImages, measureRestore, pageScript } from "../../src/desktop/windows/blog-extract-page";
 
 const slot = (id: string, sample: string, blank = false, text?: string): TemplateNode => ({ type: "text-slot", id, characters: sample.length, blank, sample, ...(text ? { text } : {}) });
 const tree: TemplateNode = {

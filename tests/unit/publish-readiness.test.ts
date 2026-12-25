@@ -10,7 +10,7 @@ import {
   createAgentDispatch,
   toolDefinitions,
   type AgentPorts,
-} from "../../src/features/agent-tools";
+} from "../../src/agent/tools";
 import { AgentSession } from "../../src/domain/editing/agent-session";
 import { evaluatePublishReadiness } from "../../src/domain/publishing/publish-readiness";
 import type { ICloudUploadStatus } from "../../src/domain/publishing/icloud-delivery";

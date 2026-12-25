@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { findPhotos, photosFindInput } from "../../src/domain/photos/photos-find";
-import { createDemoBridge } from "../../src/shared/demo";
-import { createAgentDispatch, type AgentPorts } from "../../src/features/agent-tools";
+import { createDemoBridge } from "../../src/middleware/ipc/demo/demo";
+import { createAgentDispatch, type AgentPorts } from "../../src/agent/tools";
 import { AgentSession } from "../../src/domain/editing/agent-session";
-import { parseToolArgs, toolExample } from "../../src/app/cli/tool-command";
+import { parseToolArgs, toolExample } from "../../src/agent/cli/tool-command";
 
 test("find spans the full date and returns import identities with inclusive duration and filename filters", async () => {
   const bridge = createDemoBridge();

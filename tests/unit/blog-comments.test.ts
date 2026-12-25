@@ -6,7 +6,7 @@ import path from "node:path";
 import { BlogComments } from "../../src/backend/blog/blog-comments";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import { blogCommentCreate, blogCommentList, parseNaverPostUrl } from "../../src/domain/blog/blog-comments";
-import { createAgentDispatch, toolDefinitions } from "../../src/features/agent-tools";
+import { createAgentDispatch, toolDefinitions } from "../../src/agent/tools";
 
 async function setup(t: test.TestContext) {
   const root = await mkdtemp(path.join(tmpdir(), "blog-comments-"));

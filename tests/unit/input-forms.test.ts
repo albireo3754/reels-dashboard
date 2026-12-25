@@ -7,9 +7,9 @@ import { randomUUID } from "node:crypto";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { startMcpHttpServer } from "../../src/app/mcp/http";
+import { startMcpHttpServer } from "../../src/agent/mcp/http";
 import { WorkflowRuntime } from "../../src/backend/workflow/runtime";
-import { startWorkflowServer } from "../../src/app/workflow/server";
+import { startWorkflowServer } from "../../src/middleware/workflow-http/server";
 import { workflowRequest } from "../../src/backend/workflow/client";
 const form = {
   version: 1,
@@ -223,7 +223,7 @@ test("real HTTP MCP and forms CLI share create/save/results/apply/open with HTTP
       (
         await promisify(execFile)(
           process.execPath,
-          ["--import", "tsx", "src/app/workflow/forms-cli.ts", ...args],
+          ["--import", "tsx", "src/agent/workflow/forms-cli.ts", ...args],
           {
             cwd: process.cwd(),
             env: { ...process.env, REELS_WORKFLOW_URL: h.url },

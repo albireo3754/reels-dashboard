@@ -5,7 +5,7 @@ import type { Planning, PlanningBridge } from "../../../domain/planning/planning
 import { addDays, weekStart, weekStartsOnOf, weekdayLabels } from "../../../domain/planning/planning";
 import { finishedBlogRuns, goalChannels, goalChannelLabels, goalPhaseLabels, weeklyGoalsView, type ChannelQueue, type ChannelWeek, type GoalChannel, type GoalPhase, type WeeklyTargets } from "../../../domain/planning/weekly-goals";
 import { errorMessage } from "../../../shared/lib/errors";
-import { workflowCall } from "../../../shared/workflow-client";
+import { workflowCall } from "../../../middleware/ipc/workflow-client";
 import { Badge, Button, Notice, Section, SectionHeader } from "../../../shared/ui/primitives";
 import { Popover } from "../../../shared/ui/Popover";
 import "./weekly-goals.css";

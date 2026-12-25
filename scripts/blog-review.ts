@@ -2,7 +2,7 @@ import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {readBlogProjects,scanBlogProjects} from "../src/backend/blog/blog-projects";
-import {activeReviewRequests,prepareExternalReview,importExternalReview,reviewStatus,type Selection} from "../src/app/blog-editor/external-review";
+import {activeReviewRequests,prepareExternalReview,importExternalReview,reviewStatus,type Selection} from "../src/agent/batch/external-review";
 
 /**
  * Bundle review loop for external executors (Claude Code workflow, Codex subagents).

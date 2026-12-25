@@ -430,7 +430,7 @@ test("MCP reads and writes the same saved catalog the desktop library uses", asy
     groups: [group("group_a", ["asset_v", "asset_p1"])],
   });
   const { createAgentDispatch } = await import(
-    "../../src/features/agent-tools"
+    "../../src/agent/tools"
   );
   const { AgentSession } = await import("../../src/domain/editing/agent-session");
   const dispatch = createAgentDispatch({

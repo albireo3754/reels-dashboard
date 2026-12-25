@@ -6,7 +6,7 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 import type { PowerMonitor } from "electron";
 import { EditsFinalShare } from "../../src/backend/publishing/edits-final-share";
-import { EditsShareSession } from "../../src/desktop/edits-share-session";
+import { EditsShareSession } from "../../src/desktop/windows/edits-share-session";
 import type { Project } from "../../src/domain/content/project";
 import { countEditsCaption, isEditsCaption } from "../../src/domain/publishing/edits-final-share";
 import type { EditsNativePort } from "../../src/domain/publishing/edits";

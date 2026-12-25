@@ -3,7 +3,7 @@ import {mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {markupFixture} from '../fixtures/markup-editor';
-import {startCanonicalEditor} from '../../src/app/blog-editor/server';
+import {startCanonicalEditor} from '../../src/middleware/blog-http/server';
 import {contentHistoryDir} from '../../src/backend/storage/content-history';
 import {parse} from '../../src/domain/blog/blog-markup';
 import {bundleHashes} from '../../src/backend/blog/blog-markup-source';

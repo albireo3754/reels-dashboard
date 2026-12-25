@@ -2,14 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { toolDefinitions } from "../../src/features/agent-tools";
+import { toolDefinitions } from "../../src/agent/tools";
 import {
   DEFAULT_MCP_PORT,
   guardedDispatch,
   mcpPort,
   startMcpHttpServer,
-} from "../../src/app/mcp/http";
-import { KeyedLock, lockedTools, toolLockKey } from "../../src/app/mcp/locks";
+} from "../../src/agent/mcp/http";
+import { KeyedLock, lockedTools, toolLockKey } from "../../src/middleware/agent/locks";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

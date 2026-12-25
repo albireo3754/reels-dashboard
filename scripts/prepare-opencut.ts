@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { agentRoot } from "../src/shared/node/agent-root";
-import { prepareOpenCutPackage } from "../src/app/cli/opencut-package";
+import { prepareOpenCutPackage } from "../src/agent/batch/opencut-package";
 
 const [input, ...extra] = process.argv.slice(2);
 if (!input || extra.length)

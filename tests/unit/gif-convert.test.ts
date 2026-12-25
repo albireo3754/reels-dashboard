@@ -8,7 +8,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { GifConverter, gifPlan } from "../../src/engine/gif";
 import { gifConvertInput } from "../../src/domain/editing/gif-convert";
-import { createAgentDispatch, toolDefinitions } from "../../src/features/agent-tools";
+import { createAgentDispatch, toolDefinitions } from "../../src/agent/tools";
 import { AgentSession } from "../../src/domain/editing/agent-session";
 
 const execute = promisify(execFile);

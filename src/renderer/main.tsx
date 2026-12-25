@@ -5,8 +5,8 @@ import { App } from "./App";
 import { ShortcutsProvider } from "../shared/ui/shortcuts";
 import {CanonicalBlogEditor} from "../features/canonical-blog";
 import { InputFormPage } from "../features/input-forms";
-import { createDemoBridge } from "../shared/demo";
-import { createWebBridge } from "../shared/web";
+import { createDemoBridge } from "../middleware/ipc/demo/demo";
+import { createWebBridge } from "../middleware/ipc/web";
 import "./styles.css";
 const bridge =
   window.reels ??

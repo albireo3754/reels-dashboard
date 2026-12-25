@@ -23,7 +23,7 @@ import {
   createAgentDispatch,
   type AgentPorts,
   toolDefinitions,
-} from "../../src/features/agent-tools";
+} from "../../src/agent/tools";
 import { AgentSession } from "../../src/domain/editing/agent-session";
 const digest = (data: Uint8Array) =>
   createHash("sha256").update(data).digest("hex");

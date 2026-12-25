@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { readFile, writeFile, readdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { startCanonicalEditor } from "../../src/app/blog-editor/server";
+import { startCanonicalEditor } from "../../src/middleware/blog-http/server";
 import { makeCanonicalFixture } from "../fixtures/canonical-content";
 
 test("edits actual canonical rich text, persists formatting, queues only on signal, and protects concurrent edits", async ({

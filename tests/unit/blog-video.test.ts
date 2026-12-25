@@ -7,7 +7,7 @@ import {parse,serialize,validate} from "../../src/domain/blog/blog-markup";
 import {bundleHashes,classify,protectedText} from "../../src/backend/blog/blog-markup-source";
 import {renderHtml} from "../../src/domain/blog/blog-markup-render";
 import {MarkupStore} from "../../src/backend/blog/markup-store";
-import {startCanonicalEditor} from "../../src/app/blog-editor/server";
+import {startCanonicalEditor} from "../../src/middleware/blog-http/server";
 import {markupFixture} from "../fixtures/markup-editor";
 const wrap=(tag:string)=>`<Bundle id="B1" name="toast" question="what happened">\n${tag}\n</Bundle>\n`;
 const tag='<Video file="cheers.mp4" alt="건배" poster="photo.png" caption="새 출발에 건배" ratio="4:5" fit="cover" position="50% 70%" muted loop/>';

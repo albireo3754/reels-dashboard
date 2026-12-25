@@ -6,7 +6,7 @@ import {
   withUserBinDirs,
 } from "../../src/shared/node/codex-child-env";
 import { analysisCodexEnvironment } from "../../src/engine/llm/analysis-codex-isolation";
-import { guiCodexEnvironment } from "../../src/desktop/workflow-host";
+import { guiCodexEnvironment } from "../../src/desktop/lifecycle/workflow-host";
 
 const HOME = "/Users/fixture";
 

@@ -45,7 +45,7 @@ import {
   validateDatabase,
   hash,
 } from "../../src/backend/warehouse";
-import { run } from "../../src/app/cli/run";
+import { run } from "../../src/agent/cli/run";
 const at = "2026-12-03T16:00:00Z";
 
 test("redaction precedes Unicode truncation and guards automatic tokens without destroying identifiers", () => {
@@ -795,7 +795,7 @@ test("CLI repeated roots, JSON and flag writers, bounded lookup worker and repla
           REELS_WAREHOUSE_PATH: f.dbPath,
         },
         cwd: () => f.root,
-        script: path.resolve("src/app/cli/main.ts"),
+        script: path.resolve("src/agent/cli/main.ts"),
       });
       return { exit, data: JSON.parse(output) };
     };
@@ -1182,7 +1182,7 @@ async function r1Cli(
       REELS_WAREHOUSE_PATH: f.dbPath,
     },
     cwd: () => f.root,
-    script: path.resolve("src/app/cli/main.ts"),
+    script: path.resolve("src/agent/cli/main.ts"),
   });
   return { exit, data: JSON.parse(output) };
 }

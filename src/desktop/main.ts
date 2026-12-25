@@ -8,7 +8,7 @@ import { EditsAutomation } from "../engine/edits";
 import { EditsNativeClient } from "../engine/native/edits-native";
 import { publishInstagram } from "../backend/publishing/instagram-publish";
 import { EditsFinalShare } from "../backend/publishing/edits-final-share";
-import { EditsShareSession } from "./edits-share-session";
+import { EditsShareSession } from "./windows/edits-share-session";
 import { constants as fsConstants, watch as watchFiles } from "node:fs";
 import { CoverPreferencesStore } from "../backend/publishing/cover-preferences";
 import { PlanningStore } from "../backend/planning/planning-store";
@@ -18,19 +18,19 @@ import { InstagramInsightsStore } from "../backend/insights/instagram-insights-s
 import { instagramConnectionInput } from "../domain/insights/instagram-insights";
 import { YoutubeMetricsStore } from "../backend/insights/youtube-metrics-store";
 import { emptyYoutubeState } from "../domain/insights/youtube-metrics";
-import {InputFormWindows} from "./input-form-window";
+import {InputFormWindows} from "./windows/input-form-window";
 import { sha256Hex } from "../shared/node/hash";
 import { ExecutionLogs } from "../shared/node/execution-logs";
-import { CANONICAL_EDITOR_HELP_URL, DesktopCanonicalEditor } from "./canonical-editor";
+import { CANONICAL_EDITOR_HELP_URL, DesktopCanonicalEditor } from "./windows/canonical-editor";
 import { BlogResults } from "../backend/blog/blog-results";
 import { demoMaterializer } from "../engine/native/demo-photos-materializer";
 import { BlogComments } from "../backend/blog/blog-comments";
 import { workflowRequest } from "../backend/workflow/client";
 import { workflowAction, type WorkflowAction } from "../domain/workflow/workflow";
-import { DesktopWorkflowHost } from "./workflow-host";
-import { liveWindow, ShutdownSequence } from "./shutdown";
-import { WorkflowNotifications } from "./workflow-notifications";
-import { BlogExtractor } from "./blog-extractor";
+import { DesktopWorkflowHost } from "./lifecycle/workflow-host";
+import { liveWindow, ShutdownSequence } from "./lifecycle/shutdown";
+import { WorkflowNotifications } from "./lifecycle/workflow-notifications";
+import { BlogExtractor } from "./windows/blog-extractor";
 import { MediaAnalysis } from "../backend/analysis/media-analysis";
 import { BlogLibrary } from "../backend/blog/blog-library";
 import { runnersByKind, Scheduler, schedulerEnabled } from "../backend/scheduler/scheduler";
@@ -75,16 +75,16 @@ import { transcribeLocalCallRecordings } from "../engine/speech/call-shorts-loca
 import { Workbench, PREVIEW_URL } from "../backend/workbench/workbench";
 import { TerminalSettingStore, resolveTerminalSetting } from "../backend/workbench/terminal-setting";
 import { DEFAULT_KEYMAP, matchAction, type KeyAction } from "../shared/lib/keymap";
-import { trustedIpcSender } from "./ipc-trust";
+import { trustedIpcSender } from "../middleware/ipc/ipc-trust";
 import {
   developmentModeEnabled,
   DEVELOPMENT_MODE_ARGUMENT,
 } from "../domain/workbench/development-mode";
 import { readMobileBriefingStatus } from "../backend/briefing/mobile-briefing";
-import { installApplicationIdentity } from "./application-identity";
-import { installCli } from "./cli-install";
+import { installApplicationIdentity } from "./windows/application-identity";
+import { installCli } from "../agent/cli/cli-install";
 import { APP_NAME, DEV_BUILD_ARGUMENT, appDisplayName } from "./build-identity";
-import { connectAgent } from "../app/automation";
+import { connectAgent } from "../agent/connect";
 import { AgentSession } from "../domain/editing/agent-session";
 import { ContentLibrary, BoardMedia } from "../backend/content";
 import { ClipUpload } from "../backend/publishing/clip-upload";
@@ -120,7 +120,7 @@ import type {
   Inspection,
   Status,
 } from "../domain/photos/native-protocol";
-import { createDemoBridge } from "../shared/demo";
+import { createDemoBridge } from "../middleware/ipc/demo/demo";
 if (process.env.REELS_USER_DATA)
   app.setPath("userData", path.resolve(process.env.REELS_USER_DATA));
 app.setName(APP_NAME);

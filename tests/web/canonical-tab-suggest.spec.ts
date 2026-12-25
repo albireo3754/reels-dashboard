@@ -5,7 +5,7 @@ import path from "node:path";
 import os from "node:os";
 import {markupFixture} from "../fixtures/markup-editor";
 import {makeCanonicalFixture} from "../fixtures/canonical-content";
-import {startCanonicalEditor} from "../../src/app/blog-editor/server";
+import {startCanonicalEditor} from "../../src/middleware/blog-http/server";
 import {parse} from "../../src/domain/blog/blog-markup";
 import {bundleHashes} from "../../src/backend/blog/blog-markup-source";
 

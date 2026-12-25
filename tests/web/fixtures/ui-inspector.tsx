@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { App } from "../../../src/renderer/App";
-import { createDemoBridge } from "../../../src/shared/demo";
+import { createDemoBridge } from "../../../src/middleware/ipc/demo/demo";
 import type { WorkbenchBridge } from "../../../src/domain/workbench/workbench";
 import type { KeyAction } from "../../../src/shared/lib/keymap";
 import { ShortcutsProvider } from "../../../src/shared/ui/shortcuts";

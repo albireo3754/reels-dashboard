@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ContentLibrary } from "../../src/backend/content";
-import { startAgentSocket } from "../../src/shared/lib/agent-socket";
+import { startAgentSocket } from "../../src/middleware/agent/agent-socket";
 import { LocalStore } from "../../src/backend/storage/local-store";
 
 // Built by `npm run build:desktop`; run through `npm run test:cli`.

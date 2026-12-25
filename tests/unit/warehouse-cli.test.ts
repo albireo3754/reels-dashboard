@@ -4,8 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { fixture, reference } from "./warehouse-fixtures";
-import { run } from "../../src/app/cli/run";
-const script = path.resolve("src/app/cli/main.ts");
+import { run } from "../../src/agent/cli/run";
+const script = path.resolve("src/agent/cli/main.ts");
 async function cli(f: ReturnType<typeof fixture>, args: string[], input = "") {
   let out = "";
   const exit = await run(args, {

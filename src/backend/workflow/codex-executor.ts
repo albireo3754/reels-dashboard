@@ -30,7 +30,7 @@ import { WorkflowRuntime } from "./runtime";
 import {
   CodexObserver,
   type CodexObservationPort,
-} from "../../app/observability/codex-observer";
+} from "../../middleware/observability/codex-observer";
 import {
   buildSuggestPrompt,
   cleanSuggestions,

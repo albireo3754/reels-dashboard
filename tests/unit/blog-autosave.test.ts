@@ -5,7 +5,7 @@ import path from "node:path";
 import os from "node:os";
 import {markupFixture} from "../fixtures/markup-editor";
 import {MarkupStore} from "../../src/backend/blog/markup-store";
-import {startCanonicalEditor} from "../../src/app/blog-editor/server";
+import {startCanonicalEditor} from "../../src/middleware/blog-http/server";
 import {parse} from "../../src/domain/blog/blog-markup";
 import {paragraphNodes} from "../../src/backend/blog/blog-markup-source";
 import {load,save} from "../../src/backend/blog/blog-markup-store";

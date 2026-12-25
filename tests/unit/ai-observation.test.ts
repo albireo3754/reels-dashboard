@@ -6,19 +6,19 @@ import {
   StaticPriceCatalog,
   estimateCost,
   type ModelRate,
-} from "../../src/app/observability/pricing";
+} from "../../src/middleware/observability/pricing";
 import {
   ObservationRecorder,
   type ObservationSink,
-} from "../../src/app/observability/observation";
-import { CodexObserver } from "../../src/app/observability/codex-observer";
+} from "../../src/middleware/observability/observation";
+import { CodexObserver } from "../../src/middleware/observability/codex-observer";
 import {
   consumeCodexMetadata,
   openCodexProbe,
-} from "../../src/app/observability/codex-probe";
-import { OtelObservationSink } from "../../src/app/observability/otel-sink";
-import { configureObservation } from "../../src/app/observability/configure";
-import { langfuseAttributes } from "../../src/app/observability/langfuse-projection";
+} from "../../src/middleware/observability/codex-probe";
+import { OtelObservationSink } from "../../src/middleware/observability/otel-sink";
+import { configureObservation } from "../../src/middleware/observability/configure";
+import { langfuseAttributes } from "../../src/middleware/observability/langfuse-projection";
 import type { AiObservation } from "../../src/shared/lib/ai-observation";
 
 const rate: ModelRate = {

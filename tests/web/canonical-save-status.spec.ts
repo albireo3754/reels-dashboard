@@ -3,7 +3,7 @@ import {mkdtemp,readFile,rm} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {markupFixture} from "../fixtures/markup-editor";
-import {startCanonicalEditor} from "../../src/app/blog-editor/server";
+import {startCanonicalEditor} from "../../src/middleware/blog-http/server";
 
 test("save status distinguishes dirty, saving, saved, auto-save and failed review; no reload step",async({page},info)=>{
  const root=await mkdtemp(path.join(os.tmpdir(),"save-status-"));let server;

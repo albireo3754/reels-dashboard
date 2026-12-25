@@ -7,9 +7,9 @@ import path from "node:path";
 import type {CodexOptions,ThreadEvent,ThreadOptions} from "@openai/codex-sdk";
 import {CodexExecutor,type SdkFactory} from "../../src/backend/workflow/codex-executor";
 import {WorkflowRuntime} from "../../src/backend/workflow/runtime";
-import {startWorkflowServer} from "../../src/app/workflow/server";
+import {startWorkflowServer} from "../../src/middleware/workflow-http/server";
 import {workflowRequest} from "../../src/backend/workflow/client";
-import type {CodexObservationPort} from "../../src/app/observability/codex-observer";
+import type {CodexObservationPort} from "../../src/middleware/observability/codex-observer";
 
 // Synthetic text only; no real manuscript or credential is used.
 const observer:CodexObservationPort={async begin(){return {configOverrides:[],event(){},async finish(){}};}};

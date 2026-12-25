@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { trustedIpcSender, type IpcSenderCheck } from "../../src/desktop/ipc-trust";
-import { createWorkbenchBridge } from "../../src/desktop/workbench-bridge";
+import { trustedIpcSender, type IpcSenderCheck } from "../../src/middleware/ipc/ipc-trust";
+import { createWorkbenchBridge } from "../../src/middleware/ipc/workbench-bridge";
 
 const dashboard = { sender: { id: "dashboard" }, frame: { id: "dashboard-main" } };
 const base = (over: Partial<IpcSenderCheck>): IpcSenderCheck => ({

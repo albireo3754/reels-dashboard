@@ -173,7 +173,7 @@ test("H-03 benchmark coverage distinguishes absent, small, comparable and unknow
 
 import { searchWarehouse, type SearchOptions } from "../../src/backend/warehouse/search";
 import { ingestReference } from "../../src/backend/warehouse/ingest";
-import { run } from "../../src/app/cli/run";
+import { run } from "../../src/agent/cli/run";
 import { Readable } from "node:stream";
 
 async function hardeningCli(f: ReturnType<typeof fixture>, args: string[]) {
@@ -181,7 +181,7 @@ async function hardeningCli(f: ReturnType<typeof fixture>, args: string[]) {
   const exit = await run(["warehouse", ...args], {
     stdin: () => Readable.from([]), stdout: (t) => { out += t; }, stderr: () => {},
     env: { ...process.env, REELS_USER_DATA: f.profile, REELS_WAREHOUSE_PATH: f.dbPath },
-    cwd: () => f.root, script: path.resolve("src/app/cli/main.ts"),
+    cwd: () => f.root, script: path.resolve("src/agent/cli/main.ts"),
   });
   return { exit, out };
 }

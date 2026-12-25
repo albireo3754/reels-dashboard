@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import type { InputFormRecord } from "../../../domain/workflow/input-forms";
 import { errorMessage } from "../../../shared/lib/errors";
-import { workflowCall } from "../../../shared/workflow-client";
+import { workflowCall } from "../../../middleware/ipc/workflow-client";
 import { ExperienceForm } from "./ExperienceForm";
 /** Every input form with its answers and results; `?form=<id>` selects one. */
 export function FormInbox() {

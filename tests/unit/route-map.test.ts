@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, rm, symlink, realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parseRouteMap, routeBounds } from "../../src/domain/photos/route-map";
-import { demoRouteMap } from "../../src/shared/route-map-demo";
+import { demoRouteMap } from "../../src/middleware/ipc/demo/route-map-demo";
 import { RouteLibrary } from "../../src/backend/photos/route-library";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import { ContentLibrary } from "../../src/backend/content";

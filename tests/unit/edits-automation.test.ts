@@ -26,9 +26,9 @@ import { EditsNativeClient } from "../../src/engine/native/edits-native";
 import {
   createAgentDispatch,
   type AgentPorts,
-} from "../../src/features/agent-tools";
-import { toolGroupOf } from "../../src/app/cli/tool-groups";
-import { toolSlug } from "../../src/app/cli/tool-command";
+} from "../../src/agent/tools";
+import { toolGroupOf } from "../../src/agent/cli/tool-groups";
+import { toolSlug } from "../../src/agent/cli/tool-command";
 
 const id = "11111111-1111-4111-8111-111111111111";
 const target = {

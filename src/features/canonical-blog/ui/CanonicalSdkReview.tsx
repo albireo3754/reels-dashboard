@@ -11,7 +11,7 @@ import {
   type ReviewRequest,
   type ReviewResult,
 } from "../../../domain/blog/blog-bundle-review";
-import { workflowCall } from "../../../shared/workflow-client";
+import { workflowCall } from "../../../middleware/ipc/workflow-client";
 import { SdkProgress } from "../../../shared/ui/SdkProgress";
 import type { SdkJob } from "../../../domain/workflow/workflow";
 

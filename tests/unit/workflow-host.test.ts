@@ -13,8 +13,8 @@ import {
   type WorkflowProbe,
   type WorkflowProbeResult,
   type WorkflowServerHandle,
-} from "../../src/desktop/workflow-host";
-import { startWorkflowServer } from "../../src/app/workflow/server";
+} from "../../src/desktop/lifecycle/workflow-host";
+import { startWorkflowServer } from "../../src/middleware/workflow-http/server";
 import { workflowRequest } from "../../src/backend/workflow/client";
 import { codexEnvironment } from "../../src/backend/workflow/codex-executor";
 import {

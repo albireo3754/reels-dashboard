@@ -1,9 +1,9 @@
 import {test,expect} from '@playwright/test';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';import os from 'node:os';import path from 'node:path';import {execFile} from 'node:child_process';import {promisify} from 'node:util';
-import {startWorkflowServer} from '../../src/app/workflow/server';import {workflowRequest} from '../../src/backend/workflow/client';
+import {startWorkflowServer} from '../../src/middleware/workflow-http/server';import {workflowRequest} from '../../src/backend/workflow/client';
 test('CLI session form uses the input form page, detects conflicting edits, and returns exact submitted output',async({page,context})=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'forms-ui-'));const h=await startWorkflowServer({root:path.join(root,'db'),port:0});
- const cli=async(...args:string[])=>JSON.parse((await promisify(execFile)(process.execPath,['--import','tsx','src/app/workflow/forms-cli.ts',...args],{cwd:process.cwd(),env:{...process.env,REELS_WORKFLOW_URL:h.url}})).stdout);
+ const cli=async(...args:string[])=>JSON.parse((await promisify(execFile)(process.execPath,['--import','tsx','src/agent/workflow/forms-cli.ts',...args],{cwd:process.cwd(),env:{...process.env,REELS_WORKFLOW_URL:h.url}})).stdout);
  try{
   await writeFile(path.join(root,'source.md'),'Synthetic source');await writeFile(path.join(root,'photo.png'),Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l4kAAAAASUVORK5CYII=','base64'));
   await writeFile(path.join(root,'create.json'),JSON.stringify({workspace:root,projectId:'fixture:shared',sourceFiles:['source.md'],form:{version:1,title:'같은 폼',introduction:'세션에서 보낸 질문',facts:[],questions:[{id:'q',section:'기억',prompt:'가장 기억나는 것은?',images:[{path:'photo.png',caption:'합성 사진'}]},{id:'skip',section:'선택',prompt:'제외할 내용은?',images:[]},{id:'cleared',section:'추가 기억',prompt:'더 기억나는 것은?',required:false},{id:'untouched',section:'마지막 기억',prompt:'마지막 메모는?',required:false}]}}));

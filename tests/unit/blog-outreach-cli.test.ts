@@ -6,13 +6,13 @@ import { existsSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { findBun, findRunner } from "../../src/app/cli/blog-outreach";
-import { CliError } from "../../src/app/cli/outcome";
-import { run } from "../../src/app/cli/run";
-import type { CliIO } from "../../src/app/cli/tool-command";
+import { findBun, findRunner } from "../../src/agent/cli/offline/blog-outreach";
+import { CliError } from "../../src/agent/cli/outcome";
+import { run } from "../../src/agent/cli/run";
+import type { CliIO } from "../../src/agent/cli/tool-command";
 
 const repo = process.cwd();
-const main = path.join(repo, "src/app/cli/main.ts");
+const main = path.join(repo, "src/agent/cli/main.ts");
 const source = path.join(repo, "pipelines/blog-outreach-bun/cli.ts");
 
 /** A stand-in for bun: records its arguments, stdin and REELS_CLI, then answers like the records. */

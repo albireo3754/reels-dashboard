@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { startWorkflowServer } from "../../src/app/workflow/server";
+import { startWorkflowServer } from "../../src/middleware/workflow-http/server";
 
 test("one photo-backed form saves, survives reload, protects typed text during polling and advances only after all answers", async ({
   page,

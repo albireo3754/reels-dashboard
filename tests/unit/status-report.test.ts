@@ -8,8 +8,8 @@ import { buildStatusReport, renderStatusReportHtml, statusReportMarker, type Sta
 import { emptyPlanning, type Planning } from "../../src/domain/planning/planning";
 import type { Dashboard, Project } from "../../src/domain/content/project";
 import type { Publication } from "../../src/domain/content/publications";
-import { run } from "../../src/app/cli/run";
-import type { CliIO } from "../../src/app/cli/tool-command";
+import { run } from "../../src/agent/cli/run";
+import type { CliIO } from "../../src/agent/cli/tool-command";
 
 // Tuesday 2026-11-17, 10:00 KST (the week runs from Sunday 11-15).
 const now = new Date("2026-11-17T01:00:00Z");

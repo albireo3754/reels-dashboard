@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useState } from "react";
-import { workflowCall } from "../workflow-client";
+import { workflowCall } from "../../middleware/ipc/workflow-client";
 import { errorMessage } from "../lib/errors";
 import { MarkdownView } from "./MarkdownView";
 import "./recall-workspace.css";

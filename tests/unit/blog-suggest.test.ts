@@ -8,8 +8,8 @@ import type {ThreadEvent} from "@openai/codex-sdk";
 import {markupFixture} from "../fixtures/markup-editor";
 import {makeCanonicalFixture} from "../fixtures/canonical-content";
 import {snapshot} from "../fixtures/fs-snapshot";
-import {startCanonicalEditor} from "../../src/app/blog-editor/server";
-import {startWorkflowServer} from "../../src/app/workflow/server";
+import {startCanonicalEditor} from "../../src/middleware/blog-http/server";
+import {startWorkflowServer} from "../../src/middleware/workflow-http/server";
 import type {SdkFactory} from "../../src/backend/workflow/codex-executor";
 
 // Synthetic fixtures only. Each node:test file runs in its own process, so

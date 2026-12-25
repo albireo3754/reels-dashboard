@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { DashboardBridge } from "../middleware/ipc/contract";
-import { createWorkbenchBridge } from "./workbench-bridge";
+import { createWorkbenchBridge } from "../middleware/ipc/workbench-bridge";
 import { DEVELOPMENT_MODE_ARGUMENT } from "../domain/workbench/development-mode";
 import { DEV_BUILD_ARGUMENT } from "./build-identity";
 const invoke = (name: string, ...args: unknown[]) =>

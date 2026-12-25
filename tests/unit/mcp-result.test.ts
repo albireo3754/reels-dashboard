@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mcpResult, mcpError } from "../../src/shared/mcp-result";
+import { mcpResult, mcpError } from "../../src/middleware/agent/mcp-result";
 
 test("MCP JSON responses preserve objects and wrap arrays/scalars with matching text", () => {
   for (const value of [

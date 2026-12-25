@@ -1,9 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { startWorkflowServer } from '../../src/app/workflow/server';
+import { startWorkflowServer } from '../../src/middleware/workflow-http/server';
 import { workflowRequest } from '../../src/backend/workflow/client';
-import { callAgent } from '../../src/shared/lib/agent-socket';
+import { callAgent } from '../../src/middleware/agent/agent-socket';
 import { launchApp, makeProfile, closeApp, cleanProfile } from './helpers';
 
 test('a run\'s photo question opens in the input form window and submitting it advances the run',async()=>{

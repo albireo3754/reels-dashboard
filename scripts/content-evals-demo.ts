@@ -1,7 +1,7 @@
 import {mkdtemp,writeFile} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {freezeExperiment,replay,compare} from '../src/app/content-evals/runner';
+import {freezeExperiment,replay,compare} from '../src/agent/evals/runner';
 const root=await mkdtemp(path.join(os.tmpdir(),'content-evals-demo-'));
 const input=path.join(root,'input.md');await writeFile(input,'Synthetic paragraph with an unwanted repeated caption.');
 const spec={version:1,name:'synthetic regression',model:'fixture-only',workflow:'contract-demo',settings:{variant:'baseline'},

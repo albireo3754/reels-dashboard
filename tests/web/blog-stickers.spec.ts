@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import { markupFixture } from "../fixtures/markup-editor";
-import { startCanonicalEditor } from "../../src/app/blog-editor/server";
+import { startCanonicalEditor } from "../../src/middleware/blog-http/server";
 import { parse } from "../../src/domain/blog/blog-markup";
 import { stickerPlan, stickerKey } from "../../src/domain/blog/blog-stickers";
 import { chooseEditorMenu } from "./canonical-editor-helpers";

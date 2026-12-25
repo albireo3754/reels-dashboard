@@ -22,7 +22,7 @@ import {
 import {
   prepareOpenCutPackage,
   openCutApplyScript,
-} from "../../src/app/cli/opencut-package";
+} from "../../src/agent/batch/opencut-package";
 import { ContentLibrary } from "../../src/backend/content";
 import { LocalStore } from "../../src/backend/storage/local-store";
 

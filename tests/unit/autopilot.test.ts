@@ -15,9 +15,9 @@ import { emptyPlanning, linearImportSchema, type Planning } from "../../src/doma
 import type { Project, Stage } from "../../src/domain/content/project";
 import {
   autopilotCommand, execute, outerPrompt, resolveKey, runManual, spillLongInput, status, tick, workflowInput, type AutopilotContext, type AutopilotDeps, type ModelRun,
-} from "../../src/app/cli/autopilot";
-import { CliError } from "../../src/app/cli/outcome";
-import { run as runCli } from "../../src/app/cli/run";
+} from "../../src/agent/cli/offline/autopilot";
+import { CliError } from "../../src/agent/cli/outcome";
+import { run as runCli } from "../../src/agent/cli/run";
 import { Readable } from "node:stream";
 import type { RunOutput } from "../../src/domain/autopilot/autopilot";
 

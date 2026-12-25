@@ -10,7 +10,7 @@ import {
   createAgentDispatch,
   toolDefinitions,
   type AgentPorts,
-} from "../../src/features/agent-tools";
+} from "../../src/agent/tools";
 import { validateRequest } from "../../src/engine/native/photosindex";
 import { AgentSession } from "../../src/domain/editing/agent-session";
 

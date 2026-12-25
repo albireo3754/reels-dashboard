@@ -9,7 +9,7 @@ import {MarkupStore} from "../../src/backend/blog/markup-store";
 import {parse,serialize} from "../../src/domain/blog/blog-markup";
 import {fingerprint,protectedText} from "../../src/backend/blog/blog-markup-source";
 import {stickerPlan,stickerAnchors} from "../../src/domain/blog/blog-stickers";
-import {checkStickerReview,finishStickerReview,applyStickerReview} from "../../src/app/blog-editor/sticker-review";
+import {checkStickerReview,finishStickerReview,applyStickerReview} from "../../src/agent/batch/sticker-review";
 
 async function fixture(){
  const root=await mkdtemp(path.join(os.tmpdir(),"sticker-review-")),config=await markupFixture(root),dir=path.join(root,"packet");

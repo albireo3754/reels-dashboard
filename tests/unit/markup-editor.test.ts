@@ -7,7 +7,7 @@ import {markupFixture} from "../fixtures/markup-editor";
 import {MarkupStore} from "../../src/backend/blog/markup-store";
 import {parse} from "../../src/domain/blog/blog-markup";
 import {paragraphNodes} from "../../src/backend/blog/blog-markup-source";
-import {startCanonicalEditor} from "../../src/app/blog-editor/server";
+import {startCanonicalEditor} from "../../src/middleware/blog-http/server";
 
 test("markup editor saves AST, preserves mark roles, merges outside edits and settles a conflict for the writer",async()=>{
   const root=await mkdtemp(path.join(os.tmpdir(),"markup-editor-"));

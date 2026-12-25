@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';import {writeFile} from 'node:fs/promises';import path from 'node:path';
-import {startWorkflowServer} from '../../src/app/workflow/server';import {workflowRequest} from '../../src/backend/workflow/client';import {callAgent} from '../../src/shared/lib/agent-socket';import {launchApp,makeProfile,closeApp,cleanProfile} from './helpers';
+import {startWorkflowServer} from '../../src/middleware/workflow-http/server';import {workflowRequest} from '../../src/backend/workflow/client';import {callAgent} from '../../src/middleware/agent/agent-socket';import {launchApp,makeProfile,closeApp,cleanProfile} from './helpers';
 test('MCP/CLI open action opens the same form in a native draft window and reuses it',async()=>{
  const profile=await makeProfile();let app;
  const h=await startWorkflowServer({root:path.join(profile,'workflows'),port:0,openForm:id=>callAgent(profile,'reels_open_input_form',{formId:id})});

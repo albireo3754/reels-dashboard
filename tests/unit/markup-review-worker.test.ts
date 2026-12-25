@@ -6,7 +6,7 @@ import path from "node:path";
 import {markupFixture} from "../fixtures/markup-editor";
 import {MarkupStore} from "../../src/backend/blog/markup-store";
 import {MarkupReviewWorker} from "../../src/backend/blog/review-worker";
-import {startWorkflowServer} from "../../src/app/workflow/server";
+import {startWorkflowServer} from "../../src/middleware/workflow-http/server";
 import {workflowRequest} from "../../src/backend/workflow/client";
 import type {SdkFactory} from "../../src/backend/workflow/codex-executor";
 

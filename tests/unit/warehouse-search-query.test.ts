@@ -8,8 +8,8 @@ import {
   executeQuery,
   searchWarehouse,
 } from "../../src/backend/warehouse";
-import { runWorker } from "../../src/app/cli/warehouse-query-worker";
-const script = path.resolve("src/app/cli/main.ts");
+import { runWorker } from "../../src/agent/cli/offline/warehouse-query-worker";
+const script = path.resolve("src/agent/cli/main.ts");
 test("hybrid NFC search, literal FTS terms, filters and metrics have one document per result", async () => {
   const f = fixture();
   try {
