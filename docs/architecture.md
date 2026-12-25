@@ -57,6 +57,17 @@ One name is used across the roles, so a domain is found the same way everywhere.
 
 `workspace-shell` and `ui-inspector` belong to the shell, not to a domain.
 
+### The app shell
+
+`src/frontend/shell` holds what outlives a single screen. `App.tsx` draws the frame: toolbar, menu, messages, terminal drawer and dialogs.
+
+- **State** is in `use-shell.ts`, which puts together one hook per concern: `use-dashboard.ts` (the cards, what is derived from them, the open card), `use-board-view.ts`, `use-photos-connection.ts`, `use-screen-requests.ts` (one screen asking another to open something), `use-terminal-drawer.ts` and `use-shell-status.ts` (the operation under way and its message).
+- **Screens** are records in `tabs.tsx`, one per `Tab`: when the menu lists it, what it draws and where. To add a screen, add its words to `src/frontend/screens/pages.ts`, its record, and its place in the menu order and the body order.
+- `kept` in a record means the screen is mounted from the start and only hidden, so unsaved edits and open documents survive a visit elsewhere. The editor, card news and blog are kept; every other screen starts over.
+- **Stylesheet order** is in `style-order.ts`, which `App.tsx` imports first. Without it the cascade would follow whichever shell file imports a screen first.
+
+`tests/web/app-shell.spec.ts` checks the menu, the page order, the kept screens and the shell's own bridge calls.
+
 ### Four transports, one use case
 
 A request reaches the same `backend` service by IPC, MCP, the CLI socket or local HTTP. Each transport unpacks the input, calls the service and wraps the result. Revision checks, `*_BUSY` guards, defaults and order belong to `backend`, so that they hold whichever way a request came in. Parts of `src/desktop/main.ts` and the tool handlers in `src/agent/tools/groups` still hold such rules themselves; put new ones in `backend`.
