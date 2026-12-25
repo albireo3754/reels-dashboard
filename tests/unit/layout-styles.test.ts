@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,mkdir,rm,symlink,realpath} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {layoutStyles} from '../../src/app/blog-editor/layout-styles';
+import {layoutStyles} from '../../src/shared/blog-page-styles';
 import {markupFixture} from '../fixtures/markup-editor';
 import {MarkupStore} from '../../src/app/blog-editor/markup-store';
 

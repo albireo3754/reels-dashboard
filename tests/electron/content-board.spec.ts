@@ -185,7 +185,7 @@ test("packaged board previews actual images, plays/seek videos, browses folders 
     await dialog
       .getByRole("button", { name: "블로그 원고.md 보기", exact: true })
       .click();
-    const blog = dialog.getByLabel("블로그 원고.md 블로그 미리보기");
+    const blog = dialog.frameLocator('iframe[title="블로그 원고.md 블로그 미리보기"]');
     await expect(blog.getByRole("heading", { name: "합성 블로그" })).toBeVisible();
     await expect(blog.getByText("첫 문단이에요")).toBeVisible();
     const photo = blog.getByRole("img", { name: "표지 사진" });

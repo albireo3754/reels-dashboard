@@ -459,7 +459,7 @@ export function createDemoBridge(
         };
       },
       async open(_id, file, options) {
-        if (file.endsWith(".png"))
+        if (/\.(?:png|jpe?g)$/i.test(file))
           return { kind: "image", url: await this.thumbnail(_id, file) };
         if (options?.copy) {
           await new Promise((resolve) => setTimeout(resolve, 400));
