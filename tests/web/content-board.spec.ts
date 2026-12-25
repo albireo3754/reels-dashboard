@@ -112,7 +112,7 @@ test("documents open as Markdown, text or a blog post, and folders read as direc
       .getByRole("group", { name: "문서 보기 방식" })
       .getByRole("button", { name: "블로그" }),
   ).toHaveAttribute("aria-pressed", "true");
-  const frame = dialog.getByLabel("블로그 원고.md 블로그 미리보기");
+  const frame = dialog.frameLocator('iframe[title="블로그 원고.md 블로그 미리보기"]');
   await expect(
     frame.getByRole("heading", { name: "도쿄 오후 산책 기록" }),
   ).toBeVisible();
@@ -127,7 +127,7 @@ test("documents open as Markdown, text or a blog post, and folders read as direc
   // The post keeps its own styles: the app's markdown styles do not leak in.
   await expect(frame.getByRole("heading", { name: "도쿄 오후 산책 기록" })).toHaveCSS(
     "font-size",
-    "28px",
+    "32px",
   );
   await dialog.screenshot({ path: info.outputPath("document-blog-view.png") });
   await dialog

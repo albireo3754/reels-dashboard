@@ -349,15 +349,24 @@ Sites v24의 /recall은 기존 사이트의 로그인과 접근 범위를 따른
 - 12월 20일 기존 소켓에서 요청 오류가 반복돼 브리지 재연결로 복구했다. 5xx 응답 시 소켓을 폐기하고 HTTPS로 재시도한다. Worker 최초 오류의 내부 원인은 로그에서 확인되지 않았다.
 - 확인 명령은 저장소 루트의 `npm test -- tests/unit/bridge-control-socket.test.ts tests/unit/bridge-recall.test.ts` 및 사이트 빌드 후 `node scripts/check-recall.mjs`. 합성 테스트에서 인증·다른 출처 거부, 중복·충돌, 대용량 본문, Worker → 브리지 → Markdown → 재조회 두 건을 검증했다. 실물 휴대폰 검증은 별도다.
 
-### 발행용 레이아웃을 쓰는 카드
+### 블로그 화면은 앱과 사이트가 같은 코드로 그린다
 
-Mac에서 아래처럼 렌더러와 동기화 스크립트를 같은 폴더에 준비한다. Node 실행 경로는 LaunchAgent에서도 사용할 수 있도록 절대 경로로 전달한다.
+글을 화면으로 만드는 곳은 `src/shared/blog-page.ts` 하나다. 앱의 편집 창, 앱의 문서 뷰어, 모바일 사이트가 모두 이것을 쓴다. 카드별로 렌더 방식을 고르는 옵션은 없다(2026-12-26 사용자 지시: 「애초에 코드 분기를 치지말고」).
+
+- `blogPage`가 레이아웃 CSS, 페이지 여백, 제목, 본문을 합친다. 편집 창은 여기에 편집 도구 CSS(`EDITOR_FRAME_CSS`)만 더한다. 글의 모양을 바꾸는 규칙은 편집 CSS나 사이트 CSS에 넣지 않는다.
+- 레이아웃은 `src/shared/blog-page-styles.ts`가 고른다. 글의 `publishing/smarteditor-draft-layout.html`, 없으면 참조 프로필의 틀, 그것도 없으면 기본 스타일 순서다.
+- 문서 뷰어와 사이트는 `packages/briefing/BlogBody.tsx`로 표시한다. 사이트는 Mac이 만든 페이지를 받고 원고 형식을 해석하지 않는다.
+- 긴 초안(`drafts/long.markup.md`)은 동기화 때 blog-markup으로 바꿔 같은 렌더러로 보낸다.
+- 사진은 EXIF를 뺀 축소본이다. GIF는 정지본을 먼저 보여 주고 움직이는 WebP를 이어서 받는다. 동영상은 포스터만 보인다. 스티커는 앱과 같은 자리 표시다.
+
+Mac에서 렌더러와 동기화 스크립트를 같은 폴더에 준비한다. LaunchAgent에서도 쓰도록 Node는 절대 경로로 넘긴다.
 
 ```sh
 node_modules/.bin/esbuild scripts/mobile-briefing/blog-preview.ts --platform=node --bundle --outfile=artifacts/blog-preview.cjs
 cp scripts/mobile-briefing/blog-reader-sync.py artifacts/
 node scripts/mobile-briefing/check-blog-preview.mjs
-python3 artifacts/blog-reader-sync.py --root "$BLOG_ROOT" --origin "$SITE_ORIGIN" --helper "$KEYCHAIN_HELPER" --node "$(command -v node)" --preview-id "$CONTENT_ID" --verify
+node --import tsx scripts/mobile-briefing/check-blog-parity.ts "$BLOG_ROOT"/research/*/article.markup.md
+python3 artifacts/blog-reader-sync.py --root "$BLOG_ROOT" --origin "$SITE_ORIGIN" --helper "$KEYCHAIN_HELPER" --node "$(command -v node)" --verify
 ```
 
-정기 호출에도 같은 `--preview-id`를 유지한다. 여러 카드면 옵션을 반복한다. 생략한 카드는 기존 블록 방식으로 동기화된다. 선택한 카드에는 article.markup.md와 publishing/smarteditor-draft-layout.html이 필요하다. 발행용 renderHtml과 테마를 사용해 정본에서 매번 렌더링하고 레이아웃에서 스타일만 읽는다. 로컬 WOFF2를 포함하고 사진은 원본 비율과 EXIF를 제거한 축소본을 보낸다. 동영상은 포스터만 지원한다. 스티커는 발행 미리보기와 같은 자리 표시다. 사이트에서는 첫 블록이 publication이면 격리한 문서에 후속 사진 블록을 순서대로 연결한다. WebKit 검사는 선택적으로 원고 응답 JSON 경로와 발행용 HTML 경로를 차례로 받아 두 화면 폭에서 위치와 크기를 대조한다.
+`check-blog-parity.ts`는 편집 창과 사이트 페이지를 390px·1280px에 띄워 요소마다 글꼴·크기·색·정렬·여백·폭을 대조한다. 렌더러나 레이아웃 CSS를 바꾸면 실제 원고로 돌린다. 렌더러를 바꾼 릴리스는 사이트를 먼저 배포하고 `blog-preview.cjs`와 `blog-reader-sync.py`를 브리지 폴더에 함께 교체한다.

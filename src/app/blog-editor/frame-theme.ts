@@ -54,9 +54,6 @@ const ui = FRAME_UI;
  * 원고 레이아웃 CSS 뒤에 붙고, 편집 전용 셀렉터만 다룬다.
  */
 export const EDITOR_FRAME_CSS = [
-  "body{background:white}",
-  "main,main.mobile{width:100%;margin:0 auto;padding:16px 20px 24px;box-sizing:border-box}",
-  "header{margin-bottom:20px}",
   "[contenteditable]{outline:none;cursor:text;min-height:1em}",
   // 캐럿이 주 표시이고, 포커스 문단은 hairline 하나로만 알린다.
   `[contenteditable]:focus{outline:1px solid ${ui.border};outline-offset:6px;border-radius:2px}`,

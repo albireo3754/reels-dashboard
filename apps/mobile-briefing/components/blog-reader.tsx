@@ -17,6 +17,10 @@ async function get<T>(url: string) {
   if (!res.ok) throw Error(String(res.status));
   return res.json() as Promise<T>;
 }
+async function loadMotion(key: string) {
+  const doc = await get<{ blocks: Block[] }>(route + "?key=" + key);
+  return doc.blocks[0].value;
+}
 export default function Reader() {
   const [index, setIndex] = useState<Index>(),
     [id, setId] = useState(""),
@@ -59,13 +63,7 @@ export default function Reader() {
         .includes(query.trim().toLowerCase()),
   );
   return (
-    <main
-      className={
-        blocks?.[0]?.kind === "publication"
-          ? "blog-library blog-publication"
-          : "blog-library"
-      }
-    >
+    <main className={blocks ? "blog-library blog-publication" : "blog-library"}>
       <div className="blog-nav">
         <a href={id ? "/blog" : "/"}>← {id ? "블로그 목록" : "제작 현황"}</a>
         {id && <a href={"/blog/edit?content=" + encodeURIComponent(id)}>수정</a>}
@@ -85,13 +83,13 @@ export default function Reader() {
             <small>
               {status(item)} · {item.label} · {item.photos}장
             </small>
-            {blocks?.[0]?.kind !== "publication" && <h1>{item.title}</h1>}
+            {!blocks && <h1>{item.title}</h1>}
             {!item.key ? (
               <p>아직 연결된 원고가 없어요.</p>
             ) : !blocks ? (
               <p role="status">사진과 원고를 불러오고 있어요.</p>
             ) : (
-              <BlogBody blocks={blocks} />
+              <BlogBody blocks={blocks} loadMotion={loadMotion} />
             )}
             <a className="blog-jump" href="/blog">
               목록으로 돌아가기

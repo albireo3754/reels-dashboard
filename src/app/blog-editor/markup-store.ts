@@ -18,8 +18,9 @@ import {paragraphNodes,bundleHashes,reviewFresh,fingerprint,normalize,mergeParag
 import {load,save,recoverBase} from "../../shared/blog-markup-store";
 import {editedParagraphs,editedFlat} from "../../shared/blog-markup-edit";
 import {renderHtml,MARKUP_STYLE_CSS} from "../../shared/blog-markup-render";
-import {layoutStyles} from "./layout-styles";
-import {profileLayout,retitleLayout} from "../../shared/blog-layout";
+import {readLayout} from "../../shared/blog-page-styles";
+import {blogPage} from "../../shared/blog-page";
+import {retitleLayout} from "../../shared/blog-layout";
 import {EDITOR_FRAME_CSS} from "./frame-theme";
 import {readInline,escapeHtml,type CanonicalDocument} from "../../shared/canonical-blog";
 import {blogSuggestRequest,fitSuggestInput,inlineSuggestInput,SUGGEST_LIMITS,type InlineSuggestInput} from "../../shared/inline-suggest";
@@ -42,13 +43,6 @@ const sleep=(ms:number)=>new Promise(resolve=>setTimeout(resolve,ms));
 const reason=(e:unknown)=>e instanceof Error?e.message:String(e);
 const photoReason=(e:unknown)=>(e as NodeJS.ErrnoException).code==="ENOENT"?"사진 원본 파일을 찾지 못했어요.":reason(e);
 const SPLIT_MEMORY=200,PLACED_MEMORY=500;
-/**
- * The layout a manuscript gets while its publishing layout file does not exist yet (a v3 merge
- * writes the manuscript before any render step) and its reference profile names no
- * `layoutTemplate` (see profileLayout). It has no web fonts. The first save writes the real file
- * in the conventional place.
- */
-const DEFAULT_LAYOUT='<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0;background:#f4f3ef;color:#252525}main{max-width:860px;margin:0 auto;background:white;padding:32px 24px}article .paragraph{margin:24px 0}article figure{margin:26px 0}article img{display:block;width:100%;height:auto}article h2{margin:32px 0 20px;word-break:keep-all}article .photo-grid4{display:grid;grid-template-columns:1fr 1fr;gap:8px}article .source{font-size:15px;color:#6b6b6b}article .visit-card{padding:20px;border:1px solid #ddd;margin-top:36px}article .native-card{padding:20px;background:#f6f8f6}article .tags{font-size:13px;color:#6b6b6b}@media(max-width:600px){main{padding:24px 20px}}</style></head><body><main><article></article></main></body></html>';
 const TITLE_LIMIT=200;
 const paragraphIds=(doc:MarkupDoc)=>paragraphNodes(doc).map(p=>p.id);
 /** The paragraph is gone from `doc`: put it back where it was, as near as `from` can tell. */
@@ -96,14 +90,7 @@ export class MarkupStore {
     if(await realpath(this.config.canon)!==path.resolve(this.config.canon))throw new Error("정본 경로가 바뀌었어요.");
     const base=await load(this.config.canon),doc=parse(base.text);
     if(doc.metadata?.markup!==1)throw new Error("markup: 1 원본이 필요해요.");
-    const stored=await readFile(this.config.layout,"utf8").catch(e=>{if(isMissing(e))return undefined;throw e;});
-    let template:{path?:string;error?:string}|undefined;
-    let layout=stored;
-    if(layout===undefined){
-      try{const t=await profileLayout(this.config.canon,doc.metadata,this.config.layout);if(t){layout=t.html;template={path:t.template};}}
-      catch(e){template={error:reason(e)};}
-    }
-    layout??=DEFAULT_LAYOUT;
+    const page=await readLayout(this.config.canon,doc.metadata,this.config.layout);
     const media=path.resolve(path.dirname(this.config.canon),String(doc.metadata.media??""));
     if(media!==path.resolve(this.config.media))throw new Error("설정과 원본의 미디어 경로가 달라요.");
     let rules="";
@@ -113,7 +100,7 @@ export class MarkupStore {
       const notes=await readFile(note,"utf8");
       rules=notes.match(/^## 규칙\s*\n([\s\S]*?)(?=^## |$(?![\s\S]))/m)?.[1]??"";
     }
-    return {base,doc,layout,layoutMissing:stored===undefined,template,styles:await layoutStyles(layout.replace(/<style id="blog-markup-theme">[\s\S]*?<\/style>/g,""),this.config.layout),media,rules};
+    return {base,doc,...page,media,rules};
   }
   private fonts(layout:string){
     return layout.replace(/url\(([^)]+)\)/g,(_,v)=>`url('/api/blog/asset?kind=font&name=${encodeURIComponent(path.basename(v.replace(/["']/g,"")))}')`);
@@ -219,9 +206,9 @@ export class MarkupStore {
     const x=await this.inputs();
     const styles=this.fonts(x.styles);
     const article=this.article(x.doc);
-    return `<!doctype html><html lang="ko" data-markup="true"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}img{max-width:100%;height:auto}${styles}
-${EDITOR_FRAME_CSS}
-</style>${MARKUP_STYLE_CSS}<main><header><h1 contenteditable="true" spellcheck="false" data-tid="$title" role="textbox" aria-label="글 제목">${escapeHtml(String(x.doc.metadata?.title??""))}</h1></header>${article}</main><script type="module" src="/editor-frame.js"></script></html>`;
+    const page=blogPage({styles,article,chromeCss:EDITOR_FRAME_CSS,
+      heading:`<h1 contenteditable="true" spellcheck="false" data-tid="$title" role="textbox" aria-label="글 제목">${escapeHtml(String(x.doc.metadata?.title??""))}</h1>`});
+    return `<!doctype html><html lang="ko" data-markup="true"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${page}<script type="module" src="/editor-frame.js"></script></html>`;
   }
   /** Saves are queued so a page-hide save cannot race the one in flight. */
   async save(value:unknown){

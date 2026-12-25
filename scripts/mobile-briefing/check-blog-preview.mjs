@@ -3,7 +3,6 @@ import { webkit } from "@playwright/test";
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
-import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
 const sample = `---
@@ -21,7 +20,7 @@ title: "테스트"
 </Bundle>`;
 const run = spawnSync(
   process.execPath,
-  ["artifacts/blog-preview.cjs", "tests/fixtures/blog-preview.html"],
+  ["artifacts/blog-preview.cjs", resolve("tests/fixtures/article.markup.md")],
   { input: sample, encoding: "utf8" },
 );
 assert.equal(run.status, 0, run.stderr);
@@ -29,13 +28,14 @@ const { html, photos } = JSON.parse(run.stdout);
 assert.deepEqual(photos, ["food.jpg"]);
 assert.match(html, /첫째 줄<br>둘째 줄 🍚/);
 assert.match(html, /data-sticker-id="S01"/);
-assert.doesNotMatch(html, /stale|<script|food.jpg/);
+assert.doesNotMatch(html, /data-bundle-name|<script|food.jpg/);
 const bundle = await build({
   stdin: {
     contents: `import {createRoot} from 'react-dom/client';
  import {BlogBody} from './packages/briefing/BlogBody';
  const root=createRoot(document.querySelector('article'));
- window.show=blocks=>root.render(<BlogBody blocks={blocks}/>);`,
+ const loadMotion=async()=>window.moving;
+ window.show=blocks=>root.render(<BlogBody blocks={blocks} loadMotion={loadMotion}/>);`,
     resolveDir: process.cwd(),
     loader: "tsx",
   },
@@ -60,8 +60,6 @@ try {
       await page.addScriptTag({ content: file.text });
     else await page.addStyleTag({ content: file.text });
   }
-  await page.evaluate(() => window.show([{ kind: "emoji", value: "😋" }]));
-  await page.locator(".blog-emoji").waitFor();
   const photo = await page.evaluate(() =>
     document.createElement("canvas").toDataURL("image/jpeg"),
   );
@@ -69,8 +67,11 @@ try {
     ? JSON.parse(readFileSync(resolve(process.argv[2]), "utf8")).blocks
     : [
         { kind: "publication", value: html },
-        { kind: "photo", value: photo },
+        { kind: "photo", value: photo, motion: "m" },
       ];
+  const moving = await page.evaluate(
+    () => (window.moving = document.createElement("canvas").toDataURL("image/png")),
+  );
   await page.evaluate((b) => window.show(b), blocks);
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 840 });
@@ -94,30 +95,12 @@ try {
       await frame.locator("html").evaluate((e) => e.scrollWidth),
       width,
     );
-    if (process.argv[3]) {
-      const ref = await browser.newPage({ viewport: { width, height: 840 } });
-      await ref.goto(pathToFileURL(process.argv[3]).href);
-      const metrics = async (body) => {
-        await body.ownerDocument.fonts.ready;
-        return [
-          ...body.querySelectorAll(
-            "h1,article p,article img,.blog-sticker-slot",
-          ),
-        ].map((el) => {
-          const r = el.getBoundingClientRect();
-          return [r.x, r.y, r.width, r.height];
-        });
-      };
-      const a = await ref.locator("body").evaluate(metrics),
-        b = await frame.locator("body").evaluate(metrics);
-      assert.equal(a.length, b.length);
-      const delta = Math.max(
-        ...a.flat().map((v, i) => Math.abs(v - b.flat()[i])),
+    if (!process.argv[2])
+      await page.waitForFunction(
+        (value) =>
+          document.querySelector("iframe").contentDocument.querySelector("img").src === value,
+        moving,
       );
-      console.log(a.length, "elements, max delta", delta);
-      assert.equal(delta, 0);
-      await ref.close();
-    }
     console.log(
       width,
       await frame

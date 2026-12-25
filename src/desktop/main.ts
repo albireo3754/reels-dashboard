@@ -1,3 +1,4 @@
+import { documentBlogStyles } from "../shared/blog-page-styles";
 import { instagramCode } from "../shared/instagram-insights";
 import { blogPublishWebhook } from "./blog-publish-webhook";
 import { progressSnapshot } from "../shared/project-progress";
@@ -1451,18 +1452,22 @@ async function awaitReady() {
       ? demo.contentMedia!.thumbnail(id, file)
       : boardMedia.thumbnail(id, file),
   );
-  handle("contentMedia:text", (id: string, file: string) =>
-    fixture ? demo.contentMedia!.text(id, file) : contentLibrary.documentText(id, file),
-  );
+  handle("contentMedia:text", async (id: string, file: string) => {
+    if (fixture) return demo.contentMedia!.text(id, file);
+    const doc = await contentLibrary.documentText(id, file);
+    const blogStyles = await documentBlogStyles(file, doc.text);
+    return blogStyles === undefined ? doc : { ...doc, blogStyles };
+  });
   handle("contentMedia:open", (id: string, file: string, options?: unknown) => {
     // Only an explicit boolean asks for a playback copy; anything else streams the original.
     const copy =
       typeof options === "object" &&
       options !== null &&
       (options as { copy?: unknown }).copy === true;
+    const animated = (options as { animated?: unknown } | undefined)?.animated === true;
     return fixture
       ? demo.contentMedia!.open(id, file, { copy })
-      : boardMedia.open(id, file, { copy });
+      : boardMedia.open(id, file, { copy, animated });
   });
   handle("contentMedia:gif", async (id: string, file: string) => {
     if (fixture) throw new Error("UNSUPPORTED: 데모 화면에서는 GIF를 만들 수 없어요.");

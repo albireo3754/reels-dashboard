@@ -1,7 +1,7 @@
 """Upload the accepted dashboard's blog reading copies to the existing private briefing."""
 import argparse, base64, concurrent.futures, datetime, hashlib, io, json, plistlib, re, subprocess, urllib.request, urllib.error
 from pathlib import Path
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageSequence
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
@@ -12,63 +12,46 @@ def encode(value):
 def within(path, root):
     return path.resolve().is_relative_to(root.resolve())
 
-def parse(path, root):
-    text = path.read_text()
-    article = path.name != 'long.markup.md'
-    title, blocks, paragraph = '', [], []
-    media = path.parent
-    if text.startswith('---\n'):
-        _, front, text = text.split('---\n', 2)
-        title = re.search(r'(?m)^title: *(.*)', front)[1].strip('"\' ')
-        match = re.search(r'(?m)^media: *(.*)', front)
-        if match:
-            media /= match[1].strip('"\' ')
-    text = re.sub(r'<!--.*?-->', '', text, flags=re.S)
+def draft_markup(path, root):
+    """A long draft predates blog markup. Rewrite it as markup so it goes through the same renderer."""
+    title, nodes, paragraph, photos = '', [], [], []
     def flush():
         if paragraph:
-            blocks.append(('text','\n'.join(paragraph)))
+            nodes.append(f'¶ D{len(nodes)}\n'+'\n'.join(paragraph))
             paragraph.clear()
-    def image(file):
-        if not (within(file,root) or within(file,root.parents[2]/'side/reels/assets')) or file.suffix.lower() not in {'.png','.jpg','.jpeg','.gif','.webp'}:
-            raise ValueError('unexpected image reference',file)
-        blocks.append(('photo',file.resolve(strict=True)))
-    for line in text.splitlines():
+    for line in re.sub(r'<!--.*?-->', '', path.read_text(), flags=re.S).splitlines():
         line=line.strip()
-        if not article and re.match(r'^(---|#{2,} (?:.*근거|아직 모르는|빼 둔|기록 대조|내부))',line):
+        if re.match(r'^(---|#{2,} (?:.*근거|아직 모르는|빼 둔|기록 대조|내부))',line):
             break
-        if not article and line.startswith(('- ','|','공개 자료로 확인한','[추정:')):
-            flush()
-            continue
-        if not line or line.startswith(('¶','>','¹','²','³','⁴','⁵','⁶','⁷','⁸','⁹')):
+        if not line or line.startswith(('- ','|','공개 자료로 확인한','[추정:','¶','>','¹','²','³','⁴','⁵','⁶','⁷','⁸','⁹')):
             flush()
             continue
         if line.startswith('# '):
             title=line[2:]
             continue
-        if line.startswith(('## ','<Heading>')):
+        if line.startswith('![['):
             flush()
-            line=line.removeprefix('## ').replace('<Heading>','').replace('</Heading>','')
-            blocks.append(('heading',line))
+            for src in re.findall(r'!\[\[([^|\]]+)',line):
+                nodes.append(f'<Photo file="{len(photos)}" alt=""/>')
+                photos.append((root.parents[2]/src).resolve(strict=True))
             continue
-        if line.startswith(('![[','<Photo ','<Collage ','<Video ','<Banner ')):
-            flush()
-            if line.startswith('![['):
-                for src in re.findall(r'!\[\[([^|\]]+)',line):
-                    image(root.parents[2]/src)
-            else:
-                for src in re.findall(r'\b(?:files?|poster)="([^"]+)"',line):
-                    for f in re.split(r'\s+·\s+',src):
-                        if not f.lower().endswith(('.mov','.mp4')):
-                            image(media/f)
-            continue
-        line=re.sub(r'<[^>]+>|[⟦⟧¹²³⁴⁵⁶⁷⁸⁹⁰]|\*\*','',line)
+        heading=line.startswith('## ')
+        line=re.sub(r'<[^>]+>|[⟦⟧¹²³⁴⁵⁶⁷⁸⁹⁰]|\*\*','',line.removeprefix('## '))
         line=re.sub(r'\[([^\]]+)\]\([^)]+\)',r'\1',line).strip()
-        if line:
+        if heading:
+            flush()
+            nodes.append(f'<Heading>{line}</Heading>')
+        elif line:
             paragraph.append(line)
     flush()
-    if not blocks or re.search(r'/(?:Users|home)/|file://|\.\./|!\[\[|side/blog/|<!--',title+' '.join(v for k,v in blocks if k!='photo')):
-        raise ValueError('empty or internal text')
-    return title,blocks
+    if not nodes:
+        raise ValueError('empty draft')
+    front=dict(markup=1,title=title)
+    profile=root/'templates/pangyo-reference-profile.json'
+    if profile.is_file():
+        front.update(referenceProfile=str(profile),style=json.loads(profile.read_text()).get('style',{}))
+    head='\n'.join(k+': '+json.dumps(v,ensure_ascii=False) for k,v in front.items())
+    return f'---\n{head}\n---\n\n<Bundle id="D01" name="초안">\n'+'\n\n'.join(nodes)+'\n</Bundle>\n', photos
 
 def preview(file):
     with Image.open(file) as pic:
@@ -78,24 +61,35 @@ def preview(file):
         ImageOps.exif_transpose(pic).convert('RGB').save(out,'JPEG',quality=78,exif=b'')
         return 'data:image/jpeg;base64,'+base64.b64encode(out.getvalue()).decode()
 
-def publication(path, root, layout, node):
-    if not within(layout, root):
-        raise ValueError('unexpected layout')
+def motion(file):
+    """The moving version of a GIF, small enough to load after the stills. None when it does not move."""
+    with Image.open(file) as pic:
+        if getattr(pic,'n_frames',1) < 2:
+            return None
+        frames,times=[],[]
+        for frame in ImageSequence.Iterator(pic):
+            times.append(frame.info.get('duration') or 100)
+            frame=frame.convert('RGB')
+            frame.thumbnail((480,900))
+            frames.append(frame)
+    out=io.BytesIO()
+    frames[0].save(out,'WEBP',save_all=True,append_images=frames[1:],duration=times,loop=0,quality=35,method=2)
+    return 'data:image/webp;base64,'+base64.b64encode(out.getvalue()).decode()
+
+def publication(path, root, node):
+    """Every manuscript becomes the page the desktop app shows; see src/shared/blog-page.ts."""
+    draft = path.name == 'long.markup.md'
+    text, files = draft_markup(path, root) if draft else (path.read_text(), None)
     renderer = Path(__file__).with_name('blog-preview.cjs')
-    result = subprocess.run([node, renderer, layout], input=path.read_bytes(),
+    result = subprocess.run([node, renderer, path], input=text.encode(),
                             stdout=subprocess.PIPE, check=True)
     data = json.loads(result.stdout)
-    def font(match):
-        file = layout.parent / match[1].strip('"\' ')
-        if not within(file, root) or file.suffix.lower() != '.woff2':
-            raise ValueError('unexpected font')
-        return 'url(data:font/woff2;base64,' + base64.b64encode(file.read_bytes()).decode() + ')'
-    html = re.sub(r'url\(([^)]+)\)', font, data['html'])
+    html = data['html']
     if re.search(r'/(?:Users|home)/|file://|\.\./|!\[\[|side/blog/|<!--', html):
         raise ValueError('internal preview text')
     photos = []
     for index, name in enumerate(data['photos']):
-        file = (path.parent / data['media'] / name).resolve(strict=True)
+        file = files[int(name)] if draft else (path.parent / data['media'] / name).resolve(strict=True)
         if not (within(file, root) or within(file, root.parents[2]/'side/reels/assets')) or file.suffix.lower() not in {'.png','.jpg','.jpeg','.gif','.webp'}:
             raise ValueError('unexpected photo')
         # Thumbnail rounding otherwise shifts every subsequent paragraph.
@@ -108,7 +102,7 @@ def publication(path, root, layout, node):
         photos.append(('photo', file))
     return data['title'], [('publication', html), *photos]
 
-def collect(reg,root,node='node',preview_ids=()):
+def collect(reg,root,node='node'):
     paths={o['key']:Path(o['path']) for o in reg['objects']}
     snap=reg['snapshot']
     entries=[]
@@ -131,23 +125,15 @@ def collect(reg,root,node='node',preview_ids=()):
         if files:
             path=files[0]
             try:
-                layout = path.parent / 'publishing/smarteditor-draft-layout.html'
-                if c['id'] in preview_ids:
-                    if path.name != 'article.markup.md' or not layout.is_file():
-                        raise ValueError('publication layout required')
-                    title,blocks = publication(path,root,layout,node)
-                else:
-                    title,blocks=parse(path,root)
+                title,blocks = publication(path,root,node)
             except Exception:
                 print('check',c['id'],flush=True)
                 raise
             item['title']=title or c['title']
             item['photos']=sum(k=='photo' for k,v in blocks)
             fingerprint=[(k,str(v),v.stat().st_mtime_ns if k=='photo' else 0) for k,v in blocks]
-            item['version']=digest(encode([1,c['id'],fingerprint]))
+            item['version']=digest(encode([2,c['id'],fingerprint]))
         entries.append((item,blocks if files else []))
-    if set(preview_ids) - {i['id'] for i,b in entries if b and b[0][0]=='publication'}:
-        raise ValueError('missing preview card')
     if not entries or len({x['id'] for x,_ in entries})!=len(entries):
         raise ValueError('check blog list')
     entries.sort(key=lambda row:row[0]['date'],reverse=True)
@@ -197,10 +183,22 @@ def synchronize(entries,request,verify=False):
             return item
         key=versions.get(item['version'])
         if not key:
-            doc=encode(dict(id=item['id'],blocks=[dict(kind=k,value=preview(v) if k=='photo' else v) for k,v in blocks]))
-            key=digest(doc)
-            request(key,doc)
-            print(item['id'],len(doc),flush=True)
+            def upload(values):
+                doc=encode(dict(id=item['id'],blocks=values))
+                request(digest(doc),doc)
+                return digest(doc),len(doc)
+            values=[]
+            for kind,value in blocks:
+                if kind!='photo':
+                    values.append(dict(kind=kind,value=value))
+                    continue
+                photo=dict(kind=kind,value=preview(value))
+                moving=motion(value) if value.suffix.lower()=='.gif' else None
+                if moving:
+                    photo['motion'],_=upload([dict(kind=kind,value=moving)])
+                values.append(photo)
+            key,size=upload(values)
+            print(item['id'],size,flush=True)
         if verify or item['version'] not in versions:
             result,_=request(key)
             if digest(result)!=key or json.loads(result)['id']!=item['id']:
@@ -219,7 +217,6 @@ if __name__=='__main__':
     parser.add_argument('--root',type=Path,required=True)
     parser.add_argument('--origin',required=True)
     parser.add_argument('--helper',type=Path,required=True)
-    parser.add_argument('--preview-id', action='append', default=[])
     parser.add_argument('--node', default='node')
     parser.add_argument('--verify',action='store_true')
     args=parser.parse_args()
@@ -228,4 +225,4 @@ if __name__=='__main__':
     state=json.loads((bridge/'status.json').read_bytes())
     if state['acceptedRevision']!=reg['snapshot']['sourceRevision'] or state['siteUrl']!=args.origin:
         raise ValueError('waiting for accepted snapshot')
-    synchronize(collect(reg,args.root,args.node,args.preview_id),client(args.origin,args.helper),args.verify)
+    synchronize(collect(reg,args.root,args.node),client(args.origin,args.helper),args.verify)
