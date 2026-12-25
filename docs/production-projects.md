@@ -5,7 +5,7 @@
 ## 스키마
 
 - [JSON Schema](../schemas/dashboard.schema.json): Dashboard → Project → production의 전체 저장 형식.
-- [타입·관계 검증](../src/shared/production-project.ts), [저장 검증](../src/shared/data.ts).
+- [타입·관계 검증](../src/domain/content/production-project.ts), [저장 검증](../src/domain/content/data.ts).
 - 생성: `node --import tsx scripts/write-project-schema.ts`. JSON Schema는 필드 구조를 검증하고, 소유권·참조 무결성은 저장 시 `validateProductionLinks`가 검증한다.
 
 | 단위 | 키와 소유 관계 | 저장 내용 |
@@ -66,7 +66,7 @@
 
 ### 채널별 게시 상태 — 2026-11-12 구현
 
-통합 산출물 모델 중 **게시 상태**만 먼저 구현했다. `Project.publications`는 채널(`instagram`·`naver-clip`·`blog`)당 한 항목이며 `status`(`planned`·`draft`·`published`. `draft`는 채널에 임시저장만 된 상태로 완료로 치지 않는다), `url`, `publishedAt`(게시 완료일 때만)을 가진다. 항목이 없는 채널은 그 프로젝트의 목표가 아니다. [타입·검증](../src/shared/publications.ts).
+통합 산출물 모델 중 **게시 상태**만 먼저 구현했다. `Project.publications`는 채널(`instagram`·`naver-clip`·`blog`)당 한 항목이며 `status`(`planned`·`draft`·`published`. `draft`는 채널에 임시저장만 된 상태로 완료로 치지 않는다), `url`, `publishedAt`(게시 완료일 때만)을 가진다. 항목이 없는 채널은 그 프로젝트의 목표가 아니다. [타입·검증](../src/domain/content/publications.ts).
 
 - 완료 기준: 채널마다 따로 본다. `reels_set_publication`으로 목표 채널이 전부 `published`가 되면 프로젝트 `stage`를 `published`로 올린다. 이후 채널을 더하거나 되돌려도 `stage`를 내리지 않는다. 남은 채널을 `planned`로 먼저 등록하지 않으면 채널 하나만으로 완료가 된다.
 - 보드의 채널 필터는 그 채널 항목이 있는 프로젝트만 보여주고, **진행 중**은 그 채널이 아직 게시 전인 것, **게시 완료**는 그 채널이 게시된 것으로 판정한다. 다른 진행 단계를 고르면 그 채널이 게시 전이면서 해당 단계인 프로젝트만 남는다.
@@ -81,7 +81,7 @@
 - `publications[].status: scheduled` + `scheduledAt`(오프셋 포함 ISO 시각, scheduled에만 필수): 채널에 공개 예약됨. 시각이 지나도 published로 바꾸지 않고 `scheduledPast`로 알린다.
 - 채널 `youtube` 추가.
 - `kind: operation`(생략 = content): 주간 업로드 큐, 시리즈 채택 결정, 신청, 자료 정리처럼 소재가 아닌 일.
-- 판정은 [project-state.ts](../src/shared/project-state.ts) 하나다. done → complete. 아직 갈 채널이 있고 전부 scheduled → scheduled(단계 무관). published에서 남은 채널이 planned·draft면 channel_pending, 없으면 complete. 그 밖은 review·in_progress. `needsUserReview`는 review와 channel_pending이다. 보드의 진행 중·완료 필터, 상단 요약, autopilot 큐(연결된 Linear 이슈 포함), `reels list-projects`의 `projectStates[]`가 모두 이 함수를 쓴다.
+- 판정은 [project-state.ts](../src/domain/content/project-state.ts) 하나다. done → complete. 아직 갈 채널이 있고 전부 scheduled → scheduled(단계 무관). published에서 남은 채널이 planned·draft면 channel_pending, 없으면 complete. 그 밖은 review·in_progress. `needsUserReview`는 review와 channel_pending이다. 보드의 진행 중·완료 필터, 상단 요약, autopilot 큐(연결된 Linear 이슈 포함), `reels list-projects`의 `projectStates[]`가 모두 이 함수를 쓴다.
 - 단계·종류·날짜 기준 목록은 contracts.ts 상수 하나에서 저장 검증(data.ts)·CLI/MCP 입력(local-resources.ts)·JSON Schema 생성(scripts/write-project-schema.ts)이 가져간다.
 
 ### 작업 순번 — 2026-11-16 구현
@@ -90,7 +90,7 @@
 
 - `priority`(선택, 1~999 정수, 1이 먼저): 순서만 정한다. 완료 여부·채널 상태·진행 단계를 바꾸지 않는다.
 - 입력: 카드 **수정 → 작업 순번**(비우면 순번 없음), CLI/MCP `upsert-content`의 `priority`(생략하면 기존 값 유지, `null`이면 지움). 재출력·병합은 기존 값을 유지한다.
-- 보드 **작업 우선순** 정렬: [project-state.ts](../src/shared/project-state.ts) 판정(사용자 확인 필요 review·channel_pending → 진행 중 → 예약 → 완료) → 순번(있는 것 먼저, 작은 수 먼저) → 단계 → 날짜.
+- 보드 **작업 우선순** 정렬: [project-state.ts](../src/domain/content/project-state.ts) 판정(사용자 확인 필요 review·channel_pending → 진행 중 → 예약 → 완료) → 순번(있는 것 먼저, 작은 수 먼저) → 단계 → 날짜.
 - 오늘 볼 1개(autopilot 순위): 순번을 근거 하나로 더한다(1번 30점, 한 칸 내려갈 때마다 2점 감소, 최소 2점, 이유 `작업 순번 n`). 채널 게시를 기다리는 published 프로젝트(channel_pending)는 단계 점수를 검토 대기와 같게 받는다(`진척: 채널 게시 대기`). 마감·차단·기다린 기간과 함께 비교하므로 고정 1위는 아니다. 완료·예약 프로젝트는 순번이 있어도 큐에 들어오지 않는다.
 - 카드에 `순번 n`으로 보인다. `reels list-projects`의 `dashboard.projects[].priority`로 읽는다.
 
@@ -140,7 +140,7 @@
   - `documentMention`: 연결된 `.md`·`.txt`·`.json` 문서(2 MiB 이하)에 footage 파일명이 나온다.
 - **병합:** 스킬이 카드별 근거를 병렬로 확인한 뒤 `reels_merge_projects`로 하나씩 합친다. 병합마다 위의 전체 백업이 남는다.
 
-같은 촬영 폴더의 원본으로 새 릴스를 만드는 경우가 있다. 그래서 촬영 위치만으로는 제안하지 않는다. 판정 함수는 `src/features/content-library/api/orphan-edits.ts`, 테스트는 `tests/unit/orphan-edits.test.ts`다.
+같은 촬영 폴더의 원본으로 새 릴스를 만드는 경우가 있다. 그래서 촬영 위치만으로는 제안하지 않는다. 판정 함수는 `src/backend/content/orphan-edits.ts`, 테스트는 `tests/unit/orphan-edits.test.ts`다.
 
 
 ## 검증 — 2026-10-31

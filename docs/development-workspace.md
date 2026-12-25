@@ -37,7 +37,7 @@ Codex가 기본 도구이며 **Codex 열기·Claude 열기**나 설정의 **세�
 | `⇧⌘C` | 화면 검사 시작 |
 | `Esc` | 화면 검사 끝내기. 수정키 없이 누를 때만 동작하고, 댓글 창이 열려 있으면 창과 검사를 함께 닫는다 |
 
-2026-11-04부터 위 키는 `src/shared/keymap.ts`의 중앙 keymap에서 정의한다. `⌘N/T/W/1–9`와 `⇧⌘C`는 개발모드 main의 `before-input-event`가 물리 키(`e.code`)로 판정하고 액션 이름만 renderer에 전달하므로, 미리보기 iframe이나 xterm에 포커스가 있어도 동작한다. 수정키는 정확히 일치해야 한다. 공통 규칙은 [구조 문서의 Shortcuts](architecture.md#shortcuts), 상단 도구의 `⌘K`·`⌘[`/`⌘]`·마우스 뒤로/앞으로 버튼은 [창 구성 문서](workspace-shell.md#단축키--2026-11-04)를 따른다.
+2026-11-04부터 위 키는 `src/shared/lib/keymap.ts`의 중앙 keymap에서 정의한다. `⌘N/T/W/1–9`와 `⇧⌘C`는 개발모드 main의 `before-input-event`가 물리 키(`e.code`)로 판정하고 액션 이름만 renderer에 전달하므로, 미리보기 iframe이나 xterm에 포커스가 있어도 동작한다. 수정키는 정확히 일치해야 한다. 공통 규칙은 [구조 문서의 Shortcuts](architecture.md#shortcuts), 상단 도구의 `⌘K`·`⌘[`/`⌘]`·마우스 뒤로/앞으로 버튼은 [창 구성 문서](workspace-shell.md#단축키--2026-11-04)를 따른다.
 
 - **⌘ 누르고 있기:** 지금 키가 실제로 작용할 위치에 힌트를 표시한다. 패널이 펼쳐져 있으면 세션 탭에 `⌘1–9`, 선택한 탭의 닫기에 `⌘W`(선택한 탭이 없으면 패널 **닫기**)가 붙고, 패널이 닫히거나 접혀 있으면 사이드바 메뉴에 `⌘1–9`가 붙는다. 힌트와 단축키 실행은 같은 `workbenchShortcutTarget` 규칙을 쓴다. 미리보기 iframe에 포커스가 있으면 ⌘ 입력이 상위 화면에 오지 않아 힌트가 표시되지 않는다.
 - **화면 검사:** 검사 중 `Esc`는 입력란에 포커스가 있어도 검사를 끝내고, 편집기·콘텐츠 창의 Escape 처리로 전달되지 않는다. 키를 누르고 있어 반복 입력되는 `Esc`와 `⇧Esc`·`⌘Esc`는 처리하지 않는다. 댓글 창에서는 `Enter`로 보내고 `Shift+Enter`로 줄을 바꾼다. 한글 조합 중 `Enter`는 보내지 않으며, 빈 댓글은 보내지 않고, 연속 입력해도 한 번만 보낸다. 댓글 창을 열어도 입력란에 자동으로 포커스가 가지 않는 기존 동작은 유지한다.
@@ -48,21 +48,21 @@ Codex가 기본 도구이며 **Codex 열기·Claude 열기**나 설정의 **세�
 
 ## 구조 선택
 
-[Workdesk](https://github.com/albireo3754/workdesk/tree/a128734c88a647e6ed07bd9c416b4379295eb7c8)의 `backend/terminal.ts`, `shared/api.ts`, 터미널 entity, Claude session feature를 확인했다. 소스 파일을 복사하지 않고 **호스트의 프로세스 관리 / 프로세스 간 계약 / 화면의 세션 표시** 경계를 참고했다. 기존 Reels Dashboard FSD 계층과 MCP·편집 서비스는 유지한다.
+[Workdesk](https://github.com/albireo3754/workdesk/tree/a128734c88a647e6ed07bd9c416b4379295eb7c8)의 `backend/terminal.ts`, `shared/api.ts`, 터미널 entity, Claude session feature를 확인했다. 소스 파일을 복사하지 않고 **호스트의 프로세스 관리 / 프로세스 간 계약 / 화면의 세션 표시** 경계를 참고했다. 기존 Reels Dashboard 레이어와 MCP·편집 서비스는 유지한다.
 
 | 위치 | 책임 |
 | --- | --- |
-| `src/shared/workbench.ts` | 도구·단계·세션·이벤트 계약(`TerminalBackendId`·`TerminalBackendState`·`WorkTerminal.state` 포함), 단계별 요청문 |
-| `src/shared/keymap.ts` | 앱 전체 단축키의 유일한 정의: 물리 코드·액션·호스트 범위·힌트 문자열 |
-| `src/shared/ui/shortcuts` | renderer 단축키 dispatcher(`ShortcutsProvider`·`useShortcut`)와 ⌘ 힌트(`ShortcutHint`) |
-| `src/desktop/development-mode.ts` | 정확한 환경변수 opt-in 판정과 preload capability 이름 |
-| `src/desktop/workbench-providers.ts` | Codex 기본값, 활성 도구 목록과 코딩 도구별 실행 인자 |
-| `src/desktop/herdr.ts` | Electron에 의존하지 않는 herdr CLI 클라이언트: 세션 이름 검증, label 규칙, workspace 생성·조회·종료, attach 명령, pane 실행 줄 |
-| `src/desktop/workbench.ts` | Electron에 의존하지 않는 세션 관리자(node-pty 직접 실행과 herdr attach), 소스 검증·설정 저장·프로세스 생명주기·복원 |
+| `src/domain/workbench/workbench.ts` | 도구·단계·세션·이벤트 계약(`TerminalBackendId`·`TerminalBackendState`·`WorkTerminal.state` 포함), 단계별 요청문 |
+| `src/shared/lib/keymap.ts` | 앱 전체 단축키의 유일한 정의: 물리 코드·액션·호스트 범위·힌트 문자열 |
+| `src/frontend/ui/shortcuts` | renderer 단축키 dispatcher(`ShortcutsProvider`·`useShortcut`)와 ⌘ 힌트(`ShortcutHint`) |
+| `src/domain/workbench/development-mode.ts` | 정확한 환경변수 opt-in 판정과 preload capability 이름 |
+| `src/backend/workbench/workbench-providers.ts` | Codex 기본값, 활성 도구 목록과 코딩 도구별 실행 인자 |
+| `src/backend/workbench/herdr.ts` | Electron에 의존하지 않는 herdr CLI 클라이언트: 세션 이름 검증, label 규칙, workspace 생성·조회·종료, attach 명령, pane 실행 줄 |
+| `src/backend/workbench/workbench.ts` | Electron에 의존하지 않는 세션 관리자(node-pty 직접 실행과 herdr attach), 소스 검증·설정 저장·프로세스 생명주기·복원 |
 | `src/desktop/main.ts` | 개발모드에서만 관리자·IPC·키 입력 활성화, 상위 renderer로 단축키 전달, 신뢰한 main frame 검사 |
 | `src/desktop/preload.ts` | main이 전달한 capability에 따라 typed WorkbenchBridge 노출 |
-| `src/features/dev-workspace` | 패널·탭 상태, 호스트 단축키 처리와 `model/shortcut-target.ts` 대상 규칙, `model/backend.ts`의 백엔드 선택·잠금·다시 연결 규칙, 단계·도구 선택, xterm 입출력, 격리된 웹 미리보기 |
-| `src/renderer/App.tsx` | desktop bridge가 있을 때만 개발 메뉴 조합; 별도 chunk 로딩 |
+| `src/frontend/features/dev-workspace` | 패널·탭 상태, 호스트 단축키 처리와 `model/shortcut-target.ts` 대상 규칙, `model/backend.ts`의 백엔드 선택·잠금·다시 연결 규칙, 단계·도구 선택, xterm 입출력, 격리된 웹 미리보기 |
+| `src/frontend/shell/App.tsx` | desktop bridge가 있을 때만 개발 메뉴 조합; 별도 chunk 로딩 |
 
 터미널 세션 목록은 main 프로세스가 소유한다. 화면을 바꾸거나 세션을 전환해도 프로세스는 유지된다. 재연결 시 구독을 먼저 시작하고 출력 sequence 이후의 이벤트만 적용해 backlog 중복·누락을 막는다. 세션당 최근 256 KiB의 출력을 메모리에 보관하며, 종료 세션을 포함해 최대 12개까지 유지한다. 앱을 종료하면 직접 실행 세션(node-pty가 소유한 프로세스, 미리보기·검증 포함)은 종료된다. herdr 세션은 herdr 서버가 소유하므로 앱 종료 뒤에도 남고 다음 실행에서 탭으로 복원된다. 앱 밖에서 시작한 기존 Codex·Claude 대화를 가져오는 기능은 포함하지 않는다.
 
@@ -141,7 +141,7 @@ Workdesk의 하단 패널·단축키·고정 터미널 인스턴스 구조를 �
 
 ## herdr 세션 백엔드 — 2026-11-10
 
-개발 작업공간의 터미널 세션을 앱의 PTY가 아니라 herdr 서버가 소유하게 할 수 있다. 앱은 herdr workspace에 `terminal attach`로 붙는 화면 역할만 한다. 앱을 종료해도 셸·Codex 세션이 남고 다음 실행 때 탭으로 돌아온다. 코드는 `src/desktop/herdr.ts`(CLI 클라이언트), `src/desktop/workbench.ts`(세션 관리·복원), `src/shared/workbench.ts`(계약), `src/features/dev-workspace`(선택 UI·상태 표시)에 있다. Workdesk의 `src/backend/herdr.ts`는 구조만 참고했고 소스를 복사하지 않았다.
+개발 작업공간의 터미널 세션을 앱의 PTY가 아니라 herdr 서버가 소유하게 할 수 있다. 앱은 herdr workspace에 `terminal attach`로 붙는 화면 역할만 한다. 앱을 종료해도 셸·Codex 세션이 남고 다음 실행 때 탭으로 돌아온다. 코드는 `src/backend/workbench/herdr.ts`(CLI 클라이언트), `src/backend/workbench/workbench.ts`(세션 관리·복원), `src/domain/workbench/workbench.ts`(계약), `src/frontend/features/dev-workspace`(선택 UI·상태 표시)에 있다. Workdesk의 `src/backend/herdr.ts`는 구조만 참고했고 소스를 복사하지 않았다.
 
 ### 동작
 

@@ -14,7 +14,7 @@
 
 ## 단축키 — 2026-11-04
 
-Workdesk #4·#9·#18·#61·#65의 중앙 keymap 구조를 적용했다. 모든 키는 `src/shared/keymap.ts` 한 곳에서 정의하고 물리 키(`e.code`)로 판정한다. 규칙은 [구조 문서의 Shortcuts](architecture.md#shortcuts)를 따른다.
+Workdesk #4·#9·#18·#61·#65의 중앙 keymap 구조를 적용했다. 모든 키는 `src/shared/lib/keymap.ts` 한 곳에서 정의하고 물리 키(`e.code`)로 판정한다. 규칙은 [구조 문서의 Shortcuts](architecture.md#shortcuts)를 따른다.
 
 | 키 | 동작 | 범위 |
 | --- | --- | --- |

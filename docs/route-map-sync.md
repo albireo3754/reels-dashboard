@@ -18,7 +18,7 @@ routeMapStatus: "ready" | "unavailable" | null;
 - 원본의 `source`, `thumbnail`, 로컬 경로와 임의 필드는 제거해요. 파일명·촬영시각·좌표·위치 정확도·구간·지도 도형·출처·경로의 확인 상태만 전달해요.
 - 좌표는 `[longitude, latitude]`예요. 중복 파일명, 경로형 파일명, 유효 범위 밖 좌표, 잘못된 시간, 시간 역전은 거부해요.
 
-앱 계약은 `src/shared/route-map.ts`, plain Node bridge 계약은 `packages/icloud-object-sdk/route-map.mjs`예요. SDK 테스트가 두 sanitizer의 DTO와 거부 규칙을 비교해요. 개인 지도 데이터는 코드 저장소에 보관하지 않아요.
+앱 계약은 `src/domain/photos/route-map.ts`, plain Node bridge 계약은 `packages/icloud-object-sdk/route-map.mjs`예요. SDK 테스트가 두 sanitizer의 DTO와 거부 규칙을 비교해요. 개인 지도 데이터는 코드 저장소에 보관하지 않아요.
 
 ## 변경 감지와 시간
 

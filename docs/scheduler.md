@@ -72,7 +72,7 @@
 
 ## tick과 놓친 회차 보정
 
-`src/desktop/scheduler.ts`의 `Scheduler`가 tick을 돈다. 형태는 `WorkflowNotifications`와 같다(unref한 interval, 재진입 가드, `dispose()`).
+`src/backend/scheduler/scheduler.ts`의 `Scheduler`가 tick을 돈다. 형태는 `WorkflowNotifications`와 같다(unref한 interval, 재진입 가드, `dispose()`).
 
 | 언제 | 동작 |
 | --- | --- |
@@ -83,7 +83,7 @@
 
 tick 한 번은 회수 → timeout 검사 → 스케줄별 회차 계산 → 마감 지난 `pending` 종결 → dispatch 순서다. 잠자기 중에는 타이머가 멈추지만 tick은 늘 벽시계와 DB를 대조하므로 깨어난 직후 보정된다.
 
-회차 계산은 순수 함수 `dueOccurrences(schedule, cursor, now)`(`src/features/scheduler/model/occurrences.ts`)다.
+회차 계산은 순수 함수 `dueOccurrences(schedule, cursor, now)`(`src/backend/scheduler/rules/occurrences.ts`)다.
 
 1. 커서가 없거나(첫 활성화) trigger(식·시간대) 해시가 바뀌었으면 커서를 now로 둔다. 만들기 전·바꾸기 전의 과거는 실행하지 않는다.
 2. 시계가 5분 넘게 뒤로 가면 커서를 now로 당긴다. 같은 회차가 다시 나와도 기본키가 막는다.
@@ -108,7 +108,7 @@ tick 한 번은 회수 → timeout 검사 → 스케줄별 회차 계산 → 마
 
 - **시작 직전 확인(즉시 실패).** 앞단 preflight·호스트 연결 확인·10분 재확인은 없다(2026-12-12). `start()`가 `aside` 실행 파일이 없으면 시작 자체가 실패해 `failed/spawn`, Aside 사용자 스킬 `~/.aside/u/0/skills/user/<skill>/SKILL.md`를 읽을 수 없으면 aside를 한 번도 부르지 않고 `failed/skill-missing`으로 끝난다. Aside 호스트가 연결되지 않은 경우는 실행해 보고 판정에 맡긴다(결과 JSON이 없으면 `failed/no-result` 등). 실제 미연결 상태에서 어떤 사유로 닫히는지는 아직 확인하지 않았다. 어느 경우든 알림이 한 번 가고, 다시 돌리려면 수동 실행한다.
 - **실행.** `aside --permission full-access [--profile <id>] [-m <model>] exec "<프롬프트>"`. 전역 옵션은 서브커맨드 앞에 둔다(뒤에 두면 종료 코드 0으로 실패한다). 매번 새 세션이고 `session resume`은 쓰지 않는다. Finder에서 띄운 앱은 PATH가 최소라 `/opt/homebrew/bin:/usr/local/bin:~/.local/bin`을 앞에 붙인다. 프로세스는 detached 그룹으로 띄우고 실행 로그 화면(`source: scheduler`)에 보인다.
-- **프롬프트와 인계 문서.** 저장소에는 일반 템플릿(`src/features/scheduler/model/handoff.ts`)만 있다. 프롬프트에는 스킬 이름과 인계 문서 경로만 들어간다. `params`(예상 블로그 ID, 상한 등)는 `<userData>` 안의 `handoff.md`로만 전달한다. 인계 문서에는 runId, 날짜, 트리거와 지연, 앱 기록 도구 경로(`REELS_USER_DATA`, `reels`), 허용 셸 명령, 결과 JSON 형식이 들어간다.
+- **프롬프트와 인계 문서.** 저장소에는 일반 템플릿(`src/domain/scheduler/handoff.ts`)만 있다. 프롬프트에는 스킬 이름과 인계 문서 경로만 들어간다. `params`(예상 블로그 ID, 상한 등)는 `<userData>` 안의 `handoff.md`로만 전달한다. 인계 문서에는 runId, 날짜, 트리거와 지연, 앱 기록 도구 경로(`REELS_USER_DATA`, `reels`), 허용 셸 명령, 결과 JSON 형식이 들어간다.
 - **세션 ID.** `aside exec`는 모델 출력보다 먼저 `created new session: <id>`를 찍는다(색 코드 포함). 이 실행 프로세스 자신의 출력이므로, 출력 앞 16KB에서 이 줄의 **완전한** 첫 일치(줄 경계까지 온 것)를 세션 ID로 채택하고 바로 기록한다. 이 줄이 없을 때만 예비 수단으로 실행 직전과 실행 뒤 5초 간격 최대 60초 동안 `aside session list`를 비교해, 새로 생긴 행 중 **제목에 이번 runId가 있는 행**이 정확히 1개일 때 채택한다. Aside는 세션 제목을 모델이 다시 지으므로(2026-11-25 실측: "blog-neighbor-loop 인계 작업 1회 수행") 예비 수단은 거의 맞지 않는다. 같은 시간대에 생긴 다른 세션(Aside 매시 정각 작업, 사용자 대화)은 어느 쪽으로도 채택하지 않는다. 그 ID로 `session stop`이 나가면 남의 작업을 끊기 때문이다. 못 찾으면 비워 두고 실행 기록에 남긴다. 이때 멈춤은 프로세스 그룹 신호에만 기댄다.
 - **종료 판정.** 실행은 `aside` 프로세스의 `exit`로 끝난다. 출력 파이프는 최대 2초만 더 기다린 뒤 놓는다. 하위 프로세스가 stdout을 물고 남아도 45분 timeout까지 `running`으로 잡혀 있지 않는다. `exit` 뒤에도 그룹에 프로세스가 남아 있으면 실행 로그에 남긴다. 정상 종료 뒤 남은 프로세스는 죽이지 않는다(실제 `aside exec` 프로세스 트리를 확인하지 못했다).
 - **timeout.** tick이 `started_at + timeoutMinutes`를 넘긴 실행을 찾으면 프로세스 그룹에 SIGTERM, 10초 뒤 SIGKILL, 세션 ID가 있으면 `aside session stop <id>` 순서로 멈추고 `failed/timeout`으로 기록한다. 리더가 끝나도 그룹에 SIGTERM을 무시한 프로세스가 남아 있으면 SIGKILL한다(회수의 고아 정리도 같다). 잠든 시간도 실행 시간에 들어간다.
@@ -118,7 +118,7 @@ tick 한 번은 회수 → timeout 검사 → 스케줄별 회차 계산 → 마
 
 ## 판정
 
-순수 함수 `judgeAsideRun`(`src/features/scheduler/model/verdict.ts`)이 아래 순서로 본다.
+순수 함수 `judgeAsideRun`(`src/domain/scheduler/verdict.ts`)이 아래 순서로 본다.
 
 | 순서 | 조건 | 결과 |
 | --- | --- | --- |
@@ -178,13 +178,13 @@ v1은 보정만 한다. 18:10~23:10 사이에 앱이 한 번도 켜져 있지 �
 
 | 파일 | 내용 |
 | --- | --- |
-| `src/shared/scheduler.ts` | zod 스키마(정의 파일, 도구 입력, 결과 JSON), `mergeSchedule` |
-| `src/features/scheduler/model/occurrences.ts` | `dueOccurrences`, `nextRunAt`, 마감, 시간대 날짜(croner는 계산기로만) |
-| `src/features/scheduler/model/verdict.ts` | 마지막 json 블록, CLI 오류 문구, 기록 대조 |
-| `src/features/scheduler/model/handoff.ts` | 프롬프트, 인수 순서, 인계 문서, `session list` 파싱 |
-| `src/desktop/scheduler-store.ts` | `node:sqlite` 스키마·트랜잭션(claim, 회차 계획, 보존), `schedules.json` |
-| `src/desktop/scheduler.ts` | `Scheduler`: tick, dispatch, timeout, 회수, 일시정지, 알림, 도구 처리 |
-| `src/desktop/scheduler-aside.ts` | `AsideRunner`: 시작 직전 확인(즉시 실패), 인계 문서, 실행, 세션 ID, 멈춤, 판정 호출 |
+| `src/domain/scheduler/scheduler.ts` | zod 스키마(정의 파일, 도구 입력, 결과 JSON), `mergeSchedule` |
+| `src/backend/scheduler/rules/occurrences.ts` | `dueOccurrences`, `nextRunAt`, 마감, 시간대 날짜(croner는 계산기로만) |
+| `src/domain/scheduler/verdict.ts` | 마지막 json 블록, CLI 오류 문구, 기록 대조 |
+| `src/domain/scheduler/handoff.ts` | 프롬프트, 인수 순서, 인계 문서, `session list` 파싱 |
+| `src/backend/scheduler/scheduler-store.ts` | `node:sqlite` 스키마·트랜잭션(claim, 회차 계획, 보존), `schedules.json` |
+| `src/backend/scheduler/scheduler.ts` | `Scheduler`: tick, dispatch, timeout, 회수, 일시정지, 알림, 도구 처리 |
+| `src/backend/scheduler/scheduler-aside.ts` | `AsideRunner`: 시작 직전 확인(즉시 실패), 인계 문서, 실행, 세션 ID, 멈춤, 판정 호출 |
 
 ## 검증
 

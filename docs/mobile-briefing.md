@@ -270,7 +270,7 @@ REELS_BRIDGE_URL=http://127.0.0.1:<port> REELS_BRIDGE_KEY_FILE=<0600 키 파일>
 
 ## 소스 보드
 
-카드 하나에 순위별 소재 최대 40개를 저장한다. 모바일 첫 화면의 **소스 보드**에서 카드를 열거나 콘텐츠 상세에서 소재를 펼치면 촬영 상황과 Instagram 레퍼런스(최대 3개)를 볼 수 있다. 계약은 [source-board.ts](../src/shared/source-board.ts)에 있고, 브리지가 보드가 있는 카드만 `monitor.sourceBoards[]`에 담는다.
+카드 하나에 순위별 소재 최대 40개를 저장한다. 모바일 첫 화면의 **소스 보드**에서 카드를 열거나 콘텐츠 상세에서 소재를 펼치면 촬영 상황과 Instagram 레퍼런스(최대 3개)를 볼 수 있다. 계약은 [source-board.ts](../src/domain/content/source-board.ts)에 있고, 브리지가 보드가 있는 카드만 `monitor.sourceBoards[]`에 담는다.
 
 `reels get-source-board --project-id <카드 ID>`가 돌려준 `data.updatedAt`을 쓰기 요청의 `expectedUpdatedAt`으로 넣는다. `reels set-source-board --input-file <요청.json>`은 `{projectId, expectedUpdatedAt, board}`를 받는다. `board: null`이면 삭제한다. MCP 이름은 `reels_get_source_board`와 `reels_set_source_board`다. 보드에 로컬 경로·파일명·인증정보를 적지 않는다.
 
@@ -294,7 +294,7 @@ Mac에서 Python 3.10 이상과 Pillow로 scripts/mobile-briefing/blog-reader-sy
 
 휴대폰의 `/blog/edit`이나 GPT 채팅(`/api/mcp`)이 문단 하나를 바꾸는 제안을 사이트에 넣으면, Mac 브리지가 가져와 정본 `article.markup.md`에 반영하고 새 문단 목록을 다시 올린다. 정본은 Mac 파일 하나다. 사이트는 대기 중인 제안과 Mac이 마지막으로 올린 문단 목록만 가진다. 위 「모바일 블로그 원고 읽기」의 읽기 사본과는 별개다.
 
-코드: 사이트 `apps/mobile-briefing/lib/canon-edits.mts`·`canon-edits-mcp.mts`, Mac 적용 `src/app/blog-editor/remote-edit.ts`, 실행 루프 `scripts/mobile-briefing/blog-edits.ts`(`bridge.mjs`가 별도 루프로 부른다).
+코드: 사이트 `apps/mobile-briefing/lib/canon-edits.mts`·`canon-edits-mcp.mts`, Mac 적용 `src/backend/blog/remote-edit.ts`, 실행 루프 `scripts/mobile-briefing/blog-edits.ts`(`bridge.mjs`가 별도 루프로 부른다).
 
 ### 흐름
 
@@ -351,10 +351,10 @@ Sites v24의 /recall은 기존 사이트의 로그인과 접근 범위를 따른
 
 ### 블로그 화면은 앱과 사이트가 같은 코드로 그린다
 
-글을 화면으로 만드는 곳은 `src/shared/blog-page.ts` 하나다. 앱의 편집 창, 앱의 문서 뷰어, 모바일 사이트가 모두 이것을 쓴다. 카드별로 렌더 방식을 고르는 옵션은 없다(2026-12-26 사용자 지시: 「애초에 코드 분기를 치지말고」).
+글을 화면으로 만드는 곳은 `src/domain/blog/blog-page.ts` 하나다. 앱의 편집 창, 앱의 문서 뷰어, 모바일 사이트가 모두 이것을 쓴다. 카드별로 렌더 방식을 고르는 옵션은 없다(2026-12-26 사용자 지시: 「애초에 코드 분기를 치지말고」).
 
 - `blogPage`가 레이아웃 CSS, 페이지 여백, 제목, 본문을 합친다. 편집 창은 여기에 편집 도구 CSS(`EDITOR_FRAME_CSS`)만 더한다. 글의 모양을 바꾸는 규칙은 편집 CSS나 사이트 CSS에 넣지 않는다.
-- 레이아웃은 `src/shared/blog-page-styles.ts`가 고른다. 글의 `publishing/smarteditor-draft-layout.html`, 없으면 참조 프로필의 틀, 그것도 없으면 기본 스타일 순서다.
+- 레이아웃은 `src/backend/blog/blog-page-styles.ts`가 고른다. 글의 `publishing/smarteditor-draft-layout.html`, 없으면 참조 프로필의 틀, 그것도 없으면 기본 스타일 순서다.
 - 문서 뷰어와 사이트는 `packages/briefing/BlogBody.tsx`로 표시한다. 사이트는 Mac이 만든 페이지를 받고 원고 형식을 해석하지 않는다.
 - 긴 초안(`drafts/long.markup.md`)은 동기화 때 blog-markup으로 바꿔 같은 렌더러로 보낸다.
 - 사진은 EXIF를 뺀 축소본이다. GIF는 정지본을 먼저 보여 주고 움직이는 WebP를 이어서 받는다. 동영상은 포스터만 보인다. 스티커는 앱과 같은 자리 표시다.

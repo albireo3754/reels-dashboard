@@ -116,7 +116,7 @@ Enter 전송 후속 검증(2026-11-11): 블로그·개발 패널 요청 입력�
 
 > 2026-11-29: 프로필이 [통합 저장소](unified-store.md)로 전환되면 목록은 "블로그 output(블로그 게시 기록 또는 블로그 run)이 있는 카드"다. 원고는 편집기를 열 수 있는지만 정하고, 원고가 아직 없는 recall 단계 글도 진행 요약과 함께 목록에 보인다. 아래는 전환 전 규칙이다.
 
-**블로그 → 프로젝트** 목록은 별도 등록 파일 없이 제작 대시보드의 콘텐츠 카드(`dashboard.json`, MCP `reels_get_content`·`reels_upsert_content`)를 조회한다. 카드의 `document` 리소스 중 blog-markup 원고(frontmatter `markup: 1`인 `.md`)가 있으면 블로그 프로젝트다. ID·제목은 카드 값이다. 원고가 없는 카드는 목록에 없고, 카드에 원고를 문서로 연결하면 새로고침 후 나타난다. 이전 `blog-projects.json`은 읽지 않는다(구현 `src/desktop/blog-projects.ts`).
+**블로그 → 프로젝트** 목록은 별도 등록 파일 없이 제작 대시보드의 콘텐츠 카드(`dashboard.json`, MCP `reels_get_content`·`reels_upsert_content`)를 조회한다. 카드의 `document` 리소스 중 blog-markup 원고(frontmatter `markup: 1`인 `.md`)가 있으면 블로그 프로젝트다. ID·제목은 카드 값이다. 원고가 없는 카드는 목록에 없고, 카드에 원고를 문서로 연결하면 새로고침 후 나타난다. 이전 `blog-projects.json`은 읽지 않는다(구현 `src/backend/blog/blog-projects.ts`).
 
 편집기 경로는 원고 폴더 관례로 정한다. 관례 밖의 파일을 쓰는 원고만 frontmatter `editor:`에 원고 기준 상대 경로로 덮어쓴다(키: `layout`, `layers`, `requests`, `review`, `mediaEvidence`, `reviewGuidance`).
 
@@ -172,12 +172,12 @@ Enter 전송 후속 검증(2026-11-11): 블로그·개발 패널 요청 입력�
 
 블로그 → 레퍼런스 추출·탐색 맨 위의 **네이버 블로그 URL로 추출**에 글 주소를 넣고 **추출**을 누른다. 에이전트는 같은 서비스를 Dashboard MCP `reels_extract_blog_reference {url, outputDirectory?, name?}`로 호출하고, `reels_list_blog_references`로 등록 목록을 읽는다. 처음 한 번 **저장 위치 선택**으로 상위 폴더를 정하면 `blog-extract.json`에 기억하며, 결과는 `<상위>/<blogId>-<logNo>/`에 저장된다. MCP는 `outputDirectory`가 없고 기억된 위치도 없으면 오류를 돌려준다. 한 번에 하나만 실행하고, 실행 중에는 앱 종료를 미룬다.
 
-처리 순서(`src/desktop/blog-extractor.ts`):
+처리 순서(`src/desktop/windows/blog-extractor.ts`):
 
 1. 화면에 표시하지 않는 `BrowserWindow`를 메모리 전용 파티션 `blog-extract`(sandbox, contextIsolation, Node 없음, 권한·다운로드·새 창 거부, naver.com 밖 이동 차단)로 연다. 글 주소의 `#mainFrame` src(PostView)를 최상위로 다시 연다. `.se-main-container`가 없으면 추정하지 않고 중단하며 파일을 쓰지 않는다.
 2. 스크롤하며 `_blur` 썸네일이 아닌 실제 사진이 로드될 때까지 최대 4회 확인한다.
-3. `src/desktop/blog-extract-page.ts`의 읽기 전용 추출 스크립트로 블록 순서, 53개 계산 CSS를 가진 중첩 트리, `::before/::after`, 텍스트 노드별 부분 서식, 원문(`text`)과 가림 문자(`sample`), 사진의 표시·원본 크기와 원본 CDN 주소(`https`·`*.pstatic.net`만), 실제 anchor를 한 번에 얻는다. 빈 줄의 zero-width 문자는 보이지 않는 공백으로 유지한다. 링크 href·댓글·프로필·로그인 상태는 읽지 않는다.
-4. `src/shared/blog-restore.ts`로 블록별 문단 글자수(중복 계수), 사진 수, anchor를 교차검증한다. 오류가 있으면 쓰지 않는다. 모바일 페이지 정적 HTML의 컴포넌트 종류별 개수와 비교한다(PC 본문 광고 `ssp-adcontent`와 모바일 제목 컴포넌트 제외, 개수만 보관).
+3. `src/desktop/windows/blog-extract-page.ts`의 읽기 전용 추출 스크립트로 블록 순서, 53개 계산 CSS를 가진 중첩 트리, `::before/::after`, 텍스트 노드별 부분 서식, 원문(`text`)과 가림 문자(`sample`), 사진의 표시·원본 크기와 원본 CDN 주소(`https`·`*.pstatic.net`만), 실제 anchor를 한 번에 얻는다. 빈 줄의 zero-width 문자는 보이지 않는 공백으로 유지한다. 링크 href·댓글·프로필·로그인 상태는 읽지 않는다.
+4. `src/domain/blog/blog-restore.ts`로 블록별 문단 글자수(중복 계수), 사진 수, anchor를 교차검증한다. 오류가 있으면 쓰지 않는다. 모바일 페이지 정적 HTML의 컴포넌트 종류별 개수와 비교한다(PC 본문 광고 `ssp-adcontent`와 모바일 제목 컴포넌트 제외, 개수만 보관).
 5. 원본이 실제로 로드한 `se-*` 웹폰트를 네이버 스타일시트의 `@font-face`에서 찾아 `fonts/`에 받는다(woff2, 5MB 이하, pstatic만). `reference-structures.json/.md`(위 구조 탐색 입력), `reference-templates.json/.md`(TemplateEngine 입력), `restore-report.json`, `README.md`, 복원 뷰어(`index.html`, `restore-viewer.*`, 빌드 시 `dist-electron/blog-restore-viewer`)를 원자적으로 쓴다. 같은 URL은 교체, 폴더당 최대 30개다.
 6. 결과 폴더를 **저장된 분석 결과**에 등록한 뒤, 기존 미리보기 서버로 복원 뷰어를 별도 파티션의 숨김 창에 열어 원문과 원본 사진으로 그리고 블록별 높이를 원본과 대조한다. 광고와 TemplateEngine이 자리표시로 그리는 지도는 대조에서 제외하고 목록에 남긴다.
 

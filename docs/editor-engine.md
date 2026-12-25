@@ -1,6 +1,6 @@
 # Packaged reel editor engine
 
-The Electron host calls `native/editor-engine/.build/runtime/reels-editor`. Since 2026-12-12 this is a small launcher for `reels-editor.cjs`, the TypeScript engine in `src/app/editor-engine` bundled with esbuild; it draws with `@napi-rs/canvas` (Skia), copied to `vendor/canvas` beside the bundle (electron-builder leaves any `node_modules` folder out of `extraResources`). The packaged app runs the bundle with its own Electron binary as Node (`ELECTRON_RUN_AS_NODE=1`); a development runtime uses the Node that built it (`REELS_EDITOR_NODE` overrides). There is no Python, Pillow or PyInstaller in the build or the runtime any more. FFmpeg, ffprobe, their non-system dynamic libraries, and component licenses live beside it. Runtime execution does not use the original checkout, system Python, Homebrew, or the user's PATH. macOS frameworks and installed Apple fonts remain system dependencies; Apple font files are never bundled.
+The Electron host calls `native/editor-engine/.build/runtime/reels-editor`. Since 2026-12-12 this is a small launcher for `reels-editor.cjs`, the TypeScript engine in `src/engine/render` bundled with esbuild; it draws with `@napi-rs/canvas` (Skia), copied to `vendor/canvas` beside the bundle (electron-builder leaves any `node_modules` folder out of `extraResources`). The packaged app runs the bundle with its own Electron binary as Node (`ELECTRON_RUN_AS_NODE=1`); a development runtime uses the Node that built it (`REELS_EDITOR_NODE` overrides). There is no Python, Pillow or PyInstaller in the build or the runtime any more. FFmpeg, ffprobe, their non-system dynamic libraries, and component licenses live beside it. Runtime execution does not use the original checkout, system Python, Homebrew, or the user's PATH. macOS frameworks and installed Apple fonts remain system dependencies; Apple font files are never bundled.
 
 The currently supported packaged target is **Apple Silicon, macOS 15 or later**, matching the deployment target of the media dependencies. The Swift PhotosIndex source has a lower minimum; that does not establish compatibility for the complete editor bundle.
 
@@ -63,7 +63,7 @@ machine/input measurement, not a universal performance or quality guarantee.
 
 ## TypeScript engine — 2026-12-12
 
-The renderer was a vendored Python package (Pillow, frozen with PyInstaller). It is now TypeScript under `src/app/editor-engine`:
+The renderer was a vendored Python package (Pillow, frozen with PyInstaller). It is now TypeScript under `src/engine/render`:
 
 | module | role |
 | --- | --- |
@@ -98,7 +98,7 @@ reels-editor cover REQUEST_JSON OUTPUT_PNG
 reels-editor render REQUEST_JSON OUTPUT_VIDEO
 ```
 
-The request is `{sourcePath, place, captions, cover}` using `src/shared/editor.ts`. Caption item IDs are UI metadata; the renderer receives only start/end/text. Cover hook newlines become the existing CLI's two-line separator. Source and output must differ. The host owns user file grants, output selection, and project persistence.
+The request is `{sourcePath, place, captions, cover}` using `src/domain/editing/editor.ts`. Caption item IDs are UI metadata; the renderer receives only start/end/text. Cover hook newlines become the existing CLI's two-line separator. Source and output must differ. The host owns user file grants, output selection, and project persistence.
 
 - `probe` returns one JSON object with duration, display width/height, HDR/audio flags, and color metadata.
 - `proxy` returns `{outputPath, hdrToSDR, accel}`. It creates H.264/AAC playback media with a maximum dimension of 1080 pixels. HDR (HLG/PQ) proxies are converted to BT.709 SDR. `accel` is `"videotoolbox"` when decoding, rotation, scaling and HDR conversion ran on VideoToolbox frames, or `"cpu"` after the automatic fallback to software decoding with zscale/tonemap (hable). This conversion applies **only to the playback proxy**, never to the source or exported edit. See [GPU playback proxy](#gpu-playback-proxy--2026-11-12). Since 2026-11-12 the app does not call `proxy` on import or for every board video: originals play directly, and the host calls `proxy` only as a fallback after the renderer cannot play the original or for an iCloud file that is not downloaded ([policy](editor-workflow.md#원본-직접-재생--2026-11-12)). The host only reads `outputPath`; `accel` and the `Editor notice: GPU proxy unavailable` stderr line are diagnostic.

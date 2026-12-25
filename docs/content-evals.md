@@ -100,8 +100,8 @@ Pairs require the same frozen input/case hash and judge scope. Context differenc
 
 ## Code and verification
 
-- [History store](../src/shared/content-history.ts), [save integration](../src/shared/blog-markup-store.ts), [feedback endpoint](../src/app/blog-editor/content-feedback.ts).
-- [Dataset/cases](../src/app/content-evals/dataset.ts), [runner/judge](../src/app/content-evals/runner.ts), [command adapter](../src/app/content-evals/command-adapter.ts).
+- [History store](../src/backend/storage/content-history.ts), [save integration](../src/backend/blog/blog-markup-store.ts), [feedback endpoint](../src/backend/blog/content-feedback.ts).
+- [Dataset/cases](../src/agent/evals/dataset.ts), [runner/judge](../src/agent/evals/runner.ts), [command adapter](../src/agent/evals/command-adapter.ts).
 - [Contract and HTTP tests](../tests/unit/content-evals.test.ts): two saves, duplicate/no-op, restart, failed journal, pending recovery, external attribution, import rerun, confirmation/holdout, paired replay/retry/abort.
 - [Headless UI test](../tests/web/content-evals.spec.ts): actual direct edits, keep action, persisted revisions and reload. Existing autosave tests cover concurrent/stale writes, conflicts and retained alternatives.
 
