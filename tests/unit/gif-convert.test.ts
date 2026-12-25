@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm, writeFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { GifConverter, gifPlan } from "../../src/features/gif-convert";
+import { GifConverter, gifPlan } from "../../src/engine/gif";
 import { gifConvertInput } from "../../src/domain/editing/gif-convert";
 import { createAgentDispatch, toolDefinitions } from "../../src/features/agent-tools";
 import { AgentSession } from "../../src/domain/editing/agent-session";

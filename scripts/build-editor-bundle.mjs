@@ -7,7 +7,7 @@ import path from "node:path";
  */
 export async function buildEditorBundle(outfile) {
   await build({
-    entryPoints: ["src/app/editor-engine/main.ts"],
+    entryPoints: ["src/engine/render/main.ts"],
     outfile,
     bundle: true,
     platform: "node",

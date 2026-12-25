@@ -6,7 +6,7 @@ import { z } from "zod";
 import { writeJsonAtomic } from "../shared/node/fs";
 import { sha256Hex } from "../shared/node/hash";
 import { analysisContext, type AnalysisFields } from "../domain/analysis/media-analysis";
-import type { ImageAnalyzer } from "./analysis-provider";
+import type { ImageAnalyzer } from "../engine/llm/analysis-provider";
 import { analyzeEvidence, renderEvidenceMetadataTable, type EvidenceManifest } from "./media-evidence";
 import { EVIDENCE_POINTER, manuscriptOverrides, readBlogProjects } from "./blog-projects";
 

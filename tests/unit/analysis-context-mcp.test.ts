@@ -9,7 +9,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import {
   analysisCodexEnvironment,
   analysisCodexSettings,
-} from "../../src/desktop/analysis-codex-isolation";
+} from "../../src/engine/llm/analysis-codex-isolation";
 
 test("analysis subprocess does not inherit parent agent IDs, key env or extra settings", () => {
   const env = analysisCodexEnvironment({

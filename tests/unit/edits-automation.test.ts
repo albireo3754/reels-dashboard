@@ -15,14 +15,14 @@ import {
   EditsAutomation,
   readEditsProject,
   decodeEditsComposition,
-} from "../../src/features/edits-automation";
+} from "../../src/engine/edits";
 import {
   editsTools,
   type AXNode,
   type AXSnapshot,
   type EditsNativeOperation,
 } from "../../src/domain/publishing/edits";
-import { EditsNativeClient } from "../../src/desktop/edits-native";
+import { EditsNativeClient } from "../../src/engine/native/edits-native";
 import {
   createAgentDispatch,
   type AgentPorts,

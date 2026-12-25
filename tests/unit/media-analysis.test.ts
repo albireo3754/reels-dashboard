@@ -225,7 +225,7 @@ test("project isolation, stale corrections and reanalysis preserve human edits",
 });
 
 test("noninteractive subprocess receives EOF instead of hanging on piped stdin", async () => {
-  const { runFile } = await import("../../src/desktop/analysis-provider");
+  const { runFile } = await import("../../src/engine/llm/analysis-provider");
   const { stdout } = await runFile(
     process.execPath,
     [
@@ -245,7 +245,7 @@ test("noninteractive subprocess receives EOF instead of hanging on piped stdin",
 });
 
 test("usage preserves missing counters and sums only observed turns", async () => {
-  const { parseAnalysisUsage } = await import("../../src/desktop/analysis-provider");
+  const { parseAnalysisUsage } = await import("../../src/engine/llm/analysis-provider");
   assert.deepEqual(parseAnalysisUsage([], 12, 3), { inputTokens: null, cachedInputTokens: null, outputTokens: null, reasoningTokens: null, actualModel: null, actualReasoning: null, durationMs: 12, imageCount: 3 });
   const usage = parseAnalysisUsage([{ type: "turn.started", model: "observed", reasoning_effort: "high" }, { type: "turn.completed", usage: { input_tokens: 10, cached_input_tokens: 2, output_tokens: 7 } }, { type: "turn.completed", usage: { input_tokens: 5, cached_input_tokens: 1, output_tokens: 3 } }], 24, 2);
   assert.equal(usage.inputTokens, 15);
@@ -272,7 +272,7 @@ test("content identity survives copy/mtime changes and detects same-size edits",
 });
 
 test("usage-less completed turns make aggregate counters unknown", async () => {
-  const { parseAnalysisUsage } = await import("../../src/desktop/analysis-provider");
+  const { parseAnalysisUsage } = await import("../../src/engine/llm/analysis-provider");
   const usage = parseAnalysisUsage([{ type: "turn.completed", usage: { input_tokens: 8 } }, { type: "turn.completed" }], 1, 1);
   assert.equal(usage.inputTokens, null);
 });

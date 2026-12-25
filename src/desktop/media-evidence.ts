@@ -15,7 +15,7 @@ import {
   AnalysisRetryError,
   analyzeWithRetry,
   type ImageAnalyzer,
-} from "./analysis-provider";
+} from "../engine/llm/analysis-provider";
 
 const absolutePath = z
   .string()

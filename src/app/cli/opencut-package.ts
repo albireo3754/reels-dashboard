@@ -10,7 +10,7 @@ import {
   openCutPackageSchema,
   openCutTemplates,
   type OpenCutRecipe,
-} from "../../features/opencut-template";
+} from "../../engine/opencut";
 import { contentInputSchema } from "../../domain/content/local-resources";
 import { LocalStore } from "../../backend/storage/local-store";
 import { callAgent } from "../../shared/lib/agent-socket";

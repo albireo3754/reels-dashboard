@@ -37,7 +37,7 @@ import {
   CodexImageAnalyzer,
   analyzeWithRetry,
   type ImageAnalyzer,
-} from "./analysis-provider";
+} from "../engine/llm/analysis-provider";
 const photos = new Set([".jpg", ".jpeg", ".png", ".webp", ".heic"]);
 const videos = new Set([".mov", ".mp4", ".m4v"]);
 export class MediaAnalysis {

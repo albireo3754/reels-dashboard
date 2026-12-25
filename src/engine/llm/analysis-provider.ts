@@ -11,7 +11,7 @@ import {
   type AnalysisUsage,
   type AnalysisFields,
   type AnalysisSample,
-} from "../domain/analysis/media-analysis";
+} from "../../domain/analysis/media-analysis";
 export interface ImageAnalyzer {
   id: string;
   label: string;

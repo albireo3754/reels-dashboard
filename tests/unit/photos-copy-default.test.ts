@@ -11,7 +11,7 @@ import {
   toolDefinitions,
   type AgentPorts,
 } from "../../src/features/agent-tools";
-import { validateRequest } from "../../src/desktop/native";
+import { validateRequest } from "../../src/engine/native/photosindex";
 import { AgentSession } from "../../src/domain/editing/agent-session";
 
 const readOnlyPhotosMethods = new Set([

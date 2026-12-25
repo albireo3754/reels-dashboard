@@ -1,4 +1,4 @@
-import { uniqueEditsProjectTitle } from "../features/edits-automation";
+import { uniqueEditsProjectTitle } from "../engine/edits";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readdir, realpath, stat } from "node:fs/promises";

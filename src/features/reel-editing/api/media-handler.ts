@@ -6,7 +6,7 @@ import { parseRange } from "../../../shared/lib/http-range";
 import {
   isDatalessFile,
   videoContentType,
-} from "../../../shared/lib/media-playback";
+} from "../../../engine/media/media-playback";
 export const safeID = (id: unknown) => {
   if (typeof id !== "string" || !/^[a-f0-9-]{36}$/.test(id))
     throw new Error("알 수 없는 편집 작업이에요.");

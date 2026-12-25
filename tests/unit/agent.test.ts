@@ -19,7 +19,7 @@ import {
   type AgentPorts,
 } from "../../src/features/agent-tools";
 import { EditorService } from "../../src/features/reel-editing";
-import { validateRequest } from "../../src/desktop/native";
+import { validateRequest } from "../../src/engine/native/photosindex";
 import { AgentSession, patchProject } from "../../src/domain/editing/agent-session";
 import {
   defaultEditSettings,

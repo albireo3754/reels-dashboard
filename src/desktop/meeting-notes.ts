@@ -8,12 +8,12 @@ import {
   creditProviders,
   creditReserveUsd,
   creditUsageUsd,
-} from "../shared/lib/credit-provider";
-import { createAnthropicClient, createOpenAIClient, extractSdkErrorInfo } from "../shared/lib/llm-sdk";
+} from "../engine/llm/credit-provider";
+import { createAnthropicClient, createOpenAIClient, extractSdkErrorInfo } from "../engine/llm/llm-sdk";
 import type { MeetingResult } from "../domain/transcription/meeting-notes";
 import { type ApiCredit, type ApiCreditFeatureId, type CreditProvider } from "../domain/credit/api-credit";
-import { analysisCodexEnvironment, analysisCodexSettings } from "./analysis-codex-isolation";
-import { runFile } from "./analysis-provider";
+import { analysisCodexEnvironment, analysisCodexSettings } from "../engine/llm/analysis-codex-isolation";
+import { runFile } from "../engine/llm/analysis-provider";
 import type { ApiCreditGuard } from "./api-credit";
 import { resolveExecutable, searchDirs } from "../shared/node/executable-path";
 

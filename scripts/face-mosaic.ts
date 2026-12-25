@@ -5,7 +5,7 @@ import path from 'node:path';
 import { LocalStore } from '../src/backend/storage/local-store';
 import { ContentLibrary } from '../src/features/content-library';
 import { MediaAnalysis } from '../src/desktop/media-analysis';
-import { runFile } from '../src/desktop/analysis-provider';
+import { runFile } from '../src/engine/llm/analysis-provider';
 import { faceRegion } from '../src/domain/analysis/media-analysis';
 
 const [action, ...args] = process.argv.slice(2);

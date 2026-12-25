@@ -18,7 +18,7 @@ import {
   isDatalessFile,
   videoContentType,
   type PlaybackMode,
-} from "../../../shared/lib/media-playback";
+} from "../../../engine/media/media-playback";
 
 /** The largest GIF a blog post may carry here; bigger ones stay still. */
 const ANIMATED_LIMIT = 32 * 1024 * 1024;

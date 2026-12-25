@@ -19,7 +19,7 @@ import {
   type EditsClip,
   type EditsProject,
   type EditsMedia,
-} from "../../src/features/edits-automation";
+} from "../../src/engine/edits";
 import type {
   AXNode,
   AXSnapshot,

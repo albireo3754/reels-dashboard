@@ -6,7 +6,7 @@ import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/pro
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { SlowmoService, slowmoPlan, type SlowmoRunner as Runner } from "../../src/features/slowmo";
+import { SlowmoService, slowmoPlan, type SlowmoRunner as Runner } from "../../src/engine/slowmo";
 import { slowmoStartInput } from "../../src/domain/editing/slowmo";
 import { createAgentDispatch, toolDefinitions } from "../../src/features/agent-tools";
 import { AgentSession } from "../../src/domain/editing/agent-session";

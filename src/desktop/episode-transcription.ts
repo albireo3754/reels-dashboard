@@ -1,7 +1,7 @@
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { copyFile, link, lstat, mkdir, realpath, stat } from "node:fs/promises";
-import { localRuntime, runLocalWhisper } from "./call-shorts-local-stt";
+import { localRuntime, runLocalWhisper } from "../engine/speech/call-shorts-local-stt";
 
 export const episodeFiles = ["transcript.json", "words.json", "transcript.md"] as const;
 

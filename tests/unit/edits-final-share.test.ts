@@ -231,7 +231,7 @@ test("scripted export applies copy to the prepared window and a repeated now reu
 
 test("existing exports are rehearsal-only and cannot identify two projects by the same title", async t => {
   const { instagramPublishInput } = await import("../../src/domain/publishing/instagram-publish");
-  const { uniqueEditsProjectTitle } = await import("../../src/features/edits-automation");
+  const { uniqueEditsProjectTitle } = await import("../../src/engine/edits");
   const { DatabaseSync } = await import("node:sqlite");
   const { mkdir } = await import("node:fs/promises");
   const id = "12345678-1234-4123-8123-123456789012";

@@ -3,7 +3,7 @@
 import {
   codexChildEnvironment,
   withUserBinDirs,
-} from "../shared/node/codex-child-env";
+} from "../../shared/node/codex-child-env";
 
 export function analysisCodexSettings() {
   const values: Record<string, string | number | boolean | string[]> = {

@@ -9,7 +9,7 @@ import {
   commandMethods,
   type Arguments,
   type CommandMethod,
-} from "../domain/photos/native-protocol";
+} from "../../domain/photos/native-protocol";
 const allowed: Record<CommandMethod, readonly string[]> = {
   status: [],
   "icloud.status": ["paths"],

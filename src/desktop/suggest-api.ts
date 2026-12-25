@@ -2,7 +2,7 @@ import {
   completeCreditJson,
   creditProviders,
   creditReserveUsd,
-} from "../shared/lib/credit-provider";
+} from "../engine/llm/credit-provider";
 import { buildSuggestPrompt, SUGGEST_LIMITS, type InlineSuggestInput } from "../domain/blog/inline-suggest";
 import type { ApiCreditGuard } from "./api-credit";
 

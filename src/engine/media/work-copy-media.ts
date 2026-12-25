@@ -3,7 +3,7 @@ import { link, mkdtemp, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { copyVerifiedFile } from "../../shared/node/copy-verified-file";
-import { gifPlan } from "../../features/gif-convert";
+import { gifPlan } from "../gif";
 import { errorMessage } from "../../shared/lib/errors";
 
 export type MediaTools = {

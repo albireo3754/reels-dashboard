@@ -1,6 +1,6 @@
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { CodexImageAnalyzer } from "../src/desktop/analysis-provider";
+import { CodexImageAnalyzer } from "../src/engine/llm/analysis-provider";
 import { analyzeEvidence } from "../src/desktop/media-evidence";
 
 const [manifestFile, outputDir, ...flags] = process.argv.slice(2);

@@ -11,7 +11,7 @@ import {
   completeCreditJson,
   creditProviders,
   creditReserveUsd,
-} from "../../src/shared/lib/credit-provider";
+} from "../../src/engine/llm/credit-provider";
 import { ApiCreditGuard } from "../../src/desktop/api-credit";
 import { expandUser, profilePath } from "./db";
 import { COLUMNS, type Deps, INSTRUCTION, parseIso, pendingDir } from "./workflow";

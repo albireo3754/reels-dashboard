@@ -4,7 +4,7 @@ import { createServer } from "node:net";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { sendNative } from "../../src/desktop/native";
+import { sendNative } from "../../src/engine/native/photosindex";
 
 // macOS attributes the embedded PhotosIndex helper's Photos request to the app that contains it. Without
 // a usage description in the app's own Info.plist, TCC kills the helper instead of showing the prompt.

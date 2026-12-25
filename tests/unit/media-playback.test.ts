@@ -19,7 +19,7 @@ import {
   hasDatalessFlag,
   isDatalessFile,
   videoContentType,
-} from "../../src/shared/lib/media-playback";
+} from "../../src/engine/media/media-playback";
 import { ContentLibrary, BoardMedia } from "../../src/features/content-library";
 import { EditorService } from "../../src/features/reel-editing";
 

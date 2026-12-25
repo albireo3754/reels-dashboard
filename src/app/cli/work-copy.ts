@@ -12,7 +12,7 @@ import { CliError, exitCodes } from "./outcome";
 import { storeFailure, type PrepareMediaScope } from "./prepare-media";
 import { profileRoot } from "./status";
 import { parseOptions, wantsHelp, type CliIO } from "./tool-command";
-import { supported, workFile } from "./work-copy-media";
+import { supported, workFile } from "../../engine/media/work-copy-media";
 
 export const workCopyOptions = {
   "project-id": { type: "string" },

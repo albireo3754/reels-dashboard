@@ -18,7 +18,7 @@ import {
   openCutPackageSchema,
   openCutRecipeSchema,
   travelCaptionTemplate,
-} from "../../src/features/opencut-template";
+} from "../../src/engine/opencut";
 import {
   prepareOpenCutPackage,
   openCutApplyScript,

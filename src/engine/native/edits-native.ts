@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import type { EditsNativeOperation, EditsNativePort } from "../domain/publishing/edits";
+import type { EditsNativeOperation, EditsNativePort } from "../../domain/publishing/edits";
 
 /** Owned only by Electron main. CLI and MCP never import or spawn this client. */
 export class EditsNativeClient implements EditsNativePort {

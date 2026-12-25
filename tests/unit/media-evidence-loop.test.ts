@@ -5,7 +5,7 @@ import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { assembleEvidence, connectEvidence, mergeEvidence, runEvidenceChecks, runEvidenceLoop, type EvidenceDocument } from "../../src/desktop/media-evidence-loop";
-import type { ImageAnalyzer } from "../../src/desktop/analysis-provider";
+import type { ImageAnalyzer } from "../../src/engine/llm/analysis-provider";
 import { readBlogProjects } from "../../src/desktop/blog-projects";
 import { markupFixture } from "../fixtures/markup-editor";
 import { writeBlogCards } from "../fixtures/blog-cards";
