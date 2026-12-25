@@ -48,6 +48,7 @@ import { NativeClient } from "../engine/native/photosindex";
 import { PhotosCatalogStore } from "../backend/photos/photos-catalog";
 import { LocalStore } from "../backend/storage/local-store";
 import type { Arguments, CommandMethod, GroupDetail, Status } from "../domain/photos/native-protocol";
+import { events, type EventName } from "../middleware/ipc/channels";
 import { createDemoBridge } from "../middleware/ipc/demo/demo";
 import { ActiveOperations } from "./lifecycle/shutdown";
 import type { RuntimePaths } from "./runtime-paths";
@@ -62,7 +63,7 @@ export interface ServiceHost {
   photosDemo: boolean;
   backgroundQA: boolean;
   /** Sends an event to the dashboard window, if there is one. */
-  emit(name: string, value: unknown): void;
+  emit(name: EventName, value: unknown): void;
   openForm(formId: string): Promise<unknown>;
   /** The chosen path, or null when the dialog was cancelled. */
   chooseFile(options: OpenDialogOptions): Promise<string | null>;
@@ -121,7 +122,7 @@ export async function createServices(root: string, host: ServiceHost) {
   const requestWorkflow = (action: WorkflowAction, input?: unknown) =>
     workflowHost.request(() => workflowRequest(action, input));
   const workbench = developmentMode
-    ? new Workbench(root, (event) => emit("workbench:event", event))
+    ? new Workbench(root, (event) => emit(events.workbenchEvent, event))
     : undefined;
   let workbenchError: unknown;
   if (workbench) {
@@ -132,7 +133,7 @@ export async function createServices(root: string, host: ServiceHost) {
     }
   }
   const contentLibrary = new ContentLibrary(store, (value) =>
-    emit("dashboard:changed", value),
+    emit(events.dashboardChanged, value),
     async () => [
       ...(await editorService.list()).map(p => ({ kind: "video" as const, id: p.id, title: p.name })),
       ...(await cardNews.list()).map(p => ({ kind: "card-news" as const, id: p.id, title: p.title })),
@@ -141,7 +142,7 @@ export async function createServices(root: string, host: ServiceHost) {
   );
   const routeLibrary = new RouteLibrary(contentLibrary);
   const blogs = new BlogLibrary(store, contentLibrary);
-  const blogResults = new BlogResults(store, () => emit("blog:results-changed", null));
+  const blogResults = new BlogResults(store, () => emit(events.blogResultsChanged, null));
   const blogComments = new BlogComments(store);
   // Built-in schedules (docs/scheduler.md). A failure to open its database never stops the app.
   let scheduler: Scheduler | undefined;
@@ -176,11 +177,11 @@ export async function createServices(root: string, host: ServiceHost) {
   const analysis = new MediaAnalysis(store, contentLibrary, paths.editorRuntime, logs);
   const coverPreferences = new CoverPreferencesStore(root);
   const planning = new PlanningStore(root);
-  const instagramInsights = new InstagramInsightsStore(root, undefined, () => emit("instagram:changed", null));
+  const instagramInsights = new InstagramInsightsStore(root, undefined, () => emit(events.instagramChanged, null));
   watchFiles(root, { persistent: false }, (_event, file) => {
     if (String(file) === "instagram-history.json") instagramInsights.clearError();
     if (["instagram-history.json", "instagram-connection.json", "instagram-collection.lock"].includes(String(file)))
-      emit("instagram:changed", null);
+      emit(events.instagramChanged, null);
   });
   const youtubeMetrics = new YoutubeMetricsStore(root);
   // Test fixtures never read the real credential or channel.
@@ -250,7 +251,7 @@ export async function createServices(root: string, host: ServiceHost) {
   });
   const editorService = new EditorService({
     logs,
-    dashboardChanged: (value) => emit("dashboard:changed", value),
+    dashboardChanged: (value) => emit(events.dashboardChanged, value),
     root,
     store,
     runtime: paths.editorRuntime,
@@ -292,7 +293,7 @@ export async function createServices(root: string, host: ServiceHost) {
           })) as MaterializedMedia),
     groupAssets: photosGroupAssets,
     reveal: host.reveal,
-    changed: (project) => emit("agent:project-changed", project),
+    changed: (project) => emit(events.projectChanged, project),
     catalogEdits: (links) => {
       void photosCatalog.linkEdits(links).catch((error) =>
         console.warn(
@@ -301,7 +302,7 @@ export async function createServices(root: string, host: ServiceHost) {
         ),
       );
     },
-    renderStarted: (job) => emit("agent:render-started", job),
+    renderStarted: (job) => emit(events.renderStarted, job),
   });
   // Daily Photos sync (docs/photos-sync.md): one day at a time, apart from the current date index.
   const photosSync = new PhotosSync({
@@ -309,7 +310,7 @@ export async function createServices(root: string, host: ServiceHost) {
     editor: editorService,
     excluded: () => photosCatalog.excludedAssetIds(),
     dashboard: () => store.load(),
-    changed: () => emit("photos-sync:changed", null),
+    changed: () => emit(events.photosSyncChanged, null),
     photos: photosDemo
       ? {
           permission: photosPermission,
@@ -407,7 +408,7 @@ export async function createServices(root: string, host: ServiceHost) {
         throw new Error("카드 이미지는 1080×1920이어야 해요.");
     },
     reveal: host.reveal,
-    changed: (value) => emit("dashboard:changed", value),
+    changed: (value) => emit(events.dashboardChanged, value),
   });
   const meeting = new MeetingNotes(creditGuard);
   const autopilot = new AutopilotStore(root);

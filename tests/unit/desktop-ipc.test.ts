@@ -3,13 +3,19 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
+import { runInThisContext } from "node:vm";
+import { build } from "esbuild";
 import { startDemoMain } from "../fixtures/desktop-main";
+import { channels, events, ipcName } from "../../src/middleware/ipc/channels";
+import { DEVELOPMENT_MODE_ARGUMENT } from "../../src/domain/workbench/development-mode";
 
 let main: Awaited<ReturnType<typeof startDemoMain>>;
 before(async () => { main = await startDemoMain(); });
 after(() => main.stop());
 
 const assets = Array.from({ length: 15 }, (_, i) => `demo-asset-${i + 1}`);
+const names = (groups: Partial<typeof channels>) =>
+  Object.values(groups).flatMap((group) => Object.values(group).map(ipcName)).sort();
 /** Indexes the day again and stores a decision that includes every photo of it. */
 async function decide() {
   const { indexRunID } = await main.invoke("request", "sync", { date: "2026-08-13" });
@@ -26,11 +32,32 @@ test("only the main frame of the dashboard window may call a channel", async () 
   assert.deepEqual((await main.invoke("loadDashboard")).projects, []);
 });
 
-test("demo mode registers no channel of a real account or app", () => {
-  const groups = new Set(main.channels().map((name) => name.split(":").slice(1, -1).join(":")));
-  for (const name of ["muse", "editsFinalShare", "episodeTranscription", "callShorts", "meetingNotes", "workbench"])
-    assert.ok(!groups.has(name), name);
-  assert.equal(main.channels().length, 101);
+test("demo mode answers every channel but those of a real account or app", () => {
+  const { muse, editsFinalShare, episodeTranscription, callShorts, meetingNotes, workbench, ...answered } = channels;
+  assert.deepEqual(main.channels(), names(answered));
+});
+
+test("the preload uses every name of the table and no other", async () => {
+  const { outputFiles } = await build({
+    entryPoints: ["src/desktop/preload.ts"], bundle: true, write: false, platform: "node", format: "cjs",
+    external: ["electron"], define: { "process.platform": '"darwin"' },
+  });
+  const invoked = new Set<string>(), subscribed = new Set<string>();
+  const ipcRenderer = {
+    invoke: async (name: string) => { invoked.add(name); return {}; },
+    on: (name: string) => { subscribed.add(name); },
+    removeListener() {},
+  };
+  const callAll = (value: object): void => {
+    for (const member of Object.values(value))
+      if (typeof member === "function") void member(() => {}, () => {});
+      else if (member && typeof member === "object") callAll(member);
+  };
+  const contextBridge = { exposeInMainWorld: (_name: string, bridge: object) => callAll(bridge) };
+  const load = runInThisContext(`(function (require, process) {${outputFiles[0]!.text}\n})`);
+  load(() => ({ contextBridge, ipcRenderer }), { argv: [DEVELOPMENT_MODE_ARGUMENT] });
+  assert.deepEqual([...invoked].sort(), names(channels));
+  assert.deepEqual([...subscribed].sort(), Object.values(events).sort());
 });
 
 test("indexing Photos fills the saved list, and the channels read it back", async () => {

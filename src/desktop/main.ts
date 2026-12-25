@@ -55,8 +55,10 @@ import {
 } from "../domain/photos/photos-catalog";
 import { resolveGrantedFile, safeDocumentName } from "../backend/storage/local-store";
 import { toSnapshot } from "../domain/content/data";
+import type { EditorBridge } from "../domain/editing/editor";
 import type { Arguments, CommandMethod, Groups, GroupDetail, Inspection } from "../domain/photos/native-protocol";
-import { createHandle } from "./ipc/register";
+import { channels, events, type EventName } from "../middleware/ipc/channels";
+import { createHandle, handleMethods } from "./ipc/register";
 import { runtimePaths } from "./runtime-paths";
 import { createServices } from "./services";
 if (process.env.REELS_USER_DATA)
@@ -143,7 +145,7 @@ async function awaitReady() {
     home: os.homedir(),
     exportRoot: process.env.PHOTOSINDEX_EXPORT_ROOT,
   });
-  const emit = (name: string, value: unknown) => {
+  const emit = (name: EventName, value: unknown) => {
     if (window && !window.isDestroyed()) window.webContents.send(name, value);
   };
   const inputForms = new InputFormWindows(backgroundQA);
@@ -212,7 +214,7 @@ async function awaitReady() {
     viewerAssets: paths.restoreViewer,
     register: (directory) => blogResults.register(directory),
     preview: (id) => blogResults.preview(id),
-    progress: (event) => emit("blog:extract-progress", event),
+    progress: (event) => emit(events.blogExtractProgress, event),
   });
   // Shared by the Blog tab and MCP; counted as an active operation so quitting waits for it.
   const extractBlog = (input: unknown) => activity.run(() => blogExtractor.extract(input));
@@ -449,26 +451,26 @@ async function awaitReady() {
     );
   });
   const handle = createHandle(() => window);
-  handle("apiCredits:list", () => creditGuard.credits());
-  handle("apiCredits:record", (input: unknown) => creditGuard.recordObservation(apiCreditObservationInput.parse(input)));
+  handle(channels.apiCredits.list, () => creditGuard.credits());
+  handle(channels.apiCredits.record, (input: unknown) => creditGuard.recordObservation(apiCreditObservationInput.parse(input)));
   let runEpisodeTranscriptionForAgent:
     | import("../domain/transcription/transcription").TranscriptionPort["transcribeEpisode"]
     | undefined;
   let instagramPublisher: ((input: import("../domain/publishing/instagram-publish").InstagramPublishInput) => Promise<unknown>) | undefined;
   if (!fixture && process.platform === "darwin") {
     const muse = new MuseChat(backgroundQA ? path.join(root, "muse-qa") : undefined);
-    handle("muse:paired", () => muse.paired());
-    handle("muse:send", async (message: unknown, id: unknown) => {
+    handle(channels.muse.paired, () => muse.paired());
+    handle(channels.muse.send, async (message: unknown, id: unknown) => {
       if (typeof id !== "string" || id.length !== 36) return { status: "invalid" };
       let reply = "";
       const status = await muse.send(message, text => {
         reply = text;
-        emit("muse:reply", { id, text });
+        emit(events.museReply, { id, text });
       });
       // A fast invoke can resolve before the last streaming event is dispatched.
       return { status, reply };
     });
-    handle("muse:stop", () => muse.stop());
+    handle(channels.muse.stop, () => muse.stop());
     app.on("before-quit", () => muse.stop());
 
     let transcribingEpisode = false;
@@ -543,7 +545,7 @@ async function awaitReady() {
           }
           return current;
         });
-        emit("dashboard:changed", dashboard);
+        emit(events.dashboardChanged, dashboard);
         return {
           projectId: options.id,
           sourcePath: source,
@@ -568,7 +570,7 @@ async function awaitReady() {
       if (!outcome) throw new Error("회차 전사가 취소됐어요.");
       return outcome;
     };
-    handle("episodeTranscription:run", async (id: string, linkedSource?: string) => {
+    handle(channels.episodeTranscription.run, async (id: string, linkedSource?: string) => {
       const outcome = await executeEpisodeTranscription({ id, linkedSource, interactive: true });
       if (!outcome) return null;
       return {
@@ -582,16 +584,16 @@ async function awaitReady() {
     const notesRoot = path.join(os.homedir(), "Library/Group Containers/group.com.apple.notes");
     const notesOutput = path.join(root, "call-shorts-notes");
     let runningNotes = false;
-    handle("callShorts:previewNotes", async (prefix: unknown) =>
+    handle(channels.callShorts.previewNotes, async (prefix: unknown) =>
       (await recentNotesRecordings(notesRoot, callNotesPrefixSchema.parse(prefix)))
         .map(({ id, createdAt, available }) => ({ id, createdAt, available })));
-    handle("callShorts:transcribeNotes", async (selection: unknown) => {
+    handle(channels.callShorts.transcribeNotes, async (selection: unknown) => {
       if (runningNotes) throw new Error("다른 녹음을 전사 중이에요.");
       runningNotes = true;
       try { return await withImportedCallNotes(notesRoot, notesOutput, selection, transcribeLocalCallRecordings); }
       finally { runningNotes = false; }
     });
-    handle("callShorts:revealNotesOutput", async () => {
+    handle(channels.callShorts.revealNotesOutput, async () => {
       const expected = path.join(await realpath(root), "call-shorts-notes");
       const found = await realpath(notesOutput).catch(() => "");
       if (found !== expected || await shell.openPath(found))
@@ -615,7 +617,7 @@ async function awaitReady() {
       if (typeof value !== "string" || !value || value.length > 256) throw new Error("Invalid Edits Share argument");
       return value;
     };
-    handle("editsFinalShare:connectionStatus", () => shutdown.track(async (): Promise<import("../domain/publishing/edits-final-share").EditsConnectionStatus> => {
+    handle(channels.editsFinalShare.connectionStatus, () => shutdown.track(async (): Promise<import("../domain/publishing/edits-final-share").EditsConnectionStatus> => {
       try {
         const status = await editsNative.invoke("status", {});
         if (!status || [status.trusted, status.screenCaptureAllowed, status.installed, status.running]
@@ -628,22 +630,22 @@ async function awaitReady() {
         return { state: "unavailable" };
       }
     }));
-    handle("editsFinalShare:openPermissionSettings", (pane: unknown) => {
+    handle(channels.editsFinalShare.openPermissionSettings, (pane: unknown) => {
       const anchor = pane === "accessibility" ? "Privacy_Accessibility"
         : pane === "screen-recording" ? "Privacy_ScreenCapture" : null;
       if (!anchor) throw new Error("Invalid Edits permission pane");
       if (session.blocked) throw new Error("Unlock the Mac before opening System Settings");
       return shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${anchor}`);
     });
-    handle("editsFinalShare:preview", (id: unknown) =>
+    handle(channels.editsFinalShare.preview, (id: unknown) =>
       shutdown.track(() => share.preview(textArgument(id))));
-    handle("editsFinalShare:applyCaption", (id: unknown, token: unknown, caption: unknown) =>
+    handle(channels.editsFinalShare.applyCaption, (id: unknown, token: unknown, caption: unknown) =>
       shutdown.track(() => share.applyCaption(textArgument(id), textArgument(token), caption)));
-    handle("editsFinalShare:confirm", (id: unknown, token: unknown) =>
+    handle(channels.editsFinalShare.confirm, (id: unknown, token: unknown) =>
       shutdown.track(() => share.confirm(textArgument(id), textArgument(token))));
-    handle("editsFinalShare:recheck", (id: unknown) =>
+    handle(channels.editsFinalShare.recheck, (id: unknown) =>
       shutdown.track(() => share.recheck(textArgument(id))));
-    handle("editsFinalShare:cancel", (token: unknown) => share.cancel(textArgument(token)));
+    handle(channels.editsFinalShare.cancel, (token: unknown) => share.cancel(textArgument(token)));
     app.once("will-quit", () => session.invalidate());
   }
   if (!fixture) {
@@ -654,8 +656,8 @@ async function awaitReady() {
       !backgroundQA && process.env.REELS_NOTES_AUTOMATION_DISABLED !== "1" && process.platform === "darwin",
     );
     app.once("will-quit", shorts.stop);
-    handle("callShorts:status", shorts.status);
-    handle("meetingNotes:transcribe", async (raw: unknown) => {
+    handle(channels.callShorts.status, shorts.status);
+    handle(channels.meetingNotes.transcribe, async (raw: unknown) => {
       const context = meetingContext.parse(raw);
       const host = liveWindow(window);
       if (!host) return null;
@@ -667,17 +669,17 @@ async function awaitReady() {
       if (result.canceled || !result.filePaths[0]) return null;
       return meeting.transcribe(result.filePaths[0], context);
     });
-    handle("meetingNotes:summarize", (input: unknown) => meeting.summarize(input));
+    handle(channels.meetingNotes.summarize, (input: unknown) => meeting.summarize(input));
   }
-  handle("executionLogs:list", () => logs.list());
-  handle("workflow:request", (action, input) => requestWorkflow(workflowAction.parse(action), input));
-  handle("workflow:hostStatus", () => workflowHost.status());
-  handle("blog:canonicalProjects", () => canonicalEditor.projects());
-  handle("blog:canonicalIssues", () => canonicalEditor.issues());
-  handle("blog:openCanonical", (projectId) =>
+  handle(channels.executionLogs.list, () => logs.list());
+  handle(channels.workflow.request, (action, input) => requestWorkflow(workflowAction.parse(action), input));
+  handle(channels.workflow.hostStatus, () => workflowHost.status());
+  handle(channels.blog.canonicalProjects, () => canonicalEditor.projects());
+  handle(channels.blog.canonicalIssues, () => canonicalEditor.issues());
+  handle(channels.blog.openCanonical, (projectId) =>
     canonicalEditor.open(String(projectId), liveWindow(window)?.webContents),
   );
-  handle("blog:closeCanonical", (projectId) => {
+  handle(channels.blog.closeCanonical, (projectId) => {
     const host = liveWindow(window);
     if (!host) return { close: true, unsaved: false };
     return canonicalEditor
@@ -688,80 +690,47 @@ async function awaitReady() {
         return result;
       });
   });
-  handle("blog:readDocument", (projectId, file) => blogs.readDocument(projectId, file));
-  handle("blog:results", () => blogResults.list());
-  handle("blog:readResult", (id) => blogResults.read(id));
-  handle("blog:previewResult", (id) => blogResults.preview(id));
-  handle("blog:addResult", async () => {
+  handle(channels.blog.readDocument, (projectId, file) => blogs.readDocument(projectId, file));
+  handle(channels.blog.results, () => blogResults.list());
+  handle(channels.blog.readResult, (id) => blogResults.read(id));
+  handle(channels.blog.previewResult, (id) => blogResults.preview(id));
+  handle(channels.blog.addResult, async () => {
     const result = await dialog.showOpenDialog(window, {title:"블로그 분석 결과 폴더 연결", properties:["openDirectory"]});
     return result.canceled ? null : blogResults.register(result.filePaths[0]);
   });
-  handle("blog:extract", (input) => extractBlog(input));
-  handle("blog:removeResult", (id) => blogResults.remove(id));
-  handle("blog:extractDirectory", () => blogExtractor.defaultParent());
-  handle("blog:chooseExtractDirectory", async () => {
+  handle(channels.blog.extract, (input) => extractBlog(input));
+  handle(channels.blog.removeResult, (id) => blogResults.remove(id));
+  handle(channels.blog.extractDirectory, () => blogExtractor.defaultParent());
+  handle(channels.blog.chooseExtractDirectory, async () => {
     const result = await dialog.showOpenDialog(window, { title: "블로그 추출 결과 저장 위치", properties: ["openDirectory", "createDirectory"] });
     return result.canceled ? null : blogExtractor.setDefaultParent(result.filePaths[0]);
   });
-  handle("blog:load", (projectId) => blogs.load(projectId));
-  handle("blog:save", (draft) => blogs.save(draft));
-  handle("analysis:mosaicSample", (projectId, sampleId) => analysis.mosaicSample(projectId, sampleId));
-  handle("analysis:mosaicExport", async (input) => {
+  handle(channels.blog.load, (projectId) => blogs.load(projectId));
+  handle(channels.blog.save, (draft) => blogs.save(draft));
+  const { mosaicSample, mosaicExport, ...analysisMethods } = channels.analysis;
+  handleMethods(handle, analysisMethods, analysis);
+  handle(mosaicSample, (projectId, sampleId) => analysis.mosaicSample(projectId, sampleId));
+  handle(mosaicExport, async (input) => {
     const result = await dialog.showSaveDialog(window, { defaultPath: "mosaic.png", filters: [{ name: "PNG 이미지", extensions: ["png"] }] });
     if (result.canceled || !result.filePath) return null;
     return analysis.mosaicExport(input, result.filePath);
   });
-  for (const method of ["providers", "start", "search", "correct"] as const) {
-    handle(`analysis:${method}`, (...args: unknown[]) =>
-      (analysis[method] as (...values: unknown[]) => unknown).apply(
-        analysis,
-        args,
-      ),
-    );
-  }
-  for (const method of [
-    "list",
-    "load",
-    "save",
-    "chooseAsset",
-    "preview",
-    "export",
-    "job",
-    "cancel",
-    "reveal",
-  ] as const) {
-    handle(`cardNews:${method}`, (...args: unknown[]) =>
-      (cardNews[method] as (...values: unknown[]) => unknown).apply(
-        cardNews,
-        args,
-      ),
-    );
-  }
+  handleMethods(handle, channels.cardNews, cardNews);
   if (workbench) {
-    for (const method of [
-      "state",
-      "start",
-      "snapshot",
-      "write",
-      "resize",
-      "stop",
-      "remove",
-      "close",
-      "setTerminalBackend",
-      "reattach",
-    ] as const) {
-      handle(`workbench:${method}`, (...args: unknown[]) => {
-        if (workbenchError)
-          throw new Error(
-            "개발 작업공간 설정을 읽지 못했어요. 소스 폴더를 다시 연결해주세요.",
-          );
-        return (workbench[method] as (...values: unknown[]) => unknown).apply(
-          workbench,
-          args,
-        );
-      });
-    }
-    handle("workbench:chooseWorkspace", async () => {
+    const { chooseWorkspace, openPreview, hideWindow, ...sessionMethods } = channels.workbench;
+    handleMethods(
+      (channel, fn) =>
+        handle(channel, (...args) => {
+          if (workbenchError)
+            throw new Error(
+              "개발 작업공간 설정을 읽지 못했어요. 소스 폴더를 다시 연결해주세요.",
+            );
+          return fn(...args);
+        }),
+      sessionMethods,
+      workbench,
+    );
+    handle(chooseWorkspace, async () => {
       const result = await dialog.showOpenDialog(window, {
         title: "Reels Dashboard 소스 폴더",
         properties: ["openDirectory"],
@@ -771,29 +740,10 @@ async function awaitReady() {
       workbenchError = undefined;
       return state;
     });
-    handle("workbench:openPreview", () => shell.openExternal(PREVIEW_URL));
-    handle("workbench:hideWindow", () => window.hide());
+    handle(openPreview, () => shell.openExternal(PREVIEW_URL));
+    handle(hideWindow, () => window.hide());
   }
-  for (const method of [
-    "runtime",
-    "chooseVideo",
-    "chooseCoverSource",
-    "setCoverSource",
-    "fromPhotos",
-    "list",
-    "load",
-    "save",
-    "preview",
-    "export",
-    "job",
-    "cancel",
-    "reveal",
-    "playbackCopy",
-  ] as const) {
-    handle(`editor:${method}`, (...args: unknown[]) =>
-      (editor[method] as (...values: unknown[]) => unknown).apply(editor, args),
-    );
-  }
+  handleMethods(handle, channels.editor, editor as Required<EditorBridge>);
   const requestPhotos = async (method: unknown, args: unknown = {}) => {
     validateRequest(method, args);
     const input = { ...(args as Arguments) };
@@ -869,46 +819,46 @@ async function awaitReady() {
     queue = result.catch(() => {});
     return result;
   };
-  handle("request", requestPhotos);
+  handle(channels.photos.request, requestPhotos);
   const terminalSetting = async () =>
     resolveTerminalSetting(process.env, await terminalSettings.get(), developmentMode);
-  handle("terminal-setting:get", terminalSetting);
-  handle("terminal-setting:set", async (enabled: unknown) => {
+  handle(channels.terminalSetting.get, terminalSetting);
+  handle(channels.terminalSetting.set, async (enabled: unknown) => {
     await terminalSettings.set(enabled);
     return terminalSetting();
   });
-  handle("terminal-setting:relaunch", () => {
+  handle(channels.terminalSetting.relaunch, () => {
     if (workBusy() || workflowHost.runningJobs() > 0 || schedulerRuns() > 0)
       throw new Error("진행 중인 작업이 끝난 뒤 다시 시작해주세요.");
     app.relaunch();
     app.quit();
   });
-  handle("photosSync:get", (input: unknown) => photosSync.view(input));
-  handle("photosCatalog:overview", () => photosCatalog.overview());
-  handle("photosCatalog:day", (value: unknown) => {
+  handle(channels.photosSync.get, (input: unknown) => photosSync.view(input));
+  handle(channels.photosCatalog.overview, () => photosCatalog.overview());
+  handle(channels.photosCatalog.day, (value: unknown) => {
     const input = photosCatalogDayInput.parse(value);
     return photosCatalog.day(input.localDate, {
       includeAssets: input.includeAssets ?? false,
     });
   });
-  handle("photosCatalog:select", (value: unknown) =>
+  handle(channels.photosCatalog.select, (value: unknown) =>
     photosCatalog.select(photosCatalogSelectInput.parse(value)),
   );
-  handle("photosCatalog:verify", (value: unknown) =>
+  handle(channels.photosCatalog.verify, (value: unknown) =>
     verifyPhotosCatalogDay(photosCatalogVerifyInput.parse(value).localDate),
   );
-  handle("cover-preferences:get", () => coverPreferences.get());
-  handle("planning:get", () => planning.get());
-  handle("planning:update", (input: unknown) => planning.update(input));
+  handle(channels.coverPreferences.get, () => coverPreferences.get());
+  handle(channels.planning.get, () => planning.get());
+  handle(channels.planning.update, (input: unknown) => planning.update(input));
   // Read-only: the same queue the CLI computes. Starting or changing anything stays in `reels autopilot`.
-  handle("autopilot:get", async () => {
+  handle(channels.autopilot.get, async () => {
     const [snapshot, dashboard, config, state] = await Promise.all([planning.get(), store.load(), autopilot.readConfig(), autopilot.readState()]);
     return computeAutopilotView({ planning: snapshot, projects: dashboard.projects, state, config, now: new Date(), probe: { isAlive: processAlive, startedAt: processStartTime } });
   });
-  handle("youtube:get", (input: unknown) => youtube.get(input));
-  handle("youtube:refresh", () => youtube.refresh());
-  handle("youtube:watch", (watch: unknown) => youtube.setWatch(watch));
-  handle("youtube:connect", async () => {
+  handle(channels.youtube.get, (input: unknown) => youtube.get(input));
+  handle(channels.youtube.refresh, () => youtube.refresh());
+  handle(channels.youtube.watch, (watch: unknown) => youtube.setWatch(watch));
+  handle(channels.youtube.connect, async () => {
     if (fixture) return emptyYoutubeState();
     const selected = await dialog.showOpenDialog({
       title: "YouTube 조회용 인증 파일 선택 (authorized user JSON)",
@@ -917,10 +867,10 @@ async function awaitReady() {
     if (selected.canceled || !selected.filePaths[0]) return null;
     return youtubeMetrics.connect(selected.filePaths[0]);
   });
-  handle("instagram:get", (input: unknown) => fixture ? demo.instagramInsights!.get() : instagramInsights.get(input ?? {}));
-  handle("instagram:topics", (input: unknown) => fixture ? demo.instagramInsights!.setTopics(input as Record<string,string>) : instagramInsights.setTopics(input));
-  handle("instagram:refresh", refreshInstagramInsights);
-  handle("instagram:connect", async (value: unknown) => {
+  handle(channels.instagram.get, (input: unknown) => fixture ? demo.instagramInsights!.get() : instagramInsights.get(input ?? {}));
+  handle(channels.instagram.topics, (input: unknown) => fixture ? demo.instagramInsights!.setTopics(input as Record<string,string>) : instagramInsights.setTopics(input));
+  handle(channels.instagram.refresh, refreshInstagramInsights);
+  handle(channels.instagram.connect, async (value: unknown) => {
     const input = instagramConnectionInput.parse(value);
     if (fixture) return demo.instagramInsights!.connect(input);
     const selected = await dialog.showOpenDialog(window, {
@@ -932,22 +882,22 @@ async function awaitReady() {
     const file = selected.filePaths[0];
     return activity.run(() => instagramInsights.connect(input, file));
   });
-  handle("cover-preferences:set", (input: unknown) => coverPreferences.set(input));
-  handle("clip-upload:create", createClipBundle);
-  handle("icloud:status", (value: unknown) => icloudDelivery.status(icloudStatusInput.parse(value).paths));
-  handle("icloud:list", () => icloudDelivery.list());
-  handle("icloud:configure", (input: unknown) => {
+  handle(channels.coverPreferences.set, (input: unknown) => coverPreferences.set(input));
+  handle(channels.clipUpload.create, createClipBundle);
+  handle(channels.icloud.status, (value: unknown) => icloudDelivery.status(icloudStatusInput.parse(value).paths));
+  handle(channels.icloud.list, () => icloudDelivery.list());
+  handle(channels.icloud.configure, (input: unknown) => {
     agentSession.assertWritable();
     return icloudDelivery.configure(input);
   });
-  handle("icloud:start", (input: unknown) => {
+  handle(channels.icloud.start, (input: unknown) => {
     agentSession.assertWritable();
     return icloudDelivery.start(input);
   });
-  handle("icloud:get", (jobId: string) => icloudDelivery.get(jobId));
-  handle("icloud:readiness", (input: unknown) => icloudDelivery.readiness(input));
-  handle("agent:context", (context) => agentSession.update(context));
-  handle("saveDocument", async (name: string, data: unknown) => {
+  handle(channels.icloud.get, (jobId: string) => icloudDelivery.get(jobId));
+  handle(channels.icloud.readiness, (input: unknown) => icloudDelivery.readiness(input));
+  handle(channels.agent.context, (context) => agentSession.update(context));
+  handle(channels.photos.saveDocument, async (name: string, data: unknown) => {
     safeDocumentName(name);
     const file = await store.document(name, data);
     grants.add(file);
@@ -959,7 +909,7 @@ async function awaitReady() {
     }
     return file;
   });
-  handle("openDocument", async () => {
+  handle(channels.photos.openDocument, async () => {
     const result = await dialog.showOpenDialog(window, {
       properties: ["openFile"],
       filters: [{ name: "JSON", extensions: ["json"] }],
@@ -977,7 +927,7 @@ async function awaitReady() {
       );
     return { path: file, data };
   });
-  handle("chooseDestination", async () => {
+  handle(channels.photos.chooseDestination, async () => {
     if (fixture) {
       const destination = await demo.chooseDestination();
       if (destination) destinations.add(destination);
@@ -992,7 +942,7 @@ async function awaitReady() {
     destinations.add(destination);
     return destination;
   });
-  handle("imageURL", async (file: string) => {
+  handle(channels.photos.imageURL, async (file: string) => {
     if (fixture) {
       if (!file.startsWith("/demo/"))
         throw new Error("Image access was not granted");
@@ -1003,53 +953,53 @@ async function awaitReady() {
     if (image.length > 20 * 1024 * 1024) throw new Error("Image too large");
     return `data:image/jpeg;base64,${image.toString("base64")}`;
   });
-  handle("loadDashboard", () => store.load());
-  handle("projects:listEdits", () => contentLibrary.listEdits());
-  handle("projects:progress", () => {
+  handle(channels.dashboard.load, () => store.load());
+  handle(channels.projects.listEdits, () => contentLibrary.listEdits());
+  handle(channels.projects.progress, () => {
     const unified = store.unified();
     return unified ? progressSnapshot(unified.runs()) : null;
   });
-  handle("projects:merge", (input) => {
+  handle(channels.projects.merge, (input) => {
     agentSession.assertWritable();
     if (editorService.busy || cardNews.busy) throw new Error("편집·내보내기가 끝난 뒤 합쳐주세요.");
     return contentLibrary.merge(input);
   });
-  handle("projects:linkEdit", (input) => {
+  handle(channels.projects.linkEdit, (input) => {
     agentSession.assertWritable();
     if (editorService.busy || cardNews.busy) throw new Error("편집·내보내기가 끝난 뒤 연결해주세요.");
     return contentLibrary.linkEdit(input);
   });
-  handle("mobileBriefing:status", () => readMobileBriefingStatus(root));
-  handle("mobileBriefing:open", async () => {
+  handle(channels.mobileBriefing.status, () => readMobileBriefingStatus(root));
+  handle(channels.mobileBriefing.open, async () => {
     const status = await readMobileBriefingStatus(root);
     if (!status.siteUrl)
       throw new Error("브리핑 사이트 연결 정보를 확인해주세요.");
     await shell.openExternal(status.siteUrl);
   });
-  handle("saveDashboard", async (value: unknown, revision: unknown) => {
+  handle(channels.dashboard.save, async (value: unknown, revision: unknown) => {
     if (typeof revision !== "string")
       throw new Error("현재 현황을 다시 조회해주세요.");
     await store.save(value, revision);
-    emit("dashboard:changed", await store.load());
+    emit(events.dashboardChanged, await store.load());
   });
-  handle("routeMap:load", (id: string) => fixture ? demo.routeMap!.load(id) : routeLibrary.load(id));
-  handle("contentMedia:list", (id: string, folder?: string, offset?: number) =>
+  handle(channels.routeMap.load, (id: string) => fixture ? demo.routeMap!.load(id) : routeLibrary.load(id));
+  handle(channels.contentMedia.list, (id: string, folder?: string, offset?: number) =>
     fixture
       ? demo.contentMedia!.list(id, folder, offset)
       : contentLibrary.mediaPage(id, folder, offset),
   );
-  handle("contentMedia:thumbnail", (id: string, file: string) =>
+  handle(channels.contentMedia.thumbnail, (id: string, file: string) =>
     fixture
       ? demo.contentMedia!.thumbnail(id, file)
       : boardMedia.thumbnail(id, file),
   );
-  handle("contentMedia:text", async (id: string, file: string) => {
+  handle(channels.contentMedia.text, async (id: string, file: string) => {
     if (fixture) return demo.contentMedia!.text(id, file);
     const doc = await contentLibrary.documentText(id, file);
     const blogStyles = await documentBlogStyles(file, doc.text);
     return blogStyles === undefined ? doc : { ...doc, blogStyles };
   });
-  handle("contentMedia:open", (id: string, file: string, options?: unknown) => {
+  handle(channels.contentMedia.open, (id: string, file: string, options?: unknown) => {
     // Only an explicit boolean asks for a playback copy; anything else streams the original.
     const copy =
       typeof options === "object" &&
@@ -1060,7 +1010,7 @@ async function awaitReady() {
       ? demo.contentMedia!.open(id, file, { copy })
       : boardMedia.open(id, file, { copy, animated });
   });
-  handle("contentMedia:gif", async (id: string, file: string) => {
+  handle(channels.contentMedia.gif, async (id: string, file: string) => {
     if (fixture) throw new Error("UNSUPPORTED: 데모 화면에서는 GIF를 만들 수 없어요.");
     const checked = await contentLibrary.resolveMedia(id, file);
     if (!checked.info.isFile()) throw new Error("GIF_SOURCE: 영상 파일을 선택해주세요.");
@@ -1075,7 +1025,7 @@ async function awaitReady() {
     // The save panel already confirmed replacing an existing file.
     return convertGif({ sourcePath: checked.path, outputPath, overwrite: true });
   });
-  handle("contentMedia:slowmo", async (id: string, file: string, options: unknown) => {
+  handle(channels.contentMedia.slowmo, async (id: string, file: string, options: unknown) => {
     if (fixture) throw new Error("UNSUPPORTED: 데모 화면에서는 슬로우 영상을 만들 수 없어요.");
     const checked = await contentLibrary.resolveMedia(id, file);
     if (!checked.info.isFile()) throw new Error("SLOWMO_SOURCE: 영상 파일을 선택해주세요.");
@@ -1097,12 +1047,12 @@ async function awaitReady() {
     });
     return slowmo.wait(job.id);
   });
-  handle("revealResource", async (id: unknown, resource: unknown) => {
+  handle(channels.dashboard.revealResource, async (id: unknown, resource: unknown) => {
     if (typeof id !== "string" || typeof resource !== "string")
       throw new Error("Invalid resource request");
     shell.showItemInFolder(await contentLibrary.resolveLinked(id, resource));
   });
-  handle("exportSnapshot", async () => {
+  handle(channels.snapshot.export, async () => {
     const snapshot = toSnapshot(await store.load());
     const result = await dialog.showSaveDialog(window, {
       defaultPath: "snapshot.json",
@@ -1114,7 +1064,7 @@ async function awaitReady() {
     });
     return result.filePath;
   });
-  handle("syncSnapshot", async (endpoint: unknown, token: unknown) =>
+  handle(channels.snapshot.sync, async (endpoint: unknown, token: unknown) =>
     syncSnapshot(await store.load(), endpoint, token),
   );
   const createWindow = () => {
@@ -1143,7 +1093,7 @@ async function awaitReady() {
     });
     if (developmentMode) {
       forwardHostShortcuts(window.webContents, (action) =>
-        emit("workbench:shortcut", action),
+        emit(events.workbenchShortcut, action),
       );
     }
     window.webContents.setWindowOpenHandler(({ url, referrer }) => {
@@ -1385,7 +1335,7 @@ async function awaitReady() {
           displaySize: image.getSize(),
         };
       },
-      open: (project) => emit("agent:project-opened", project),
+      open: (project) => emit(events.projectOpened, project),
       photos: requestPhotos,
       photosSync: { get: (input) => photosSync.view(input) },
       photosCatalog: {
