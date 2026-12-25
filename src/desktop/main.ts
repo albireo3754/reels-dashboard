@@ -37,6 +37,7 @@ import { registerPhotos } from "./ipc/photos";
 import { registerEditing } from "./ipc/editing";
 import { registerPublishing } from "./ipc/publishing";
 import { registerTranscription } from "./ipc/transcription";
+import { registerAnalysis } from "./ipc/analysis";
 import { createHandle, handleMethods, type IpcContext } from "./ipc/register";
 import { runtimePaths } from "./runtime-paths";
 import { createServices } from "./services";
@@ -327,6 +328,7 @@ async function awaitReady() {
   registerEditing(handle, ipc);
   const instagramPublisher = registerPublishing(handle, ipc);
   const runEpisodeTranscriptionForAgent = registerTranscription(handle, ipc);
+  registerAnalysis(handle, ipc);
   if (!fixture && process.platform === "darwin") {
     const muse = new MuseChat(backgroundQA ? path.join(root, "muse-qa") : undefined);
     handle(channels.muse.paired, () => muse.paired());
@@ -346,14 +348,6 @@ async function awaitReady() {
   }
   handle(channels.workflow.request, (action, input) => requestWorkflow(workflowAction.parse(action), input));
   handle(channels.workflow.hostStatus, () => workflowHost.status());
-  const { mosaicSample, mosaicExport, ...analysisMethods } = channels.analysis;
-  handleMethods(handle, analysisMethods, analysis);
-  handle(mosaicSample, (projectId, sampleId) => analysis.mosaicSample(projectId, sampleId));
-  handle(mosaicExport, async (input) => {
-    const result = await dialog.showSaveDialog(window, { defaultPath: "mosaic.png", filters: [{ name: "PNG 이미지", extensions: ["png"] }] });
-    if (result.canceled || !result.filePath) return null;
-    return analysis.mosaicExport(input, result.filePath);
-  });
   if (workbench) {
     const { chooseWorkspace, openPreview, hideWindow, ...sessionMethods } = channels.workbench;
     handleMethods(
