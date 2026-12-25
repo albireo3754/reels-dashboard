@@ -54,6 +54,7 @@ export interface NativeOptions {
   exportRoot?: string;
 }
 type InternalMethod = CommandMethod | "editor.materialize" | "media.materialize"
+  | "library.scan" | "library.materialize"
   | "icloud.download.inspect" | "icloud.download.request" | "icloud.volume.inspect";
 class NativeCommandError extends Error {
   constructor(readonly code: string, message: string) { super(message); }

@@ -109,6 +109,19 @@ const failure = (error: unknown) =>
 
 export const maxCardResources = 500;
 
+export function importEntry(asset: BundleAsset, copied: MaterializedMedia, now: Date): PhotosImportEntry {
+  if (copied.assetID !== asset.id || copied.mediaKind !== asset.mediaKind)
+    throw new Error("Photos 복사 결과가 선택한 자산과 달라요.");
+  return {
+    assetId: asset.id,
+    mediaKind: asset.mediaKind,
+    sourcePath: copied.sourcePath,
+    ...(copied.pairedVideoPath ? { pairedVideoPath: copied.pairedVideoPath } : {}),
+    name: copied.originalFilename || asset.publicFilename || path.basename(copied.sourcePath),
+    importedAt: now.toISOString(),
+  };
+}
+
 /** A previous copy is reusable while every file it names still exists. */
 async function copyExists(
   entry: PhotosImportEntry | undefined,
@@ -187,20 +200,7 @@ export async function importPhotosBundle(
         const { editId: _gone, ...kept } = previous!;
         entry = kept;
       } else {
-        const copied = await deps.materialize(asset.id);
-        if (copied.assetID !== asset.id || copied.mediaKind !== asset.mediaKind)
-          throw new Error("Photos 복사 결과가 선택한 자산과 달라요.");
-        entry = {
-          assetId: asset.id,
-          mediaKind: asset.mediaKind,
-          sourcePath: copied.sourcePath,
-          ...(copied.pairedVideoPath ? { pairedVideoPath: copied.pairedVideoPath } : {}),
-          name:
-            copied.originalFilename ||
-            asset.publicFilename ||
-            path.basename(copied.sourcePath),
-          importedAt: deps.now().toISOString(),
-        };
+        entry = importEntry(asset, await deps.materialize(asset.id), deps.now());
         // Record the copy before anything else can fail, so a rerun never copies it again.
         ledger.assets[asset.id] = entry;
         await deps.saveLedger(ledger);

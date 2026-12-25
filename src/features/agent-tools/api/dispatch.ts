@@ -133,6 +133,8 @@ export interface AgentPorts {
   photos(method: CommandMethod, args: Arguments): Promise<unknown>;
   /** Saved multi-date Photos catalog shared by the desktop UI and MCP. */
   photosCatalog?: import("../../../shared/photos-catalog").PhotosCatalogBridge;
+  /** Reports of the daily Photos sync. */
+  photosSync?: Pick<import("../../../shared/photos-sync").PhotosSyncBridge, "get">;
 }
 async function listInstagramReels(ports: AgentPorts, dashboard: Dashboard) {
   const empty = { asOf: null, mayBePartial: true, total: null, unlinked: null, items: [] };
@@ -150,7 +152,7 @@ async function listInstagramReels(ports: AgentPorts, dashboard: Dashboard) {
 
 export function createAgentDispatch(ports: AgentPorts) {
   const { editor, session } = ports;
-  const port = <K extends "youtubeMetrics" | "instagramInsights" | "planning" | "coverPreferences" | "icloud" | "downloads" | "blog" | "blogComments" | "scheduler" | "transcription" | "analysis" | "analysisSelection" | "photosCatalog">(
+  const port = <K extends "youtubeMetrics" | "instagramInsights" | "planning" | "coverPreferences" | "icloud" | "downloads" | "blog" | "blogComments" | "scheduler" | "transcription" | "analysis" | "analysisSelection" | "photosCatalog" | "photosSync">(
     name: K,
   ): NonNullable<AgentPorts[K]> => {
     const value = ports[name];
@@ -493,6 +495,8 @@ export function createAgentDispatch(ports: AgentPorts) {
         return port("photosCatalog").select(input);
       case "reels_photos_catalog_verify":
         return port("photosCatalog").verify({ localDate: input.localDate });
+      case "reels_get_photos_sync":
+        return port("photosSync").get(input);
       case "reels_import_photos_bundle":
         session.assertWritable();
         if (editor.busy) throw new Error("BUSY");

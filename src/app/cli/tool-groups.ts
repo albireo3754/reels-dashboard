@@ -79,6 +79,7 @@ export const toolGroupOf = {
   reels_photos_catalog: "photos",
   reels_photos_catalog_select: "photos",
   reels_photos_catalog_verify: "photos",
+  reels_get_photos_sync: "photos",
   reels_import_photos_video: "photos",
   reels_import_photos_bundle: "photos",
 

@@ -1,6 +1,6 @@
 # Built-in schedules
 
-The app's own schedules: list them, change one, start a manual run and read run history. A run instructs Aside once and judges the result against the app's records.
+The app's own schedules: list them, change one, start a manual run and read run history. An `aside` run instructs Aside once and judges the result against the app's records; a `photos-sync` run copies recent Photos into app storage (`reels get-photos-sync` for its report).
 
 Tools: `reels tools --group scheduler`. Needs the app.
 

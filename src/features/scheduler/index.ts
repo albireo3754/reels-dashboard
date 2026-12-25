@@ -9,6 +9,7 @@ export {
   runScheduleNowInput,
   getScheduleRunsInput,
   mergeSchedule,
+  actionLockKey,
   asideResultSchema,
   pausingBlockedCodes,
   DEFAULT_CRON,

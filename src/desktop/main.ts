@@ -33,7 +33,8 @@ import { WorkflowNotifications } from "./workflow-notifications";
 import { BlogExtractor } from "./blog-extractor";
 import { MediaAnalysis } from "./media-analysis";
 import { BlogLibrary } from "./blog-library";
-import { Scheduler, schedulerEnabled } from "./scheduler";
+import { runnersByKind, Scheduler, schedulerEnabled } from "./scheduler";
+import { PhotosSync, PhotosSyncRunner } from "./photos-sync";
 import { AsideRunner, asideEnv, resolveAsideBin } from "./scheduler-aside";
 import {
   app,
@@ -91,7 +92,7 @@ import { SLOWMO_DEFAULT_SPEED } from "../shared/slowmo";
 import { SlowmoService } from "../features/slowmo";
 import type { DriveStatus, DriveVolume } from "../shared/icloud-download";
 import { icloudStatusInput, type ICloudUploadStatus } from "../shared/icloud-delivery";
-import { EditorService, type BundleAsset, type MaterializedMedia } from "../features/reel-editing";
+import { EditorService, type BundleAsset, type MaterializedMedia, type PhotosDayScan } from "../features/reel-editing";
 import { RouteLibrary } from "./route-library";
 import { CardNewsService } from "./card-news";
 import type { EditorBridge } from "../shared/editor";
@@ -311,14 +312,22 @@ async function awaitReady() {
       const home = os.homedir();
       scheduler = new Scheduler({
         root,
-        runner: new AsideRunner({
-          root,
-          asideBin: resolveAsideBin(process.env, home),
-          skillsDir: path.join(home, ".aside/u/0/skills/user"),
-          reelsCli: path.join(home, ".local/bin/reels"),
-          env: asideEnv(process.env, home),
-          comments: blogComments,
-          logs,
+        runner: runnersByKind({
+          aside: new AsideRunner({
+            root,
+            asideBin: resolveAsideBin(process.env, home),
+            skillsDir: path.join(home, ".aside/u/0/skills/user"),
+            reelsCli: path.join(home, ".local/bin/reels"),
+            env: asideEnv(process.env, home),
+            comments: blogComments,
+            logs,
+          }),
+          // Created below; no run starts before scheduler.start().
+          "photos-sync": {
+            start: (context) => new PhotosSyncRunner(photosSync).start(context),
+            stopSession: async () => {},
+            stopOrphan: async () => {},
+          },
         }),
         notify: (notice) => {
           if (Notification.isSupported()) new Notification({ title: notice.title, body: notice.body, silent: true }).show();
@@ -628,6 +637,41 @@ async function awaitReady() {
       );
     },
     renderStarted: (job) => emit("agent:render-started", job),
+  });
+  // Daily Photos sync (docs/photos-sync.md): one day at a time, apart from the current date index.
+  const photosSync = new PhotosSync({
+    root,
+    editor: editorService,
+    excluded: () => photosCatalog.excludedAssetIds(),
+    dashboard: () => store.load(),
+    changed: () => emit("photos-sync:changed", null),
+    photos: photosDemo
+      ? {
+          permission: photosPermission,
+          // The demo library holds one visit, shown as today's.
+          scan: async (date) => {
+            const { assets } = (await demo.request("groups.show", {})) as GroupDetail;
+            const today = date === new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+            return {
+              date,
+              assets: today ? assets.map((a) => ({ id: a.id, mediaKind: a.mediaKind, capturedAt: a.capturedAt, publicFilename: a.publicFilename, isScreenshot: a.id === "demo-asset-3" })) : [],
+              groups: today ? [{ start: assets[0]?.capturedAt, end: assets.at(-1)?.capturedAt, assetIDs: assets.map((a) => a.id) }] : [],
+            };
+          },
+          materialize: ({ assetId }) => demoMedia({ assetID: assetId }),
+        }
+      : backgroundQA
+        ? null
+        : {
+            permission: photosPermission,
+            scan: async (date) => (await native.request("library.scan", { date })) as PhotosDayScan,
+            materialize: async ({ date, assetId, reserveBytes }) =>
+              (await native.request("library.materialize", {
+                date,
+                "asset-id": assetId,
+                "reserve-bytes": String(reserveBytes),
+              })) as MaterializedMedia,
+          },
   });
   const runPreview = promisify(execFile);
   const mediaRuntime = app.isPackaged
@@ -1286,6 +1330,7 @@ async function awaitReady() {
     app.relaunch();
     app.quit();
   });
+  handle("photosSync:get", (input: unknown) => photosSync.view(input));
   handle("photosCatalog:overview", () => photosCatalog.overview());
   handle("photosCatalog:day", (value: unknown) => {
     const input = photosCatalogDayInput.parse(value);
@@ -1796,6 +1841,7 @@ async function awaitReady() {
       },
       open: (project) => emit("agent:project-opened", project),
       photos: requestPhotos,
+      photosSync: { get: (input) => photosSync.view(input) },
       photosCatalog: {
         overview: () => photosCatalog.overview(),
         day: (input) => photosCatalog.day(input.localDate, { includeAssets: input.includeAssets ?? false }),

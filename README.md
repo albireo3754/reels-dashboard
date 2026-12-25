@@ -187,7 +187,7 @@ CI (`.github/workflows/verify.yml`) runs the public-source audit over history (`
 | Blog writing and publishing | [blog-workspace](docs/blog-workspace.md), [markup-editor-integration](docs/markup-editor-integration.md), [blog-markup-source](docs/blog-markup-source.md), [blog-voice-intake](docs/blog-voice-intake.md) |
 | Outreach, insights, warehouse | [blog-outreach](pipelines/blog-outreach-bun/README.md), [instagram-insights](docs/instagram-insights.md), [youtube-metrics](docs/youtube-metrics.md), [warehouse](docs/warehouse.md) |
 | Mobile briefing | [mobile-briefing](docs/mobile-briefing.md), [sites-integration](docs/sites-integration.md), [route-map-sync](docs/route-map-sync.md) |
-| Automation | [autopilot](docs/autopilot.md), [scheduler](docs/scheduler.md), [execution-logs](docs/execution-logs.md), [ai-observability](docs/ai-observability.md) |
+| Automation | [autopilot](docs/autopilot.md), [scheduler](docs/scheduler.md), [photos-sync](docs/photos-sync.md), [execution-logs](docs/execution-logs.md), [ai-observability](docs/ai-observability.md) |
 | Migration and release history | [test specification](docs/photosindex-test-spec.md), [native migration](docs/native-migration.md), [acceptance matrix](docs/acceptance-matrix.md), [release audit](docs/release-audit.md), [privacy review](docs/privacy-review.md) |
 
 ## Boundaries

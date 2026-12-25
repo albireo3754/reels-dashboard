@@ -7,16 +7,24 @@ import PhotosIndexPhotos
 public enum PhotoKitAssetMaterializerError: Error, Equatable {
     case requestTimedOut
     case outputCreationFailed
+    /// Writing the next bytes would leave less free space than the caller keeps in reserve.
+    case diskReserveReached
 }
+
+/// Called with the size of every chunk before it is written; throwing stops the copy.
+public typealias MaterializeWriteGuard = @Sendable (_ incomingBytes: Int) throws -> Void
 
 public final class PhotoKitAssetMaterializer: PhotoAssetMaterializing, PairedVideoMaterializing, @unchecked Sendable {
     private let fileWriter: any ExportWriting
     private let requestTimeout: TimeInterval
+    private let beforeWrite: MaterializeWriteGuard?
 
     public init(
         fileWriter: any ExportWriting = FileManagerExportWriter(),
-        requestTimeout: TimeInterval = 300
+        requestTimeout: TimeInterval = 300,
+        beforeWrite: MaterializeWriteGuard? = nil
     ) {
+        self.beforeWrite = beforeWrite
         self.fileWriter = fileWriter
         self.requestTimeout = max(1, requestTimeout)
     }
@@ -104,7 +112,7 @@ public final class PhotoKitAssetMaterializer: PhotoAssetMaterializing, PairedVid
             throw PhotoKitAssetMaterializerError.outputCreationFailed
         }
         let fileHandle = try FileHandle(forWritingTo: destination)
-        let state = ResourceWriteState(fileHandle: fileHandle, semaphore: semaphore)
+        let state = ResourceWriteState(fileHandle: fileHandle, semaphore: semaphore, beforeWrite: beforeWrite)
         let manager = PHAssetResourceManager.default()
         let requestID = manager.requestData(
             for: resource,
@@ -119,21 +127,25 @@ public final class PhotoKitAssetMaterializer: PhotoAssetMaterializing, PairedVid
             state.finish(error: PhotoKitAssetMaterializerError.requestTimedOut)
         }
         if let error = state.error {
+            // A failed write ends the wait early: stop the rest of the download too.
+            manager.cancelDataRequest(requestID)
             throw error
         }
     }
 }
 
-private final class ResourceWriteState: @unchecked Sendable {
+final class ResourceWriteState: @unchecked Sendable {
     private let lock = NSLock()
     private let fileHandle: FileHandle
     private let semaphore: DispatchSemaphore
     private var finished = false
     private var storedError: Error?
+    private let beforeWrite: MaterializeWriteGuard?
 
-    init(fileHandle: FileHandle, semaphore: DispatchSemaphore) {
+    init(fileHandle: FileHandle, semaphore: DispatchSemaphore, beforeWrite: MaterializeWriteGuard? = nil) {
         self.fileHandle = fileHandle
         self.semaphore = semaphore
+        self.beforeWrite = beforeWrite
     }
 
     var error: Error? {
@@ -144,12 +156,18 @@ private final class ResourceWriteState: @unchecked Sendable {
 
     func append(_ data: Data) {
         lock.lock()
-        defer { lock.unlock() }
-        guard !finished, storedError == nil else { return }
+        guard !finished, storedError == nil else {
+            lock.unlock()
+            return
+        }
         do {
+            try beforeWrite?(data.count)
             try fileHandle.write(contentsOf: data)
+            lock.unlock()
         } catch {
             storedError = error
+            lock.unlock()
+            finish(error: error)
         }
     }
 

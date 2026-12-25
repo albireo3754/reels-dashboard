@@ -101,11 +101,13 @@ export class AsideRunner implements ActionRunner {
    */
   async start(context: { schedule: Schedule; run: RunRow; onSession(id: string): void; log(message: string): void }): Promise<ActionHandle> {
     const { schedule, run } = context;
+    const { action } = schedule;
+    if (action.kind !== "aside") throw new Error("aside runner got another action");
     if (!(await access(this.options.asideBin, constants.X_OK).then(() => true, () => false)))
       throw new Error(`aside-missing: ${this.options.asideBin}`);
-    const skill = path.join(this.options.skillsDir, schedule.action.skill, "SKILL.md");
+    const skill = path.join(this.options.skillsDir, action.skill, "SKILL.md");
     if (!(await access(skill, constants.R_OK).then(() => true, () => false))) {
-      context.log(`skill-missing: ${schedule.action.skill}`);
+      context.log(`skill-missing: ${action.skill}`);
       return { done: Promise.resolve({ status: "failed", reason: "skill-missing" }), stop: async () => {} };
     }
     const dir = runDir(this.options.root, run.run_id);
@@ -117,7 +119,7 @@ export class AsideRunner implements ActionRunner {
       handoff,
       renderHandoff({
         runId: run.run_id,
-        schedule,
+        schedule: { ...schedule, action },
         trigger: run.trigger,
         scheduledAt: new Date(run.scheduled_at),
         startedAt,
@@ -128,7 +130,7 @@ export class AsideRunner implements ActionRunner {
       { mode: 0o600 },
     );
     await chmod(handoff, 0o600);
-    const args = asideExecArgs(schedule.action, asidePrompt(schedule.action.skill, handoff, run.run_id));
+    const args = asideExecArgs(action, asidePrompt(action.skill, handoff, run.run_id));
     const before = await this.sessions().catch(() => undefined);
     const spawnOptions = { detached: true, stdio: ["ignore", "pipe", "pipe"] as ["ignore", "pipe", "pipe"], env: this.options.env };
     const child: ChildProcess = this.options.logs
@@ -230,7 +232,7 @@ export class AsideRunner implements ActionRunner {
       if (child.pid && groupAlive(child.pid)) context.log("aside exited; processes of its group are still running");
       const endDay = dayIn(this.now(), schedule.trigger.timezone);
       const records = await this.recordFacts(output);
-      const maxVisit = schedule.action.params.maxVisit;
+      const maxVisit = action.params.maxVisit;
       const verdict = judgeAsideRun({
         exitCode: code,
         signal,

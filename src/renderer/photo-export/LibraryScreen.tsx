@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { localDate } from "../../shared/lib/format";
 import { PhotoFinder } from "./PhotoFinder";
+import { PhotosSyncReports } from "./PhotosSyncReports";
 import type { ReactNode } from "react";
 import type { Asset, DashboardBridge, Status } from "../../shared/contracts";
 import { Section, SectionHeader } from "../../shared/ui/primitives";
@@ -107,6 +108,7 @@ export function LibraryScreen({
             확인해주세요.
           </p>
         )}
+      <PhotosSyncReports bridge={bridge} />
       {catalog && catalog.days.length > 0 && (
         <section aria-label="저장된 촬영 날짜" className="ui-section">
           <h2>

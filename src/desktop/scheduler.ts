@@ -1,5 +1,6 @@
 import { processAlive, processStartTime } from "../shared/lib/autopilot-store";
 import {
+  actionLockKey,
   dayIn,
   deadlineFor,
   definitionHash,
@@ -26,6 +27,8 @@ export interface ActionOutcome {
   /** Account-level stop: pause the schedule until the user turns it back on. */
   pause?: string;
   counts?: { accepted: number; visited: number; commented: number; liked: number };
+  /** One line for the notification: counts only, no names or paths. */
+  summary?: string;
 }
 export interface ActionHandle {
   pid?: number;
@@ -38,6 +41,14 @@ export interface ActionRunner {
   start(context: { schedule: Schedule; run: RunRow; onSession(id: string): void; log(message: string): void }): Promise<ActionHandle>;
   stopSession(sessionId: string): Promise<void>;
   stopOrphan(pid: number, sessionId: string | null): Promise<void>;
+}
+/** One runner per action kind. Only aside runs own a session or a process to clean up. */
+export function runnersByKind(runners: Record<Schedule["action"]["kind"], ActionRunner>): ActionRunner {
+  return {
+    start: (context) => runners[context.schedule.action.kind].start(context),
+    stopSession: (id) => runners.aside.stopSession(id),
+    stopOrphan: (pid, id) => runners.aside.stopOrphan(pid, id),
+  };
 }
 export interface SchedulerNotice {
   title: string;
@@ -79,6 +90,7 @@ const FINISH_RETRY_MS = 1000;
 
 interface ActiveRun {
   scheduleId: string;
+  kind: Schedule["action"]["kind"];
   timeoutMs: number;
   startedAt: number;
   handle?: ActionHandle;
@@ -153,9 +165,9 @@ export class Scheduler {
     return this.ticking;
   }
 
-  /** Runs started by this instance that have not finished. */
+  /** Unfinished runs worth asking about before quitting. A photos sync just continues next time. */
   running() {
-    return this.active.size;
+    return [...this.active.values()].filter((run) => run.kind !== "photos-sync").length;
   }
 
   /** Test seam: resolves when every run started by this instance has finished. */
@@ -241,6 +253,7 @@ export class Scheduler {
         };
       },
       now,
+      actionLockKey(schedule.action),
     );
   }
 
@@ -256,6 +269,8 @@ export class Scheduler {
   private closeUnwanted(row: RunRow, schedule: Schedule | undefined, now: Date) {
     if (!schedule) return this.db.closePending(row.run_id, "skipped", "schedule-missing", now), true;
     if (!schedule.enabled && row.trigger !== "manual") return this.db.closePending(row.run_id, "skipped", "disabled", now), true;
+    // The file was edited by hand and the id now does something else.
+    if (row.lock_key !== actionLockKey(schedule.action)) return this.db.closePending(row.run_id, "skipped", "action-changed", now), true;
     return false;
   }
 
@@ -284,6 +299,7 @@ export class Scheduler {
   private launch(runId: string, schedule: Schedule) {
     const run: ActiveRun = {
       scheduleId: schedule.id,
+      kind: schedule.action.kind,
       timeoutMs: schedule.limits.timeoutMinutes * 60_000,
       startedAt: Date.parse(this.db.get(runId)?.started_at ?? this.now().toISOString()),
     };
@@ -322,7 +338,7 @@ export class Scheduler {
         }
       }
       if (outcome.pause) await this.pause(schedule, outcome.pause);
-      if (outcome.status !== "ok") this.notifyRun(schedule, outcome.status, outcome.reason, outcome.counts);
+      if (outcome.status !== "ok") this.notifyRun(schedule, outcome.status, outcome.reason, outcome.counts, undefined, outcome.summary);
     })().finally(() => this.active.delete(runId));
   }
 
@@ -374,11 +390,11 @@ export class Scheduler {
   }
 
   /** Name, verdict, reason code and counts only: never blog ids, post URLs or comment text. */
-  private notifyRun(schedule: Schedule | undefined, status: RunStatus, reason?: string, counts?: ActionOutcome["counts"], scheduleId?: string) {
+  private notifyRun(schedule: Schedule | undefined, status: RunStatus, reason?: string, counts?: ActionOutcome["counts"], scheduleId?: string, summary?: string) {
     const label = statusLabels[status];
     if (!label) return;
     const tally = counts ? ` · 수락 ${counts.accepted} · 방문 ${counts.visited} · 댓글 ${counts.commented} · 공감 ${counts.liked}` : "";
-    this.notify({ title: `예약 ${label}: ${schedule?.name ?? scheduleId ?? "?"}`, body: `사유: ${reason ?? "-"}${tally}` });
+    this.notify({ title: `예약 ${label}: ${schedule?.name ?? scheduleId ?? "?"}`, body: summary ?? `사유: ${reason ?? "-"}${tally}` });
   }
 
   // ---- Tool surface (reels_get_schedules, reels_set_schedule, reels_run_schedule_now, reels_get_schedule_runs)
@@ -428,7 +444,7 @@ export class Scheduler {
     if (!schedule) throw new Error("SCHEDULE_NOT_FOUND: 예약을 찾지 못했어요.");
     const now = this.now();
     // No daily count and no running check here: claim decides (already-running, the aside lock).
-    const runId = this.db.insertManual(id, now, new Date(now.getTime() + MANUAL_DEADLINE_MS));
+    const runId = this.db.insertManual(id, now, new Date(now.getTime() + MANUAL_DEADLINE_MS), actionLockKey(schedule.action));
     void this.tick();
     return {
       runId,

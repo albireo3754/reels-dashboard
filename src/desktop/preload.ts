@@ -138,6 +138,10 @@ const bridge: DashboardBridge = {
     get: id => invoke("icloud:get", id),
     readiness: input => invoke("icloud:readiness", input),
   },
+  photosSync: {
+    get: input => invoke("photosSync:get", input),
+    onChanged: callback => subscribe("photos-sync:changed", callback),
+  },
   photosCatalog: {
     overview: () => invoke("photosCatalog:overview"),
     day: input => invoke("photosCatalog:day", input),

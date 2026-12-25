@@ -79,7 +79,7 @@ export function dueOccurrences(
   let times = scan(Math.max(last, now.getTime() - LOOKBACK_MS), MAX_SCANNED);
   // A frequent expression can exhaust the scan long before now; the newest time still has to be found.
   if (times.length === MAX_SCANNED)
-    times = times.concat(scan(Math.max(times[times.length - 1].getTime(), now.getTime() - catchUpWindowMs(schedule)), 1000));
+    times = times.concat(scan(Math.max(times[times.length - 1].getTime(), now.getTime() - catchUpWindowMs(schedule)), Math.ceil(catchUpWindowMs(schedule) / MINUTE) + 1));
   if (!times.length) return { missed: [], cursor: next };
   const latest = times[times.length - 1];
   const late = now.getTime() - latest.getTime();

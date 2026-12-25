@@ -1,5 +1,5 @@
 import path from "node:path";
-import { rename } from "node:fs/promises";
+import { readdir, rename } from "node:fs/promises";
 import { readJsonFile, writeJsonAtomic } from "../shared/lib/fs";
 import {
   beginPhotosDayIndex,
@@ -54,6 +54,24 @@ export class PhotosCatalogStore {
       }`;
       return emptyPhotosCatalog();
     }
+  }
+  /**
+   * 사용자가 제외한 자산. 자동 동기화용이라 파일을 옮기거나 빈 목록으로 대신하지
+   * 않는다. 읽지 못했거나 읽지 못해 옮겨 둔 파일이 있으면 던진다.
+   */
+  excludedAssetIds(): Promise<Set<string>> {
+    const task = this.queue.then(async () => {
+      if ((await readdir(this.root)).some((name) => name.startsWith("photos-catalog.unreadable-")))
+        throw new Error("catalog-unreadable: 읽지 못해 옮겨 둔 촬영 목록이 있어요.");
+      const catalog = await readJsonFile(this.file, parsePhotosCatalog, emptyPhotosCatalog);
+      return new Set(
+        Object.values(catalog.days).flatMap((day) =>
+          Object.values(day.assets).flatMap((asset) => (asset.review === "excluded" ? [asset.assetId] : [])),
+        ),
+      );
+    });
+    this.queue = task.catch(() => {});
+    return task;
   }
   /** 읽고-고치고-저장을 한 줄로 세운다. `mutate`가 돌려준 결과만 호출자에게 준다. */
   private async transact<T>(
