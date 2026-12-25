@@ -6,7 +6,6 @@ import { AnalysisSelection } from "../backend/analysis/analysis-selection";
 import { constants as fsConstants } from "node:fs";
 import { InputFormWindows } from "./windows/input-form-window";
 import { CANONICAL_EDITOR_HELP_URL, DesktopCanonicalEditor } from "./windows/canonical-editor";
-import { workflowAction } from "../domain/workflow/workflow";
 import { liveWindow, ShutdownSequence } from "./lifecycle/shutdown";
 import { WorkflowNotifications } from "./lifecycle/workflow-notifications";
 import { BlogExtractor } from "./windows/blog-extractor";
@@ -36,6 +35,7 @@ import { registerPublishing } from "./ipc/publishing";
 import { registerTranscription } from "./ipc/transcription";
 import { registerAnalysis } from "./ipc/analysis";
 import { registerWorkbench } from "./ipc/workbench";
+import { registerWorkflow } from "./ipc/workflow";
 import { createHandle, type IpcContext } from "./ipc/register";
 import { runtimePaths } from "./runtime-paths";
 import { createServices } from "./services";
@@ -327,8 +327,7 @@ async function awaitReady() {
   const runEpisodeTranscriptionForAgent = registerTranscription(handle, ipc);
   registerAnalysis(handle, ipc);
   registerWorkbench(handle, ipc);
-  handle(channels.workflow.request, (action, input) => requestWorkflow(workflowAction.parse(action), input));
-  handle(channels.workflow.hostStatus, () => workflowHost.status());
+  registerWorkflow(handle, ipc);
   handle(channels.dashboard.load, () => store.load());
   handle(channels.projects.listEdits, () => contentLibrary.listEdits());
   handle(channels.projects.progress, () => {
