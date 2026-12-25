@@ -1,7 +1,7 @@
 /**
  * 원고 frame(별도 문서) 안에 그리는 편집 UI의 색·글꼴.
  * frame은 tokens.css를 불러오지 못하므로 같은 값을 리터럴로 여기 한곳에 모은다.
- * 중립색·강조색·상태색은 src/shared/ui/tokens.css와 같은 값을 유지한다.
+ * 중립색·강조색·상태색은 src/frontend/ui/tokens.css와 같은 값을 유지한다.
  * 원고 자체의 색(글자색 팔레트, 레이아웃 CSS)은 여기 두지 않는다.
  */
 export const FRAME_UI = {

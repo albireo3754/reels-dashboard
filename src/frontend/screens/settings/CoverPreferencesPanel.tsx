@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { DashboardBridge } from "../../../middleware/ipc/contract";
-import { Button, Notice, Section, SectionHeader, StatusText } from "../../../shared/ui/primitives";
+import { Button, Notice, Section, SectionHeader, StatusText } from "../../ui/primitives";
 
 const signatureHelp =
   "영문·숫자·밑줄·마침표, 선택적으로 @와 끝의 🌹를 사용할 수 있어요.";

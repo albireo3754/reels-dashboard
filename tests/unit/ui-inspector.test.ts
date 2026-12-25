@@ -5,7 +5,7 @@ import { annotateJsxSource } from "../../scripts/jsx-source";
 import {
   compactSources,
   feedbackPrompt,
-} from "../../src/features/ui-inspector/model/inspect";
+} from "../../src/frontend/features/ui-inspector/model/inspect";
 
 test("JSX provenance preserves expressions and only annotates intrinsic repository elements", () => {
   const source =

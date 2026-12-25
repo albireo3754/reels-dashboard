@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blogTerminalContext, blogTerminalTask } from '../../src/features/blog-workspace/model/terminal-context';
+import { blogTerminalContext, blogTerminalTask } from '../../src/frontend/features/blog-workspace/model/terminal-context';
 import { terminalCommand } from '../../src/backend/workbench/workbench';
 
 const editors = [{ projectId: 'editor-a', title: '편집 중인 글', url: 'http://127.0.0.1:1234/?token=private' }];
@@ -27,7 +27,7 @@ test('blog request becomes the agent initial prompt with the existing scope and 
   const task = blogTerminalTask(context, "  버튼 '폭' 수정 $(echo hidden)\n다음 줄  ");
   const command = terminalCommand({ kind: 'codex', phase: 'implement', task });
   assert.match(command!, /블로그 화면 맥락/);
-  assert.match(command!, /src\/features\/blog-workspace\/ui\/BlogWorkspace.tsx/);
+  assert.match(command!, /src\/frontend\/features\/blog-workspace\/ui\/BlogWorkspace.tsx/);
   assert.match(command!, /외부 게시·배포·push, 개인 자료 변경은 이 요청에 포함되지 않습니다/);
   assert.ok(command!.includes("'\\''폭'\\''"));
   assert.match(command!, /'--approve-for-me'/);

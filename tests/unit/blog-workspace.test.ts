@@ -6,7 +6,7 @@ import path from 'node:path';
 import {LocalStore} from '../../src/backend/storage/local-store';
 import {ContentLibrary} from '../../src/backend/content';
 import {BlogLibrary} from '../../src/backend/blog/blog-library';
-import {importSpec} from '../../src/features/blog-workspace/model/import-spec';
+import {importSpec} from '../../src/frontend/features/blog-workspace/model/import-spec';
 
 test('blog uses registered markdown, local image grants and revision checked private drafts',async()=>{
  const root=await realpath(await mkdtemp(path.join(tmpdir(),'blog-test-')));

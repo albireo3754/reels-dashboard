@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { workbenchShortcutTarget } from "../../src/features/dev-workspace/model/shortcut-target";
+import { workbenchShortcutTarget } from "../../src/frontend/features/dev-workspace/model/shortcut-target";
 
 const sessions = ["a", "b", "c"];
 

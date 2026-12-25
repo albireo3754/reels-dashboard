@@ -16,7 +16,7 @@ import { parseRange } from "../../shared/lib/http-range";
 import { blogPublishRequest, type BlogPublishLaunch, type BlogPublishRequest } from "../../domain/blog/blog-publication";
 import path from "node:path";
 import { CanonicalStore, type EditorConfig } from "../../backend/blog/store";
-import { frameScript } from "../../app/blog-editor/frame-script";
+import { frameScript } from "../../frontend/blog-frame/frame-script";
 export async function startCanonicalEditor(
   config: EditorConfig,
   webRoot = path.resolve("dist"),

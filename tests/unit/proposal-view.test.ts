@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {hasBodyMark,proposalChip,proposalSummary} from "../../src/features/canonical-blog/model/proposal-view";
+import {hasBodyMark,proposalChip,proposalSummary} from "../../src/frontend/features/canonical-blog/model/proposal-view";
 import type {InlineProposal} from "../../src/domain/blog/inline-review";
 import type {CanonicalDocument} from "../../src/domain/blog/canonical-blog";
 

@@ -11,7 +11,7 @@ import {
   herdrMissingNotice,
   metaAction,
   sessionStateLabel,
-} from "../../src/features/dev-workspace/model/backend";
+} from "../../src/frontend/features/dev-workspace/model/backend";
 import type {
   TerminalBackendState,
   WorkTerminal,

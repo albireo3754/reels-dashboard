@@ -5,7 +5,7 @@ import { validateDashboard } from "../../src/domain/content/data";
 import { publicationsSchema } from "../../src/domain/content/publications";
 import { setPublicationSchema, contentInputSchema } from "../../src/domain/content/local-resources";
 import { isActiveState, projectState } from "../../src/domain/content/project-state";
-import { selectBoardProjects, defaultBoardQuery } from "../../src/features/content-board/model/board-query";
+import { selectBoardProjects, defaultBoardQuery } from "../../src/frontend/features/content-board/model/board-query";
 import { buildQueue } from "../../src/domain/autopilot/autopilot";
 
 const now = new Date("2026-11-16T12:00:00+09:00");

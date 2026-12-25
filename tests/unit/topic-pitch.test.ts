@@ -9,7 +9,7 @@ import { validateDashboard } from "../../src/domain/content/data";
 import { mergeProjects } from "../../src/domain/content/production-project";
 import type { ContentInput } from "../../src/domain/content/local-resources";
 import { decidePitch, topicBoard, topicPitchesSchema, type TopicPitch } from "../../src/domain/content/topic-pitch";
-import { boardSummary } from "../../src/features/topic-selection/model/summary";
+import { boardSummary } from "../../src/frontend/features/topic-selection/model/summary";
 
 const at = "2026-11-18T09:00:00+09:00";
 const pitch = (id: string, patch: Partial<TopicPitch> = {}): TopicPitch => ({

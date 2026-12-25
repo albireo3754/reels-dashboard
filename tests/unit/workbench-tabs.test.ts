@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   reconcileSelection,
   toggleDrawer,
-} from "../../src/features/dev-workspace/model/drawer";
+} from "../../src/frontend/features/dev-workspace/model/drawer";
 
 test("drawer toggles preserve sessions and selection chooses nearest surviving tab", () => {
   assert.equal(toggleDrawer("closed"), "open");

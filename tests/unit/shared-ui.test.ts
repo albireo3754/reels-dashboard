@@ -10,14 +10,14 @@ import {
   Segmented,
   StatusText,
   Tabs,
-} from "../../src/shared/ui/primitives";
-import { Menu, Popover } from "../../src/shared/ui/Popover";
+} from "../../src/frontend/ui/primitives";
+import { Menu, Popover } from "../../src/frontend/ui/Popover";
 import {
   terminalTheme,
   terminalThemeFallback,
-} from "../../src/shared/ui/terminal-theme";
+} from "../../src/frontend/features/dev-workspace/model/terminal-theme";
 
-const tokens = readFileSync("src/shared/ui/tokens.css", "utf8");
+const tokens = readFileSync("src/frontend/ui/tokens.css", "utf8");
 const token = (name: string) =>
   tokens.match(new RegExp(`${name}:\\s*([^;]+);`))?.[1].trim();
 

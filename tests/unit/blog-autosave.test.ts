@@ -10,7 +10,7 @@ import {parse} from "../../src/domain/blog/blog-markup";
 import {paragraphNodes} from "../../src/backend/blog/blog-markup-source";
 import {load,save} from "../../src/backend/blog/blog-markup-store";
 import {editedParagraphs,safePlain,safeRuns} from "../../src/domain/blog/blog-markup-edit";
-import {createAutosave,type AutosaveState} from "../../src/features/canonical-blog/model/autosave";
+import {createAutosave,type AutosaveState} from "../../src/frontend/features/canonical-blog/model/autosave";
 import {movedGap} from "../../src/domain/blog/blog-stickers";
 
 async function withStore(run:(store:MarkupStore,config:Awaited<ReturnType<typeof markupFixture>>)=>Promise<void>){

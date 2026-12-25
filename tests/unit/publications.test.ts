@@ -13,7 +13,7 @@ import {
   defaultBoardQuery,
   parseBoardQuery,
   selectBoardProjects,
-} from "../../src/features/content-board/model/board-query";
+} from "../../src/frontend/features/content-board/model/board-query";
 
 const project = (id: string, extra: Partial<Project> = {}): Project => ({
   id,

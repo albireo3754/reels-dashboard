@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Project } from "../../src/domain/content/project";
 import type { ProjectProgress } from "../../src/domain/content/project-progress";
-import { agoLabel, selectNowMaking } from "../../src/features/content-board/model/now-making";
+import { agoLabel, selectNowMaking } from "../../src/frontend/features/content-board/model/now-making";
 
 const now = new Date("2026-11-30T12:00:00+09:00");
 const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000).toISOString();

@@ -6,7 +6,7 @@ import {
   editorPresets,
   applyEditorPreset,
   isPresetSelected,
-} from "../../src/features/editor-templates/model/presets";
+} from "../../src/frontend/features/editor-templates/model/presets";
 import { settingsPatchSchema } from "../../src/domain/editing/agent-session";
 
 test("five preset choices preserve content, timing and independent layout", () => {

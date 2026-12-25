@@ -4,7 +4,7 @@ import {
   defaultBoardQuery,
   parseBoardQuery,
   selectBoardProjects,
-} from "../../src/features/content-board/model/board-query";
+} from "../../src/frontend/features/content-board/model/board-query";
 import { compareProductionPriority } from "../../packages/briefing/model";
 import type { Project } from "../../src/domain/content/project";
 const project = (
