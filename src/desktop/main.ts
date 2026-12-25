@@ -57,6 +57,7 @@ import { registerInsights } from "./ipc/insights";
 import { registerCredit } from "./ipc/credit";
 import { registerPlanning } from "./ipc/planning";
 import { registerAutopilot } from "./ipc/autopilot";
+import { registerBlog } from "./ipc/blog";
 import { createHandle, handleMethods, type IpcContext } from "./ipc/register";
 import { runtimePaths } from "./runtime-paths";
 import { createServices } from "./services";
@@ -171,8 +172,8 @@ async function awaitReady() {
   });
   const {
     activity, logs, store, terminalSettings, developmentMode, native, editsNative, edits, demo, agentSession,
-    creditGuard, workflowHost, requestWorkflow, workbench, contentLibrary, routeLibrary, blogs, blogResults,
-    blogComments, scheduler, analysis, coverPreferences, planning, instagramInsights, youtubeMetrics, youtube,
+    creditGuard, workflowHost, requestWorkflow, workbench, contentLibrary, routeLibrary, blogResults, blogComments,
+    scheduler, analysis, coverPreferences, planning, instagramInsights, youtubeMetrics, youtube,
     refreshInstagramInsights, convertGif, slowmo, createClipBundle, downloads, icloudDelivery, photosCatalog,
     photosCall, photosPermission, editorService, photosSync, boardMedia, editor, cardNews, meeting,
   } = services;
@@ -459,6 +460,7 @@ async function awaitReady() {
   registerCredit(handle, ipc);
   registerPlanning(handle, ipc);
   registerAutopilot(handle, ipc);
+  registerBlog(handle, ipc);
   let runEpisodeTranscriptionForAgent:
     | import("../domain/transcription/transcription").TranscriptionPort["transcribeEpisode"]
     | undefined;
@@ -680,39 +682,6 @@ async function awaitReady() {
   handle(channels.executionLogs.list, () => logs.list());
   handle(channels.workflow.request, (action, input) => requestWorkflow(workflowAction.parse(action), input));
   handle(channels.workflow.hostStatus, () => workflowHost.status());
-  handle(channels.blog.canonicalProjects, () => canonicalEditor.projects());
-  handle(channels.blog.canonicalIssues, () => canonicalEditor.issues());
-  handle(channels.blog.openCanonical, (projectId) =>
-    canonicalEditor.open(String(projectId), liveWindow(window)?.webContents),
-  );
-  handle(channels.blog.closeCanonical, (projectId) => {
-    const host = liveWindow(window);
-    if (!host) return { close: true, unsaved: false };
-    return canonicalEditor
-      .confirmDiscard(host.webContents, host, String(projectId))
-      .then((result) => {
-        // The renderer removes the iframe next; the server goes once no frame is left.
-        if (result.close) canonicalEditor.release(String(projectId), host.webContents);
-        return result;
-      });
-  });
-  handle(channels.blog.readDocument, (projectId, file) => blogs.readDocument(projectId, file));
-  handle(channels.blog.results, () => blogResults.list());
-  handle(channels.blog.readResult, (id) => blogResults.read(id));
-  handle(channels.blog.previewResult, (id) => blogResults.preview(id));
-  handle(channels.blog.addResult, async () => {
-    const result = await dialog.showOpenDialog(window, {title:"블로그 분석 결과 폴더 연결", properties:["openDirectory"]});
-    return result.canceled ? null : blogResults.register(result.filePaths[0]);
-  });
-  handle(channels.blog.extract, (input) => extractBlog(input));
-  handle(channels.blog.removeResult, (id) => blogResults.remove(id));
-  handle(channels.blog.extractDirectory, () => blogExtractor.defaultParent());
-  handle(channels.blog.chooseExtractDirectory, async () => {
-    const result = await dialog.showOpenDialog(window, { title: "블로그 추출 결과 저장 위치", properties: ["openDirectory", "createDirectory"] });
-    return result.canceled ? null : blogExtractor.setDefaultParent(result.filePaths[0]);
-  });
-  handle(channels.blog.load, (projectId) => blogs.load(projectId));
-  handle(channels.blog.save, (draft) => blogs.save(draft));
   const { mosaicSample, mosaicExport, ...analysisMethods } = channels.analysis;
   handleMethods(handle, analysisMethods, analysis);
   handle(mosaicSample, (projectId, sampleId) => analysis.mosaicSample(projectId, sampleId));
