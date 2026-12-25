@@ -75,11 +75,6 @@
   max-width: none;
   padding-inline: 0;
 }
-.blog-publication iframe {
-  display: block;
-  width: 100%;
-  border: 0;
-}
 .blog-publication .blog-nav {
   position: static;
   padding-inline: 18px;

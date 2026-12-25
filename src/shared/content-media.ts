@@ -23,6 +23,8 @@ export interface ContentDocumentText {
   text: string;
   /** The file is longer than the preview cap; `text` holds only the beginning. */
   truncated: boolean;
+  /** Blog markup only: the post's layout CSS with its web fonts embedded. */
+  blogStyles?: string;
 }
 export interface ContentMediaBridge {
   list(
@@ -62,6 +64,8 @@ export interface ContentMediaBridge {
   ): Promise<import("./slowmo").SlowmoJob | null>;
 }
 export interface ContentMediaOpenOptions {
+  /** GIF only: the original file as a data URL, so it keeps moving. Other files open as usual. */
+  animated?: boolean;
   copy?: boolean;
 }
 export interface OpenedContentMedia {

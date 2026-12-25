@@ -3,7 +3,7 @@ import { ExecutionLogs } from "../../../shared/lib/execution-logs";
 import { loggedSpawn } from "../../../shared/lib/logged-process";
 import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, stat, rename, rm } from "node:fs/promises";
+import { mkdir, readFile, stat, rename, rm } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { type ChildProcess } from "node:child_process";
 import path from "node:path";
@@ -19,6 +19,9 @@ import {
   videoContentType,
   type PlaybackMode,
 } from "../../../shared/lib/media-playback";
+
+/** The largest GIF a blog post may carry here; bigger ones stay still. */
+const ANIMATED_LIMIT = 32 * 1024 * 1024;
 
 export class BoardMedia {
   private thumbnails = new Map<string, Promise<string>>();
@@ -68,6 +71,8 @@ export class BoardMedia {
     if (checked.info.isDirectory())
       throw new Error("재생할 파일을 선택해주세요.");
     const kind = mediaKind(source);
+    if (options.animated && /\.gif$/i.test(checked.path) && checked.info.size <= ANIMATED_LIMIT)
+      return { kind, url: "data:image/gif;base64," + (await readFile(checked.path, "base64")) };
     if (kind === "image")
       return { kind, url: await this.thumbnailer(source, 1600) };
     if (kind !== "video" && kind !== "audio")

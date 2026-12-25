@@ -1,6 +1,7 @@
 import { sha256Hex } from "../../shared/lib/hash";
 import { isMissing } from "../../shared/lib/fs";
 import { EDITOR_FRAME_CSS } from "./frame-theme";
+import { PAGE_CSS } from "../../shared/blog-page";
 import {
   readFile,
   stat,
@@ -309,7 +310,7 @@ export class CanonicalStore {
         (_, v) =>
           `url('/api/blog/asset?kind=font&name=${encodeURIComponent(path.basename(v.replace(/["']/g, "")))}')`,
       );
-    return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${styles}\n${EDITOR_FRAME_CSS}.editor-bundle{position:relative;padding-top:12px}img{max-width:100%}</style><main><header><h1 contenteditable="true" spellcheck="false" data-tid="$title" role="textbox" aria-label="글 제목">${escapeHtml(x.parts.title)}</h1></header><article>${html}</article></main><script type="module" src="/editor-frame.js"></script></html>`;
+    return `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${styles}\n${PAGE_CSS}${EDITOR_FRAME_CSS}.editor-bundle{position:relative;padding-top:12px}img{max-width:100%}</style><main><header><h1 contenteditable="true" spellcheck="false" data-tid="$title" role="textbox" aria-label="글 제목">${escapeHtml(x.parts.title)}</h1></header><article>${html}</article></main><script type="module" src="/editor-frame.js"></script></html>`;
   }
   async save(value: unknown) {
     const patch = patchSchema.parse(value);
