@@ -22,7 +22,6 @@ import { MuseChat } from "../backend/workbench/muse-chat";
 import { appendFile, lstat, mkdir, mkdtemp, open as openFile, readFile, realpath, writeFile } from "node:fs/promises";
 import os from "node:os";
 import { syncSnapshot } from "../backend/briefing/sync";
-import { apiCreditObservationInput } from "../backend/credit/api-credit";
 import { callShortsSource } from "../backend/transcription/call-shorts";
 import { meetingContext } from "../backend/transcription/meeting-notes";
 import {
@@ -57,6 +56,7 @@ import type { EditorBridge } from "../domain/editing/editor";
 import type { Arguments, CommandMethod, Groups, GroupDetail, Inspection } from "../domain/photos/native-protocol";
 import { channels, events, type EventName } from "../middleware/ipc/channels";
 import { registerInsights } from "./ipc/insights";
+import { registerCredit } from "./ipc/credit";
 import { createHandle, handleMethods, type IpcContext } from "./ipc/register";
 import { runtimePaths } from "./runtime-paths";
 import { createServices } from "./services";
@@ -456,8 +456,7 @@ async function awaitReady() {
     busy: () => workBusy() || workflowHost.runningJobs() > 0 || schedulerRuns() > 0,
   };
   registerInsights(handle, ipc);
-  handle(channels.apiCredits.list, () => creditGuard.credits());
-  handle(channels.apiCredits.record, (input: unknown) => creditGuard.recordObservation(apiCreditObservationInput.parse(input)));
+  registerCredit(handle, ipc);
   let runEpisodeTranscriptionForAgent:
     | import("../domain/transcription/transcription").TranscriptionPort["transcribeEpisode"]
     | undefined;
