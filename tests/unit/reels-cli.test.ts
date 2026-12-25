@@ -22,7 +22,9 @@ import { startMcpHttpServer } from "../../src/agent/mcp/http";
 import {
   createAgentDispatch,
   toolDefinitions,
+  toolGroups as registeredGroups,
   type AgentPorts,
+  type ToolRecord,
 } from "../../src/agent/tools";
 import { AgentSession } from "../../src/domain/editing/agent-session";
 import {
@@ -42,7 +44,6 @@ import {
 } from "../../src/agent/cli/run";
 import { agentTopics } from "../../src/agent/cli/agent-guide";
 import {
-  cliOptions,
   parseToolArgs,
   propertyFlag,
   readToolInput,
@@ -275,8 +276,16 @@ test("generated names never collide with built-ins or CLI options", async () => 
     assert.equal(new Set(flags).size, flags.length);
     for (const flag of flags) assert.ok(!Object.hasOwn(reservedOptions, flag));
   }
-  for (const name of Object.keys(cliOptions))
-    assert.ok(Object.hasOwn(toolDefinitions, name));
+  const commands = [...builtinCommands, ...slugs];
+  for (const name of toolNames) {
+    const { cli, failure }: ToolRecord = toolDefinitions[name];
+    const properties = toolFlags(name).map(({ property }) => property);
+    for (const property of Object.keys(cli?.sample ?? {}))
+      assert.ok(properties.includes(property), `${name}: ${property}`);
+    for (const command of [failure?.state?.command, failure?.list])
+      assert.ok(!command || commands.includes(command), `${name}: ${command}`);
+    assert.ok(!failure?.state?.by || properties.includes(failure.state.by), name);
+  }
   assert.equal(propertyFlag("expectedUpdatedAt"), "expected-updated-at");
 });
 
@@ -285,6 +294,8 @@ test("every tool sits in exactly one group, and group ids name nothing else", ()
     Object.keys(toolGroupOf).sort(),
     Object.keys(toolDefinitions).sort(),
   );
+  const members = Object.values(registeredGroups).flatMap(({ tools }) => Object.keys(tools));
+  assert.equal(new Set(members).size, members.length, "a tool is defined in two groups");
   for (const [name, group] of Object.entries(toolGroupOf))
     assert.ok(Object.hasOwn(toolGroups, group), name);
   for (const id of toolGroupIds) {

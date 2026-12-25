@@ -1,0 +1,66 @@
+import { z } from "zod";
+import { instagramTopicsInput } from "../../../domain/insights/instagram-insights";
+import { youtubeGetInput, youtubeWatchInput } from "../../../domain/insights/youtube-metrics";
+import { requirePort } from "../api/ports";
+import { defineTool, toolGroup } from "../model/tool";
+
+export const insightsGroup = toolGroup("Private Instagram insights, topic labels and YouTube video metrics.", {
+  reels_get_youtube_metrics: defineTool({
+    description:
+      "Read the stored YouTube record: connected channel, watched episodes, and per video title, privacy, publish time, duration, views, likes and comments as of collectedAt. No network request; pass a snapshotId from history for an older record. Null means not provided or not public, never zero. Retention and other Analytics values are not collected.",
+    input: youtubeGetInput,
+    readOnly: true,
+    run: (ports, input) => requirePort(ports, "youtubeMetrics").get(input),
+  }),
+  reels_refresh_youtube_metrics: defineTool({
+    description:
+      "Read the connected channel's newest 50 uploads and watched videos from the YouTube Data API (GET only) and store them. Needs the desktop's configured credential file. Does not change anything on YouTube; a failure keeps the previous record.",
+    input: z.strictObject({}),
+    readOnly: false,
+    effects: { openWorld: true },
+    run: (ports) => {
+      ports.session.assertWritable();
+      return requirePort(ports, "youtubeMetrics").refresh();
+    },
+  }),
+  reels_set_youtube_watch: defineTool({
+    description:
+      "Replace the list of episodes kept on screen, e.g. [{label:\"EP05\",videoId:null}] before upload. videoId is the 11-character YouTube ID.",
+    input: z.strictObject({ videos: youtubeWatchInput }),
+    readOnly: false,
+    cli: { sample: { videos: `'[{"label":"EP05","videoId":null}]'` } },
+    run: (ports, input) => {
+      ports.session.assertWritable();
+      return requirePort(ports, "youtubeMetrics").setWatch(input.videos);
+    },
+  }),
+  reels_get_instagram_insights: defineTool({
+    description:
+      "Read private Instagram connection status, latest or selected snapshot, history and topic labels. Never returns tokens or credential paths; does not call Instagram. No insights enter shared snapshots.",
+    input: z.strictObject({ snapshotId: z.string().uuid().optional() }),
+    readOnly: true,
+    run: (ports, input) => requirePort(ports, "instagramInsights").get(input),
+  }),
+  reels_refresh_instagram_insights: defineTool({
+    description:
+      "Start reading the connected owner's Instagram profile and latest 100 media insights using the desktop's configured token file. Returns immediately; poll get_instagram_insights until busy=false and inspect lastError. Saves a private snapshot only on completion; authentication/rate limits preserve the last success. No OAuth, publishing or scheduling. Never retry an uncertain start.",
+    input: z.strictObject({}),
+    readOnly: false,
+    effects: { openWorld: true },
+    run: (ports) => {
+      ports.session.assertWritable();
+      return requirePort(ports, "instagramInsights").refresh();
+    },
+  }),
+  reels_set_instagram_topics: defineTool({
+    description:
+      "Update topic labels for media in the current owner's latest Instagram snapshot. Partial merge, empty string clears a label. Does not modify posts, production projects or raw metric history.",
+    input: z.strictObject({ topics: instagramTopicsInput }),
+    readOnly: false,
+    cli: { sample: { topics: `'{"123":"Example topic"}'` } },
+    run: (ports, input) => {
+      ports.session.assertWritable();
+      return requirePort(ports, "instagramInsights").setTopics(input.topics);
+    },
+  }),
+});

@@ -496,7 +496,7 @@
       "src/shared/cli-launcher.ts": "src/agent/cli/cli-launcher.ts",
       "src/shared/demo.ts": "src/middleware/ipc/demo/demo.ts",
       "src/shared/editor-demo.ts": "src/middleware/ipc/demo/editor-demo.ts",
-      "src/shared/input-form-tools.ts": "src/agent/tools/input-form-tools.ts",
+      "src/shared/input-form-tools.ts": "src/agent/tools/groups/forms.ts",
       "src/shared/lib/agent-socket.ts": "src/middleware/agent/agent-socket.ts",
       "src/shared/mcp-result.ts": "src/middleware/agent/mcp-result.ts",
       "src/shared/route-map-demo.ts": "src/middleware/ipc/demo/route-map-demo.ts",

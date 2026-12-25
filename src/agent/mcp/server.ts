@@ -1,6 +1,6 @@
 import { mcpResult, mcpError } from "../../middleware/agent/mcp-result";
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
-import { agentGuidance, annotationsOf, imageResultOf, toolDefinitions } from "../tools";
+import { agentGuidance, annotationsOf, imageResultOf, toolDefinitions, type ToolRecord } from "../tools";
 import { parseDataUrl } from "../../shared/lib/data-url";
 
 /**
@@ -28,8 +28,8 @@ export function createMcpServer(
     { name: "reels-dashboard", version: "0.1.0" },
     { instructions: agentGuidance },
   );
-  for (const [name, definition] of Object.entries(toolDefinitions)) {
-    if ("cliOnly" in definition && definition.cliOnly) continue;
+  for (const [name, definition] of Object.entries<ToolRecord>(toolDefinitions)) {
+    if (definition.cliOnly) continue;
     const annotations = annotationsOf(name);
     const image = imageResultOf(name);
     server.registerTool(

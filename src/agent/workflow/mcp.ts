@@ -1,7 +1,7 @@
 import { recallAppendInput } from "../../backend/workflow/markdown-recall";
 import { definitionLocationInput } from "../../domain/workflow/workflow-definition";
 import { mcpResult, mcpError } from "../../middleware/agent/mcp-result";
-import { inputFormTools } from "../tools/input-form-tools";
+import { sharedFormTools } from "../tools/groups/forms";
 import { openFollowupsInput } from "../../domain/workflow/followups";
 import {
   saveExperienceInput,
@@ -43,25 +43,19 @@ export function createWorkflowMcpServer(request: WorkflowCall) {
         "Coordinate work performed by the current session, or explicitly execute one pending step with Codex SDK. Create/get a workflow and read its task before manual work or execute. execute returns an asynchronous job; inspect job until terminal status. Do not also submit or restart while an SDK job is running. The SDK uses saved login without a key; a configured API key takes priority with limited auth/quota fallback. Review stages must not edit tracked inputs. On STALE_INPUT use restart and review fresh inputs. ready is not published. No automatic next-step execution or publication.",
     },
   );
-  for (const [
-    action,
-    name,
-    inputSchema,
-    description,
-    readOnly,
-  ] of inputFormTools) {
+  for (const [name, tool] of Object.entries(sharedFormTools)) {
     server.registerTool(
       name,
       {
-        description,
-        inputSchema,
+        description: tool.description,
+        inputSchema: tool.input,
         annotations: {
-          readOnlyHint: readOnly,
+          readOnlyHint: tool.readOnly,
           destructiveHint: false,
           openWorldHint: false,
         },
       },
-      forward(action),
+      forward(tool.action),
     );
   }
   const tools = [
