@@ -7,19 +7,19 @@ import { randomUUID } from "node:crypto";
 import {
   admission, buildQueue, classifyLinear, computeAutopilotView, defaultAutopilotConfig, emptyAutopilotState, evidenceFingerprint, fingerprint,
   interpretRun, pickToday, rankItems, reclaim, renderToday, selectCandidates, autopilotConfigSchema, linearKey, type RawItem, type Reservation,
-} from "../../src/shared/autopilot";
-import { AutopilotStore } from "../../src/shared/lib/autopilot-store";
-import { PlanningStore } from "../../src/shared/lib/planning-store";
-import { LocalStore } from "../../src/shared/lib/storage";
-import { emptyPlanning, linearImportSchema, type Planning } from "../../src/shared/planning";
-import type { Project, Stage } from "../../src/shared/contracts";
+} from "../../src/domain/autopilot/autopilot";
+import { AutopilotStore } from "../../src/backend/autopilot/autopilot-store";
+import { PlanningStore } from "../../src/backend/planning/planning-store";
+import { LocalStore } from "../../src/backend/storage/local-store";
+import { emptyPlanning, linearImportSchema, type Planning } from "../../src/domain/planning/planning";
+import type { Project, Stage } from "../../src/domain/content/project";
 import {
   autopilotCommand, execute, outerPrompt, resolveKey, runManual, spillLongInput, status, tick, workflowInput, type AutopilotContext, type AutopilotDeps, type ModelRun,
-} from "../../src/app/cli/autopilot";
-import { CliError } from "../../src/app/cli/outcome";
-import { run as runCli } from "../../src/app/cli/run";
+} from "../../src/agent/cli/offline/autopilot";
+import { CliError } from "../../src/agent/cli/outcome";
+import { run as runCli } from "../../src/agent/cli/run";
 import { Readable } from "node:stream";
-import type { RunOutput } from "../../src/shared/autopilot";
+import type { RunOutput } from "../../src/domain/autopilot/autopilot";
 
 const now = new Date("2026-11-16T05:00:00Z"); // Monday 14:00 KST, inside the active hours
 const window = { from: "2026-11-09", to: "2026-11-23" };

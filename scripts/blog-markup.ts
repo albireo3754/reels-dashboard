@@ -1,13 +1,13 @@
-import {AnnotationStore} from "../src/app/blog-editor/annotations";
+import {AnnotationStore} from "../src/backend/blog/annotations";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { parse, serialize, validate, legend } from "../src/shared/blog-markup";
-import { bundleHashes, merge3, reviewFresh } from "../src/shared/blog-markup-source";
-import { renderHtml, MARKUP_STYLE_CSS } from "../src/shared/blog-markup-render";
-import { convertLayers } from "../src/shared/blog-markup-convert";
-import { profileLayout, relocateLayout, retitleLayout } from "../src/shared/blog-layout";
-import { LINE_END_COLLECTOR, lineEndFragments, type LaidOutLine } from "../src/shared/blog-line-ends";
+import { parse, serialize, validate, legend } from "../src/domain/blog/blog-markup";
+import { bundleHashes, merge3, reviewFresh } from "../src/backend/blog/blog-markup-source";
+import { renderHtml, MARKUP_STYLE_CSS } from "../src/domain/blog/blog-markup-render";
+import { convertLayers } from "../src/domain/blog/blog-markup-convert";
+import { profileLayout, relocateLayout, retitleLayout } from "../src/backend/blog/blog-layout";
+import { LINE_END_COLLECTOR, lineEndFragments, type LaidOutLine } from "../src/domain/blog/blog-line-ends";
 const [command,file,...args]=process.argv.slice(2);
 const read=(f:string)=>readFile(f,"utf8");
 async function main(){

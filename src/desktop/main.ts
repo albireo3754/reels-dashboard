@@ -1,41 +1,41 @@
-import { documentBlogStyles } from "../shared/blog-page-styles";
-import { instagramCode } from "../shared/instagram-insights";
-import { blogPublishWebhook } from "./blog-publish-webhook";
-import { progressSnapshot } from "../shared/project-progress";
-import { blogBookingChecker } from "./scheduled-blog-publications";
-import { AnalysisSelection } from "./analysis-selection";
-import { EditsAutomation } from "../features/edits-automation";
-import { EditsNativeClient } from "./edits-native";
-import { publishInstagram } from "./instagram-publish";
-import { EditsFinalShare } from "./edits-final-share";
-import { EditsShareSession } from "./edits-share-session";
+import { documentBlogStyles } from "../backend/blog/blog-page-styles";
+import { instagramCode } from "../domain/insights/instagram-insights";
+import { blogPublishWebhook } from "../backend/blog/blog-publish-webhook";
+import { progressSnapshot } from "../domain/content/project-progress";
+import { blogBookingChecker } from "../backend/blog/scheduled-blog-publications";
+import { AnalysisSelection } from "../backend/analysis/analysis-selection";
+import { EditsAutomation } from "../engine/edits";
+import { EditsNativeClient } from "../engine/native/edits-native";
+import { publishInstagram } from "../backend/publishing/instagram-publish";
+import { EditsFinalShare } from "../backend/publishing/edits-final-share";
+import { EditsShareSession } from "./windows/edits-share-session";
 import { constants as fsConstants, watch as watchFiles } from "node:fs";
-import { CoverPreferencesStore } from "../shared/lib/cover-preferences";
-import { PlanningStore } from "../shared/lib/planning-store";
-import { AutopilotStore, processAlive, processStartTime } from "../shared/lib/autopilot-store";
-import { computeAutopilotView } from "../shared/autopilot";
-import { InstagramInsightsStore } from "../shared/lib/instagram-insights-store";
-import { instagramConnectionInput } from "../shared/instagram-insights";
-import { YoutubeMetricsStore } from "../shared/lib/youtube-metrics-store";
-import { emptyYoutubeState } from "../shared/youtube-metrics";
-import {InputFormWindows} from "./input-form-window";
-import { sha256Hex } from "../shared/lib/hash";
-import { ExecutionLogs } from "../shared/lib/execution-logs";
-import { CANONICAL_EDITOR_HELP_URL, DesktopCanonicalEditor } from "./canonical-editor";
-import { BlogResults } from "./blog-results";
-import { demoMaterializer } from "./demo-photos-materializer";
-import { BlogComments } from "./blog-comments";
-import { workflowRequest } from "../app/workflow/client";
-import { workflowAction, type WorkflowAction } from "../shared/workflow";
-import { DesktopWorkflowHost } from "./workflow-host";
-import { liveWindow, ShutdownSequence } from "./shutdown";
-import { WorkflowNotifications } from "./workflow-notifications";
-import { BlogExtractor } from "./blog-extractor";
-import { MediaAnalysis } from "./media-analysis";
-import { BlogLibrary } from "./blog-library";
-import { runnersByKind, Scheduler, schedulerEnabled } from "./scheduler";
-import { PhotosSync, PhotosSyncRunner } from "./photos-sync";
-import { AsideRunner, asideEnv, resolveAsideBin } from "./scheduler-aside";
+import { CoverPreferencesStore } from "../backend/publishing/cover-preferences";
+import { PlanningStore } from "../backend/planning/planning-store";
+import { AutopilotStore, processAlive, processStartTime } from "../backend/autopilot/autopilot-store";
+import { computeAutopilotView } from "../domain/autopilot/autopilot";
+import { InstagramInsightsStore } from "../backend/insights/instagram-insights-store";
+import { instagramConnectionInput } from "../domain/insights/instagram-insights";
+import { YoutubeMetricsStore } from "../backend/insights/youtube-metrics-store";
+import { emptyYoutubeState } from "../domain/insights/youtube-metrics";
+import {InputFormWindows} from "./windows/input-form-window";
+import { sha256Hex } from "../shared/node/hash";
+import { ExecutionLogs } from "../shared/node/execution-logs";
+import { CANONICAL_EDITOR_HELP_URL, DesktopCanonicalEditor } from "./windows/canonical-editor";
+import { BlogResults } from "../backend/blog/blog-results";
+import { demoMaterializer } from "../engine/native/demo-photos-materializer";
+import { BlogComments } from "../backend/blog/blog-comments";
+import { workflowRequest } from "../backend/workflow/client";
+import { workflowAction, type WorkflowAction } from "../domain/workflow/workflow";
+import { DesktopWorkflowHost } from "./lifecycle/workflow-host";
+import { liveWindow, ShutdownSequence } from "./lifecycle/shutdown";
+import { WorkflowNotifications } from "./lifecycle/workflow-notifications";
+import { BlogExtractor } from "./windows/blog-extractor";
+import { MediaAnalysis } from "../backend/analysis/media-analysis";
+import { BlogLibrary } from "../backend/blog/blog-library";
+import { runnersByKind, Scheduler, schedulerEnabled } from "../backend/scheduler/scheduler";
+import { PhotosSync, PhotosSyncRunner } from "../backend/photos/photos-sync";
+import { AsideRunner, asideEnv, resolveAsideBin } from "../backend/scheduler/scheduler-aside";
 import {
   app,
   BrowserWindow,
@@ -48,7 +48,7 @@ import {
   Notification,
 } from "electron";
 import path from "node:path";
-import { MuseChat } from "./muse-chat";
+import { MuseChat } from "../backend/workbench/muse-chat";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
@@ -62,53 +62,56 @@ import {
   writeFile,
 } from "node:fs/promises";
 import os from "node:os";
-import { syncSnapshot } from "./sync";
-import { ApiCreditGuard, apiCreditObservationInput } from "./api-credit";
-import { createSuggestApi } from "./suggest-api";
-import { callShortsSource } from "./call-shorts";
-import { MeetingNotes, meetingContext } from "./meeting-notes";
-import { callNotesPrefixSchema, recentNotesRecordings, withImportedCallNotes } from "./notes-recordings";
-import { transcribeEpisode, episodeFiles, episodeWorkDir } from "./episode-transcription";
-import { attachApiTranscript, apiFiles } from "./episode-api-transcript";
-import { isYoutubeEpisode, isEpisodeVideo } from "../shared/episode-transcription";
-import { transcribeLocalCallRecordings } from "./call-shorts-local-stt";
-import { Workbench, PREVIEW_URL } from "./workbench";
-import { TerminalSettingStore, resolveTerminalSetting } from "./terminal-setting";
-import { DEFAULT_KEYMAP, matchAction, type KeyAction } from "../shared/keymap";
-import { trustedIpcSender } from "./ipc-trust";
+import { syncSnapshot } from "../backend/briefing/sync";
+import { ApiCreditGuard, apiCreditObservationInput } from "../backend/credit/api-credit";
+import { createSuggestApi } from "../backend/blog/suggest-api";
+import { callShortsSource } from "../backend/transcription/call-shorts";
+import { MeetingNotes, meetingContext } from "../backend/transcription/meeting-notes";
+import { callNotesPrefixSchema, recentNotesRecordings, withImportedCallNotes } from "../backend/transcription/notes-recordings";
+import { transcribeEpisode, episodeFiles, episodeWorkDir } from "../backend/transcription/episode-transcription";
+import { attachApiTranscript, apiFiles } from "../backend/transcription/episode-api-transcript";
+import { isYoutubeEpisode, isEpisodeVideo } from "../domain/transcription/episode-transcription";
+import { transcribeLocalCallRecordings } from "../engine/speech/call-shorts-local-stt";
+import { Workbench, PREVIEW_URL } from "../backend/workbench/workbench";
+import { TerminalSettingStore, resolveTerminalSetting } from "../backend/workbench/terminal-setting";
+import { DEFAULT_KEYMAP, matchAction, type KeyAction } from "../shared/lib/keymap";
+import { trustedIpcSender } from "../middleware/ipc/ipc-trust";
 import {
   developmentModeEnabled,
   DEVELOPMENT_MODE_ARGUMENT,
-} from "./development-mode";
-import { readMobileBriefingStatus } from "./mobile-briefing";
-import { installApplicationIdentity } from "./application-identity";
-import { installCli } from "./cli-install";
+} from "../domain/workbench/development-mode";
+import { readMobileBriefingStatus } from "../backend/briefing/mobile-briefing";
+import { installApplicationIdentity } from "./windows/application-identity";
+import { installCli } from "../agent/cli/cli-install";
 import { APP_NAME, DEV_BUILD_ARGUMENT, appDisplayName } from "./build-identity";
-import { connectAgent } from "../app/automation";
-import { AgentSession } from "../entities/agent-session";
-import { ContentLibrary, BoardMedia, ICloudDownload, ICloudDelivery, ClipUpload } from "../features/content-library";
-import { GifConverter } from "../features/gif-convert";
-import { SLOWMO_DEFAULT_SPEED } from "../shared/slowmo";
-import { SlowmoService } from "../features/slowmo";
-import type { DriveStatus, DriveVolume } from "../shared/icloud-download";
-import { icloudStatusInput, type ICloudUploadStatus } from "../shared/icloud-delivery";
-import { EditorService, type BundleAsset, type MaterializedMedia, type PhotosDayScan } from "../features/reel-editing";
-import { RouteLibrary } from "./route-library";
-import { CardNewsService } from "./card-news";
-import type { EditorBridge } from "../shared/editor";
-import { NativeClient, validateRequest } from "./native";
-import { PhotosCatalogStore } from "./photos-catalog";
+import { connectAgent } from "../agent/connect";
+import { AgentSession } from "../domain/editing/agent-session";
+import { ContentLibrary, BoardMedia } from "../backend/content";
+import { ClipUpload } from "../backend/publishing/clip-upload";
+import { ICloudDelivery } from "../backend/publishing/icloud-delivery";
+import { ICloudDownload } from "../backend/publishing/icloud-download";
+import { GifConverter } from "../engine/gif";
+import { SLOWMO_DEFAULT_SPEED } from "../domain/editing/slowmo";
+import { SlowmoService } from "../engine/slowmo";
+import type { DriveStatus, DriveVolume } from "../domain/publishing/icloud-download";
+import { icloudStatusInput, type ICloudUploadStatus } from "../domain/publishing/icloud-delivery";
+import { EditorService, type BundleAsset, type MaterializedMedia, type PhotosDayScan } from "../backend/editing/reels";
+import { RouteLibrary } from "../backend/photos/route-library";
+import { CardNewsService } from "../backend/editing/card-news";
+import type { EditorBridge } from "../domain/editing/editor";
+import { NativeClient, validateRequest } from "../engine/native/photosindex";
+import { PhotosCatalogStore } from "../backend/photos/photos-catalog";
 import {
   photosCatalogDayInput,
   photosCatalogSelectInput,
   photosCatalogVerifyInput,
-} from "../shared/photos-catalog";
+} from "../domain/photos/photos-catalog";
 import {
   LocalStore,
   resolveGrantedFile,
   safeDocumentName,
-} from "../shared/lib/storage";
-import { toSnapshot } from "../shared/data";
+} from "../backend/storage/local-store";
+import { toSnapshot } from "../domain/content/data";
 import type {
   Arguments,
   CommandMethod,
@@ -116,8 +119,8 @@ import type {
   GroupDetail,
   Inspection,
   Status,
-} from "../shared/contracts";
-import { createDemoBridge } from "../shared/demo";
+} from "../domain/photos/native-protocol";
+import { createDemoBridge } from "../middleware/ipc/demo/demo";
 if (process.env.REELS_USER_DATA)
   app.setPath("userData", path.resolve(process.env.REELS_USER_DATA));
 app.setName(APP_NAME);
@@ -897,9 +900,9 @@ async function awaitReady() {
   handle("apiCredits:record", (input: unknown) => creditGuard.recordObservation(apiCreditObservationInput.parse(input)));
   const meeting = new MeetingNotes(creditGuard);
   let runEpisodeTranscriptionForAgent:
-    | import("../shared/transcription").TranscriptionPort["transcribeEpisode"]
+    | import("../domain/transcription/transcription").TranscriptionPort["transcribeEpisode"]
     | undefined;
-  let instagramPublisher: ((input: import("../shared/instagram-publish").InstagramPublishInput) => Promise<unknown>) | undefined;
+  let instagramPublisher: ((input: import("../domain/publishing/instagram-publish").InstagramPublishInput) => Promise<unknown>) | undefined;
   if (!fixture && process.platform === "darwin") {
     const muse = new MuseChat(backgroundQA ? path.join(root, "muse-qa") : undefined);
     handle("muse:paired", () => muse.paired());
@@ -1059,7 +1062,7 @@ async function awaitReady() {
       if (typeof value !== "string" || !value || value.length > 256) throw new Error("Invalid Edits Share argument");
       return value;
     };
-    handle("editsFinalShare:connectionStatus", () => shutdown.track(async (): Promise<import("../shared/edits-final-share").EditsConnectionStatus> => {
+    handle("editsFinalShare:connectionStatus", () => shutdown.track(async (): Promise<import("../domain/publishing/edits-final-share").EditsConnectionStatus> => {
       try {
         const status = await editsNative.invoke("status", {});
         if (!status || [status.trusted, status.screenCaptureAllowed, status.installed, status.running]

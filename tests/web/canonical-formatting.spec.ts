@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { writeFile, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { makeCanonicalFixture } from "../fixtures/canonical-content";
-import { startCanonicalEditor } from "../../src/app/blog-editor/server";
+import { startCanonicalEditor } from "../../src/middleware/blog-http/server";
 
 test("selection formatting survives palette focus, saves exact sizes and clears only the background", async ({
   page,

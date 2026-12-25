@@ -15,9 +15,9 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ContentLibrary } from "../../src/features/content-library";
-import { startAgentSocket } from "../../src/shared/lib/agent-socket";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { ContentLibrary } from "../../src/backend/content";
+import { startAgentSocket } from "../../src/middleware/agent/agent-socket";
+import { LocalStore } from "../../src/backend/storage/local-store";
 
 // Built by `npm run build:desktop`; run through `npm run test:cli`.
 const configured = process.env.REELS_CLI_BUNDLE;
@@ -425,7 +425,7 @@ test(
         ] }),
       );
       // A real run, so the migrator has to open checkpoints.sqlite through LangGraph's saver.
-      const { WorkflowRuntime } = await import("../../src/app/workflow/runtime");
+      const { WorkflowRuntime } = await import("../../src/backend/workflow/runtime");
       const runtime = await WorkflowRuntime.open(workflows);
       try {
         await runtime.create({ instructions: "Synthetic", trackedFiles: ["source.md"], maxRevisions: 1,

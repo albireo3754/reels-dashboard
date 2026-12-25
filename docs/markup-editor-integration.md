@@ -91,7 +91,7 @@ Evidence is local-rendered preview, not an assertion of identical Naver publicat
 
 > **Superseded 2026-11-03:** the sibling cards under paragraphs (`.rv-stack` / `.rv-card`) described below were replaced by in-text diffs and markers; see [In-text diff proposals](#in-text-diff-proposals--2026-11-03). Planning (`inline-review.ts`), the apply/keep contract, `proposalSignature` checks and the review-only guarantee are unchanged. The text is kept as history.
 
-- Proposals from all reviews (markup reviews via `findingApplicability`, legacy `bundle-review.json` with its bundle freshness lock) are planned by `src/shared/inline-review.ts` and rendered at the target phrase. Text proposals show only the changed tokens (deleted range highlighted, inserted text in the card); format proposals show current vs proposed samples with the paragraph's real font/size and each run's color/background/weight/size.
+- Proposals from all reviews (markup reviews via `findingApplicability`, legacy `bundle-review.json` with its bundle freshness lock) are planned by `src/domain/blog/inline-review.ts` and rendered at the target phrase. Text proposals show only the changed tokens (deleted range highlighted, inserted text in the card); format proposals show current vs proposed samples with the paragraph's real font/size and each run's color/background/weight/size.
 - Each card offers Apply / Keep current (`적용` / `현재 유지`) in place. Apply goes through the existing applicability check against the latest edits, then the normal edit/save/backup path; Keep never changes the body. After each apply or direct edit, remaining and overlapping proposals in the paragraph are re-validated.
 - Targets that changed or cannot be located uniquely are never decorated; the card is locked and states why. Photo/layout opinions that are not text replacements appear as note cards near the relevant bundle or mentioned image.
 - Review UI is review-only: in-text marks use the CSS Custom Highlight API, cards are siblings outside `[data-tid]` elements (and `serialize()` skips `[data-review-ui]`), and they render only in the embedded editor frame on `proposals` messages. They never reach the canonical source, saved body, derived preview, publish outputs or hidden capture windows.
@@ -143,7 +143,7 @@ Follow-up fixes (2026-11-03): pending suggestions now check live focus (and canc
 
 ## In-text diff proposals — 2026-11-03
 
-Review cards under paragraphs are gone. Text proposals are drawn as a Cursor-style diff exactly at the target phrase; everything else becomes a small marker. Implementation: `src/app/blog-editor/frame-script.ts` (frame) and `CanonicalBlogEditor.tsx` (host).
+Review cards under paragraphs are gone. Text proposals are drawn as a Cursor-style diff exactly at the target phrase; everything else becomes a small marker. Implementation: `src/frontend/blog-frame/frame-script.ts` (frame) and `CanonicalBlogEditor.tsx` (host).
 
 **Contract unchanged.** Host→frame `proposals` items and the frame→host `proposal-action` message `{action, id, sig}` are the same, and the host still checks `sig` and applicability (legacy non-markup reviews keep the bundle freshness lock). The only host-side changes: `hasBodyMark` replaces `hasBodyCard` (a proposal in state `changed` is not drawn, and its panel chip reads `본문 변경됨`), and the panel/help text describes inline marks. Frame→host `reveal`, `review-bundle` and host→frame `reveal-proposal` are as before.
 

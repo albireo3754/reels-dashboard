@@ -4,9 +4,9 @@ import { mkdtemp, writeFile, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { stringify } from "yaml";
-import { WorkflowRuntime } from "../../src/app/workflow/runtime";
-import { workflowDefinitionSchema } from "../../src/shared/workflow-definition";
-import type { WorkflowRun } from "../../src/shared/workflow";
+import { WorkflowRuntime } from "../../src/backend/workflow/runtime";
+import { workflowDefinitionSchema } from "../../src/domain/workflow/workflow-definition";
+import type { WorkflowRun } from "../../src/domain/workflow/workflow";
 
 const definition = () => ({
   version: 1,

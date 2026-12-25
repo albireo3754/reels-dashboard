@@ -6,10 +6,10 @@ import { mkdtemp, readFile, rm, writeFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { GifConverter, gifPlan } from "../../src/features/gif-convert";
-import { gifConvertInput } from "../../src/shared/gif-convert";
-import { createAgentDispatch, toolDefinitions } from "../../src/features/agent-tools";
-import { AgentSession } from "../../src/entities/agent-session";
+import { GifConverter, gifPlan } from "../../src/engine/gif";
+import { gifConvertInput } from "../../src/domain/editing/gif-convert";
+import { createAgentDispatch, toolDefinitions } from "../../src/agent/tools";
+import { AgentSession } from "../../src/domain/editing/agent-session";
 
 const execute = promisify(execFile);
 const runtime = path.resolve(process.env.EDITOR_RUNTIME_ROOT ?? "native/editor-engine/.build/runtime");

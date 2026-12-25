@@ -4,12 +4,12 @@ import {
   namesSgrMouse,
   sgrWheelReports,
   wheelSteps,
-} from "../../src/features/dev-workspace/model/wheel";
+} from "../../src/frontend/features/dev-workspace/model/wheel";
 import {
   clampPanelHeight,
   PANEL_MIN_HEIGHT,
   PANEL_TOP_RESERVE,
-} from "../../src/features/dev-workspace/model/panel-height";
+} from "../../src/frontend/features/dev-workspace/model/panel-height";
 
 const PIXEL = 0;
 const LINE = 1;

@@ -13,24 +13,20 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createConnection } from "node:net";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { startMcpHttpServer } from "../../src/app/mcp/http";
+import { startMcpHttpServer } from "../../src/agent/mcp/http";
 import {
   createAgentDispatch,
   type AgentPorts,
-} from "../../src/features/agent-tools";
-import { EditorService } from "../../src/features/reel-editing";
-import { validateRequest } from "../../src/desktop/native";
-import { AgentSession, patchProject } from "../../src/entities/agent-session";
+} from "../../src/agent/tools";
+import { EditorService } from "../../src/backend/editing/reels";
+import { validateRequest } from "../../src/engine/native/photosindex";
+import { AgentSession, patchProject } from "../../src/domain/editing/agent-session";
 import {
   defaultEditSettings,
   type EditorProject,
-} from "../../src/shared/editor";
-import {
-  AgentCallError,
-  agentRoot,
-  callAgent,
-  startAgentSocket,
-} from "../../src/shared/lib/agent-socket";
+} from "../../src/domain/editing/editor";
+import { AgentCallError, callAgent, startAgentSocket } from "../../src/middleware/agent/agent-socket";
+import { agentRoot } from "../../src/shared/node/agent-root";
 
 const project: EditorProject = {
   schemaVersion: 1,

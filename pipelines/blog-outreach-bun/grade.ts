@@ -11,12 +11,12 @@ import {
   completeCreditJson,
   creditProviders,
   creditReserveUsd,
-} from "../../src/shared/lib/credit-provider";
-import { ApiCreditGuard } from "../../src/desktop/api-credit";
+} from "../../src/engine/llm/credit-provider";
+import { ApiCreditGuard } from "../../src/backend/credit/api-credit";
 import { expandUser, profilePath } from "./db";
 import { COLUMNS, type Deps, INSTRUCTION, parseIso, pendingDir } from "./workflow";
 
-/** The same pinned models and list prices as the app's other paid paths (shared/lib/credit-provider). */
+/** The same pinned models and list prices as the app's other paid paths (engine/llm/credit-provider). */
 export const gradeProviders = creditProviders;
 const HOUR = 3_600_000;
 const TIMEOUT_MS = 30_000;

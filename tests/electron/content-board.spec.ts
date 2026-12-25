@@ -5,7 +5,7 @@ import { copyFile, writeFile, readFile, realpath, mkdir, unlink, readdir, stat }
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { editorRuntime, launchApp, makeProfile, closeApp, cleanProfile } from "./helpers";
-import { newCardPlan } from "../../src/shared/card-news-model";
+import { newCardPlan } from "../../src/domain/editing/card-news-model";
 const execute = promisify(execFile);
 test("packaged board previews actual images, plays/seek videos, browses folders and reports missing media", async ({}, info) => {
   test.setTimeout(90_000);

@@ -4,11 +4,11 @@ import {mkdtemp,mkdir,readFile,writeFile,rm} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {markupFixture} from "../fixtures/markup-editor";
-import {MarkupStore} from "../../src/app/blog-editor/markup-store";
-import {MarkupReviewWorker} from "../../src/app/blog-editor/review-worker";
-import {startWorkflowServer} from "../../src/app/workflow/server";
-import {workflowRequest} from "../../src/app/workflow/client";
-import type {SdkFactory} from "../../src/app/workflow/codex-executor";
+import {MarkupStore} from "../../src/backend/blog/markup-store";
+import {MarkupReviewWorker} from "../../src/backend/blog/review-worker";
+import {startWorkflowServer} from "../../src/middleware/workflow-http/server";
+import {workflowRequest} from "../../src/backend/workflow/client";
+import type {SdkFactory} from "../../src/backend/workflow/codex-executor";
 
 test("request -> SDK job -> persisted review with provenance, idempotence and no prose edits",async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),"markup-review-"));let server;let calls=0;

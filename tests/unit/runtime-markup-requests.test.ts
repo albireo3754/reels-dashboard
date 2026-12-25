@@ -7,9 +7,9 @@ import path from "node:path";
 import {
   CodexExecutor,
   type SdkFactory,
-} from "../../src/app/workflow/codex-executor";
-import { WorkflowRuntime } from "../../src/app/workflow/runtime";
-import type { CodexObservationPort } from "../../src/app/observability/codex-observer";
+} from "../../src/backend/workflow/codex-executor";
+import { WorkflowRuntime } from "../../src/backend/workflow/runtime";
+import type { CodexObservationPort } from "../../src/middleware/observability/codex-observer";
 
 const source =
   '---\nmarkup: 1\ntitle: example\n---\n<Bundle id="B1" name="label" question="q">\n¶ P1\nFixture paragraph\n</Bundle>\n';

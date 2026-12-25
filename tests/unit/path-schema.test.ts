@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {absolutePathSchema} from "../../src/shared/path-schema";
+import {absolutePathSchema} from "../../src/shared/lib/path-schema";
 
 test("absolutePathSchema accepts absolute paths up to 4096 characters",()=>{
  const schema=absolutePathSchema();

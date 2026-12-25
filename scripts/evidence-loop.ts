@@ -1,7 +1,7 @@
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { CodexImageAnalyzer } from "../src/desktop/analysis-provider";
-import { connectEvidence, runEvidenceLoop } from "../src/desktop/media-evidence-loop";
+import { CodexImageAnalyzer } from "../src/engine/llm/analysis-provider";
+import { connectEvidence, runEvidenceLoop } from "../src/backend/analysis/media-evidence-loop";
 
 const usage = `Usage:
   node --import tsx scripts/evidence-loop.ts run SPEC OUT [--check-only]

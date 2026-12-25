@@ -13,10 +13,10 @@ import {
   type BriefingDraftContext,
   type MediaTools,
   type VideoProbe,
-} from "../../src/app/cli/briefing-draft";
-import { CliError, exitCodes, failureDocument } from "../../src/app/cli/outcome";
-import { run } from "../../src/app/cli/run";
-import type { CliIO } from "../../src/app/cli/tool-command";
+} from "../../src/agent/cli/offline/briefing-draft";
+import { CliError, exitCodes, failureDocument } from "../../src/agent/cli/outcome";
+import { run } from "../../src/agent/cli/run";
+import type { CliIO } from "../../src/agent/cli/tool-command";
 import {
   draftCopyPart,
   draftEtag,

@@ -5,7 +5,7 @@ import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import path from "node:path";
 import os from "node:os";
-import {profileLayout} from "../../src/shared/blog-layout";
+import {profileLayout} from "../../src/backend/blog/blog-layout";
 
 const run=promisify(execFile);
 async function vault(){

@@ -9,8 +9,8 @@ import {build} from 'esbuild';
 import {chromium} from 'playwright';
 import {serve} from './serve.mjs';
 // Same model and page scripts as the Dashboard app's in-app extractor (run with `node --import tsx`).
-import {parsePostUrl, checkCapture, countKinds, mobileCheck as compareMobile, fidelity, upsertBy as upsertByUrl, toMarkdown} from '../../src/shared/blog-restore.ts';
-import {extractPost, loadImages, pageScript} from '../../src/desktop/blog-extract-page.ts';
+import {parsePostUrl, checkCapture, countKinds, mobileCheck as compareMobile, fidelity, upsertBy as upsertByUrl, toMarkdown} from '../../src/domain/blog/blog-restore.ts';
+import {extractPost, loadImages, pageScript} from '../../src/desktop/windows/blog-extract-page.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const log = (...a) => console.error('[restore]', ...a);

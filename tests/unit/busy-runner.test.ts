@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { errorMessage } from "../../src/shared/lib/errors";
-import { createBusyRunner } from "../../src/shared/ui/useBusy";
+import { createBusyRunner } from "../../src/frontend/ui/useBusy";
 
 function recorder(withNotice = true) {
   const calls: string[] = [];

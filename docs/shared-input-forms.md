@@ -13,12 +13,12 @@ flowchart LR
 
 ## 데이터와 소유권
 
-- `shared/experience.ts`: 질문/사실/이미지와 답변 상태 계약. `answered`, `unknown`, `omit`을 구분한다.
-- `shared/input-forms.ts`: 공통 폼 리소스, 생성/저장/결과/반영/대기 계약. `formResultsSchema`가 구조화 출력 정본이다.
-- `app/workflow/input-form-service.ts`: 폼 저장, revision 검사, 사진/근거 검사, 원문 내보내기, 변경 대기, 반영 이력. LangGraph 단계에 의존하지 않는다.
-- `app/workflow/runtime.ts`: 대시보드 어댑터. 준비 단계가 공통 폼을 등록하고 제출 결과를 `requests` 단계에 연결한다. 초안/수정 완료 결과는 같은 폼의 applications에 기록한다.
-- `features/input-forms`: 공통 입력/제출본/반영결과 화면. `FormInbox`(폼 목록)가 `ExperienceForm`을 그리고, `InputFormPage`가 앱 셸 없이 `/?form=<id>`에서 연다(2026-12-16 워크플로 탭 제거 때 옮김). 실행에 연결된 폼도 같은 페이지에서 답하고, 제출하면 그 실행이 다음 단계로 간다.
-- `desktop/input-form-window.ts`: MCP/CLI 요청으로 같은 페이지(`/?form=<id>`)를 별도 앱 창에 연다. 동일 폼 창을 중복 생성하지 않는다.
+- `src/domain/workflow/experience.ts`: 질문/사실/이미지와 답변 상태 계약. `answered`, `unknown`, `omit`을 구분한다.
+- `src/domain/workflow/input-forms.ts`: 공통 폼 리소스, 생성/저장/결과/반영/대기 계약. `formResultsSchema`가 구조화 출력 정본이다.
+- `src/backend/workflow/input-form-service.ts`: 폼 저장, revision 검사, 사진/근거 검사, 원문 내보내기, 변경 대기, 반영 이력. LangGraph 단계에 의존하지 않는다.
+- `src/backend/workflow/runtime.ts`: 대시보드 어댑터. 준비 단계가 공통 폼을 등록하고 제출 결과를 `requests` 단계에 연결한다. 초안/수정 완료 결과는 같은 폼의 applications에 기록한다.
+- `src/frontend/features/input-forms`: 공통 입력/제출본/반영결과 화면. `FormInbox`(폼 목록)가 `ExperienceForm`을 그리고, `InputFormPage`가 앱 셸 없이 `/?form=<id>`에서 연다(2026-12-16 워크플로 탭 제거 때 옮김). 실행에 연결된 폼도 같은 페이지에서 답하고, 제출하면 그 실행이 다음 단계로 간다.
+- `src/desktop/windows/input-form-window.ts`: MCP/CLI 요청으로 같은 페이지(`/?form=<id>`)를 별도 앱 창에 연다. 동일 폼 창을 중복 생성하지 않는다.
 
 폼에는 `schemaVersion`, `formId`, `workspace`, `projectId`, `revision`, `status`, `form`, `answers`, `sourceHashes`, `exports`, `submissionRevision`, `applications`가 있다. 대시보드에 연결하면 `workflowRunId`가 추가된다. 답변 원문과 반영 결과는 서로 덮어쓰지 않는다. application은 특정 결과 파일에 반영했다는 기록이며 워크플로 검토 통과·발행 완료를 뜻하지 않는다.
 
@@ -42,7 +42,7 @@ flowchart LR
 | `reels_form_artifact` | `forms artifact <json-file\|->` | 등록된 텍스트 결과 읽기 |
 | `reels_form_sync` | `forms sync <formId>` | 중단된 제출→워크플로 전달 재연결 |
 
-CLI 표의 `forms`는 `npm run --silent forms --`를 줄여 쓴 것이다. 프로그램에서 JSON을 읽을 때는 npm의 배너가 섞이지 않도록 `--silent`를 쓰거나 `node --import tsx src/app/workflow/forms-cli.ts …`를 직접 호출한다. JSON 입력은 파일 또는 stdin이며 셸 인용으로 본문을 조립할 필요가 없다. 네이티브 Dashboard MCP에도 같은 `reels_form_*`/`reels_forms_list` 도구를 같은 레지스트리에서 노출하고 공통 서버로 전달한다. 기존 Dashboard MCP 연결은 새 빌드/도구 재연결 후 재사용할 수 있으며, 별도 서버 설정이 필수는 아니다. `reels_open_input_form {formId}`는 실제 앱 창을 여는 네이티브 도구다. 공통 서버의 `form-open`에서 `surface:"desktop"`을 지정하면 이 도구로 연결한다. 앱이 꺼져 있거나 이전 빌드여서 도구가 없으면 오류를 반환한다. 기본 `surface:"link"`는 창을 띄우지 않고 URL만 반환한다.
+CLI 표의 `forms`는 `npm run --silent forms --`를 줄여 쓴 것이다. 프로그램에서 JSON을 읽을 때는 npm의 배너가 섞이지 않도록 `--silent`를 쓰거나 `node --import tsx src/agent/workflow/forms-cli.ts …`를 직접 호출한다. JSON 입력은 파일 또는 stdin이며 셸 인용으로 본문을 조립할 필요가 없다. 네이티브 Dashboard MCP에도 같은 `reels_form_*`/`reels_forms_list` 도구를 같은 레지스트리에서 노출하고 공통 서버로 전달한다. 기존 Dashboard MCP 연결은 새 빌드/도구 재연결 후 재사용할 수 있으며, 별도 서버 설정이 필수는 아니다. `reels_open_input_form {formId}`는 실제 앱 창을 여는 네이티브 도구다. 공통 서버의 `form-open`에서 `surface:"desktop"`을 지정하면 이 도구로 연결한다. 앱이 꺼져 있거나 이전 빌드여서 도구가 없으면 오류를 반환한다. 기본 `surface:"link"`는 창을 띄우지 않고 URL만 반환한다.
 
 ### 세션에서 생성하고 답변 받기
 

@@ -4,9 +4,9 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { assembleEvidence, connectEvidence, mergeEvidence, runEvidenceChecks, runEvidenceLoop, type EvidenceDocument } from "../../src/desktop/media-evidence-loop";
-import type { ImageAnalyzer } from "../../src/desktop/analysis-provider";
-import { readBlogProjects } from "../../src/desktop/blog-projects";
+import { assembleEvidence, connectEvidence, mergeEvidence, runEvidenceChecks, runEvidenceLoop, type EvidenceDocument } from "../../src/backend/analysis/media-evidence-loop";
+import type { ImageAnalyzer } from "../../src/engine/llm/analysis-provider";
+import { readBlogProjects } from "../../src/backend/blog/blog-projects";
 import { markupFixture } from "../fixtures/markup-editor";
 import { writeBlogCards } from "../fixtures/blog-cards";
 
@@ -89,7 +89,7 @@ test("a retained image changed after analysis fails verification", async (t) => 
   const f = await fixture(t);
   await runEvidenceLoop(f.spec, f.out, analyzer([]));
   const effective: EvidenceDocument = JSON.parse(await readFile(path.join(f.out, "effective/results.json"), "utf8"));
-  const { verifyEvidence } = await import("../../src/desktop/media-evidence-loop");
+  const { verifyEvidence } = await import("../../src/backend/analysis/media-evidence-loop");
   const manifest = JSON.parse(await readFile(path.join(f.out, "input-manifest.json"), "utf8"));
   const table = await readFile(path.join(f.out, "effective/metadata-table.md"), "utf8");
   assert.equal((await verifyEvidence(manifest, effective, table, [])).pass, true);

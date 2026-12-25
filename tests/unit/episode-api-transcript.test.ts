@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { alignApiText, apiTranscriptMarkdown, attachApiTranscript } from "../../src/desktop/episode-api-transcript";
+import { alignApiText, apiTranscriptMarkdown, attachApiTranscript } from "../../src/backend/transcription/episode-api-transcript";
 
 const words = [
   { word: " 안녕하세요", start: 0, end: 0.8 }, { word: " 후라이유입니다", start: 0.8, end: 1.7 },

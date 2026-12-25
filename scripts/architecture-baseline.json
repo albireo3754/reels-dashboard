@@ -1,0 +1,49 @@
+{
+  "exceptions": [
+    {
+      "from": "src/middleware/blog-http/server.ts",
+      "to": "src/frontend/blog-frame/frame-script.ts",
+      "rule": "layer",
+      "reason": "the server sends the iframe script as text; bundling it is separate work"
+    },
+    {
+      "from": "src/backend/transcription/call-shorts.ts",
+      "to": "pipelines/call-shorts/src/config.ts",
+      "rule": "outward",
+      "reason": "the pipeline runs on its own and keeps its folder"
+    },
+    {
+      "from": "src/backend/transcription/call-shorts.ts",
+      "to": "pipelines/call-shorts/src/watcher.ts",
+      "rule": "outward",
+      "reason": "the pipeline runs on its own and keeps its folder"
+    },
+    {
+      "from": "src/backend/workflow/codex-executor.ts",
+      "to": "src/middleware/observability/codex-observer.ts",
+      "rule": "layer",
+      "reason": "S10c: the observer is passed in through a port"
+    },
+    {
+      "from": "src/agent/cli/offline/blog-outreach.ts",
+      "to": "scripts/find-bun.mjs",
+      "rule": "outward",
+      "reason": "S10c: the body moves to src/shared/node"
+    },
+    {
+      "from": "src/agent/cli/briefing-draft-media.ts",
+      "to": "scripts/mobile-briefing/preview-preset.mjs",
+      "rule": "outward",
+      "reason": "S10b: the body moves to src/engine/media"
+    },
+    {
+      "from": "src/agent/cli/briefing-draft-types.ts",
+      "to": "scripts/mobile-briefing/preview-preset.mjs",
+      "rule": "outward",
+      "reason": "S10b: the body moves to src/engine/media"
+    }
+  ],
+  "maxLines": {
+    "src/desktop/main.ts": 1864
+  }
+}

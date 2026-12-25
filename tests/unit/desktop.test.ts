@@ -16,8 +16,8 @@ import {
   LocalStore,
   safeDocumentName,
   resolveGrantedFile,
-} from "../../src/shared/lib/storage";
-import { validateRequest, sendNative, NativeClient } from "../../src/desktop/native";
+} from "../../src/backend/storage/local-store";
+import { validateRequest, sendNative, NativeClient } from "../../src/engine/native/photosindex";
 test("request validation rejects arbitrary methods, flags, NUL and untyped args", () => {
   assert.throws(() => validateRequest("shell", {}));
   assert.throws(() => validateRequest("status", { output: "/tmp/a" }));

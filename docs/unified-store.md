@@ -1,6 +1,6 @@
 # 통합 저장소 (`reels.sqlite`)
 
-콘텐츠 카드, 카드의 채널별 산출물(output), 워크플로 run 기록, 입력 폼, 블로그 레퍼런스 폴더를 앱·MCP·CLI·모바일 브리지·autopilot·워크플로 서버가 함께 쓰는 **SQLite 파일 하나**에 둔다. 이 문서가 설계 정본이다. 구현은 `src/shared/lib/store/`, 파생 규칙은 `src/shared/project-progress.ts`, 마이그레이터는 `src/app/cli/store-migrate.ts`(`reels store`).
+콘텐츠 카드, 카드의 채널별 산출물(output), 워크플로 run 기록, 입력 폼, 블로그 레퍼런스 폴더를 앱·MCP·CLI·모바일 브리지·autopilot·워크플로 서버가 함께 쓰는 **SQLite 파일 하나**에 둔다. 이 문서가 설계 정본이다. 구현은 `src/backend/storage/`, 파생 규칙은 `src/domain/content/project-progress.ts`, 마이그레이터는 `src/backend/migration/store-migrate.ts`(`reels store`).
 
 ## 왜
 
@@ -13,9 +13,9 @@
 | 항목 | 결정 | 근거 |
 |---|---|---|
 | 형식 | SQLite 파일 하나 | 카드·output·run·폼을 외래 키로 묶고(존재 검사, 삭제 시 처리), 여러 프로세스가 트랜잭션으로 같이 쓴다. JSON 파일 여러 개로는 "run은 있는 카드에만"을 원자적으로 지킬 수 없다. |
-| 드라이버 | Node 내장 `node:sqlite`(`DatabaseSync`) | 워크플로 런타임(`runs.sqlite`, `sqlite-checkpointer.ts`)과 scheduler·notes가 이미 쓴다. Electron main과 일반 Node가 같은 코드로 열고, better-sqlite3 같은 ABI 묶인 네이티브 모듈이 없다. `src/shared/lib/store/sqlite.ts`가 처음 쓸 때 불러오며 Node 22의 SQLite ExperimentalWarning 한 줄만 감춘다(CLI·브리지 stderr 오염 방지). outreach는 bun 파이프라인이라 `bun:sqlite`를 그대로 둔다. |
+| 드라이버 | Node 내장 `node:sqlite`(`DatabaseSync`) | 워크플로 런타임(`runs.sqlite`, `sqlite-checkpointer.ts`)과 scheduler·notes가 이미 쓴다. Electron main과 일반 Node가 같은 코드로 열고, better-sqlite3 같은 ABI 묶인 네이티브 모듈이 없다. `src/backend/storage/sqlite.ts`가 처음 쓸 때 불러오며 Node 22의 SQLite ExperimentalWarning 한 줄만 감춘다(CLI·브리지 stderr 오염 방지). outreach는 bun 파이프라인이라 `bun:sqlite`를 그대로 둔다. |
 | 위치 | `<앱 프로필>/reels.sqlite` (앱 userData, 기본 `~/Library/Application Support/Reels Dashboard`, `REELS_USER_DATA`로 바꿈) | CLI(`profileRoot`), autopilot, report, 모바일 브리지(`mobile-bridge/`의 상위), MCP(앱 안)가 이미 이 폴더를 프로필로 쓴다. 워크플로 서버만 `~/.local/share/reels-dashboard/workflows`를 썼으므로 서버에 `profile`을 넘긴다(앱 내장: `app.getPath("userData")`, 단독 `npm run workflow serve`: `REELS_USER_DATA` 또는 기본 프로필). 워크플로 엔진 상태(checkpoint)는 그 폴더에 남는다(아래). |
-| 파일 권한 | `reels.sqlite`·`runs.sqlite`·`checkpoints.sqlite`와 그 `-wal`/`-shm`을 **0600**으로 둔다. 여는 쪽(`src/shared/lib/store/sqlite.ts`의 `privateSqliteFile`)이 WAL을 만들기 전에 맞추고, 예전 빌드가 0644로 만든 파일도 처음 열 때 조인다. 링크는 따라가지 않는다 | 카드 본문·원고·워크플로 지시·폼 답변이 들어간다. 프로필의 다른 파일(`dashboard.json`·자격 파일·`store-backups`)과 같은 수준으로 둔다 |
+| 파일 권한 | `reels.sqlite`·`runs.sqlite`·`checkpoints.sqlite`와 그 `-wal`/`-shm`을 **0600**으로 둔다. 여는 쪽(`src/backend/storage/sqlite.ts`의 `privateSqliteFile`)이 WAL을 만들기 전에 맞추고, 예전 빌드가 0644로 만든 파일도 처음 열 때 조인다. 링크는 따라가지 않는다 | 카드 본문·원고·워크플로 지시·폼 답변이 들어간다. 프로필의 다른 파일(`dashboard.json`·자격 파일·`store-backups`)과 같은 수준으로 둔다 |
 | 동시 접근 | WAL, `busy_timeout=5000`, `foreign_keys=ON`, 쓰기는 짧은 `BEGIN IMMEDIATE` 하나 | 읽기는 막히지 않고, 쓰기는 파일 단위로 직렬화된다. 트랜잭션 안에서 await하지 않는다(콜백은 동기). |
 | 쓰기 규칙 | 테이블마다 writer 역할 하나(아래 표) | 같은 사실을 두 곳에서 고치지 않는다. |
 | 카드 쓰기 경합 | 낙관적: 새로 읽기 → 변경 계산(락 밖) → `BEGIN IMMEDIATE`에서 revision이 같을 때만 커밋. 기대 revision 없이 부른 쓰기는 최대 3번 다시 계산, 있으면 `STALE_DASHBOARD` | 기존 `LocalStore.update` 계약(`expectedUpdatedAt`, `STALE_DASHBOARD`)을 그대로 지킨다. |
@@ -72,7 +72,7 @@ projects ─┬─< outputs (project_id, channel) ─┬─< workflow_runs (proj
 
 ## 파생 상태 (카드에 되쓰지 않음)
 
-`src/shared/project-progress.ts`의 순수 함수가 run 기록에서 계산한다. 카드의 `stage`·`nextAction`은 사용자가 정한 값으로 남는다.
+`src/domain/content/project-progress.ts`의 순수 함수가 run 기록에서 계산한다. 카드의 `stage`·`nextAction`은 사용자가 정한 값으로 남는다.
 
 - **카드 진행** `projectProgress(runs)`: 열린 run(waiting·blocked) 중 최근 갱신 → 없으면 최근 완료(ready) → 없으면 최근 취소 run 하나. 요약은 `정의 · 단계 · 대기 사유`(예: `블로그 · 기억 되살리기 · 입력 대기`), `runId`, 열린 run 수(워크플로 화면 링크 `link`는 2026-12-16 탭 제거와 함께 없앴다). 앱 카드(`ProjectCard`의 "진행 · …" 줄), 블로그 탭 행, MCP `reels_list_projects.projectProgress`·`reels_get_content.progress`, `reels store status`가 이 값을 보여준다. 앱은 IPC `projects:progress`로 받는다. 대시보드의 지금 제작 중·콘텐츠 카드·자료 상세는 같은 진행 요약을 표시한다. 최종 검토가 끝난 run도 표시하며, 사용자가 정한 카드 단계와 채널별 게시 상태는 따로 읽을 수 있다.
 - **블로그 프로젝트 목록**: 블로그 output이 있는 카드(블로그 게시 기록, 블로그 run, 또는 등록). 전환 뒤 카드에 blog-markup 원고를 새로 연결하면 블로그 목록을 읽을 때 그 카드의 블로그 output을 **등록**한다(마이그레이션과 같은 규칙). 원고(frontmatter `markup: 1`)는 목록에 넣을지가 아니라 **편집기를 열 수 있는지**만 정한다. 원고가 없으면 `manuscript: false`로 목록에 있고 "원고 없음"으로 열기가 막힌다. 마이그레이션 전에는 이전 규칙(원고가 있는 카드) 그대로다.

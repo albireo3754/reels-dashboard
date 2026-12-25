@@ -9,8 +9,8 @@ import {
   canFallback,
   codexEnvironment,
   type SdkFactory,
-} from "../../src/app/workflow/codex-executor";
-import { WorkflowRuntime } from "../../src/app/workflow/runtime";
+} from "../../src/backend/workflow/codex-executor";
+import { WorkflowRuntime } from "../../src/backend/workflow/runtime";
 
 const output = {
   outcome: "done",

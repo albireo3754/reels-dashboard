@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,mkdir,rm,symlink,realpath} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {layoutStyles} from '../../src/shared/blog-page-styles';
+import {layoutStyles} from '../../src/backend/blog/blog-page-styles';
 import {markupFixture} from '../fixtures/markup-editor';
-import {MarkupStore} from '../../src/app/blog-editor/markup-store';
+import {MarkupStore} from '../../src/backend/blog/markup-store';
 
 test('local linked CSS preserves ordering, relative font paths and font allowlist',async()=>{
   const root=await realpath(await mkdtemp(path.join(os.tmpdir(),'layout-styles-')));

@@ -10,7 +10,7 @@
 | 저장소 | 통합 담당: 루트 설정, `src/shared/`, 라이선스, ignore 규칙 | 독립 Git 루트, 공통 adapter 계약, 테스트·빌드 명령 확정 |
 | 네이티브 이관 | native 담당: `native/photosindex/`, `scripts/build-native.mjs` | Swift 전체 테스트 통과, 기존 기능·안전 조건·CLI 보존 |
 | Electron 연결 | desktop 담당: `src/desktop/`, `scripts/build-desktop.mjs`, desktop 단위 테스트 | 제한된 IPC, 번들 helper 실행, 전 명령 연결, 영속 상태 |
-| 공통 화면 | React 담당: `src/renderer/`, renderer 단위 테스트 | PhotosIndex 전 기능 UI, 모바일 레이아웃, 명시적인 웹 읽기 전용 경계 |
+| 공통 화면 | React 담당: `src/frontend/`, renderer 단위 테스트 | PhotosIndex 전 기능 UI, 모바일 레이아웃, 명시적인 웹 읽기 전용 경계 |
 | 통합 | 통합 담당: 교차 경계 수정, 빌드·배포 설정 | 타입 검사·단위 테스트·빌드, 기능별 acceptance matrix |
 | 웹 QA | 별도 담당: `tests/web/`, `playwright.web.config.ts`, `docs/web-qa.md` | 실제 웹 렌더러에서 사용자 흐름과 실패 상태 검증 |
 | Electron QA | 별도 담당: `tests/electron/`, `playwright.electron.config.ts`, `docs/electron-qa.md` | 실제 Electron 실행, preload/IPC, helper, 재시작·패키징 확인 |

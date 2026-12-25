@@ -2,8 +2,8 @@ import path from "node:path";
 import os from "node:os";
 import {readFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
-import {readBlogProjects} from "../src/desktop/blog-projects";
-import {prepareStickerReview,finishStickerReview,applyStickerReview} from "../src/app/blog-editor/sticker-review";
+import {readBlogProjects} from "../src/backend/blog/blog-projects";
+import {prepareStickerReview,finishStickerReview,applyStickerReview} from "../src/agent/batch/sticker-review";
 
 async function main(){
   const [command,first,second]=process.argv.slice(2),projects=await readBlogProjects(process.env.REELS_DASHBOARD_USER_DATA??path.join(os.homedir(),"Library/Application Support/Reels Dashboard"));

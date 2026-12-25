@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { sqlite } from "../../src/shared/lib/warehouse/sqlite";
-import { applySchema } from "../../src/shared/lib/store/schema";
+import { sqlite } from "../../src/backend/warehouse/sqlite";
+import { applySchema } from "../../src/backend/storage/schema";
 export function fixture() {
   const root = fs.mkdtempSync(
     path.join(fs.realpathSync(os.tmpdir()), "warehouse-test-"),

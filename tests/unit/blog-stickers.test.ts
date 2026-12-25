@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import { parse, serialize, validate } from "../../src/shared/blog-markup";
-import { renderHtml } from "../../src/shared/blog-markup-render";
-import { replaceStickers, stickerPlan, stickerAnchors, stickerHtml } from "../../src/shared/blog-stickers";
-import { protectedText, bundleHashes } from "../../src/shared/blog-markup-source";
-import { MarkupStore } from "../../src/app/blog-editor/markup-store";
+import { parse, serialize, validate } from "../../src/domain/blog/blog-markup";
+import { renderHtml } from "../../src/domain/blog/blog-markup-render";
+import { replaceStickers, stickerPlan, stickerAnchors, stickerHtml } from "../../src/domain/blog/blog-stickers";
+import { protectedText, bundleHashes } from "../../src/backend/blog/blog-markup-source";
+import { MarkupStore } from "../../src/backend/blog/markup-store";
 import { markupFixture } from "../fixtures/markup-editor";
 
 const source='<Bundle id="B1" name="도입" question="방문 이유">\n<Title>제목</Title>\n<Photo file="food.jpg" alt="음식"/>\n\n¶ P1\n⟦맛있었어요⟧¹\n  ¹ 적갈 · 감상\n\n<Tags>#음식</Tags>\n</Bundle>\n';

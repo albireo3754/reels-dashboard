@@ -1,5 +1,5 @@
-import {parse} from "../../src/shared/blog-markup";
-import {paragraphNodes} from "../../src/shared/blog-markup-source";
+import {parse} from "../../src/domain/blog/blog-markup";
+import {paragraphNodes} from "../../src/backend/blog/blog-markup-source";
 import {test,expect,type Frame} from "@playwright/test";
 import {readFile,writeFile} from "node:fs/promises";
 import path from "node:path";
@@ -108,7 +108,7 @@ test("real configured manuscript renders read-only with photos and no source wri
         await expect(editor.getByText("검토 응답 도착",{exact:true})).toBeVisible();
         await expect(editor.locator(".ce-proposal")).toHaveCount(latest.findings.filter((f:any)=>!["withdrawn","rejected","obsolete"].includes(f.status)).length);
         const data=await editor.evaluate(()=>fetch("/api/blog/document").then(r=>r.json()));
-        const {findingApplicability}=await import("../../src/shared/review-applicability");
+        const {findingApplicability}=await import("../../src/domain/blog/review-applicability");
         const current=data.reviews.find((r:any)=>r.bundleId===latest.bundleId).findings.filter((f:any)=>!["withdrawn","rejected","obsolete"].includes(f.status));
         // Apply buttons live in the in-text proposal popover (opened from the panel's "본문에서 보기"), not in the panel.
         const hint=frame.locator('[data-review-ui="hint"]');
@@ -134,7 +134,7 @@ test("real configured manuscript renders read-only with photos and no source wri
 });
 
 test("markup review button runs engine and refreshes completed results without reload",async({},testInfo)=>{
-  const {startWorkflowServer}=await import("../../src/app/workflow/server");
+  const {startWorkflowServer}=await import("../../src/middleware/workflow-http/server");
   const profile=await makeProfile();let app,server;
   try{
     const config={...await markupFixture(profile),review:path.join(profile,"reviews.json")};
@@ -174,7 +174,7 @@ test("markup review button runs engine and refreshes completed results without r
 });
 
 test("independent proposals stay applicable after label recolor and sequential edits",async({},testInfo)=>{
- const {bundleHashes}=await import("../../src/shared/blog-markup-source");
+ const {bundleHashes}=await import("../../src/backend/blog/blog-markup-source");
  const profile=await makeProfile();let app;
  try{
   const config={...await markupFixture(profile),review:path.join(profile,"reviews.json")};

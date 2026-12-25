@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gifPlan } from "../../src/features/gif-convert";
-import { encodeArgs, workSize } from "../../src/app/cli/work-copy-media";
+import { gifPlan } from "../../src/engine/gif";
+import { encodeArgs, workSize } from "../../src/engine/media/work-copy-media";
 
 const info = gifPlan.sourceInfo(
   { width: 3840, height: 2160, avg_frame_rate: "24/1" },

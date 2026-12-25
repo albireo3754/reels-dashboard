@@ -1,6 +1,6 @@
 # API 크레딧
 
-OpenAI·Claude 공식 API 크레딧(개인 구독 혜택 등)을 앱의 여러 기능이 **함께** 쓰는 공통 모듈이다. 잔액 관측, 예약·정산 원장, 공식 키 조회, 10% 예비분은 크레딧 쪽(`src/desktop/api-credit.ts`)이 맡고, 각 기능은 기능 ID로 예약만 요청한다. 회의록도 이 크레딧에 연결된 기능 하나다.
+OpenAI·Claude 공식 API 크레딧(개인 구독 혜택 등)을 앱의 여러 기능이 **함께** 쓰는 공통 모듈이다. 잔액 관측, 예약·정산 원장, 공식 키 조회, 10% 예비분은 크레딧 쪽(`src/backend/credit/api-credit.ts`)이 맡고, 각 기능은 기능 ID로 예약만 요청한다. 회의록도 이 크레딧에 연결된 기능 하나다.
 
 > **호출 조건 (2026-12-11 사용자 지시 "API 키가 연결돼 있고 API가 되는지 안 되는지를 프리체크를 하지 말고 그냥 쏴. 그런 로직 다 지워버려").** 유료 호출은 **공식 키가 있으면 나간다.** 전사·회의록과 회차 전사에는 실행 스위치가 없다(2026-12-13 사용자 지시 "실행스위치 같은거 좀 빼라 … 환경변수로 인해서 짜증나게하지말고". 그 전에는 `REELS_MEETING_API_ENABLED=1`을 앱 시작 환경에 줘야 했고, 주는 곳이 없어 키가 있어도 전사가 꺼져 있었다). `✦ 추천 받기`만 Codex 경로와 API 제공자 중 하나를 고르는 값(`REELS_SUGGEST_API`)을 따로 가진다. 호출 전에 잔액 관측 유무·8일 경과·크레딧 만료·10% 예비분·`exclusiveSpend`·원장 상태를 검사하지 않는다. 되는지 안 되는지는 제공자 응답이 정한다. 잔액 관측과 예약·정산 원장은 사용량을 보기 위한 기록으로만 남고, 원장을 못 써도(잠금·폴더 권한) 호출은 나가고 그 사용만 기록에서 빠진다. 아래 본문에서 관측·예비분을 "통과해야 보낸다"고 읽히는 문장은 이 단락이 대신한다.
 
@@ -8,7 +8,7 @@ OpenAI·Claude 공식 API 크레딧(개인 구독 혜택 등)을 앱의 여러 �
 
 ## 연결된 기능
 
-기능 목록의 정본은 `src/shared/api-credit.ts`의 `apiCreditFeatures`다. 새 기능은 여기에 ID·이름·제공자·스위치를 추가하고 `reserveLease(provider, usd, "<기능 ID>")`로 예약한 뒤 사용량으로 `settle`한다. 기능 스위치가 꺼져 있거나 그 기능이 쓰지 않는 제공자면 예약을 거절한다.
+기능 목록의 정본은 `src/domain/credit/api-credit.ts`의 `apiCreditFeatures`다. 새 기능은 여기에 ID·이름·제공자·스위치를 추가하고 `reserveLease(provider, usd, "<기능 ID>")`로 예약한 뒤 사용량으로 `settle`한다. 기능 스위치가 꺼져 있거나 그 기능이 쓰지 않는 제공자면 예약을 거절한다.
 
 | 기능 ID | 화면 이름 | 제공자 | 스위치 |
 | --- | --- | --- | --- |
@@ -78,4 +78,4 @@ OpenAI·Claude 공식 API 크레딧(개인 구독 혜택 등)을 앱의 여러 �
 ## 참고
 
 - [OpenAI 개인 구독 API 혜택](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions), [Claude 개인 구독 API 혜택](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers), [Claude 요금](https://platform.claude.com/docs/en/about-claude/pricing).
-- 고정 모델·단가와 요청 본문은 `src/shared/lib/credit-provider.ts` 한 곳에 있다.
+- 고정 모델·단가와 요청 본문은 `src/engine/llm/credit-provider.ts` 한 곳에 있다.

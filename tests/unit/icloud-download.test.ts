@@ -18,11 +18,11 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { ICloudDownload } from "../../src/features/content-library";
+import { ICloudDownload } from "../../src/backend/publishing/icloud-download";
 import {
   type DriveProvider,
   type DriveStatus,
-} from "../../src/shared/icloud-download";
+} from "../../src/domain/publishing/icloud-download";
 
 const margin = 5 * 1024 ** 3;
 const local = {

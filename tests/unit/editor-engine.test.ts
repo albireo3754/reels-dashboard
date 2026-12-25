@@ -6,12 +6,12 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createCanvas } from "@napi-rs/canvas";
-import { renderTemplate } from "../../src/app/editor-engine/cards";
-import { coverArguments, gpuProxyCommand, proxy, proxySize, videoArguments, type ProxyDeps } from "../../src/app/editor-engine/cli";
-import { buildEnableExpression, enableAt, enableIntervals, renderDolbyHardware, videotoolboxArgs } from "../../src/app/editor-engine/media";
-import { renderMosaic } from "../../src/app/editor-engine/mosaic";
-import { Img } from "../../src/app/editor-engine/pil";
-import { PyRandom, formatG, pyRound } from "../../src/app/editor-engine/py";
+import { renderTemplate } from "../../src/engine/render/cards";
+import { coverArguments, gpuProxyCommand, proxy, proxySize, videoArguments, type ProxyDeps } from "../../src/engine/render/cli";
+import { buildEnableExpression, enableAt, enableIntervals, renderDolbyHardware, videotoolboxArgs } from "../../src/engine/render/media";
+import { renderMosaic } from "../../src/engine/render/mosaic";
+import { Img } from "../../src/engine/render/pil";
+import { PyRandom, formatG, pyRound } from "../../src/engine/render/py";
 
 const runtime = path.resolve(process.env.EDITOR_RUNTIME_ROOT ?? "native/editor-engine/.build/runtime");
 const ffmpeg = path.join(runtime, "bin/ffmpeg");

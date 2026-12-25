@@ -6,9 +6,9 @@ Execution telemetry uses the official OpenTelemetry JS SDK and Codex's native OT
 
 | Layer | File | Dependencies |
 | --- | --- | --- |
-| Serializable data contract | `src/shared/ai-observation.ts` | None |
-| Attempt lifecycle and optional sink | `src/app/observability/observation.ts` | Application types, Node crypto |
-| Price catalog and arithmetic | `src/app/observability/pricing.ts` | Application types only |
+| Serializable data contract | `src/shared/lib/ai-observation.ts` | None |
+| Attempt lifecycle and optional sink | `src/middleware/observability/observation.ts` | Application types, Node crypto |
+| Price catalog and arithmetic | `src/middleware/observability/pricing.ts` | Application types only |
 | SDK event/native metadata translation | `codex-observer.ts`, `codex-probe.ts` | Codex event types, loopback HTTP |
 | Standard trace export | `otel-sink.ts` | Official OTel API, trace SDK and resources |
 | Optional Langfuse projection | `langfuse-projection.ts` | Application types only; no Langfuse SDK |

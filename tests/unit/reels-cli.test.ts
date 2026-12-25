@@ -18,29 +18,29 @@ import path from "node:path";
 import { createServer } from "node:net";
 import { Readable } from "node:stream";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { startMcpHttpServer } from "../../src/app/mcp/http";
+import { startMcpHttpServer } from "../../src/agent/mcp/http";
 import {
   createAgentDispatch,
   toolDefinitions,
   type AgentPorts,
-} from "../../src/features/agent-tools";
-import { AgentSession } from "../../src/entities/agent-session";
+} from "../../src/agent/tools";
+import { AgentSession } from "../../src/domain/editing/agent-session";
 import {
   ContentLibrary,
   mediaExtensions,
-} from "../../src/features/content-library";
-import { callAgent, startAgentSocket } from "../../src/shared/lib/agent-socket";
-import { LocalStore } from "../../src/shared/lib/storage";
-import { cliLauncher } from "../../src/shared/cli-launcher";
-import type { RenderJob } from "../../src/shared/editor";
-import { exitCodes } from "../../src/app/cli/outcome";
+} from "../../src/backend/content";
+import { callAgent, startAgentSocket } from "../../src/middleware/agent/agent-socket";
+import { LocalStore } from "../../src/backend/storage/local-store";
+import { cliLauncher } from "../../src/agent/cli/cli-launcher";
+import type { RenderJob } from "../../src/domain/editing/editor";
+import { exitCodes } from "../../src/agent/cli/outcome";
 import {
   builtinCommands,
   builtins,
   helpTopics,
   run,
-} from "../../src/app/cli/run";
-import { agentTopics } from "../../src/app/cli/agent-guide";
+} from "../../src/agent/cli/run";
+import { agentTopics } from "../../src/agent/cli/agent-guide";
 import {
   cliOptions,
   parseToolArgs,
@@ -53,12 +53,12 @@ import {
   toolSlug,
   toolUsage,
   type CliIO,
-} from "../../src/app/cli/tool-command";
+} from "../../src/agent/cli/tool-command";
 import {
   toolGroupIds,
   toolGroupOf,
   toolGroups,
-} from "../../src/app/cli/tool-groups";
+} from "../../src/agent/cli/tool-groups";
 
 const toolSlugs = toolNames.map(toolSlug);
 const projectId = "11111111-1111-4111-8111-111111111111";

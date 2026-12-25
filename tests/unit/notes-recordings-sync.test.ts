@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { syncNotesRecordings } from "../../src/desktop/notes-recordings-sync";
+import { syncNotesRecordings } from "../../src/backend/transcription/notes-recordings-sync";
 
 test("메모 첨부는 실패 후 재시도하고 완성된 녹음만 한 번 전달한다", async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), "notes-import-"));

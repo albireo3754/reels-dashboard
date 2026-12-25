@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { chmod, mkdtemp, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ApiCreditGuard, officialApiKey } from "../../src/desktop/api-credit";
-import type { ApiCreditFeatureId, CreditProvider } from "../../src/shared/api-credit";
+import { ApiCreditGuard, officialApiKey } from "../../src/backend/credit/api-credit";
+import type { ApiCreditFeatureId, CreditProvider } from "../../src/domain/credit/api-credit";
 
 const NOW = Date.parse("2026-11-22T10:00:00Z");
 const iso = (t: number) => new Date(t).toISOString();

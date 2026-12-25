@@ -9,11 +9,11 @@ import {
   statusWarehouse,
   readOnly,
   rows,
-} from "../../src/shared/lib/warehouse";
-import { readClaude } from "../../src/shared/lib/warehouse/readers/claude";
-import { readCodex } from "../../src/shared/lib/warehouse/readers/codex";
-import { readCredits } from "../../src/shared/lib/warehouse/readers/credits";
-import { parseReference } from "../../src/shared/lib/warehouse/readers/references";
+} from "../../src/backend/warehouse";
+import { readClaude } from "../../src/backend/warehouse/readers/claude";
+import { readCodex } from "../../src/backend/warehouse/readers/codex";
+import { readCredits } from "../../src/backend/warehouse/readers/credits";
+import { parseReference } from "../../src/backend/warehouse/readers/references";
 test("durable journal idempotence, partial update, conflict and replay after failed publish", async () => {
   const f = fixture();
   try {
@@ -347,7 +347,7 @@ test("seed provenance survives JSONL sync, ingest and replay; removed project do
       ),
     );
     db.close();
-    const { sqlite } = await import("../../src/shared/lib/warehouse/sqlite");
+    const { sqlite } = await import("../../src/backend/warehouse/sqlite");
     const source = new (sqlite().DatabaseSync)(f.reels);
     source.exec(
       "PRAGMA foreign_keys=OFF; DELETE FROM outputs; DELETE FROM workflow_runs; DELETE FROM projects",
@@ -468,7 +468,7 @@ test("Claude real message format counts end_turn once across streaming copies an
 });
 
 test("10,000 usage attributions normalize source paths once and finish in two seconds", async (t) => {
-  const { attribute } = await import("../../src/shared/lib/warehouse/usage");
+  const { attribute } = await import("../../src/backend/warehouse/usage");
   const f = fixture();
   try {
     const resources = Array.from({ length: 1136 }, (_, i) => ({

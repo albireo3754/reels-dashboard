@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { writeFile, readFile, realpath, unlink } from "node:fs/promises";
 import path from "node:path";
 import { editorRuntime, launchApp, makeProfile, closeApp, cleanProfile } from "./helpers";
-import { demoRouteMap } from "../../src/shared/route-map-demo";
+import { demoRouteMap } from "../../src/middleware/ipc/demo/route-map-demo";
 const execute = promisify(execFile);
 
 test("route map uses registered documents, real local playback, refreshed data and restart persistence", async ({}, info) => {

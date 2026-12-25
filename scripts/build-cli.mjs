@@ -14,7 +14,7 @@ export async function buildCli(outfile) {
   for (const file of (await readdir(topicsDir)).filter((name) => name.endsWith(".md")).sort())
     agentTopics[file.slice(0, -3)] = await readFile(path.join(topicsDir, file), "utf8");
   await build({
-    entryPoints: ["src/app/cli/main.ts"],
+    entryPoints: ["src/agent/cli/main.ts"],
     outfile,
     bundle: true,
     platform: "node",

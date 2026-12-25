@@ -53,7 +53,7 @@
 
 ### 리뷰 대기 목록 (inbox) — 2026-11-20
 
-`reels autopilot inbox`는 휴대폰 에이전트가 "결정할 것 보여 줘"에 한 번에 답하도록 만든 **읽기 전용** 명령이다. `status`와 같은 읽기 흐름이다: 잠금을 잡지 않고, `state.json`·`today.md`·lock 어느 파일도 쓰지 않고, Linear API·모델·Keychain을 부르지 않으며 저장된 Linear 사본만 읽는다. 죽은 실행의 회수는 메모리에서만 미리 적용하고(`reservationPreview`), 실행·해제·외부 갱신은 하지 않는다. 계산은 순수 함수 `buildReviewInbox`(`src/shared/autopilot.ts`)다.
+`reels autopilot inbox`는 휴대폰 에이전트가 "결정할 것 보여 줘"에 한 번에 답하도록 만든 **읽기 전용** 명령이다. `status`와 같은 읽기 흐름이다: 잠금을 잡지 않고, `state.json`·`today.md`·lock 어느 파일도 쓰지 않고, Linear API·모델·Keychain을 부르지 않으며 저장된 Linear 사본만 읽는다. 죽은 실행의 회수는 메모리에서만 미리 적용하고(`reservationPreview`), 실행·해제·외부 갱신은 하지 않는다. 계산은 순수 함수 `buildReviewInbox`(`src/domain/autopilot/autopilot.ts`)다.
 
 - **목록.** `items`의 순서·개수·key는 `buildQueue().review`와 같고 1위는 `today`의 항목이다. 리뷰가 없으면 `items: []`이며, `today`가 진행 중 항목을 고르더라도 목록에 넣지 않는다. 기존 제외 정책(완료·전 채널 공개 예약된 연결 프로젝트의 Linear 이슈 제외)은 그대로다.
 - **원천(`sources[]`).** 같은 key의 Dashboard·Linear가 합쳐지면(`source: "both"`) 어느 쪽이 리뷰를 만들었는지 사라지므로, 합치기 전의 원천별 분류를 다시 읽어 `{kind: dashboard|linear|reservation, ref, present, contributesReview, reason, closeBy}`로 낸다. `contributesReview`는 그 원천 혼자서 항목을 리뷰 대기로 만드는지, `closeBy`는 그 원천을 닫는 위치와 방법이다(리뷰를 만들지 않는 원천은 `null`). `awaiting_review` 예약은 예약마다 한 줄이다. key가 가리키는 원천 기록이 없어졌으면 `present: false`로 남긴다.
@@ -72,7 +72,7 @@
 **프로필 경로(근거 확인, 코드 읽기로 확인했고 Electron을 새로 띄워 확인하지는 않았다).** 기본 프로필은 개발 실행(`npm start`)과 패키지 앱 모두 `~/Library/Application Support/Reels Dashboard`다. 개발 실행이 표시 이름 "Reels Dashboard Dev"를 쓰지만 데이터 폴더는 바꾸지 않는다.
 
 - 앱: `src/desktop/main.ts` 74~75행이 `REELS_USER_DATA`가 있으면 `path.resolve`로 `userData`를 덮어쓰고, 76행이 `app.setName(APP_NAME)`(= "Reels Dashboard", `src/desktop/build-identity.ts`)을 먼저 부른 다음, 80~85행이 개발 빌드면 그때의 `userData`를 `app.setPath("userData", userData)`로 고정한 뒤에야 표시 이름을 "Reels Dashboard Dev"로 바꾼다(주석: "rename never moves app data"). 데이터 폴더는 `main.ts` 150행 `app.getPath("userData")`다. README 103행도 "Only the displayed name changes; the app-data directory (or `REELS_USER_DATA`) … stay where they were"라고 적는다.
-- CLI와 autopilot: `agentRoot`(`src/shared/lib/agent-socket.ts` 28~37행)가 `REELS_USER_DATA`가 있으면 `path.resolve`, 없으면 같은 `~/Library/Application Support/Reels Dashboard`를 쓰고, `profileRoot`(`src/app/cli/status.ts` 40~45행)는 상대 경로 `REELS_USER_DATA`만 작업 폴더 기준으로 해석한 뒤 `agentRoot`로 넘긴다.
+- CLI와 autopilot: `agentRoot`(`src/shared/node/agent-root.ts`)가 `REELS_USER_DATA`가 있으면 `path.resolve`, 없으면 같은 `~/Library/Application Support/Reels Dashboard`를 쓰고, `profileRoot`(`src/agent/cli/status.ts`)는 상대 경로 `REELS_USER_DATA`만 작업 폴더 기준으로 해석한 뒤 `agentRoot`로 넘긴다.
 - 그래서 앱(개발·패키지)·CLI·스케줄러가 같은 폴더를 보려면 plist의 `REELS_USER_DATA`를 비우거나 앱과 같은 절대 경로로 둔다. `~/Library/Application Support/Reels Dashboard Dev`가 로컬에 있더라도 현재 코드가 가리키는 폴더가 아니므로 autopilot은 그 폴더를 읽지 않는다(오래된 메모에 "개발 실행은 Dev 폴더를 쓴다"고 적혀 있다면 그것은 이 핀 고정 이전 관찰이다). 지금 떠 있는 앱이 어느 폴더를 쓰는지 확인하려면 그 폴더의 `agent/connection.json`에 적힌 pid를 `ps`와 대조한다.
 
 ```json
@@ -110,7 +110,7 @@ Workflow 소스는 `automation/claude-workflows/afterwork-autopilot.js`다. 항�
 
 ## Linear 자동 갱신 (모델 호출 0)
 
-구현은 `src/shared/lib/linear-source.ts`(조회·저장)와 `src/app/cli/autopilot.ts`(명령·tick 연결)다. 쓰기 mutation은 보내지 않는다.
+구현은 `src/backend/planning/linear-source.ts`(조회·저장)와 `src/agent/cli/offline/autopilot.ts`(명령·tick 연결)다. 쓰기 mutation은 보내지 않는다.
 
 ### 두 인증을 구분한다
 
@@ -152,7 +152,7 @@ tick의 Linear 조회는 모델 호출 없이 동작하므로 **자동 작업의
 
 ## Dashboard 카드
 
-기존 **대시보드 탭** 상단(진행 단계 요약 아래)에 작은 카드 `퇴근 후 오늘 볼 1개` 하나가 있다. 새 페이지·탭은 없고 기존 디자인 시스템(`Section`, `SectionHeader`, `Notice`, `StatusText`)만 쓴다(`src/features/after-work-autopilot`).
+기존 **대시보드 탭** 상단(진행 단계 요약 아래)에 작은 카드 `퇴근 후 오늘 볼 1개` 하나가 있다. 새 페이지·탭은 없고 기존 디자인 시스템(`Section`, `SectionHeader`, `Notice`, `StatusText`)만 쓴다(`src/frontend/features/after-work-autopilot`).
 
 - 내용: 항목 제목 링크(Linear URL은 새 창 외부 링크, Dashboard project는 기존 콘텐츠 기록 대화상자 열기), **왜 지금**, **필요한 한 가지**, **완료 기준**, 자동 작업 결과가 있으면 수행한 변경과 준비 보고의 구분. 없으면 `오늘 볼 항목 없음`. 항목은 정확히 1개이거나 없다.
 - 한 줄 상태: `리뷰 대기 n · 진행 중 n · 점유 n/3 · 자동 슬롯 n`. 개수는 `dueDate` 없는 이슈를 포함한다(캘린더의 주간 목록과 다르다).

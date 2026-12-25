@@ -8,9 +8,9 @@ import type {ThreadEvent} from "@openai/codex-sdk";
 import {markupFixture} from "../fixtures/markup-editor";
 import {makeCanonicalFixture} from "../fixtures/canonical-content";
 import {snapshot} from "../fixtures/fs-snapshot";
-import {startCanonicalEditor} from "../../src/app/blog-editor/server";
-import {startWorkflowServer} from "../../src/app/workflow/server";
-import type {SdkFactory} from "../../src/app/workflow/codex-executor";
+import {startCanonicalEditor} from "../../src/middleware/blog-http/server";
+import {startWorkflowServer} from "../../src/middleware/workflow-http/server";
+import type {SdkFactory} from "../../src/backend/workflow/codex-executor";
 
 // Synthetic fixtures only. Each node:test file runs in its own process, so
 // REELS_WORKFLOW_URL is changed for this file only and restored afterwards.

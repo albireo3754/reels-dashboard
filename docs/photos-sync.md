@@ -55,10 +55,10 @@ reels get-photos-sync --limit 3
 
 | 파일 | 내용 |
 | --- | --- |
-| `src/shared/photos-sync.ts` | 상태·리포트 스키마, 한 줄 요약 |
-| `src/features/reel-editing/model/photos-sync.ts` | 조회할 날, 거르기, 복사 순서, 리포트 |
-| `src/features/reel-editing/api/editor-service.ts` | `copyPhotosAsset`: 기록 잠금과 진행 중 복사 공유 |
-| `src/desktop/photos-sync.ts` | 저장, 파일 확인, 스케줄러 실행기 |
+| `src/domain/photos/photos-sync.ts` | 상태·리포트 스키마, 한 줄 요약 |
+| `src/backend/editing/reels/model/photos-sync.ts` | 조회할 날, 거르기, 복사 순서, 리포트 |
+| `src/backend/editing/reels/api/editor-service.ts` | `copyPhotosAsset`: 기록 잠금과 진행 중 복사 공유 |
+| `src/backend/photos/photos-sync.ts` | 저장, 파일 확인, 스케줄러 실행기 |
 | `native/photosindex/Sources/PhotosIndexApp/PhotoLibrarySyncService.swift` | 하루 조회, 하한을 지키는 복사 |
 
 테스트는 `tests/unit/photos-sync.test.ts`, `tests/electron/photos-sync.spec.ts`, `PhotoLibrarySyncServiceTests.swift`, `ResourceWriteGuardTests.swift`다. 실제 Photos는 쓰지 않는다.

@@ -4,12 +4,12 @@ import { lstat, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } fro
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { buildStatusReport, renderStatusReportHtml, statusReportMarker, type StatusReport } from "../../src/features/status-report";
-import { emptyPlanning, type Planning } from "../../src/shared/planning";
-import type { Dashboard, Project } from "../../src/shared/contracts";
-import type { Publication } from "../../src/shared/publications";
-import { run } from "../../src/app/cli/run";
-import type { CliIO } from "../../src/app/cli/tool-command";
+import { buildStatusReport, renderStatusReportHtml, statusReportMarker, type StatusReport } from "../../src/domain/reporting";
+import { emptyPlanning, type Planning } from "../../src/domain/planning/planning";
+import type { Dashboard, Project } from "../../src/domain/content/project";
+import type { Publication } from "../../src/domain/content/publications";
+import { run } from "../../src/agent/cli/run";
+import type { CliIO } from "../../src/agent/cli/tool-command";
 
 // Tuesday 2026-11-17, 10:00 KST (the week runs from Sunday 11-15).
 const now = new Date("2026-11-17T01:00:00Z");

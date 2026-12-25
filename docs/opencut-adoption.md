@@ -29,7 +29,7 @@ Classic은 Next·React·Zustand·Mediabunny와 자체 timeline/command/renderer 
 
 ## 반영한 기능
 
-`src/features/subtitle-files`에 독립 기능으로 추가했어요. Classic의 [SRT parser](https://github.com/OpenCut-app/opencut-classic/blob/cf5e79e919144200294fb9fed22a222592a0aeea/apps/web/src/subtitles/srt.ts)의 block/timestamp 처리 방식을 가져오고, 앱에 맞게 아래를 보강했어요.
+`src/frontend/features/subtitle-files`에 독립 기능으로 추가했어요. Classic의 [SRT parser](https://github.com/OpenCut-app/opencut-classic/blob/cf5e79e919144200294fb9fed22a222592a0aeea/apps/web/src/subtitles/srt.ts)의 block/timestamp 처리 방식을 가져오고, 앱에 맞게 아래를 보강했어요.
 
 - UTF-8 SRT와 기본 평문 WebVTT를 읽어요. VTT 처리는 이 앱에서 추가한 기능이며 OpenCut의 VTT 지원을 주장하는 것이 아니에요.
 - 적용 전 파일명·자막 수·시간·문구를 검토해요. 기존 자막이 있으면 교체 확인을 받아요.

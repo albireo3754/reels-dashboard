@@ -1,12 +1,12 @@
 // Reviewable local workflow using the same private analysis store and bundled editor engine.
-import { sourceVersion } from '../src/shared/lib/hash';
+import { sourceVersion } from '../src/shared/node/hash';
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { LocalStore } from '../src/shared/lib/storage';
-import { ContentLibrary } from '../src/features/content-library';
-import { MediaAnalysis } from '../src/desktop/media-analysis';
-import { runFile } from '../src/desktop/analysis-provider';
-import { faceRegion } from '../src/shared/media-analysis';
+import { LocalStore } from '../src/backend/storage/local-store';
+import { ContentLibrary } from '../src/backend/content';
+import { MediaAnalysis } from '../src/backend/analysis/media-analysis';
+import { runFile } from '../src/engine/llm/analysis-provider';
+import { faceRegion } from '../src/domain/analysis/media-analysis';
 
 const [action, ...args] = process.argv.slice(2);
 if (action === 'plan') {

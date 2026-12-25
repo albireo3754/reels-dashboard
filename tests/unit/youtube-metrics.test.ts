@@ -3,8 +3,8 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
-import { YoutubeMetricsStore } from "../../src/shared/lib/youtube-metrics-store";
-import { youtubeDuration, youtubeRows } from "../../src/shared/youtube-metrics";
+import { YoutubeMetricsStore } from "../../src/backend/insights/youtube-metrics-store";
+import { youtubeDuration, youtubeRows } from "../../src/domain/insights/youtube-metrics";
 
 let dir: string;
 let token: string;

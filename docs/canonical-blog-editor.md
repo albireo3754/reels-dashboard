@@ -267,7 +267,7 @@ node --import tsx scripts/blog-review.ts import <project-id> <packet.json> <resu
 
 마크업 원고는 입력을 멈추면 저절로 저장되고, 다른 도구가 `.md`를 바꿔도 화면이 저절로 따라간다. 저장 실패 때문에 글이 페이지에만 남거나 다시 불러와야 하는 상태를 없애는 것이 목적이다.
 
-저장 (`src/features/canonical-blog/model/autosave.ts`)
+저장 (`src/frontend/features/canonical-blog/model/autosave.ts`)
 
 - 마지막 변경 1.2초 뒤 저장한다. 문단을 벗어날 때와 창을 가릴 때는 바로, 페이지를 닫을 때는 `keepalive`로 저장한다. 저장은 한 번에 하나이고 그동안 바뀐 내용은 끝난 뒤 이어서 저장한다. 본문·제목·스티커·사진·삭제가 대상이다. ⌘S와 정본 저장 버튼은 즉시 저장이다.
 - 저장 중에도 본문을 잠그지 않고 프레임도 다시 읽지 않는다. 캐럿·스크롤·되돌리기가 유지된다. 프레임 재로드는 레이아웃 스타일이 바뀔 때만 일어나며, 이때 저장 안 된 글은 화면에 다시 넣는다.
@@ -278,7 +278,7 @@ node --import tsx scripts/blog-review.ts import <project-id> <packet.json> <resu
 - 빈 제목은 저장 대기가 아니라 `제목 비어 있음`으로 표시한다. 200자를 넘는 제목은 잘라 저장하고 알림으로 알린다.
 - 페이지 닫기 저장이 64KB를 넘으면 `keepalive`로 보낼 수 없어, 닫기 전에 경고하고 일반 저장을 시작한다.
 
-입력 때문에 실패하지 않게 (`src/shared/blog-markup-edit.ts`)
+입력 때문에 실패하지 않게 (`src/domain/blog/blog-markup-edit.ts`)
 
 - 문단 안의 빈 줄은 문단 나눔이다. 첫 조각은 ID를 유지하고 나머지는 새 `P{n}`을 받으며 서식은 줄을 따라간다. 프레임은 입력 중인 DOM을 같은 자리에서 나누고 캐럿은 그 글자를 따라간다. 조합 중이면 조합이 끝난 뒤 나눈다. 끝의 빈 줄은 나눔이 아니라 버린다.
 - 원고 문법과 겹치는 글자는 한 글자씩 비슷한 글자로 바꿔 저장한다: `<` `>` → `＜` `＞`, `⟦` `⟧` → `〚` `〛`, `**` → `＊＊`, `==` → `＝＝`. `¶ id`나 각주처럼 보이는 줄은 앞 공백을 줄바꿈 없는 공백으로 바꾼다. 입력 중인 문단은 포커스를 벗어날 때 바뀐 글자로 표시된다. 이 치환은 자기 저장이므로 충돌로 처리하지 않는다.
@@ -286,7 +286,7 @@ node --import tsx scripts/blog-review.ts import <project-id> <packet.json> <resu
 - 한 문단이 파싱·검사에서 막히면 그 문단만 화면에 남기고 다른 변경은 저장한다. 사진·스티커·삭제도 마찬가지이며 결과는 응답의 `skipped`로 알린다. 파일에 이미 있던 검사 오류는 사용자의 저장을 막지 않으며, 문단이 나뉘어 새 ID로 옮겨간 오류도 기존 오류로 본다. 새 조각에서 새로 생긴 오류는 원래 문단의 편집만 보류한다.
 - 같은 저장이 두 번 도착해도(페이지 닫기, 응답 유실 뒤 재시도) 나눈 문단이 중복되지 않는다. 새 ID는 `revision+문단`으로 메모리에 기억하고, 재시작 뒤에는 파일에서 같은 글이 바로 뒤에 있는 새 문단을 찾아 재사용한다. 사진도 배치 ID로 한 번만 넣는다(메모리 기준이라 재시작 뒤 사진 재전송은 막지 못한다).
 
-외부 변경과 병합 (`MarkupStore.save`, `src/shared/blog-markup-store.ts`)
+외부 변경과 병합 (`MarkupStore.save`, `src/backend/blog/blog-markup-store.ts`)
 
 - 기존 1.5초 `review-status` 폴링이 현재 revision을 함께 돌려준다(`fs.watch`와 이벤트 스트림은 쓰지 않아 지연은 최대 약 1.5초다). 달라졌고 로컬 변경이 없으면 문서를 받아 제자리에서 갱신하고, 로컬 변경이 있으면 저장을 당겨 서버가 3-way 병합한다.
 - 프레임은 렌더된 article을 받아 키가 같은 노드를 남기고 바뀐 곳만 고친다. 포커스가 있거나 저장 안 된 문단은 건드리지 않고, 포커스 문단의 새 글은 포커스가 떠날 때 적용한다. 그 전에 입력하면 그 입력의 기준은 예전 글로 전달된다. 프레임의 변경에는 번호가 붙고 sync가 호스트가 본 번호를 함께 보내, sync와 엇갈린 입력은 저장 안 된 글로 보호된다. 포커스 문단이 파일에서 지워지면 포커스가 떠날 때 사라지고, 그 전에 입력하면 이전 문단 뒤에 되살린다.
@@ -347,5 +347,5 @@ node --import tsx scripts/blog-review.ts import <project-id> <packet.json> <resu
 
 **리뷰 후속(같은 날).** 일회성 "그래도 닫기", 프로브 실패 = 미저장, 탭이 모두 닫히면 서버 정리·새 연결로 다시 열기, 일반 문구 분리를 반영했다. `blog-editor-tab.spec.ts`에 2개를 더했다. 첫째는 스텁 대화상자다. 미저장 탭 × "계속 편집" → 탭 유지, 창 닫기 "계속 편집" 2회 → 창 유지·매번 다시 물음, "그래도 닫기" → 탭 닫힘을 본다. 대시보드 guard는 에디터 탭이 있을 때(프로브)와 없을 때(실제 `will-prevent-unload`) 모두 일반 문구로 묻는다. 둘째는 연결 변경이다. 탭이 열린 동안 거부, 탭을 닫으면 옛 서버 종료, 다시 열면 새 원고가 열린다. 후속 검증: `typecheck`·`check:architecture`(160개 파일) 통과, `npm test` 380/380, `build` 통과, `test:electron -- blog-editor-tab blog-projects workbench-tabs workbench-tabbar` 16/16 통과(`blog-editor-tab` 6개).
 
-**검증.** `npm run typecheck` 통과, `npm run check:architecture` 통과(테스트 160개 파일), `npm test` 380/380 통과(`tests/unit/blog-editor-embed.test.ts` 2개: CLI 정책 유지와 데스크톱 예외 범위, `ipc-trust.test.ts` 4개), `npm run build` 통과. `npm run test:electron -- blog-editor-tab blog-projects markup-editor blog-scroll blog-stickers workbench-mode`: 15 통과, 2 skip(`REELS_MARKUP_CONFIG` 등 실제 원고 opt-in), 1 실패. `blog-editor-tab.spec.ts` 4개는 창 개수 불변·iframe 로드, 메뉴 왕복 후 편집·페이지 유지, 두 번째 프로젝트 탭·다른 origin, 같은 프로젝트 재열기 시 탭 재사용, 탭 닫기, frame에 `reels`·`require`·`process` 없음, 에디터 frame을 sender로 넣은 `blog:canonicalProjects`·`loadDashboard` 거부(메인 frame은 허용), 스크립트 새 창 2건 차단·도움말만 외부 열기, 다른 origin 이동·top 이동 차단, 권한 거부, 저장 실패 상태에서 탭 닫기 `unsaved:true`·대화상자 0회·복구 뒤 `unsaved:false`, 개발모드 ⌘N(키보드가 원고 안)으로 패널 열기·에디터 하단이 패널 위·⌘S 저장·접기를 확인한다. 실패한 `markup-editor.spec.ts:130`은 테스트 프로세스가 `src/app/workflow/server`를 import하는 단계에서 `@opentelemetry/core`의 `createContextKey is not a function`으로 멈춘다(빈 spec에서 같은 import만 해도 재현, `tsx`에서는 정상). 앱 실행 전 단계라 이번 변경과 무관해 고치지 않았다. 함께 돌린 `blog-workspace`·`blog-references`·`blog-extract`·`desktop` spec은 12 통과, 2 skip, 1 실패(`desktop.spec.ts:20`의 `devBuild` 키 기대값, 기존 실패).
+**검증.** `npm run typecheck` 통과, `npm run check:architecture` 통과(테스트 160개 파일), `npm test` 380/380 통과(`tests/unit/blog-editor-embed.test.ts` 2개: CLI 정책 유지와 데스크톱 예외 범위, `ipc-trust.test.ts` 4개), `npm run build` 통과. `npm run test:electron -- blog-editor-tab blog-projects markup-editor blog-scroll blog-stickers workbench-mode`: 15 통과, 2 skip(`REELS_MARKUP_CONFIG` 등 실제 원고 opt-in), 1 실패. `blog-editor-tab.spec.ts` 4개는 창 개수 불변·iframe 로드, 메뉴 왕복 후 편집·페이지 유지, 두 번째 프로젝트 탭·다른 origin, 같은 프로젝트 재열기 시 탭 재사용, 탭 닫기, frame에 `reels`·`require`·`process` 없음, 에디터 frame을 sender로 넣은 `blog:canonicalProjects`·`loadDashboard` 거부(메인 frame은 허용), 스크립트 새 창 2건 차단·도움말만 외부 열기, 다른 origin 이동·top 이동 차단, 권한 거부, 저장 실패 상태에서 탭 닫기 `unsaved:true`·대화상자 0회·복구 뒤 `unsaved:false`, 개발모드 ⌘N(키보드가 원고 안)으로 패널 열기·에디터 하단이 패널 위·⌘S 저장·접기를 확인한다. 실패한 `markup-editor.spec.ts:130`은 테스트 프로세스가 `src/middleware/workflow-http/server`를 import하는 단계에서 `@opentelemetry/core`의 `createContextKey is not a function`으로 멈춘다(빈 spec에서 같은 import만 해도 재현, `tsx`에서는 정상). 앱 실행 전 단계라 이번 변경과 무관해 고치지 않았다. 함께 돌린 `blog-workspace`·`blog-references`·`blog-extract`·`desktop` spec은 12 통과, 2 skip, 1 실패(`desktop.spec.ts:20`의 `devBuild` 키 기대값, 기존 실패).
 - 확인하지 못한 것: 실제 창을 띄운(headed) 대화상자 선택과 포커스, 패키징 앱, 리뷰 캡처 숨김 창 경로의 Electron 실행(`markup-editor.spec.ts:130`이 import 단계에서 멈춤).

@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { startAgentSocket, callAgent } from "../../src/shared/lib/agent-socket";
+import { startAgentSocket, callAgent } from "../../src/middleware/agent/agent-socket";
 import {
   editsErrorDetails,
   editsHostRejectionReason,
   type TreeDiagnostics,
-} from "../../src/shared/edits";
-import { agentFailure, failureDocument } from "../../src/app/cli/outcome";
-import { mcpError } from "../../src/shared/mcp-result";
+} from "../../src/domain/publishing/edits";
+import { agentFailure, failureDocument } from "../../src/agent/cli/outcome";
+import { mcpError } from "../../src/middleware/agent/mcp-result";
 
 const diagnostics: TreeDiagnostics = {
   counts: { "attributes-read-error": 1 },

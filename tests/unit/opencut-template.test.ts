@@ -18,13 +18,13 @@ import {
   openCutPackageSchema,
   openCutRecipeSchema,
   travelCaptionTemplate,
-} from "../../src/features/opencut-template";
+} from "../../src/engine/opencut";
 import {
   prepareOpenCutPackage,
   openCutApplyScript,
-} from "../../src/app/cli/opencut-package";
-import { ContentLibrary } from "../../src/features/content-library";
-import { LocalStore } from "../../src/shared/lib/storage";
+} from "../../src/agent/batch/opencut-package";
+import { ContentLibrary } from "../../src/backend/content";
+import { LocalStore } from "../../src/backend/storage/local-store";
 
 const seed = () => ({
   version: 28,

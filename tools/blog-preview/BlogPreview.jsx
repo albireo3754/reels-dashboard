@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {PreviewImage} from '../../src/shared/ui/PreviewImage';
+import {PreviewImage} from '../../src/frontend/ui/PreviewImage';
 
 export function RichText({text,spans=[]}) {
   const parts=text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^)]+\)|\n)/g);

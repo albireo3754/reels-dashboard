@@ -7,7 +7,7 @@ import path from 'node:path';
 import {projectSnapshot,SNAPSHOT_MAX_BYTES,SYNC_ROUTE_MAX_BYTES} from '../../packages/icloud-object-sdk/index.mjs';
 // @ts-expect-error Node bridge sanitizer is tested against the application contract.
 import {parseRouteMap as parseBridgeRouteMap} from '../../packages/icloud-object-sdk/route-map.mjs';
-import {parseRouteMap} from '../../src/shared/route-map';
+import {parseRouteMap} from '../../src/domain/photos/route-map';
 
 const route = (section='Before') => ({
   schemaVersion:1,captureDate:'2026-10-03',timezone:'Asia/Seoul',

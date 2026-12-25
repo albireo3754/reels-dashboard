@@ -4,8 +4,8 @@ import {
   validateDashboard,
   toSnapshot,
   fromSnapshot,
-} from "../../src/shared/data";
-import type { Dashboard } from "../../src/shared/contracts";
+} from "../../src/domain/content/data";
+import type { Dashboard } from "../../src/domain/content/project";
 const sample = (): Dashboard => ({
   schemaVersion: 1,
   updatedAt: "2026-10-27T00:00:00Z",

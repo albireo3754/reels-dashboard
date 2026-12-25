@@ -26,15 +26,29 @@
 ## 지금 저장소의 모양 — 2026-12-11
 
 - **스택**: Electron 45 + React 19.3 + TypeScript 5.9, Vite 8, ESM, Node 22.12+. 앱 패키지는 `reels-dashboard`, CLI bin은 `reels`(`dist-cli/reels.mjs`)다. 패키징 대상은 Apple Silicon·macOS 15+이고, 소스 빌드에는 Swift 6과 에디터 빌드 의존성이 필요하다.
-- **레이어**: `src/shared` ← `src/entities` ← `src/features` ← `src/app`·`src/desktop`·`src/renderer`. `npm run check:architecture`가 위반(상위 레이어 역참조, `packages/briefing`의 React·Zod 외 의존, 모바일 사이트의 데스크톱 역참조)을 막는다.
-- **실행 코드**: `src/app`(MCP 서버·`reels` CLI·워크플로 서버·블로그 편집 호스트·content evals·관측), `src/desktop`(Electron main, IPC, 스케줄러, 저장소 writer), `src/renderer`(React 셸·편집 화면).
+- **레이어**: `src`는 역할로 먼저, 그 안에서 도메인으로 나눈다. 백엔드 `backend/<도메인>`, 엔진 `engine/<엔진>`, 프론트 `frontend`, 미들웨어 `middleware`, 에이전트가 쓰는 도구 `agent`가 다섯 축이고, 다섯 축이 함께 보는 계약 `domain/<도메인>`, Electron 조립 `desktop`, 업무를 모르는 바닥 `shared/{lib,node}`가 받친다. 의존 방향은 `shared` ← `domain` ← `engine` ← `backend` ← `middleware` ← `agent` ← `desktop`이고, `frontend`는 `shared/lib`·`domain`·`middleware/ipc`만 쓴다. `npm run check:architecture`가 역참조, 도메인 순환, 목록에 없는 외부 패키지, `index.ts`가 있는 폴더의 내부 import, `packages/briefing`의 React·Zod 외 의존, 모바일 사이트의 데스크톱 역참조를 막는다. 허용표와 도메인 목록은 [구조 문서](architecture.md#layers)에 있다.
+- **실행 코드**: 앱은 `src/desktop/main.ts`·`preload.ts`, 화면은 `src/frontend/main.tsx`, CLI는 `src/agent/cli/main.ts`(앱 없이 되는 명령은 `cli/offline`), MCP는 `src/agent/mcp`, 워크플로 명령과 단독 서버는 `src/agent/workflow/main.ts`, 입력폼 명령은 `src/agent/workflow/forms-cli.ts`, 블로그 편집 호스트는 `src/middleware/blog-http/main.ts`에서 시작한다. 도구 정의는 `src/agent/tools` 하나다.
 - **저장**: `node:sqlite`의 `reels.sqlite` 하나에 카드·채널별 output·워크플로 run·입력폼·블로그 레퍼런스를 둔다. 파일이 있으면 `dashboard.json`은 다시 읽지도 쓰지도 않으며, 전환은 `reels store migrate --apply`만 한다. 개인 DB와 `-wal`/`-shm`은 0600이다([통합 저장소](unified-store.md)).
-- **네이티브**: `native/photosindex`(Swift 6 PhotoKit 보조), `native/editor-engine`(편집 엔진 런타임: Swift 하드웨어 인코딩·슬로우 모션 도구와 FFmpeg. 렌더러는 TypeScript `src/app/editor-engine`), `native/editsax`(Swift 6 AX 보조).
+- **네이티브**: `native/photosindex`(Swift 6 PhotoKit 보조), `native/editor-engine`(편집 엔진 런타임: Swift 하드웨어 인코딩·슬로우 모션 도구와 FFmpeg. 렌더러는 TypeScript `src/engine/render`), `native/editsax`(Swift 6 AX 보조).
 - **파이프라인**: `pipelines/call-shorts`(Node/TS 배치), `pipelines/blog-outreach-bun`(Bun + `bun:sqlite`). 둘은 `src/`와 독립적으로 실행되고 자체 테스트를 가진다.
 - **사이트·공용 패키지**: `apps/mobile-briefing`(Next.js on Cloudflare Workers + D1)과 `packages/briefing`(같은 생산 현황 뷰·데이터 계약), `packages/instagram-insights`, `packages/icloud-object-sdk`.
 - **문서·스키마**: `docs/`가 계약과 설계 기록의 정본, `schemas/`가 JSON Schema, `workflows/`가 YAML 예, `skills/`가 에이전트 스킬이다. `TASKS.md`는 남은 일과 과거 결정 기록이다.
 - **스크립트**: `scripts/build-desktop.mjs`·`build-cli.mjs`가 앱과 `dist-cli` 번들을, `build-native.mjs`·`build-editor.mjs`·`build-edits-native.mjs`가 네이티브 3종을 빌드한다. `audit-public.mjs`(공개 감사)·`verify-spec.mjs`(이관 테스트 바이트 보존)·`check-architecture.mjs`(레이어 경계)가 검증을 맡고, `scripts/mobile-briefing/`이 브리지·사이트 내보내기·지시 실행기를 가진다.
 - `main`은 `develop → main` 릴리스 머지 커밋만 앞서고, 릴리스 PR 전에는 develop이 그만큼 앞선다. 두 브랜치의 트리 차이는 그 사이 릴리스 PR뿐이고, 폴더 역할은 그대로다: main 폴더는 main, 개발은 develop worktree.
+
+### 어디에 두나 — 2026-12-26
+
+새 파일은 위에서부터 처음 맞는 줄에 둔다. 검사기의 오류 문구도 이 목록을 가리킨다.
+
+1. Electron API를 쓰거나 서비스를 조립한다 → `src/desktop`
+2. React나 DOM으로 화면을 그린다 → `src/frontend` (여러 기능을 조립하면 `screens`, 앱 전체면 `shell`, 업무를 모르면 `ui`, 그 밖은 `features`)
+3. 에이전트가 부르는 도구의 정의·처리이거나 MCP·CLI 형식이다 → `src/agent`
+4. 들어오는 요청의 전송·신뢰·잠금이나 관측이다 → `src/middleware`
+5. 입출력 없는 계약이나 업무 규칙이다 → `src/domain/<도메인>`
+6. 업무를 모른다 → 무거운 실행기면 `src/engine`, 작은 유틸이면 `src/shared` (Node를 쓰면 `node`, 아니면 `lib`)
+7. 나머지 → `src/backend/<도메인>`
+
+규칙 데이터는 `scripts/architecture-rules.mjs`에 있다. 새 도메인 이름이나 외부 패키지는 여기에 한 줄을 더하고, 남은 예외는 이유와 함께 `scripts/architecture-baseline.json`에 적는다. 이동 전에 딴 브랜치는 [구조 문서의 절차](architecture.md#rebasing-a-branch-made-before-the-move)로 옮긴다.
 
 ## 에이전트가 쓰는 표면
 
@@ -68,7 +82,7 @@
 변경 범위에 맞는 것부터 돌린다. 전체 목록과 CI 구성은 [README](../README.md#verification)에 있다.
 
 ```sh
-npm run check:architecture   # FSD·패키지 경계
+npm run check:architecture   # 레이어·도메인·패키지 경계
 npm run typecheck            # tsc --noEmit + pipelines/blog-outreach-bun
 npm test                     # unit (tests/unit/*.test.ts)
 npm run test:web             # 공통 웹 렌더러 (Playwright)

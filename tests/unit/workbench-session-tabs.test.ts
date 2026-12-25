@@ -6,7 +6,7 @@ import {
   startChoices,
   tabKeyTarget,
   tabTooltip,
-} from "../../src/features/dev-workspace/model/session-tabs";
+} from "../../src/frontend/features/dev-workspace/model/session-tabs";
 
 test("tab arrows wrap, Home/End jump and other keys are ignored", () => {
   assert.equal(tabKeyTarget("ArrowRight", 2, 3), 0);

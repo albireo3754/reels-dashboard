@@ -14,7 +14,7 @@
 
 - 원본: `resources/branding/app-icon.svg`, `tray-icon.svg`
 - 산출물: `app.icns`, `app.png`, `trayTemplate.png`, `trayTemplate@2x.png`
-- 연결: `src/desktop/application-identity.ts`, `package.json`의 mac icon/files 설정
+- 연결: `src/desktop/windows/application-identity.ts`, `package.json`의 mac icon/files 설정
 - `npm run build:icons`: 설치된 Playwright Chromium으로 PNG를 만들고 macOS `iconutil`로 ICNS를 생성해요. 아이콘을 바꿀 때만 실행해요. 일반 빌드와 패키징은 저장된 산출물을 사용해요.
 
 ## 확인 결과

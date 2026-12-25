@@ -12,9 +12,9 @@ import {
   referenceIdentity,
   resolveDbPath,
   searchWarehouse,
-} from "../../src/shared/lib/warehouse";
-import { validatePaths } from "../../src/shared/lib/warehouse/paths";
-import { lock } from "../../src/shared/lib/warehouse/lock";
+} from "../../src/backend/warehouse";
+import { validatePaths } from "../../src/backend/warehouse/paths";
+import { lock } from "../../src/backend/warehouse/lock";
 test("sync actual source columns, source invariance, catalog, atomic replacement and latest error", () => {
   const f = fixture();
   try {
@@ -303,7 +303,7 @@ test("WAL source snapshot leaves DB/WAL/SHM bytes and permissions unchanged", ()
     f.cleanup();
   }
 });
-import { sqlite as requireSqlite } from "../../src/shared/lib/warehouse/sqlite";
+import { sqlite as requireSqlite } from "../../src/backend/warehouse/sqlite";
 test("benchmark cohorts deduplicate reference observations and ROI avoids output multiplication", async () => {
   const f = fixture();
   try {
@@ -311,7 +311,7 @@ test("benchmark cohorts deduplicate reference observations and ROI avoids output
     lakeFixture(lake);
     syncWarehouse({ dbPath: f.dbPath, profileRoot: f.profile, lakeDb: lake });
     const { ingestReference } = await import(
-      "../../src/shared/lib/warehouse/ingest"
+      "../../src/backend/warehouse/ingest"
     );
     for (let n = 1; n <= 3; n++)
       for (let observation = 1; observation <= 2; observation++) {
@@ -427,7 +427,7 @@ test("checkpointed WAL reads without sidecars or source mutation; either incompl
 
 test("catalog formulas execute on their sources with milliseconds converted, explicit view types and examples", async () => {
   const { validateDatabase } = await import(
-    "../../src/shared/lib/warehouse/build"
+    "../../src/backend/warehouse/build"
   );
   const f = fixture();
   try {
@@ -515,7 +515,7 @@ test("catalog formulas execute on their sources with milliseconds converted, exp
 
 test("owned cohorts choose nearest center, latest tie, and match unknown dimensions only to unknown dimensions", async () => {
   const { ingestReference } = await import(
-    "../../src/shared/lib/warehouse/ingest"
+    "../../src/backend/warehouse/ingest"
   );
   const f = fixture();
   try {
@@ -563,7 +563,7 @@ test("owned cohorts choose nearest center, latest tie, and match unknown dimensi
 
 test("sync rebuilds older schema using saved sources, ingest requests sync, newer schema is never overwritten", async () => {
   const { ingestReference, SCHEMA_VERSION } = await import(
-    "../../src/shared/lib/warehouse"
+    "../../src/backend/warehouse"
   );
   const f = fixture();
   try {

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { NativeClient, type NativeOptions } from "../../src/desktop/native";
+import { NativeClient, type NativeOptions } from "../../src/engine/native/photosindex";
 
 const options = JSON.parse(process.argv[2]!) as NativeOptions;
 const client = new NativeClient(options);

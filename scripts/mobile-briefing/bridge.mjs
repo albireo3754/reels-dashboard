@@ -208,7 +208,7 @@ async function recallLoop(){
    if(!config){sync=null;selection=null;}
    else if(selection!==config){
     const {createRecallSync}=await import('./recall-sync.mjs');
-    const {workflowRequest}=await tsImport('../../src/app/workflow/client.ts',import.meta.url);
+    const {workflowRequest}=await tsImport('../../src/backend/workflow/client.ts',import.meta.url);
     const target=JSON.parse(config);
     sync=createRecallSync({target,request,workflow:(action,input)=>workflowRequest(action,input,undefined,AbortSignal.timeout(12000))});
     selection=config;

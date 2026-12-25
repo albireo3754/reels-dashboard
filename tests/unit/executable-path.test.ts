@@ -5,7 +5,7 @@ import {
   resolveExecutable,
   searchDirs,
   userBinDirs,
-} from "../../src/shared/lib/executable-path";
+} from "../../src/shared/node/executable-path";
 
 const HOME = "/Users/fixture";
 

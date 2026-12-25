@@ -10,7 +10,7 @@ import {
   type EditableProject,
 } from "../../scripts/mobile-briefing/blog-edits";
 import type { RawRequest } from "../../scripts/mobile-briefing/instructions";
-import { fingerprint } from "../../src/shared/blog-markup-source";
+import { fingerprint } from "../../src/backend/blog/blog-markup-source";
 import { markupFixture } from "../fixtures/markup-editor";
 
 const ID = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");

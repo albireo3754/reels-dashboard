@@ -37,6 +37,6 @@ reels report --now 2026-11-17T09:00:00+09:00   # 이 시각 기준으로 계산(
 
 ## 코드와 검증
 
-- 계산: `src/features/status-report/model/report.ts`, HTML: `model/html.ts` (둘 다 순수 함수). 파일 쓰기: `src/app/cli/report.ts`.
+- 계산: `src/domain/reporting/model/report.ts`, HTML: `model/html.ts` (둘 다 순수 함수). 파일 쓰기: `src/agent/cli/offline/report.ts`.
 - 단위 `tests/unit/status-report.test.ts`: 상태 집계·작업 순서 우선, 14일 게시·지난 예약 경고, 경로·메모·캘린더 링크 제외, HTML 이스케이프·JSON 왕복·http 링크만, CLI 기본 경로·자기 파일만 덮어쓰기·심볼릭 링크 거절·사용 오류·빈 프로필·깨진 저장소, 빌트인 목록.
 - 앱 안의 버튼·자동 갱신은 아직 없다.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createdSessionId, judgeAsideRun, lastJsonBlock, type RecordFact, type VerdictInput } from "../../src/features/scheduler";
+import { createdSessionId, judgeAsideRun, lastJsonBlock, type RecordFact, type VerdictInput } from "../../src/backend/scheduler/rules";
 
 const day = "2026-11-25";
 const url = "https://m.blog.naver.com/example-blog/223000000001";

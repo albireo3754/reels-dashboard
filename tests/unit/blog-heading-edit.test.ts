@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import {mkdtemp,readFile,writeFile,rm} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {parse} from "../../src/shared/blog-markup";
-import {renderHtml} from "../../src/shared/blog-markup-render";
-import {MarkupStore} from "../../src/app/blog-editor/markup-store";
+import {parse} from "../../src/domain/blog/blog-markup";
+import {renderHtml} from "../../src/domain/blog/blog-markup-render";
+import {MarkupStore} from "../../src/backend/blog/markup-store";
 import {markupFixture} from "../fixtures/markup-editor";
 
 const doc='<Bundle id="B1" name="first" question="q">\n<Heading>포장해 온 김밥과 오징어튀김</Heading>\n\n¶ P1\n본문\n</Bundle>\n';

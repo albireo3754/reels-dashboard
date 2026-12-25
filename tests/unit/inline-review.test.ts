@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {diffSegments,planInlineProposals,proposalSignature,type DiffSegment,type InlineProposal} from "../../src/shared/inline-review";
-import type {CanonicalDocument,CanonicalFinding,CanonicalReview} from "../../src/shared/canonical-blog";
+import {diffSegments,planInlineProposals,proposalSignature,type DiffSegment,type InlineProposal} from "../../src/domain/blog/inline-review";
+import type {CanonicalDocument,CanonicalFinding,CanonicalReview} from "../../src/domain/blog/canonical-blog";
 
 const join=(segments:DiffSegment[],keep:Array<DiffSegment["type"]>)=>segments.filter(s=>keep.includes(s.type)).map(s=>s.text).join("");
 /** Every diff must reconstruct both sides exactly. */

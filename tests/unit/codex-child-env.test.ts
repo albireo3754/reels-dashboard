@@ -4,9 +4,9 @@ import {
   codexChildEnvironment,
   userBinDirs,
   withUserBinDirs,
-} from "../../src/shared/lib/codex-child-env";
-import { analysisCodexEnvironment } from "../../src/desktop/analysis-codex-isolation";
-import { guiCodexEnvironment } from "../../src/desktop/workflow-host";
+} from "../../src/shared/node/codex-child-env";
+import { analysisCodexEnvironment } from "../../src/engine/llm/analysis-codex-isolation";
+import { guiCodexEnvironment } from "../../src/desktop/lifecycle/workflow-host";
 
 const HOME = "/Users/fixture";
 

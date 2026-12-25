@@ -1,13 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { defaultEditSettings } from "../../src/shared/editor";
-import { validateEditSettings } from "../../src/shared/editor-model";
+import { defaultEditSettings } from "../../src/domain/editing/editor";
+import { validateEditSettings } from "../../src/domain/editing/editor-model";
 import {
   editorPresets,
   applyEditorPreset,
   isPresetSelected,
-} from "../../src/features/editor-templates/model/presets";
-import { settingsPatchSchema } from "../../src/entities/agent-session";
+} from "../../src/frontend/features/editor-templates/model/presets";
+import { settingsPatchSchema } from "../../src/domain/editing/agent-session";
 
 test("five preset choices preserve content, timing and independent layout", () => {
   const settings = defaultEditSettings(10);

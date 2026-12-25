@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { liveWindow, ShutdownSequence } from "../../src/desktop/shutdown";
+import { liveWindow, ShutdownSequence } from "../../src/desktop/lifecycle/shutdown";
 
 // Mirrors the main-process before-quit handler: Electron proceeds with a quit only
 // when preventDefault was not called.

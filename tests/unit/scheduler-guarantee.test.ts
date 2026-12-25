@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Scheduler, type ActionHandle } from "../../src/desktop/scheduler";
-import { ScheduleFileStore, SchedulerDb } from "../../src/desktop/scheduler-store";
-import { dayIn } from "../../src/features/scheduler";
+import { Scheduler, type ActionHandle } from "../../src/backend/scheduler/scheduler";
+import { ScheduleFileStore, SchedulerDb } from "../../src/backend/scheduler/scheduler-store";
+import { dayIn } from "../../src/backend/scheduler/rules";
 import { exampleSchedule, FakeRunner } from "../fixtures/scheduler";
 
 const MINUTE = 60_000;

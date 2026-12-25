@@ -1,6 +1,6 @@
 # 이번 주 목표와 게시 대기열
 
-대시보드 탭 맨 위의 **이번 주 목표** 섹션은 채널별 주간 목표가 얼마나 찼는지, 무엇으로 채울지, 앞으로 2주 동안 어떤 블로그 글과 영상을 예약하면 되는지를 보여 준다. 계산은 `src/shared/weekly-goals.ts`가 맡고, 화면은 `src/features/weekly-goals`가 그린다. 같은 결과를 에이전트는 `reels_get_weekly_goals`(CLI `reels get-weekly-goals`)로 읽는다. 앱은 채널에 예약하거나 게시하지 않는다.
+대시보드 탭 맨 위의 **이번 주 목표** 섹션은 채널별 주간 목표가 얼마나 찼는지, 무엇으로 채울지, 앞으로 2주 동안 어떤 블로그 글과 영상을 예약하면 되는지를 보여 준다. 계산은 `src/domain/planning/weekly-goals.ts`가 맡고, 화면은 `src/frontend/features/weekly-goals`가 그린다. 같은 결과를 에이전트는 `reels_get_weekly_goals`(CLI `reels get-weekly-goals`)로 읽는다. 앱은 채널에 예약하거나 게시하지 않는다.
 
 ## 주간 목표
 

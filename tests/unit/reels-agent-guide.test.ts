@@ -6,14 +6,14 @@ import {
   agentGuidePath,
   agentTopics,
   agentTopicsPath,
-} from "../../src/app/cli/agent-guide";
-import { builtinCommands } from "../../src/app/cli/run";
+} from "../../src/agent/cli/agent-guide";
+import { builtinCommands } from "../../src/agent/cli/run";
 import {
   reservedOptions,
   resolveTool,
   toolFlags,
-} from "../../src/app/cli/tool-command";
-import type { ToolName } from "../../src/features/agent-tools";
+} from "../../src/agent/cli/tool-command";
+import type { ToolName } from "../../src/agent/tools";
 
 /** Every guide an agent can print: the core guide and each topic. */
 const guides = () => [
@@ -85,7 +85,7 @@ test("the revision table names real tools and the revision flag each one takes",
 });
 
 test("the core guide lists every tool group the CLI has", async () => {
-  const { toolGroupIds } = await import("../../src/app/cli/tool-groups");
+  const { toolGroupIds } = await import("../../src/agent/cli/tool-groups");
   const discover = agentGuide().guide.split("## Discover")[1].split("\n## ")[0];
   const sentence = /The groups are (.+)\./.exec(discover)?.[1] ?? "";
   assert.deepEqual([...sentence.matchAll(/`([a-z]+)`/g)].map(([, id]) => id), toolGroupIds);

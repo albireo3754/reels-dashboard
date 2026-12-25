@@ -1,4 +1,4 @@
-// Node bridge validation; parity-tested against src/shared/route-map.ts.
+// Node bridge validation; parity-tested against src/domain/photos/route-map.ts.
 import { z } from "zod";
 
 const point = z.tuple([z.number().finite().min(-180).max(180), z.number().finite().min(-90).max(90)]);

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { BlogComments } from "../../src/desktop/blog-comments";
-import { LocalStore } from "../../src/shared/lib/storage";
-import { blogCommentCreate, blogCommentList, parseNaverPostUrl } from "../../src/shared/blog-comments";
-import { createAgentDispatch, toolDefinitions } from "../../src/features/agent-tools";
+import { BlogComments } from "../../src/backend/blog/blog-comments";
+import { LocalStore } from "../../src/backend/storage/local-store";
+import { blogCommentCreate, blogCommentList, parseNaverPostUrl } from "../../src/domain/blog/blog-comments";
+import { createAgentDispatch, toolDefinitions } from "../../src/agent/tools";
 
 async function setup(t: test.TestContext) {
   const root = await mkdtemp(path.join(tmpdir(), "blog-comments-"));

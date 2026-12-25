@@ -6,7 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv, promisify } from "node:util";
-import { createAnthropicClient, createOpenAIClient } from "../../../src/shared/lib/llm-sdk.js";
+import { createAnthropicClient, createOpenAIClient } from "../../../src/engine/llm/llm-sdk.js";
 import { acquireLock } from "./lock.js";
 import { BudgetExceededError, ConfigError, NeedsHumanError, ProviderError, UsageError } from "./errors.js";
 import { MEDIA_FALLBACK_DIRS, resolveFfmpeg, resolveFfprobe } from "./media.js";

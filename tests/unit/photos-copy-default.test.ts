@@ -10,9 +10,9 @@ import {
   createAgentDispatch,
   toolDefinitions,
   type AgentPorts,
-} from "../../src/features/agent-tools";
-import { validateRequest } from "../../src/desktop/native";
-import { AgentSession } from "../../src/entities/agent-session";
+} from "../../src/agent/tools";
+import { validateRequest } from "../../src/engine/native/photosindex";
+import { AgentSession } from "../../src/domain/editing/agent-session";
 
 const readOnlyPhotosMethods = new Set([
   "status",
@@ -105,7 +105,7 @@ test("agent tools expose no Photos move/export execution and say originals stay 
 });
 
 test("desktop copy is the primary plan action and move needs an explicit, cancel-default choice", async () => {
-  const library = await readFile("src/renderer/photo-export/LibraryScreen.tsx", "utf8");
+  const library = await readFile("src/frontend/screens/photos/LibraryScreen.tsx", "utf8");
   const copy = library.indexOf('onClick={() => createPlan("export")}');
   const move = library.indexOf('onClick={() => createPlan("move")}');
   assert.ok(copy > 0 && move > copy, "copy plan button comes first");

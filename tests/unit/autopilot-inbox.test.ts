@@ -6,12 +6,12 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import {
   admission, buildQueue, buildReviewInbox, defaultAutopilotConfig, phoneText, pickToday, type Reservation,
-} from "../../src/shared/autopilot";
-import { emptyPlanning, linearImportSchema, type Planning } from "../../src/shared/planning";
-import type { Project, Stage } from "../../src/shared/contracts";
-import { AutopilotStore } from "../../src/shared/lib/autopilot-store";
-import { autopilotCommand, resolveKey, type AutopilotContext, type AutopilotDeps, type CommandScope } from "../../src/app/cli/autopilot";
-import { run as runCli } from "../../src/app/cli/run";
+} from "../../src/domain/autopilot/autopilot";
+import { emptyPlanning, linearImportSchema, type Planning } from "../../src/domain/planning/planning";
+import type { Project, Stage } from "../../src/domain/content/project";
+import { AutopilotStore } from "../../src/backend/autopilot/autopilot-store";
+import { autopilotCommand, resolveKey, type AutopilotContext, type AutopilotDeps, type CommandScope } from "../../src/agent/cli/offline/autopilot";
+import { run as runCli } from "../../src/agent/cli/run";
 
 // Synthetic fixtures only: no production profile, no copy of real items.
 const now = new Date("2026-11-16T05:00:00Z"); // Monday 14:00 KST

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, mkdir, realpath, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { LocalStore } from "../../src/shared/lib/storage";
-import { ContentLibrary } from "../../src/features/content-library";
-import { toSnapshot, fromSnapshot } from "../../src/shared/data";
-import type { ContentInput } from "../../src/shared/local-resources";
+import { LocalStore } from "../../src/backend/storage/local-store";
+import { ContentLibrary } from "../../src/backend/content";
+import { toSnapshot, fromSnapshot } from "../../src/domain/content/data";
+import type { ContentInput } from "../../src/domain/content/local-resources";
 
 test("local content links survive restart, replace by stable ID, stay private, and report missing sources", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "reels-content-"));

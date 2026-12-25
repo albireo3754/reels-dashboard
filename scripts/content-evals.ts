@@ -1,7 +1,7 @@
 import {readFile} from 'node:fs/promises';
 import {parse} from 'yaml';
-import {importDataset,storeCase} from '../src/app/content-evals/dataset';
-import {freezeExperiment,replay,compare} from '../src/app/content-evals/runner';
+import {importDataset,storeCase} from '../src/agent/evals/dataset';
+import {freezeExperiment,replay,compare} from '../src/agent/evals/runner';
 const [command,a,b]=process.argv.slice(2);
 const data=async(file:string)=>parse(await readFile(file,'utf8'));
 try{
