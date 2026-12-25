@@ -17,8 +17,8 @@ import {
   type PublishReadiness,
 } from "../../../shared/publish-readiness";
 import { errorMessage } from "../../../shared/lib/errors";
-import { isMissing } from "../../../shared/lib/fs";
-import { sha256File, sha256Hex } from "../../../shared/lib/hash";
+import { isMissing } from "../../../shared/node/fs";
+import { sha256File, sha256Hex } from "../../../shared/node/hash";
 import type { ContentLibrary } from "../index";
 import { publishOutbound } from "./publish-outbound";
 

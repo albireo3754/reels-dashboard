@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,mkdir,writeFile,readFile,rm,realpath,symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {LocalStore} from '../../src/shared/lib/storage';
+import {LocalStore} from '../../src/backend/storage/local-store';
 import {ContentLibrary} from '../../src/features/content-library';
 import {BlogLibrary} from '../../src/desktop/blog-library';
 import {importSpec} from '../../src/features/blog-workspace/model/import-spec';

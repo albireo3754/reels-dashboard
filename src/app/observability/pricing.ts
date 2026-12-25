@@ -1,4 +1,4 @@
-import type { AiAttempt, AiCost } from "../../shared/ai-observation";
+import type { AiAttempt, AiCost } from "../../shared/lib/ai-observation";
 export interface ModelRate {
   id: string;
   provider: string;

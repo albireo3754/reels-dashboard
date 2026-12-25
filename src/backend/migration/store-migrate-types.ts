@@ -1,4 +1,4 @@
-import { ACCEPTED_MISSING_RUNS_META } from "../../shared/lib/store/unified-store";
+import { ACCEPTED_MISSING_RUNS_META } from "../storage/unified-store";
 
 export type MigrationMode = "dry-run" | "apply" | "verify";
 

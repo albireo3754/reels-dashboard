@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { Dashboard } from "../../domain/content/project";
-import { storeFileOf, UnifiedStore } from "../../shared/lib/store/unified-store";
+import { storeFileOf, UnifiedStore } from "../storage/unified-store";
 import { outputChannelOfRun, runFactsOf, type RunRecord } from "../../shared/project-progress";
 import {
   canonical,

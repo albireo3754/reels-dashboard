@@ -1,4 +1,4 @@
-import {recordContentEvent,snapshot} from '../../shared/content-history';
+import {recordContentEvent,snapshot} from '../../backend/storage/content-history';
 import {readFile,writeFile,open,rename,unlink} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';

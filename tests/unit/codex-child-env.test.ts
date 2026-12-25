@@ -4,7 +4,7 @@ import {
   codexChildEnvironment,
   userBinDirs,
   withUserBinDirs,
-} from "../../src/shared/lib/codex-child-env";
+} from "../../src/shared/node/codex-child-env";
 import { analysisCodexEnvironment } from "../../src/desktop/analysis-codex-isolation";
 import { guiCodexEnvironment } from "../../src/desktop/workflow-host";
 

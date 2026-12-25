@@ -12,7 +12,7 @@ import {
   sameCombo,
   tabIndex,
   type KeyAction,
-} from "../../src/shared/keymap";
+} from "../../src/shared/lib/keymap";
 
 const key = (
   code: string,

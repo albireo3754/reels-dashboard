@@ -1,6 +1,6 @@
-import { sha256Hex } from "../../../shared/lib/hash";
-import { ExecutionLogs } from "../../../shared/lib/execution-logs";
-import { loggedSpawn } from "../../../shared/lib/logged-process";
+import { sha256Hex } from "../../../shared/node/hash";
+import { ExecutionLogs } from "../../../shared/node/execution-logs";
+import { loggedSpawn } from "../../../shared/node/logged-process";
 import { randomUUID } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, readFile, stat, rename, rm } from "node:fs/promises";

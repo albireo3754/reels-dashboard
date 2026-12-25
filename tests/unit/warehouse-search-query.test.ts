@@ -7,7 +7,7 @@ import {
   readOnly,
   executeQuery,
   searchWarehouse,
-} from "../../src/shared/lib/warehouse";
+} from "../../src/backend/warehouse";
 import { runWorker } from "../../src/app/cli/warehouse-query-worker";
 const script = path.resolve("src/app/cli/main.ts");
 test("hybrid NFC search, literal FTS terms, filters and metrics have one document per result", async () => {
@@ -157,7 +157,7 @@ test("query worker returns bounded SQL diagnostics without filesystem paths", as
       );
     }
     const { queryErrorDetail } = await import(
-      "../../src/shared/lib/warehouse/diagnostics"
+      "../../src/backend/warehouse/diagnostics"
     );
     for (const message of [
       "unable to open database file: /private/data/secret.sqlite",
@@ -178,7 +178,7 @@ test("query worker returns bounded SQL diagnostics without filesystem paths", as
 
 test("search calculates project cost once for multiple hits from the same project", async () => {
   const { syncWarehouse } = await import(
-    "../../src/shared/lib/warehouse/build"
+    "../../src/backend/warehouse/build"
   );
   const f = fixture();
   try {

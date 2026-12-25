@@ -14,8 +14,8 @@ import {
   type GifConvertBridge,
   type GifConvertResult,
 } from "../../../shared/gif-convert";
-import type { ExecutionLogs } from "../../../shared/lib/execution-logs";
-import { loggedExecFile } from "../../../shared/lib/logged-process";
+import type { ExecutionLogs } from "../../../shared/node/execution-logs";
+import { loggedExecFile } from "../../../shared/node/logged-process";
 import {
   clampRange,
   cropPixels,

@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { BlogComments } from "../../src/desktop/blog-comments";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import { blogCommentCreate, blogCommentList, parseNaverPostUrl } from "../../src/shared/blog-comments";
 import { createAgentDispatch, toolDefinitions } from "../../src/features/agent-tools";
 

@@ -1,7 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type ElectronApplication } from "@playwright/test";
-import { UnifiedStore, storeFileOf } from "../../src/shared/lib/store/unified-store";
+import { UnifiedStore, storeFileOf } from "../../src/backend/storage/unified-store";
 import { cleanProfile, closeApp, launchApp, makeProfile } from "./helpers";
 
 test("a finished run is visible on both dashboard cards even when the manual stage is idea", async () => {

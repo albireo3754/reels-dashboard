@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { absolutePathSchema } from "./path-schema";
+import { absolutePathSchema } from "./lib/path-schema";
 
 /**
  * Slow motion with GPU optical-flow frame interpolation (native `reels-slowmo`).

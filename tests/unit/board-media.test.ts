@@ -1,4 +1,4 @@
-import { ExecutionLogs } from "../../src/shared/lib/execution-logs";
+import { ExecutionLogs } from "../../src/shared/node/execution-logs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -11,7 +11,7 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import { ContentLibrary, BoardMedia } from "../../src/features/content-library";
 
 test("board media is paginated, scoped to current links, and rejects symlink escapes and removed grants", async () => {

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ApiCredit, CreditProvider } from "./api-credit";
-import { absolutePathSchema } from "./path-schema";
+import { absolutePathSchema } from "./lib/path-schema";
 
 const absolutePath = absolutePathSchema();
 

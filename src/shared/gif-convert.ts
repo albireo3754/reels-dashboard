@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { absolutePathSchema } from "./path-schema";
+import { absolutePathSchema } from "./lib/path-schema";
 
 /**
  * Silent, endlessly looping GIF made from a video (blog motion clips).

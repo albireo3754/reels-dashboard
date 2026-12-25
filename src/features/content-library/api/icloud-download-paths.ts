@@ -5,7 +5,7 @@ import type {
   DriveProvider,
   DriveStatus,
 } from "../../../shared/icloud-download";
-import { isMissing } from "../../../shared/lib/fs";
+import { isMissing } from "../../../shared/node/fs";
 
 export function fail(code: string, detail: string): never {
   throw Object.assign(new Error(code + ": " + detail), { code });

@@ -6,8 +6,8 @@ import { z } from "zod";
 import type { Project } from "../domain/content/project";
 import { canShareInstagramFromEdits, isEditsCaption, type EditsShareBlock, type EditsShareResult } from "../shared/edits-final-share";
 import type { EditsNativePort } from "../shared/edits";
-import { sha256Hex } from "../shared/lib/hash";
-import { readJsonFile } from "../shared/lib/fs";
+import { sha256Hex } from "../shared/node/hash";
+import { readJsonFile } from "../shared/node/fs";
 
 // @ts-expect-error The publishing-copy SDK is a JavaScript module.
 import { parsePublishingCopy } from "../../packages/icloud-object-sdk/publishing-copy.mjs";

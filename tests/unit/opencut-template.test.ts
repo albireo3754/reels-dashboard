@@ -24,7 +24,7 @@ import {
   openCutApplyScript,
 } from "../../src/app/cli/opencut-package";
 import { ContentLibrary } from "../../src/features/content-library";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 
 const seed = () => ({
   version: 28,

@@ -3,7 +3,7 @@ import { chmod, mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
-import { readJsonFile, writeJsonAtomic } from "../shared/lib/fs";
+import { readJsonFile, writeJsonAtomic } from "../shared/node/fs";
 import {
   dayIn,
   scheduleFileSchema,

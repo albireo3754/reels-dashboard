@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile, rm, realpath, access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import { ContentLibrary, prepareLocalMedia } from "../../src/features/content-library";
 
 test("local media preparation verifies registered copies and rejects missing grants and overwrites", async () => {

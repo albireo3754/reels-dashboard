@@ -30,7 +30,7 @@ import {
   mediaExtensions,
 } from "../../src/features/content-library";
 import { callAgent, startAgentSocket } from "../../src/shared/lib/agent-socket";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import { cliLauncher } from "../../src/shared/cli-launcher";
 import type { RenderJob } from "../../src/shared/editor";
 import { exitCodes } from "../../src/app/cli/outcome";

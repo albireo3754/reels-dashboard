@@ -3,7 +3,7 @@ import type {
   AiAttempt,
   AiObservation,
   AiUsage,
-} from "../../shared/ai-observation";
+} from "../../shared/lib/ai-observation";
 import { estimateCost, StaticPriceCatalog, type PriceCatalog } from "./pricing";
 
 export interface ObservationSpan {

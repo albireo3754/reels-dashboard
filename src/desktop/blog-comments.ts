@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { z } from "zod";
-import { readJsonFile } from "../shared/lib/fs";
-import type { LocalStore } from "../shared/lib/storage";
+import { readJsonFile } from "../shared/node/fs";
+import type { LocalStore } from "../backend/storage/local-store";
 import {
   blogComment,
   parseNaverPostUrl,

@@ -30,8 +30,8 @@ export type EditableProject = { id: string; title: string; config: EditorConfig 
 
 /** Unpublished blog cards with a linked manuscript, read from the profile without the app. */
 export async function readEditableProjects(userData: string): Promise<EditableProject[]> {
-  const { LocalStore } = await import("../../src/shared/lib/storage");
-  const { hasStore } = await import("../../src/shared/lib/store/unified-store");
+  const { LocalStore } = await import("../../src/backend/storage/local-store");
+  const { hasStore } = await import("../../src/backend/storage/unified-store");
   const { blogProjectsFrom, blogQuery } = await import("../../src/desktop/blog-projects");
   // A wrong folder reads as an empty dashboard, which would clear every list on the site.
   if (!hasStore(userData) && !existsSync(path.join(userData, "dashboard.json")))

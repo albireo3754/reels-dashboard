@@ -7,7 +7,7 @@ import {
   prepareLocalMedia,
 } from "../../features/content-library";
 import { errorMessage } from "../../shared/lib/errors";
-import { LocalStore, StoreUnreadable } from "../../shared/lib/storage";
+import { LocalStore, StoreUnreadable } from "../../backend/storage/local-store";
 import { localPathSchema } from "../../shared/local-resources";
 import { agentFailure, CliError, type ErrorDetails } from "./outcome";
 import { profileRoot } from "./status";

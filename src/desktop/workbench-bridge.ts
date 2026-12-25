@@ -1,4 +1,4 @@
-import type { KeyAction } from "../shared/keymap";
+import type { KeyAction } from "../shared/lib/keymap";
 import type { WorkbenchBridge } from "../shared/workbench";
 
 /** The slice of Electron's ipcRenderer the bridge uses, so tests can pass a fake. */
@@ -37,7 +37,7 @@ export function createWorkbenchBridge(ipc: WorkbenchIpc): WorkbenchBridge {
     hideWindow: () => invoke("workbench:hideWindow"),
     openPreview: () => invoke("workbench:openPreview"),
     onEvent: (callback) => subscribe("workbench:event", callback),
-    // The payload is a KeyAction name (src/shared/keymap.ts HOST_ACTIONS).
+    // The payload is a KeyAction name (src/shared/lib/keymap.ts HOST_ACTIONS).
     onShortcut: (callback) =>
       subscribe("workbench:shortcut", (action) => {
         if (typeof action === "string") callback(action as KeyAction);

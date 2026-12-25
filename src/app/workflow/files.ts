@@ -1,6 +1,6 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import { sha256File } from "../../shared/lib/hash";
+import { sha256File } from "../../shared/node/hash";
 export async function resolveFile(workspace: string, relative: string) {
   if (path.isAbsolute(relative) || relative.split(/[\\/]/).includes(".."))
     throw new Error("Use workspace-relative paths without '..'");

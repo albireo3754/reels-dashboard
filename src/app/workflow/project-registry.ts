@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
-import { LocalStore } from "../../shared/lib/storage";
-import { migrationHolder, profileStore } from "../../shared/lib/store/unified-store";
+import { LocalStore } from "../../backend/storage/local-store";
+import { migrationHolder, profileStore } from "../../backend/storage/unified-store";
 import { outputChannelOfRun, runFactsOf } from "../../shared/project-progress";
 import type { WorkflowRun } from "../../shared/workflow";
 

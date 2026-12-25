@@ -4,7 +4,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
 import { EVIDENCE_ID, type EvidenceImage, type EvidenceLibrary } from "../../shared/blog-evidence";
-import { sha256Hex } from "../../shared/lib/hash";
+import { sha256Hex } from "../../shared/node/hash";
 
 const text = z.array(z.string()).catch([]);
 const results = z.object({

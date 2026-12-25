@@ -3,7 +3,7 @@ import { copyFile, mkdtemp, rename, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { processAlive } from "../../shared/lib/autopilot-store";
-import { STORE_FILE } from "../../shared/lib/store/schema";
+import { STORE_FILE } from "../storage/schema";
 import {
   acquireDashboardWriteLock,
   acquireMigrationLock,
@@ -11,7 +11,7 @@ import {
   migrationHolder,
   storeFileOf,
   UnifiedStore,
-} from "../../shared/lib/store/unified-store";
+} from "../storage/unified-store";
 import { blockers, build, compare, plan } from "./store-migrate-plan";
 import { backup, liveWriters, readSources, refuseWriters } from "./store-migrate-sources";
 import {

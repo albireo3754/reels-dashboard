@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { absolutePathSchema } from "./path-schema";
+import { absolutePathSchema } from "./lib/path-schema";
 
 const drivePath = absolutePathSchema().refine(
   (value) =>

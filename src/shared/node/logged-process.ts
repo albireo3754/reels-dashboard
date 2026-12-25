@@ -8,7 +8,7 @@ import {
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { ExecutionLogs, redactLog } from "./execution-logs";
-import type { ExecutionStart } from "../execution-log";
+import type { ExecutionStart } from "../lib/execution-log";
 
 type Context = Omit<ExecutionStart, "executable">;
 function observe(

@@ -1,8 +1,8 @@
 import { CoverPreferencesStore } from "../../../shared/lib/cover-preferences";
-import { readJsonFile, writeFileAtomic, writeJsonAtomic } from "../../../shared/lib/fs";
+import { readJsonFile, writeFileAtomic, writeJsonAtomic } from "../../../shared/node/fs";
 import { errorMessage } from "../../../shared/lib/errors";
-import { ExecutionLogs } from "../../../shared/lib/execution-logs";
-import { loggedSpawn } from "../../../shared/lib/logged-process";
+import { ExecutionLogs } from "../../../shared/node/execution-logs";
+import { loggedSpawn } from "../../../shared/node/logged-process";
 import { editOwner, upsertExportedProject } from "../../../shared/production-project";
 import { type ChildProcess } from "node:child_process";
 import {
@@ -27,7 +27,7 @@ import type {
 } from "../../../shared/editor";
 import { defaultEditSettings } from "../../../shared/editor";
 import { validateEditSettings } from "../../../shared/editor-model";
-import type { LocalStore } from "../../../shared/lib/storage";
+import type { LocalStore } from "../../../backend/storage/local-store";
 import type { LocalResource, Dashboard } from "../../../domain/content/project";
 import { safeID, serveMedia } from "./media-handler";
 import {

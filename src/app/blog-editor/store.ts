@@ -1,5 +1,5 @@
-import { sha256Hex } from "../../shared/lib/hash";
-import { isMissing } from "../../shared/lib/fs";
+import { sha256Hex } from "../../shared/node/hash";
+import { isMissing } from "../../shared/node/fs";
 import { EDITOR_FRAME_CSS } from "./frame-theme";
 import { PAGE_CSS } from "../../shared/blog-page";
 import {

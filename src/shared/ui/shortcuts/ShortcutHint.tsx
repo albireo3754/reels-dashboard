@@ -1,4 +1,4 @@
-import { formatKey, type KeyAction } from "../../keymap";
+import { formatKey, type KeyAction } from "../../lib/keymap";
 import { useKeymap, useShortcutsRevealed } from "./ShortcutsProvider";
 
 /**

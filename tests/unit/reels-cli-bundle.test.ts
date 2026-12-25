@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { ContentLibrary } from "../../src/features/content-library";
 import { startAgentSocket } from "../../src/shared/lib/agent-socket";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 
 // Built by `npm run build:desktop`; run through `npm run test:cli`.
 const configured = process.env.REELS_CLI_BUNDLE;

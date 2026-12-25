@@ -1,7 +1,7 @@
 import { applyComponentEdits, componentEdit } from "./component-edits";
 import { localVideoFile } from "../../shared/blog-video";
 import { stickerPlan, stickerAnchors, placementGaps, movedGap, replaceStickers, STICKER_PRESETS, STICKER_CSS, type StickerPlacement } from "../../shared/blog-stickers";
-import { isMissing, writeFileAtomic } from "../../shared/lib/fs";
+import { isMissing, writeFileAtomic } from "../../shared/node/fs";
 import type {VisualEvidence} from "../../shared/markup-review";
 import {paragraphSource,findingTarget} from "../../shared/review-applicability";
 import {reviewDocument} from "../../shared/markup-review";

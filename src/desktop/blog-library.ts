@@ -1,10 +1,10 @@
-import { sha256Hex } from '../shared/lib/hash';
+import { sha256Hex } from '../shared/node/hash';
 import { lstat, mkdir, open, readFile, realpath, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { blogDraft, type BlogDraft } from '../shared/blog';
 import { ContentLibrary } from '../features/content-library';
-import { LocalStore } from '../shared/lib/storage';
+import { LocalStore } from '../backend/storage/local-store';
 const hash = sha256Hex;
 export class BlogLibrary {
   private queue: Promise<unknown> = Promise.resolve();

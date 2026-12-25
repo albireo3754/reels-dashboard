@@ -1,5 +1,5 @@
 import { errorMessage } from "./errors";
-import { isPrivateFile, ownedByCurrentUser } from "./private-file";
+import { isPrivateFile, ownedByCurrentUser } from "../node/private-file";
 import { editsErrorDetails } from "../edits";
 import { createConnection, createServer, type Socket } from "node:net";
 import { randomBytes } from "node:crypto";

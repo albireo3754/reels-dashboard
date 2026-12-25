@@ -14,7 +14,7 @@ import {
   matchAction,
   type KeyAction,
   type Keymap,
-} from "../../keymap";
+} from "../../lib/keymap";
 
 /** The minimum of a keydown event the dispatcher reads; `null` for a host IPC action. */
 export interface ShortcutEvent {

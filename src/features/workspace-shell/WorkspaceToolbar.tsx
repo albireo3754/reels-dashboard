@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Project } from "../../domain/content/project";
 import { canBack, canForward, type Navigation } from "./model/navigation";
-import { formatKey } from "../../shared/keymap";
+import { formatKey } from "../../shared/lib/keymap";
 import { ShortcutHint, useKeymap, useShortcut } from "../../shared/ui/shortcuts";
 import "./shell.css";
 

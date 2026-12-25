@@ -16,7 +16,7 @@ import path from "node:path";
 import os from "node:os";
 import { ContentLibrary } from "../../src/features/content-library";
 import { ClipUpload } from "../../src/features/content-library/api/clip-upload";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import { CoverPreferencesStore } from "../../src/shared/lib/cover-preferences";
 import { toSnapshot } from "../../src/shared/data";
 import {

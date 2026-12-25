@@ -18,7 +18,7 @@ import {
 } from "@langchain/langgraph";
 import type { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
 import { openNodeSqliteSaver } from "./sqlite-checkpointer";
-import { privateSqliteFile } from "../../shared/lib/store/sqlite";
+import { privateSqliteFile } from "../../backend/storage/sqlite";
 import { DatabaseSync } from "node:sqlite";
 import type { ProjectRegistry } from "./project-registry";
 import { randomUUID } from "node:crypto";

@@ -9,7 +9,7 @@ import { decidePitch, type PitchDecision } from "../shared/topic-pitch";
 import { InstagramInsights } from "../features/instagram-insights";
 import { YoutubeMetrics } from "../features/youtube-metrics";
 import { ShortcutHint, useShortcut } from "../shared/ui/shortcuts";
-import { goToTab } from "../shared/keymap";
+import { goToTab } from "../shared/lib/keymap";
 import {
   lazy,
   Suspense,

@@ -4,8 +4,8 @@ import { access, chmod, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { setTimeout as delay } from "node:timers/promises";
-import { redactLog, type ExecutionLogs } from "../shared/lib/execution-logs";
-import { loggedSpawn } from "../shared/lib/logged-process";
+import { redactLog, type ExecutionLogs } from "../shared/node/execution-logs";
+import { loggedSpawn } from "../shared/node/logged-process";
 import type { BlogComment, BlogCommentListInput } from "../shared/blog-comments";
 import {
   asideExecArgs,

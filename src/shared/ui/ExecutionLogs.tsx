@@ -4,7 +4,7 @@ import {
   executionStatusLabels,
   type ExecutionLog,
   type ExecutionLogBridge,
-} from "../execution-log";
+} from "../lib/execution-log";
 import "./execution-logs.css";
 
 const time = (value: string) => koreanDateTime(value);

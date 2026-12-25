@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import { blogPublishWebhook } from "../../src/desktop/blog-publish-webhook";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 
 const post = {
   url: "https://blog.naver.com/example_owner/123456789",

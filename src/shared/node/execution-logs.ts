@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import type { ExecutionLog, ExecutionStart } from "../execution-log";
+import type { ExecutionLog, ExecutionStart } from "../lib/execution-log";
 
 export function redactLog(text: string) {
   return text

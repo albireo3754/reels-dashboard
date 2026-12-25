@@ -1,4 +1,4 @@
-import type { KeyAction } from "./keymap";
+import type { KeyAction } from "./lib/keymap";
 
 export type AgentProvider = "codex" | "claude";
 export interface AgentProviderOption {

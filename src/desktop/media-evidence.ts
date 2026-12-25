@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { readJsonFile, writeJsonAtomic } from "../shared/lib/fs";
-import { sha256File } from "../shared/lib/hash";
+import { readJsonFile, writeJsonAtomic } from "../shared/node/fs";
+import { sha256File } from "../shared/node/hash";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";

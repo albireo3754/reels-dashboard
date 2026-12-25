@@ -8,7 +8,7 @@ import { publicationsSchema } from "../../src/shared/publications";
 import { setPublicationSchema } from "../../src/shared/local-resources";
 import { emptyPlanning } from "../../src/shared/planning";
 import { weekGoals, bookingQueue } from "../../src/shared/weekly-goals";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import { ContentLibrary } from "../../src/features/content-library";
 
 const base = (p: Partial<Project> & Pick<Project, "id" | "stage">): Project => ({

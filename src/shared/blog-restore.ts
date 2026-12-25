@@ -1,7 +1,7 @@
 // Naver blog reference restoration: pure model shared by the desktop extractor, the MCP tool,
 // the restore viewer and tools/blog-restore. No I/O here.
 import { z } from "zod";
-import { absolutePathSchema } from "./path-schema";
+import { absolutePathSchema } from "./lib/path-schema";
 
 export interface TemplateNode {
   type: "element" | "text-slot" | "image-slot";

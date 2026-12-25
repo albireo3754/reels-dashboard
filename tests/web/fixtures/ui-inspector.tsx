@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "../../../src/renderer/App";
 import { createDemoBridge } from "../../../src/shared/demo";
 import type { WorkbenchBridge } from "../../../src/shared/workbench";
-import type { KeyAction } from "../../../src/shared/keymap";
+import type { KeyAction } from "../../../src/shared/lib/keymap";
 import { ShortcutsProvider } from "../../../src/shared/ui/shortcuts";
 import { UiInspector } from "../../../src/features/ui-inspector";
 import "../../../src/renderer/styles.css";

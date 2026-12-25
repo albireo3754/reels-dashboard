@@ -3,7 +3,7 @@ import path from 'node:path';
 import {stringify} from 'yaml';
 import {z} from 'zod';
 import {randomUUID} from 'node:crypto';
-import {contentHash,immutableJson} from '../../shared/content-history';
+import {contentHash,immutableJson} from '../../backend/storage/content-history';
 
 export const importManifest=z.strictObject({version:z.literal(1),sources:z.array(z.strictObject({
   file:z.string(),kind:z.enum(['notes','review','session-summary','published-comparison','experiment','history']),

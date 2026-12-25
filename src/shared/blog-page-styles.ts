@@ -3,7 +3,7 @@ import path from 'node:path';
 import {parse} from './blog-markup';
 import {DEFAULT_LAYOUT_CSS} from './blog-page';
 import {profileLayout} from './blog-layout';
-import {isMissing} from './lib/fs';
+import {isMissing} from './node/fs';
 
 /** Preserve the layout's CSS order, including explicitly linked local stylesheets. */
 export async function layoutStyles(layout:string,file:string):Promise<string>{

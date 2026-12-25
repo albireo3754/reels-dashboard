@@ -1,8 +1,8 @@
-import { prepareRevision, finishRevision, recoverRevisions, recordContentEvent, snapshot, contentDiff } from "./content-history";
+import { prepareRevision, finishRevision, recoverRevisions, recordContentEvent, snapshot, contentDiff } from "../backend/storage/content-history";
 import { readFile, writeFile, open, rename, mkdir, readdir, unlink, stat } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { isMissing } from "./lib/fs";
+import { isMissing } from "./node/fs";
 import { parse, validate, SE_FONT_STEPS } from "./blog-markup";
 import { fingerprint, merge3, normalize, protectedText, paragraphNodes } from "./blog-markup-source";
 

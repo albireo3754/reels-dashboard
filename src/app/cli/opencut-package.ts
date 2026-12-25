@@ -12,7 +12,7 @@ import {
   type OpenCutRecipe,
 } from "../../features/opencut-template";
 import { contentInputSchema } from "../../shared/local-resources";
-import { LocalStore } from "../../shared/lib/storage";
+import { LocalStore } from "../../backend/storage/local-store";
 import { callAgent } from "../../shared/lib/agent-socket";
 
 const digest = (text: string) =>

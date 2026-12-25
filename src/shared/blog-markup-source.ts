@@ -1,4 +1,4 @@
-import { sha256Hex } from "./lib/hash";
+import { sha256Hex } from "./node/hash";
 import { bundleParagraphs, parse, serialize, type MarkupDoc, type MarkupBundle } from "./blog-markup";
 
 export const fingerprint = (text: string) => sha256Hex(text);

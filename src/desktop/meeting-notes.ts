@@ -15,7 +15,7 @@ import { type ApiCredit, type ApiCreditFeatureId, type CreditProvider } from "..
 import { analysisCodexEnvironment, analysisCodexSettings } from "./analysis-codex-isolation";
 import { runFile } from "./analysis-provider";
 import type { ApiCreditGuard } from "./api-credit";
-import { resolveExecutable, searchDirs } from "../shared/lib/executable-path";
+import { resolveExecutable, searchDirs } from "../shared/node/executable-path";
 
 const exec = promisify(execFile);
 export const meetingContext = z.string().trim().max(4_000);

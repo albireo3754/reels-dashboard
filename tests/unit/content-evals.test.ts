@@ -6,7 +6,7 @@ import os from 'node:os';
 import {markupFixture} from '../fixtures/markup-editor';
 import {MarkupStore} from '../../src/app/blog-editor/markup-store';
 import {startCanonicalEditor} from '../../src/app/blog-editor/server';
-import {contentHistoryDir,prepareRevision,recoverRevisions,contentDiff} from '../../src/shared/content-history';
+import {contentHistoryDir,prepareRevision,recoverRevisions,contentDiff} from '../../src/backend/storage/content-history';
 import {load,save} from '../../src/shared/blog-markup-store';
 import {importDataset,readRecords,storeCase} from '../../src/app/content-evals/dataset';
 import {freezeExperiment,replay,compare,judge} from '../../src/app/content-evals/runner';

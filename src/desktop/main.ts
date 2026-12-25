@@ -19,8 +19,8 @@ import { instagramConnectionInput } from "../shared/instagram-insights";
 import { YoutubeMetricsStore } from "../shared/lib/youtube-metrics-store";
 import { emptyYoutubeState } from "../shared/youtube-metrics";
 import {InputFormWindows} from "./input-form-window";
-import { sha256Hex } from "../shared/lib/hash";
-import { ExecutionLogs } from "../shared/lib/execution-logs";
+import { sha256Hex } from "../shared/node/hash";
+import { ExecutionLogs } from "../shared/node/execution-logs";
 import { CANONICAL_EDITOR_HELP_URL, DesktopCanonicalEditor } from "./canonical-editor";
 import { BlogResults } from "./blog-results";
 import { demoMaterializer } from "./demo-photos-materializer";
@@ -74,7 +74,7 @@ import { isYoutubeEpisode, isEpisodeVideo } from "../shared/episode-transcriptio
 import { transcribeLocalCallRecordings } from "./call-shorts-local-stt";
 import { Workbench, PREVIEW_URL } from "./workbench";
 import { TerminalSettingStore, resolveTerminalSetting } from "./terminal-setting";
-import { DEFAULT_KEYMAP, matchAction, type KeyAction } from "../shared/keymap";
+import { DEFAULT_KEYMAP, matchAction, type KeyAction } from "../shared/lib/keymap";
 import { trustedIpcSender } from "./ipc-trust";
 import {
   developmentModeEnabled,
@@ -110,7 +110,7 @@ import {
   LocalStore,
   resolveGrantedFile,
   safeDocumentName,
-} from "../shared/lib/storage";
+} from "../backend/storage/local-store";
 import { toSnapshot } from "../shared/data";
 import type {
   Arguments,

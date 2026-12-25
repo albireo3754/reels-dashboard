@@ -1,11 +1,11 @@
-import { sha256Hex } from "../shared/lib/hash";
+import { sha256Hex } from "../shared/node/hash";
 import { createServer, type Server } from "node:http";
 import { randomBytes } from "node:crypto";
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { LocalStore } from "../shared/lib/storage";
-import { isMissing, readJsonFile } from "../shared/lib/fs";
+import { LocalStore } from "../backend/storage/local-store";
+import { isMissing, readJsonFile } from "../shared/node/fs";
 import { parseReferences } from "../shared/blog-references";
 import type { BlogResult } from "../shared/blog";
 const registry = z

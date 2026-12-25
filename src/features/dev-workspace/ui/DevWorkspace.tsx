@@ -52,7 +52,7 @@ import {
   goToTab,
   tabIndex,
   type KeyAction,
-} from "../../../shared/keymap";
+} from "../../../shared/lib/keymap";
 import {
   ShortcutHint,
   useKeymap,

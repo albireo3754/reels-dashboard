@@ -9,7 +9,7 @@ import {
   queryErrorDetail,
   type SearchOptions,
   type FailureLookupOptions,
-} from "../../shared/lib/warehouse";
+} from "../../backend/warehouse";
 export type WorkerRequest =
   | { dbPath: string; kind: "query"; sql: string; limit: number }
   | { dbPath: string; kind: "search"; text: string; options: SearchOptions }

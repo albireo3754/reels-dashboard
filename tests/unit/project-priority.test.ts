@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Project } from "../../src/domain/content/project";
 import { validateDashboard } from "../../src/shared/data";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import { ContentLibrary } from "../../src/features/content-library";
 import type { ContentInput } from "../../src/shared/local-resources";
 import { selectBoardProjects, defaultBoardQuery } from "../../src/features/content-board/model/board-query";

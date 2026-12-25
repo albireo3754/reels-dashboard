@@ -4,7 +4,7 @@ import {
   safeWarehouseErrorDetail,
   statusWarehouse,
   WarehouseError,
-} from "../../shared/lib/warehouse";
+} from "../../backend/warehouse";
 import { CliError } from "./outcome";
 import { localPath, wantsHelp, type CliIO } from "./tool-command";
 import {

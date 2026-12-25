@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
-import {snapshot,recordContentEvent,contentHistoryDir,contentHash} from '../../shared/content-history';
+import {snapshot,recordContentEvent,contentHistoryDir,contentHash} from '../../backend/storage/content-history';
 import {fingerprint} from '../../shared/blog-markup-source';
 const feedback=z.strictObject({
   id:z.string().uuid(),revision:z.string().min(1).max(128),

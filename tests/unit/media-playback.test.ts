@@ -12,8 +12,8 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ExecutionLogs } from "../../src/shared/lib/execution-logs";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { ExecutionLogs } from "../../src/shared/node/execution-logs";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import {
   SF_DATALESS,
   hasDatalessFlag,

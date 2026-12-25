@@ -4,11 +4,11 @@ import { mkdtemp, rm, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { ExecutionLogs } from "../../src/shared/lib/execution-logs";
+import { ExecutionLogs } from "../../src/shared/node/execution-logs";
 import {
   loggedSpawn,
   loggedExecFile,
-} from "../../src/shared/lib/logged-process";
+} from "../../src/shared/node/logged-process";
 
 const context = {
   source: "test-sdk",

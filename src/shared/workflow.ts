@@ -200,7 +200,7 @@ export interface SdkJob {
   threadIds: string[];
   usage?: { input_tokens: number; output_tokens: number };
   role?: string;
-  observation?: import("./ai-observation").AiObservation;
+  observation?: import("./lib/ai-observation").AiObservation;
   error?: string;
   result?: unknown;
 }

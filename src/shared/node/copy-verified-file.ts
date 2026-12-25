@@ -1,7 +1,7 @@
 import { constants, type Stats } from "node:fs";
 import { copyFile, stat } from "node:fs/promises";
 import path from "node:path";
-import { sha256File } from "../lib/hash";
+import { sha256File } from "./hash";
 
 export async function copyVerifiedFile(source: string, output: string, before?: Stats) {
   const info = before ?? await stat(source);

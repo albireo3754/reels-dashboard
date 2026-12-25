@@ -26,7 +26,7 @@ export interface DashboardBridge {
   readonly photosCatalog?: import("../../shared/photos-catalog").PhotosCatalogBridge;
   /** Reports of the daily Photos sync (desktop profile). */
   readonly photosSync?: import("../../shared/photos-sync").PhotosSyncBridge;
-  readonly executionLogs?: import("../../shared/execution-log").ExecutionLogBridge;
+  readonly executionLogs?: import("../../shared/lib/execution-log").ExecutionLogBridge;
   readonly workflow?: import("../../shared/workflow").WorkflowBridge;
   readonly blog?: import("../../shared/blog").BlogBridge;
   readonly analysis?: import("../../shared/media-analysis").AnalysisBridge;

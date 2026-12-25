@@ -14,7 +14,7 @@ import {
   type ClipUploadBridge,
   type ClipUploadResult,
 } from "../../../shared/clip-upload";
-import { sha256File } from "../../../shared/lib/hash";
+import { sha256File } from "../../../shared/node/hash";
 import type { ContentLibrary } from "../index";
 import { copyVerifiedFile } from "../../../shared/node/copy-verified-file";
 

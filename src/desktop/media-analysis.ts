@@ -2,11 +2,11 @@ import {
   sha256File,
   sha256Hex,
   sourceVersion as versionOf,
-} from "../shared/lib/hash";
+} from "../shared/node/hash";
 import { errorMessage } from "../shared/lib/errors";
-import { readJsonFile } from "../shared/lib/fs";
-import { ExecutionLogs } from "../shared/lib/execution-logs";
-import { loggedExecFile } from "../shared/lib/logged-process";
+import { readJsonFile } from "../shared/node/fs";
+import { ExecutionLogs } from "../shared/node/execution-logs";
+import { loggedExecFile } from "../shared/node/logged-process";
 import { randomUUID } from "node:crypto";
 import {
   mkdir,
@@ -19,7 +19,7 @@ import {
 import path from "node:path";
 import { z } from "zod";
 import { ContentLibrary } from "../features/content-library";
-import { LocalStore } from "../shared/lib/storage";
+import { LocalStore } from "../backend/storage/local-store";
 import {
   analysisFields,
   analysisStart,

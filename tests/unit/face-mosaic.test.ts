@@ -1,4 +1,4 @@
-import { ExecutionLogs } from "../../src/shared/lib/execution-logs";
+import { ExecutionLogs } from "../../src/shared/node/execution-logs";
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, writeFile, readFile, stat, realpath, rm} from 'node:fs/promises';
@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import path from 'node:path';
-import {LocalStore} from '../../src/shared/lib/storage';
+import {LocalStore} from '../../src/backend/storage/local-store';
 import {ContentLibrary} from '../../src/features/content-library';
 import {MediaAnalysis} from '../../src/desktop/media-analysis';
 

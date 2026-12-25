@@ -1,7 +1,7 @@
 import { mkdir, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { errorMessage } from "../../../shared/lib/errors";
-import { StoreUnreadable } from "../../../shared/lib/storage";
+import { StoreUnreadable } from "../../../backend/storage/local-store";
 import { mediaExtensions, UnsupportedMedia, type ContentLibrary } from "./library";
 import { copyVerifiedFile } from "../../../shared/node/copy-verified-file";
 

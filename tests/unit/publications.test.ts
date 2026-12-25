@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import { ContentLibrary } from "../../src/features/content-library";
 import { toSnapshot, validateDashboard } from "../../src/shared/data";
 import { mergeProjects } from "../../src/shared/production-project";

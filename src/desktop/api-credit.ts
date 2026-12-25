@@ -10,7 +10,7 @@ import {
   type ApiCredit, type ApiCreditFeatureId, type ApiCreditFeatureState, type ApiCreditObservation, type ApiCreditReason,
   type CreditProvider,
 } from "../shared/api-credit";
-import { isPrivateFile, readPrivateFile } from "../shared/lib/private-file";
+import { isPrivateFile, readPrivateFile } from "../shared/node/private-file";
 
 // A reading older than this is shown as stale. It does not stop calls.
 const MAX_AGE = 8 * 24 * 60 * 60 * 1000;

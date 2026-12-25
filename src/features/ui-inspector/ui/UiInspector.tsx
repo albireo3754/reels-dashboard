@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { formatKey } from "../../../shared/keymap";
+import { formatKey } from "../../../shared/lib/keymap";
 import {
   ShortcutHint,
   useKeymap,

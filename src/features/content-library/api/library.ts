@@ -31,7 +31,7 @@ import {
   type ContentInput,
   type SetPublicationInput,
 } from "../../../shared/local-resources";
-import { LocalStore } from "../../../shared/lib/storage";
+import { LocalStore } from "../../../backend/storage/local-store";
 import { scanOrphanEdits } from "./orphan-edits";
 import { setSourceBoardSchema, type SetSourceBoardInput } from "../../../shared/source-board";
 import {

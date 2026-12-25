@@ -1,10 +1,10 @@
 import { mkdir, writeFile, realpath, lstat } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { errorMessage } from "./errors";
-import { readJsonFile, writeJsonAtomic } from "./fs";
+import { errorMessage } from "../../shared/lib/errors";
+import { readJsonFile, writeJsonAtomic } from "../../shared/node/fs";
 import { emptyDashboard, type Dashboard } from "../../domain/content/project";
-import { validateDashboard } from "../data";
+import { validateDashboard } from "../../shared/data";
 import {
   acquireDashboardWriteLock,
   hasStore,
@@ -13,7 +13,7 @@ import {
   STALE_DASHBOARD,
   storeFileOf,
   type UnifiedStore,
-} from "./store/unified-store";
+} from "./unified-store";
 
 /** How long a dashboard.json save waits for a running migration before it gives up. */
 const MIGRATION_WAIT_MS = 30_000;

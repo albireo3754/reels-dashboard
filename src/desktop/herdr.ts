@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { sha256Hex } from "../shared/lib/hash";
+import { sha256Hex } from "../shared/node/hash";
 import { accessSync, constants } from "node:fs";
 import path from "node:path";
 import type { TerminalKind } from "../shared/workbench";

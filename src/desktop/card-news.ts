@@ -1,7 +1,7 @@
 import { errorMessage } from "../shared/lib/errors";
-import { readJsonFile } from "../shared/lib/fs";
-import { ExecutionLogs } from "../shared/lib/execution-logs";
-import { loggedSpawn, loggedExecFile } from "../shared/lib/logged-process";
+import { readJsonFile } from "../shared/node/fs";
+import { ExecutionLogs } from "../shared/node/execution-logs";
+import { loggedSpawn, loggedExecFile } from "../shared/node/logged-process";
 import { upsertExportedProject } from "../shared/production-project";
 import { type ChildProcess } from "node:child_process";
 import {
@@ -26,7 +26,7 @@ import {
   type CardNewsBridge,
 } from "../shared/card-news";
 import { timeline, musicError, videoError } from "../shared/card-news-model";
-import type { LocalStore } from "../shared/lib/storage";
+import type { LocalStore } from "../backend/storage/local-store";
 import type { Dashboard } from "../domain/content/project";
 
 type AssetRecord = {

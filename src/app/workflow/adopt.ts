@@ -1,7 +1,7 @@
 import { lstat, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { isMissing } from "../../shared/lib/fs";
+import { isMissing } from "../../shared/node/fs";
 import {
   experienceAnswerSchema,
   experienceFormSchema,

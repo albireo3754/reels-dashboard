@@ -1,6 +1,6 @@
-import { sha256Hex } from "../../shared/lib/hash";
+import { sha256Hex } from "../../shared/node/hash";
 import { errorMessage } from "../../shared/lib/errors";
-import { codexChildEnvironment } from "../../shared/lib/codex-child-env";
+import { codexChildEnvironment } from "../../shared/node/codex-child-env";
 import {markupReviewInput,markupReviewResult,reviewDocument,validateMarkupReview} from "../../shared/markup-review";
 import {
   Codex,

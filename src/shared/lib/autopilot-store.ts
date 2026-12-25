@@ -7,7 +7,7 @@ import {
   autopilotConfigFileSchema, autopilotConfigSchema, autopilotStateSchema, defaultAutopilotConfig, emptyAutopilotState,
   type AutopilotConfig, type AutopilotState,
 } from "../autopilot";
-import { isMissing, readJsonFile, writeFileAtomic, writeJsonAtomic } from "./fs";
+import { isMissing, readJsonFile, writeFileAtomic, writeJsonAtomic } from "../node/fs";
 
 export const processAlive = (pid: number) => {
   try { process.kill(pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code === "EPERM"; }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { isMissing, readJsonFile, writeJsonAtomic } from "../../src/shared/lib/fs";
+import { isMissing, readJsonFile, writeJsonAtomic } from "../../src/shared/node/fs";
 
 async function withDir(run: (dir: string) => Promise<void>) {
   const dir = await mkdtemp(path.join(tmpdir(), "fs-json-"));

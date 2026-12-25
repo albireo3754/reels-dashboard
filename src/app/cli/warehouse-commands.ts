@@ -13,7 +13,7 @@ import {
   syncWarehouse,
   WarehouseError,
   type SourceOptions,
-} from "../../shared/lib/warehouse";
+} from "../../backend/warehouse";
 import { CliError } from "./outcome";
 import { localPath, readStdin, type CliIO } from "./tool-command";
 import type { WarehouseValues } from "./warehouse-options";

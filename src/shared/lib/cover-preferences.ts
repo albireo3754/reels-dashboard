@@ -5,7 +5,7 @@ import {
   defaultCoverPreferences,
   type CoverPreferencesBridge,
 } from "../clip-upload";
-import { readJsonFile, writeJsonAtomic } from "./fs";
+import { readJsonFile, writeJsonAtomic } from "../node/fs";
 
 /** Local app preferences, never part of a project or shared dashboard snapshot. */
 export class CoverPreferencesStore implements CoverPreferencesBridge {

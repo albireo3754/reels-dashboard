@@ -3,7 +3,7 @@ import { readdir, lstat, realpath, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { AXSnapshot } from "../../../shared/edits";
-import { sha256File } from "../../../shared/lib/hash";
+import { sha256File } from "../../../shared/node/hash";
 
 export type EditsClip = {
   id: string;

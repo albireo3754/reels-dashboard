@@ -7,8 +7,8 @@ import type {Project} from "../domain/content/project";
 import type {CanonicalBlogProject} from "../shared/blog";
 import {isPublishedOn,publicationOn} from "../shared/publications";
 import {errorMessage} from "../shared/lib/errors";
-import {LocalStore} from "../shared/lib/storage";
-import {profileStore} from "../shared/lib/store/unified-store";
+import {LocalStore} from "../backend/storage/local-store";
+import {profileStore} from "../backend/storage/unified-store";
 import {projectProgress} from "../shared/project-progress";
 import type {EditorConfig} from "../app/blog-editor/store";
 

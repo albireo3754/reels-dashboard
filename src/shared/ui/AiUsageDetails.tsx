@@ -1,4 +1,4 @@
-import type { AiObservation } from "../ai-observation";
+import type { AiObservation } from "../lib/ai-observation";
 import "./sdk-progress.css";
 const number = (value: number | null | undefined) =>
   value == null ? "확인 불가" : value.toLocaleString();

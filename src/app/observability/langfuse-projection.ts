@@ -1,4 +1,4 @@
-import type { AiAttempt } from "../../shared/ai-observation";
+import type { AiAttempt } from "../../shared/lib/ai-observation";
 
 /** Optional vendor mapping only. No Langfuse SDK, network, credentials or workflow imports. */
 export function langfuseAttributes(attempt: AiAttempt): Record<string, string> {

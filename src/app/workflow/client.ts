@@ -6,7 +6,7 @@ import {
 } from "../../shared/workflow";
 import { finishedBlogRuns } from "../../shared/weekly-goals";
 import { finishedBlogProjects } from "../../shared/project-progress";
-import { profileStore } from "../../shared/lib/store/unified-store";
+import { profileStore } from "../../backend/storage/unified-store";
 export async function workflowRequest(
   action: WorkflowAction,
   input: unknown = {},

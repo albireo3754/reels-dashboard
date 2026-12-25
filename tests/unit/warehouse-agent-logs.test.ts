@@ -8,29 +8,29 @@ import { fixture, writeLines } from "./warehouse-fixtures";
 import {
   redact,
   truncateCodePoints,
-} from "../../src/shared/lib/warehouse/redact";
+} from "../../src/backend/warehouse/redact";
 import {
   commandTool,
   normalizeFailure,
   repoKey,
-} from "../../src/shared/lib/warehouse/agent-normalize";
+} from "../../src/backend/warehouse/agent-normalize";
 import {
   attribution,
   agentSession,
   failureRecord,
   persistAgentResults,
   indexAgentDocuments,
-} from "../../src/shared/lib/warehouse/agent-records";
+} from "../../src/backend/warehouse/agent-records";
 import {
   parseDecisions,
   parseQuestions,
   readAgentRuns,
   tableCells,
-} from "../../src/shared/lib/warehouse/readers/agent-runs";
-import { readClaude } from "../../src/shared/lib/warehouse/readers/claude";
-import { readCodex } from "../../src/shared/lib/warehouse/readers/codex";
-import { readAgy } from "../../src/shared/lib/warehouse/readers/agy";
-import { readAgentJournal } from "../../src/shared/lib/warehouse/agent-journal";
+} from "../../src/backend/warehouse/readers/agent-runs";
+import { readClaude } from "../../src/backend/warehouse/readers/claude";
+import { readCodex } from "../../src/backend/warehouse/readers/codex";
+import { readAgy } from "../../src/backend/warehouse/readers/agy";
+import { readAgentJournal } from "../../src/backend/warehouse/agent-journal";
 import {
   syncWarehouse,
   readOnly,
@@ -44,7 +44,7 @@ import {
   agentEventsJournalPath,
   validateDatabase,
   hash,
-} from "../../src/shared/lib/warehouse";
+} from "../../src/backend/warehouse";
 import { run } from "../../src/app/cli/run";
 const at = "2026-12-03T16:00:00Z";
 

@@ -7,7 +7,7 @@ import { scanBlogProjects } from "../../src/desktop/blog-projects";
 import { blogBookingChecker, reconcileScheduledBlogs } from "../../src/desktop/scheduled-blog-publications";
 import { ContentLibrary } from "../../src/features/content-library";
 import type { Project } from "../../src/domain/content/project";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import { emptyPlanning, weekPlan } from "../../src/shared/planning";
 import { publicationOn } from "../../src/shared/publications";
 

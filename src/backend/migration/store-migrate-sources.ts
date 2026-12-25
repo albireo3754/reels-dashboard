@@ -9,8 +9,8 @@ import { emptyDashboard } from "../../domain/content/project";
 import { validateDashboard } from "../../shared/data";
 import { processAlive } from "../../shared/lib/autopilot-store";
 import { errorMessage } from "../../shared/lib/errors";
-import { sqlite } from "../../shared/lib/store/sqlite";
-import { unknownProjectFields } from "../../shared/lib/store/unified-store";
+import { sqlite } from "../storage/sqlite";
+import { unknownProjectFields } from "../storage/unified-store";
 import type { WorkflowRun } from "../../shared/workflow";
 import { type MigrateOptions, MigrationRefused, SOURCE_JSON, SQLITE_SUFFIXES } from "./store-migrate-types";
 
@@ -136,7 +136,7 @@ export async function readSources(options: MigrateOptions, scratch: string): Pro
       if (ids.length && !checkpointsFile)
         for (const id of ids) missingRuns.push({ runId: id, reason: "checkpoints.sqlite가 없어요." });
       if (ids.length && checkpointsFile) {
-        const { openNodeSqliteSaver } = await import("../workflow/sqlite-checkpointer");
+        const { openNodeSqliteSaver } = await import("../../app/workflow/sqlite-checkpointer");
         const saver = openNodeSqliteSaver(checkpointsFile);
         try {
           for (const id of ids) {

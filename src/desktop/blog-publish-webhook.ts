@@ -3,8 +3,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { parsePostUrl } from "../shared/blog-restore";
-import { readJsonFile } from "../shared/lib/fs";
-import type { LocalStore } from "../shared/lib/storage";
+import { readJsonFile } from "../shared/node/fs";
+import type { LocalStore } from "../backend/storage/local-store";
 
 export type BlogPost = { url: string; title: string; pubDate: string };
 

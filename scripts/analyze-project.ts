@@ -3,8 +3,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { LocalStore } from "../src/shared/lib/storage";
-import { ExecutionLogs } from "../src/shared/lib/execution-logs";
+import { LocalStore } from "../src/backend/storage/local-store";
+import { ExecutionLogs } from "../src/shared/node/execution-logs";
 import { ContentLibrary } from "../src/features/content-library";
 import { MediaAnalysis } from "../src/desktop/media-analysis";
 const { values, positionals } = parseArgs({

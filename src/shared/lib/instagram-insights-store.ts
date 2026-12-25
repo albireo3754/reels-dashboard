@@ -16,8 +16,8 @@ import {
   instagramTopicsInput,
   type InstagramInsightsState,
 } from "../instagram-insights";
-import { readJsonFile, writeJsonAtomic } from "./fs";
-import { isPrivateFile } from "./private-file";
+import { readJsonFile, writeJsonAtomic } from "../node/fs";
+import { isPrivateFile } from "../node/private-file";
 
 const settingsSchema = instagramConnectionInput.extend({
   tokenFile: z.string().min(1),

@@ -5,7 +5,7 @@ import {
   type SpanExporter,
 } from "@opentelemetry/sdk-trace";
 import { resourceFromAttributes } from "@opentelemetry/resources";
-import type { AiAttempt } from "../../shared/ai-observation";
+import type { AiAttempt } from "../../shared/lib/ai-observation";
 import type { ObservationSink } from "./observation";
 
 /** Standard OTel SDK adapter; no global provider registration and no vendor-specific runtime dependency. */

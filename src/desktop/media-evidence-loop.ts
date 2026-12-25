@@ -3,8 +3,8 @@ import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 
 import path from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
-import { writeJsonAtomic } from "../shared/lib/fs";
-import { sha256Hex } from "../shared/lib/hash";
+import { writeJsonAtomic } from "../shared/node/fs";
+import { sha256Hex } from "../shared/node/hash";
 import { analysisContext, type AnalysisFields } from "../shared/media-analysis";
 import type { ImageAnalyzer } from "./analysis-provider";
 import { analyzeEvidence, renderEvidenceMetadataTable, type EvidenceManifest } from "./media-evidence";

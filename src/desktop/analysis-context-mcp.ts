@@ -1,4 +1,4 @@
-import { sha256Hex } from "../shared/lib/hash";
+import { sha256Hex } from "../shared/node/hash";
 import { readFile, writeFile } from "node:fs/promises";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import {

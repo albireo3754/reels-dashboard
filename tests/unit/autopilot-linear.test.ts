@@ -12,7 +12,7 @@ import {
 } from "../../src/shared/lib/linear-source";
 import { AutopilotStore } from "../../src/shared/lib/autopilot-store";
 import { PlanningStore } from "../../src/shared/lib/planning-store";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import { linearImportSchema } from "../../src/shared/planning";
 import { autopilotCommand, execute, runManual, tick, type AutopilotContext, type AutopilotDeps, type ModelRun } from "../../src/app/cli/autopilot";
 import { CliError } from "../../src/app/cli/outcome";

@@ -1,4 +1,4 @@
-import { sha256Hex } from "../shared/lib/hash";
+import { sha256Hex } from "../shared/node/hash";
 import {BrowserWindow} from "electron";
 import {mkdir,writeFile} from "node:fs/promises";
 import path from "node:path";

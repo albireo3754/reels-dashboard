@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { ContentLibrary } from "../../src/features/content-library";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import { validateDashboard } from "../../src/shared/data";
 import { mergeProjects } from "../../src/shared/production-project";
 import type { ContentInput } from "../../src/shared/local-resources";

@@ -7,7 +7,7 @@ import { errorMessage } from "../../shared/lib/errors";
 import { AutopilotStore, processAlive, processStartTime } from "../../shared/lib/autopilot-store";
 import { defaultSecurityRunner, type FetchLike, type SecurityRunner } from "../../shared/lib/linear-source";
 import { PlanningStore } from "../../shared/lib/planning-store";
-import { LocalStore } from "../../shared/lib/storage";
+import { LocalStore } from "../../backend/storage/local-store";
 import type { Planning } from "../../shared/planning";
 import { CliError, type ErrorDetails } from "./outcome";
 

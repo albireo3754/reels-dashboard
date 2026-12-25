@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { ContentLibrary } from "../../src/features/content-library";
 import { ICloudDelivery } from "../../src/features/content-library/api/icloud-delivery";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import {
   createAgentDispatch,
   toolDefinitions,

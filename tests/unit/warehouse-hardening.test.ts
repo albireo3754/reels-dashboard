@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { syncWarehouse } from "../../src/shared/lib/warehouse/build";
-import { readOnly, rows } from "../../src/shared/lib/warehouse/sqlite";
+import { syncWarehouse } from "../../src/backend/warehouse/build";
+import { readOnly, rows } from "../../src/backend/warehouse/sqlite";
 import { fixture, blogRestorationFixture } from "./warehouse-fixtures";
 
 const photoBlocks = [
@@ -36,8 +36,8 @@ for (const [label, blocks, seedPhotos, expected] of [
 
 import fs from "node:fs";
 import path from "node:path";
-import { WarehouseError } from "../../src/shared/lib/warehouse/types";
-import { safeWarehouseErrorDetail, queryErrorDetail } from "../../src/shared/lib/warehouse/diagnostics";
+import { WarehouseError } from "../../src/backend/warehouse/types";
+import { safeWarehouseErrorDetail, queryErrorDetail } from "../../src/backend/warehouse/diagnostics";
 
 test("H-02 safe diagnostics reject source bodies, paths and unknown constraint targets", () => {
   const targets = new Set(["dim_references.title"]);
@@ -93,12 +93,12 @@ test("H-02 sync failures carry phase and safe detail while preserving the existi
   } finally { f.cleanup(); }
 });
 
-import { sqlite, insert, setMeta } from "../../src/shared/lib/warehouse/sqlite";
-import { statusWarehouse } from "../../src/shared/lib/warehouse/build";
-import { readWarehouseCoverage, CURRENT_SEMANTICS_REVISION } from "../../src/shared/lib/warehouse/coverage";
+import { sqlite, insert, setMeta } from "../../src/backend/warehouse/sqlite";
+import { statusWarehouse } from "../../src/backend/warehouse/build";
+import { readWarehouseCoverage, CURRENT_SEMANTICS_REVISION } from "../../src/backend/warehouse/coverage";
 import { lakeFixture, reference } from "./warehouse-fixtures";
-import { applyReference, parseReference } from "../../src/shared/lib/warehouse/readers/references";
-import { catalog } from "../../src/shared/lib/warehouse/catalog";
+import { applyReference, parseReference } from "../../src/backend/warehouse/readers/references";
+import { catalog } from "../../src/backend/warehouse/catalog";
 
 test("H-03 status coverage measures tokens, metric gaps, partial usage and semantic revision", () => {
   const f = fixture();
@@ -171,8 +171,8 @@ test("H-03 benchmark coverage distinguishes absent, small, comparable and unknow
   } finally { f.cleanup(); }
 });
 
-import { searchWarehouse, type SearchOptions } from "../../src/shared/lib/warehouse/search";
-import { ingestReference } from "../../src/shared/lib/warehouse/ingest";
+import { searchWarehouse, type SearchOptions } from "../../src/backend/warehouse/search";
+import { ingestReference } from "../../src/backend/warehouse/ingest";
 import { run } from "../../src/app/cli/run";
 import { Readable } from "node:stream";
 
@@ -240,8 +240,8 @@ test("H-04 lightweight hits retain identity/rank, include combinations and scope
   } finally { f.cleanup(); }
 });
 
-import { COLUMN_SEMANTICS_OVERRIDES } from "../../src/shared/lib/warehouse/catalog-semantics";
-import { plainCatalog } from "../../src/shared/lib/warehouse/catalog";
+import { COLUMN_SEMANTICS_OVERRIDES } from "../../src/backend/warehouse/catalog-semantics";
+import { plainCatalog } from "../../src/backend/warehouse/catalog";
 
 test("H-05 all semantics overrides target real catalog columns and table plain output is complete", async () => {
   const f = fixture();

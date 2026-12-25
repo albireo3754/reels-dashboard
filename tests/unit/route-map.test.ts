@@ -6,7 +6,7 @@ import path from "node:path";
 import { parseRouteMap, routeBounds } from "../../src/shared/route-map";
 import { demoRouteMap } from "../../src/shared/route-map-demo";
 import { RouteLibrary } from "../../src/desktop/route-library";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import { ContentLibrary } from "../../src/features/content-library";
 
 test("route DTO strips private fields, rejects invalid coordinates, duplicate names and unordered times", () => {

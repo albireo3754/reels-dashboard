@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { CardNewsService } from "../src/desktop/card-news.ts";
-import { LocalStore } from "../src/shared/lib/storage.ts";
+import { LocalStore } from "../src/backend/storage/local-store.ts";
 import { cardPlanSchema } from "../src/shared/card-news.ts";
 const [root, input, output] = process.argv.slice(2);
 if (!root || !input || !output)

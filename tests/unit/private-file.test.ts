@@ -8,7 +8,7 @@ import {
   isPrivateFile,
   ownedByCurrentUser,
   readPrivateFile,
-} from "../../src/shared/lib/private-file";
+} from "../../src/shared/node/private-file";
 
 async function privateFile(body = "SECRET=1\n"): Promise<{ dir: string; file: string }> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "reels-private-"));

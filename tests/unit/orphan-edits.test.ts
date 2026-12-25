@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { Dashboard, Project } from "../../src/domain/content/project";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import { ContentLibrary, scanOrphanEdits } from "../../src/features/content-library";
 
 const clip = "/clips";

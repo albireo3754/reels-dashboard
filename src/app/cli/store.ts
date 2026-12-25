@@ -1,12 +1,12 @@
 import os from "node:os";
 import path from "node:path";
 import { errorMessage } from "../../shared/lib/errors";
-import { profileStore, storeFileOf } from "../../shared/lib/store/unified-store";
-import { SCHEMA_VERSION, schemaVersionOf } from "../../shared/lib/store/schema";
+import { profileStore, storeFileOf } from "../../backend/storage/unified-store";
+import { SCHEMA_VERSION, schemaVersionOf } from "../../backend/storage/schema";
 import { projectProgress } from "../../shared/project-progress";
 import { CliError, exitCodes } from "./outcome";
 import { localPath, parseOptions, wantsHelp, type CliIO } from "./tool-command";
-import { migrateStore, MigrationRefused, type MigrationMode } from "./store-migrate";
+import { migrateStore, MigrationRefused, type MigrationMode } from "../../backend/migration/store-migrate";
 
 export const storeOptions = {
   "dry-run": { type: "boolean" },

@@ -1,6 +1,6 @@
 import { SqliteSaver } from "@langchain/langgraph-checkpoint-sqlite";
 import type { SQLInputValue } from "node:sqlite";
-import { privateSqliteFile, sqlite } from "../../shared/lib/store/sqlite";
+import { privateSqliteFile, sqlite } from "../../backend/storage/sqlite";
 
 /**
  * LangGraph's SqliteSaver over the built-in `node:sqlite` driver.

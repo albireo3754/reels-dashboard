@@ -1,7 +1,7 @@
 import { readBody, RequestTooLargeError } from "../lib/http";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
-import type { AiAttempt } from "../../shared/ai-observation";
+import type { AiAttempt } from "../../shared/lib/ai-observation";
 
 /** OTLP/HTTP JSON boundary. Only these metadata fields survive; bodies/prompts/tool output are discarded. */
 export function consumeCodexMetadata(

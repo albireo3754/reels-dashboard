@@ -1,6 +1,6 @@
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
-import { readJsonFile, writeJsonAtomic } from "../shared/lib/fs";
+import { readJsonFile, writeJsonAtomic } from "../shared/node/fs";
 import type { TerminalSetting } from "../domain/workbench/terminal-setting";
 import { developmentModeEnabled } from "./development-mode";
 

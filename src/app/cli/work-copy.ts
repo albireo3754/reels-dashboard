@@ -7,7 +7,7 @@ import {
   LocalMediaRejected,
 } from "../../features/content-library";
 import { errorMessage } from "../../shared/lib/errors";
-import { LocalStore, StoreUnreadable } from "../../shared/lib/storage";
+import { LocalStore, StoreUnreadable } from "../../backend/storage/local-store";
 import { CliError, exitCodes } from "./outcome";
 import { storeFailure, type PrepareMediaScope } from "./prepare-media";
 import { profileRoot } from "./status";

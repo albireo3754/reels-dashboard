@@ -1,4 +1,4 @@
-import { tabIndex, type KeyAction } from "../../../shared/keymap";
+import { tabIndex, type KeyAction } from "../../../shared/lib/keymap";
 import type { DrawerMode } from "./drawer";
 
 /** The drawer facts ⌘1-9 and ⌘W read. Callers that cannot see the sessions (App) omit them. */

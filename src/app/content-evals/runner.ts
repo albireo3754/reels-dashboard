@@ -3,7 +3,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
-import {contentHash,immutableJson} from '../../shared/content-history';
+import {contentHash,immutableJson} from '../../backend/storage/content-history';
 import {privateOutput,caseSchema} from './dataset';
 
 const config=z.strictObject({version:z.literal(1),name:z.string().min(1),model:z.string().min(1),workflow:z.string().min(1),

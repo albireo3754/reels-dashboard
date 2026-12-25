@@ -1,6 +1,6 @@
 import path from "node:path";
 import { readdir, rename } from "node:fs/promises";
-import { readJsonFile, writeJsonAtomic } from "../shared/lib/fs";
+import { readJsonFile, writeJsonAtomic } from "../shared/node/fs";
 import {
   beginPhotosDayIndex,
   emptyPhotosCatalog,

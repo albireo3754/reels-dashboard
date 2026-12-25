@@ -10,8 +10,8 @@ import {
 import path from "node:path";
 import type { ICloudDeliveryInput } from "../../../shared/icloud-delivery";
 import type { OutboundFile, ProjectOutbound } from "../../../domain/content/outbound";
-import { isMissing } from "../../../shared/lib/fs";
-import { sha256File } from "../../../shared/lib/hash";
+import { isMissing } from "../../../shared/node/fs";
+import { sha256File } from "../../../shared/node/hash";
 import type { ContentLibrary } from "../index";
 import { copyVerifiedFile } from "../../../shared/node/copy-verified-file";
 

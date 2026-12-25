@@ -11,8 +11,8 @@ import {
   type YoutubeMetricsState,
   type YoutubeVideo,
 } from "../youtube-metrics";
-import { readJsonFile, writeJsonAtomic } from "./fs";
-import { isPrivateFile } from "./private-file";
+import { readJsonFile, writeJsonAtomic } from "../node/fs";
+import { isPrivateFile } from "../node/private-file";
 
 const settingsSchema = z.strictObject({
   tokenFile: z.string(),

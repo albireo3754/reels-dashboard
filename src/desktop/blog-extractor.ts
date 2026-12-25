@@ -1,11 +1,11 @@
 // In-app Naver reference extraction: URL → isolated hidden window → structure/template/report files
 // → registered blog result → restore-viewer render check. Shared by the Blog tab and the MCP tool.
-import { writeFileAtomic } from "../shared/lib/fs";
+import { writeFileAtomic } from "../shared/node/fs";
 import { BrowserWindow, session as electronSession, type Session } from "electron";
 import { copyFile, mkdir, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import type { LocalStore } from "../shared/lib/storage";
+import type { LocalStore } from "../backend/storage/local-store";
 import type { BlogResult } from "../shared/blog";
 import {
   blogExtractInput,

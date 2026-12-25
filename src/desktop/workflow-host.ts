@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { withUserBinDirs } from "../shared/lib/codex-child-env";
+import { withUserBinDirs } from "../shared/node/codex-child-env";
 import { startWorkflowServer } from "../app/workflow/server";
 import {
   NEWER_WORKFLOW_SERVER_MESSAGE,

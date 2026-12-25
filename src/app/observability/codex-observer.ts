@@ -1,6 +1,6 @@
-import { sha256Hex } from "../../shared/lib/hash";
+import { sha256Hex } from "../../shared/node/hash";
 import type { ThreadEvent } from "@openai/codex-sdk";
-import type { AiObservation } from "../../shared/ai-observation";
+import type { AiObservation } from "../../shared/lib/ai-observation";
 import { ObservationRecorder, type AttemptMetadata } from "./observation";
 import {
   openCodexProbe,

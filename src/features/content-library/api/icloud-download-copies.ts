@@ -17,7 +17,7 @@ import {
   isMissing,
   readJsonFile,
   writeJsonAtomic,
-} from "../../../shared/lib/fs";
+} from "../../../shared/node/fs";
 import {
   checked,
   existingAncestor,

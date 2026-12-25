@@ -1,7 +1,7 @@
 import {readFile} from "node:fs/promises";
 import path from "node:path";
 import {escapeHtml} from "./canonical-blog";
-import {isMissing} from "./lib/fs";
+import {isMissing} from "./node/fs";
 
 /**
  * Puts the manuscript title into a layout's `<title>` and the page heading: the first `<h1>`

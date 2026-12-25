@@ -1,4 +1,4 @@
-import { readJsonFile, writeFileAtomic } from "../shared/lib/fs";
+import { readJsonFile, writeFileAtomic } from "../shared/node/fs";
 import { errorMessage } from "../shared/lib/errors";
 import { spawn, type IPty } from "node-pty";
 import { mkdir, readFile, realpath } from "node:fs/promises";

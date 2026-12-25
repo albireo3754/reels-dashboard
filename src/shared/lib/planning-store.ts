@@ -1,7 +1,7 @@
 import path from "node:path";
 import { mkdir } from "node:fs/promises";
 import { emptyPlanning, planningSchema, planningUpdateSchema, type PlanningBridge } from "../planning";
-import { readJsonFile, writeJsonAtomic } from "./fs";
+import { readJsonFile, writeJsonAtomic } from "../node/fs";
 import { targetFields } from "../weekly-goals";
 
 /** Private provider snapshots, not another calendar or issue database. No credentials. */

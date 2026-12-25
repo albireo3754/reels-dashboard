@@ -1,5 +1,5 @@
 import { existsSync, lstatSync } from "node:fs";
-import { sqlite } from "../store/sqlite";
+import { sqlite } from "../storage/sqlite";
 import { fail, type DB, type Row } from "./types";
 import { SCHEMA_VERSION } from "./schema";
 export { sqlite };

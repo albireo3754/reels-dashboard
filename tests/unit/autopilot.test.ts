@@ -10,7 +10,7 @@ import {
 } from "../../src/shared/autopilot";
 import { AutopilotStore } from "../../src/shared/lib/autopilot-store";
 import { PlanningStore } from "../../src/shared/lib/planning-store";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import { emptyPlanning, linearImportSchema, type Planning } from "../../src/shared/planning";
 import type { Project, Stage } from "../../src/domain/content/project";
 import {

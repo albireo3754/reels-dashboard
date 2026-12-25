@@ -10,8 +10,8 @@ import {
   type SlowmoBridge,
   type SlowmoJob,
 } from "../../../shared/slowmo";
-import type { ExecutionLogs } from "../../../shared/lib/execution-logs";
-import { loggedSpawn } from "../../../shared/lib/logged-process";
+import type { ExecutionLogs } from "../../../shared/node/execution-logs";
+import { loggedSpawn } from "../../../shared/node/logged-process";
 import { plan, type Plan, type Probe } from "../model/plan";
 
 type Command = "probe" | "render";

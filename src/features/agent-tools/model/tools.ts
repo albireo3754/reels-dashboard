@@ -14,7 +14,7 @@ import {formIdInput} from "../../../shared/input-forms";
 import { analysisStart, analysisQuery, analysisCorrection } from "../../../shared/media-analysis";
 import { dashboardRevision, mergeProjectsSchema, linkEditSchema } from "../../../shared/production-project";
 import { z } from "zod";
-import { absolutePathSchema } from "../../../shared/path-schema";
+import { absolutePathSchema } from "../../../shared/lib/path-schema";
 import { downloadStartInput, downloadIdInput, downloadGetInput, downloadCleanupInput } from "../../../shared/icloud-download";
 import { configureOutboundInput, icloudDeliveryInput, icloudStatusInput } from "../../../shared/icloud-delivery";
 import { publishReadinessInput } from "../../../shared/publish-readiness";
