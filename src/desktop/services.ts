@@ -421,3 +421,5 @@ export async function createServices(root: string, host: ServiceHost) {
     cardNews, meeting, autopilot,
   };
 }
+
+export type Services = Awaited<ReturnType<typeof createServices>>;

@@ -1,7 +1,33 @@
 import { ipcMain, type BrowserWindow } from "electron";
-import { liveWindow } from "../lifecycle/shutdown";
-import { ipcName, type Channel } from "../../middleware/ipc/channels";
+import { ipcName, type Channel, type EventName } from "../../middleware/ipc/channels";
 import { trustedIpcSender } from "../../middleware/ipc/ipc-trust";
+import { liveWindow, type ShutdownSequence } from "../lifecycle/shutdown";
+import type { RuntimePaths } from "../runtime-paths";
+import type { Services } from "../services";
+import type { BlogExtractor } from "../windows/blog-extractor";
+import type { DesktopCanonicalEditor } from "../windows/canonical-editor";
+
+/** What a domain file may use to answer its channels: the services, and the parts of the app main.ts owns. */
+export interface IpcContext extends Services {
+  root: string;
+  paths: RuntimePaths;
+  /** The demo run: no real credential, channel or library is read. */
+  fixture: boolean;
+  /** Photos calls use the demo library. */
+  photosDemo: boolean;
+  backgroundQA: boolean;
+  /** The dashboard window at the time of the call; it may be closed already. */
+  window(): BrowserWindow;
+  /** Sends an event to the dashboard window, if there is one. */
+  emit(name: EventName, value: unknown): void;
+  shutdown: ShutdownSequence;
+  /** Work is running that a restart would cut off. */
+  busy(): boolean;
+  canonicalEditor: DesktopCanonicalEditor;
+  blogExtractor: BlogExtractor;
+  /** Shared with the agent tools; quitting waits for it. */
+  extractBlog(input: unknown): Promise<unknown>;
+}
 
 /** Answers one channel. The arguments come from the renderer, so the callback checks them. */
 export type Handle = (channel: Channel, fn: (...args: any[]) => unknown) => void;

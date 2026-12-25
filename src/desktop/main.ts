@@ -10,8 +10,6 @@ import { EditsShareSession } from "./windows/edits-share-session";
 import { constants as fsConstants } from "node:fs";
 import { processAlive, processStartTime } from "../backend/autopilot/autopilot-store";
 import { computeAutopilotView } from "../domain/autopilot/autopilot";
-import { instagramConnectionInput } from "../domain/insights/instagram-insights";
-import { emptyYoutubeState } from "../domain/insights/youtube-metrics";
 import { InputFormWindows } from "./windows/input-form-window";
 import { CANONICAL_EDITOR_HELP_URL, DesktopCanonicalEditor } from "./windows/canonical-editor";
 import { workflowAction } from "../domain/workflow/workflow";
@@ -58,7 +56,8 @@ import { toSnapshot } from "../domain/content/data";
 import type { EditorBridge } from "../domain/editing/editor";
 import type { Arguments, CommandMethod, Groups, GroupDetail, Inspection } from "../domain/photos/native-protocol";
 import { channels, events, type EventName } from "../middleware/ipc/channels";
-import { createHandle, handleMethods } from "./ipc/register";
+import { registerInsights } from "./ipc/insights";
+import { createHandle, handleMethods, type IpcContext } from "./ipc/register";
 import { runtimePaths } from "./runtime-paths";
 import { createServices } from "./services";
 if (process.env.REELS_USER_DATA)
@@ -451,6 +450,12 @@ async function awaitReady() {
     );
   });
   const handle = createHandle(() => window);
+  const ipc: IpcContext = {
+    ...services, root, paths, fixture, photosDemo, backgroundQA, emit, shutdown, canonicalEditor, blogExtractor, extractBlog,
+    window: () => window,
+    busy: () => workBusy() || workflowHost.runningJobs() > 0 || schedulerRuns() > 0,
+  };
+  registerInsights(handle, ipc);
   handle(channels.apiCredits.list, () => creditGuard.credits());
   handle(channels.apiCredits.record, (input: unknown) => creditGuard.recordObservation(apiCreditObservationInput.parse(input)));
   let runEpisodeTranscriptionForAgent:
@@ -854,33 +859,6 @@ async function awaitReady() {
   handle(channels.autopilot.get, async () => {
     const [snapshot, dashboard, config, state] = await Promise.all([planning.get(), store.load(), autopilot.readConfig(), autopilot.readState()]);
     return computeAutopilotView({ planning: snapshot, projects: dashboard.projects, state, config, now: new Date(), probe: { isAlive: processAlive, startedAt: processStartTime } });
-  });
-  handle(channels.youtube.get, (input: unknown) => youtube.get(input));
-  handle(channels.youtube.refresh, () => youtube.refresh());
-  handle(channels.youtube.watch, (watch: unknown) => youtube.setWatch(watch));
-  handle(channels.youtube.connect, async () => {
-    if (fixture) return emptyYoutubeState();
-    const selected = await dialog.showOpenDialog({
-      title: "YouTube 조회용 인증 파일 선택 (authorized user JSON)",
-      properties: ["openFile", "showHiddenFiles"],
-    });
-    if (selected.canceled || !selected.filePaths[0]) return null;
-    return youtubeMetrics.connect(selected.filePaths[0]);
-  });
-  handle(channels.instagram.get, (input: unknown) => fixture ? demo.instagramInsights!.get() : instagramInsights.get(input ?? {}));
-  handle(channels.instagram.topics, (input: unknown) => fixture ? demo.instagramInsights!.setTopics(input as Record<string,string>) : instagramInsights.setTopics(input));
-  handle(channels.instagram.refresh, refreshInstagramInsights);
-  handle(channels.instagram.connect, async (value: unknown) => {
-    const input = instagramConnectionInput.parse(value);
-    if (fixture) return demo.instagramInsights!.connect(input);
-    const selected = await dialog.showOpenDialog(window, {
-      title: "Instagram 조회 토큰 파일 선택",
-      properties: ["openFile", "showHiddenFiles"],
-      defaultPath: path.join(os.homedir(), ".private", "meta-ig-token"),
-    });
-    if (selected.canceled || !selected.filePaths[0]) return null;
-    const file = selected.filePaths[0];
-    return activity.run(() => instagramInsights.connect(input, file));
   });
   handle(channels.coverPreferences.set, (input: unknown) => coverPreferences.set(input));
   handle(channels.clipUpload.create, createClipBundle);
