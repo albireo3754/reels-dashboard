@@ -108,6 +108,8 @@ export interface DashboardBridge {
   readonly icloud?: import("./icloud-delivery").ICloudBridge;
   /** Saved multi-date Photos capture lists and review state (desktop profile). */
   readonly photosCatalog?: import("./photos-catalog").PhotosCatalogBridge;
+  /** Reports of the daily Photos sync (desktop profile). */
+  readonly photosSync?: import("./photos-sync").PhotosSyncBridge;
   readonly executionLogs?: import("./execution-log").ExecutionLogBridge;
   readonly workflow?: import("./workflow").WorkflowBridge;
   readonly blog?: import("./blog").BlogBridge;

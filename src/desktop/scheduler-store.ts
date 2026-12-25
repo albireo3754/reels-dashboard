@@ -102,7 +102,7 @@ export interface ClaimOptions {
 /**
  * `<userData>/scheduler/scheduler.sqlite`: occurrences, runs and the catch-up cursor.
  * The database, not the process, guarantees one run per occurrence (primary key),
- * one running run per schedule and one aside run at a time (partial unique indexes).
+ * one running run per schedule and one run per lock key (aside, photos) at a time (partial unique indexes).
  * Several connections (dev and packaged app share the profile) may use it at once.
  */
 export class SchedulerDb {
@@ -159,6 +159,7 @@ export class SchedulerDb {
       missed: { key: string; at: Date; reason: string }[];
     },
     now: Date,
+    lockKey = "aside",
   ): string | undefined {
     return this.transaction(() => {
       const result = plan(this.cursor(scheduleId));
@@ -172,7 +173,7 @@ export class SchedulerDb {
       let created: string | undefined;
       if (result.run) {
         const runId = newRunId();
-        const change = insert.run(runId, scheduleId, result.run.key, result.run.trigger, result.run.at.toISOString(), result.run.deadline.toISOString(), "pending", "aside", null, stamp, null);
+        const change = insert.run(runId, scheduleId, result.run.key, result.run.trigger, result.run.at.toISOString(), result.run.deadline.toISOString(), "pending", lockKey, null, stamp, null);
         if (change.changes) created = runId;
         // Only the latest occurrence may run: an older one still pending (it waited for the aside lock) gives way.
         this.db
@@ -193,14 +194,14 @@ export class SchedulerDb {
   }
 
   /** A manual occurrence; its key is unique per request. */
-  insertManual(scheduleId: string, now: Date, deadline: Date) {
+  insertManual(scheduleId: string, now: Date, deadline: Date, lockKey = "aside") {
     const runId = newRunId();
     this.db
       .prepare(
         `INSERT INTO runs(run_id, schedule_id, occurrence_key, trigger, scheduled_at, deadline_at, status, lock_key, created_at)
-         VALUES(?, ?, ?, 'manual', ?, ?, 'pending', 'aside', ?)`,
+         VALUES(?, ?, ?, 'manual', ?, ?, 'pending', ?, ?)`,
       )
-      .run(runId, scheduleId, `manual:${runId}`, now.toISOString(), deadline.toISOString(), now.toISOString());
+      .run(runId, scheduleId, `manual:${runId}`, now.toISOString(), deadline.toISOString(), lockKey, now.toISOString());
     return runId;
   }
 

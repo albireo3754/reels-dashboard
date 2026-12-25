@@ -20,6 +20,8 @@ public struct PhotoMetadataInput: Sendable {
     public let pixelHeight: Int
     public let coordinate: GeoPoint?
     public let originalFilename: String?
+    public let isScreenshot: Bool
+    public let expectedBytes: Int64?
 
     public init(
         localIdentifier: String,
@@ -29,7 +31,9 @@ public struct PhotoMetadataInput: Sendable {
         pixelWidth: Int,
         pixelHeight: Int,
         coordinate: GeoPoint?,
-        originalFilename: String?
+        originalFilename: String?,
+        isScreenshot: Bool = false,
+        expectedBytes: Int64? = nil
     ) {
         self.localIdentifier = localIdentifier
         self.capturedAt = capturedAt
@@ -39,6 +43,8 @@ public struct PhotoMetadataInput: Sendable {
         self.pixelHeight = pixelHeight
         self.coordinate = coordinate
         self.originalFilename = originalFilename
+        self.isScreenshot = isScreenshot
+        self.expectedBytes = expectedBytes
     }
 }
 
@@ -63,6 +69,9 @@ public struct PhotoAsset: Sendable {
     public let coordinate: GeoPoint?
     public let publicFilename: String?
     public let exactBytes: Int64?
+    public let isScreenshot: Bool
+    /// Size Photos reports for the files a copy would write; nil when unknown. An estimate only.
+    public let expectedBytes: Int64?
 
     public var groupingAsset: GroupingAsset {
         GroupingAsset(id: id, capturedAt: capturedAt, coordinate: coordinate)
@@ -103,7 +112,9 @@ public enum PhotoAssetMapper {
             pixelHeight: input.pixelHeight,
             coordinate: input.coordinate,
             publicFilename: safeFilename(input.originalFilename),
-            exactBytes: nil
+            exactBytes: nil,
+            isScreenshot: input.isScreenshot,
+            expectedBytes: input.expectedBytes
         )
     }
 
@@ -120,9 +131,21 @@ public protocol PhotoLibraryReading: Sendable {
     func requestAuthorization() async -> PhotoAuthorizationStatus
     func assets(from start: Date, to end: Date) throws -> [PhotoAsset]
     func searchAssets(from start: Date, to end: Date, center: GeoPoint?, radius: Double) throws -> (assets: [PhotoAsset], missingLocationCount: Int)
+    /// Assets with `expectedBytes` filled in where Photos reports it.
+    func scanAssets(from start: Date, to end: Date) throws -> [PhotoAsset]
+    /// One asset by public ID, looked up again in Photos.
+    func asset(id: String, from start: Date, to end: Date) throws -> PhotoAsset?
 }
 
 public extension PhotoLibraryReading {
+    func scanAssets(from start: Date, to end: Date) throws -> [PhotoAsset] {
+        try assets(from: start, to: end)
+    }
+
+    func asset(id: String, from start: Date, to end: Date) throws -> PhotoAsset? {
+        try assets(from: start, to: end).first { $0.id == id }
+    }
+
     func searchAssets(from start: Date, to end: Date, center: GeoPoint?, radius: Double) throws -> (assets: [PhotoAsset], missingLocationCount: Int) {
         let all = try assets(from: start, to: end)
         return (all.filter { asset in

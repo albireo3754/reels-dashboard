@@ -1,5 +1,6 @@
 import { photosFindInput } from "../../../shared/photos-find";
 import { photoReviewStates } from "../../../shared/photos-catalog";
+import { getPhotosSyncInput } from "../../../shared/photos-sync";
 import { selectionQuery, selectionExecute, selectionUpdate } from "../../../shared/analysis-selection";
 import { editsTools } from "../../../shared/edits";
 import { clipUploadInput, coverPreferencesSchema } from "../../../shared/clip-upload";
@@ -233,7 +234,7 @@ export const toolDefinitions = {
     readOnly: true,
   },
   reels_set_schedule: {
-    description: "Create or change one built-in schedule by id: name, enabled (false pauses, true resumes and clears pausedReason), cron trigger, catch-up window, limits and the aside action (skill, hostProfile, model, params). A new id needs action.skill; other fields default to 10 18 * * * Asia/Seoul, catch-up 300 min, timeout 45 min. How often it runs is the cron expression alone (limits.maxRunsPerDay is accepted but ignored). A changed trigger restarts catch-up from now. There is no delete; pause instead. The aside executable is never configurable.",
+    description: "Create or change one built-in schedule by id: name, enabled (false pauses, true resumes and clears pausedReason), cron trigger, catch-up window, limits and the aside action (skill, hostProfile, model, params). A new aside schedule needs action.skill. action.kind 'photos-sync' instead copies recent Photos into app storage daily (docs/photos-sync.md; optional action.since; defaults 20 4 * * *, catch-up 1440 min, timeout 120 min). Aside fields default to 10 18 * * * Asia/Seoul, catch-up 300 min, timeout 45 min. How often it runs is the cron expression alone (limits.maxRunsPerDay is accepted but ignored). A changed trigger restarts catch-up from now. There is no delete; pause instead. The aside executable is never configurable.",
     input: setScheduleInput,
     readOnly: false,
   },
@@ -515,6 +516,12 @@ export const toolDefinitions = {
       localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     }),
     readOnly: false,
+  },
+  reels_get_photos_sync: {
+    description:
+      "Read the reports of the daily Photos sync, newest first: status (copied, nothing-new, permission-required, disk-limit, partial, interrupted, failed, running), capture dates read, copied videos/photos and bytes, skipped (known, screenshots, excluded, missingCopy), failures and remaining items that the next run retries, and each visit with its time, counts and the cards that already used it. Counts are absent when Photos could not be read; do not report them as zero. Read-only and works without Photos permission. The sync only copies into app storage; to put a visit on a card use reels_import_photos_bundle, which reuses these copies.",
+    input: getPhotosSyncInput,
+    readOnly: true,
   },
   reels_import_photos_bundle: {
     description:

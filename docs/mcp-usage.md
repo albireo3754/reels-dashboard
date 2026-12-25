@@ -123,6 +123,10 @@ The native Photos index holds one date at a time and is gone after the helper or
 - Before `export.plan`/`move.plan`, the app checks the plan's decision against the saved list: a decision whose index run is not the saved one fails with `PHOTOS_CATALOG_STALE`, and one that names an asset currently missing fails with `PHOTOS_ASSET_MISSING`. Groups that were never saved are left to the native validation.
 - Bounds: the 60 most recently indexed dates, 200 groups and 5000 assets per date. An unreadable file is moved aside as `photos-catalog.unreadable-<time>.json` and reported in `overview.warning` rather than being overwritten.
 
+### Daily Photos sync reports
+
+`reels_get_photos_sync {limit?}` (CLI `reels get-photos-sync`) reads the reports of the daily sync, newest first. The sync copies recent photos and videos into app storage without touching the current date index, cards or edit projects, and the bundle import reuses its copies. Counts are absent when Photos could not be read (`permission-required`); that is unknown, not zero. Turn it on with `reels_set_schedule` and `action.kind: "photos-sync"`. See [Photos sync](photos-sync.md).
+
 ### Photos bundle import (default for blog and reels material)
 
 Input: `projectId` (existing content card, e.g. `content:example`), `groupId`, `indexRunId`, optional `assetIds` (subset of the group). Flow: `reels_photos_index` → `reels_photos_groups`/`reels_photos_group` (pick the visit's group, check `mediaKind`) → `reels_import_photos_bundle`.

@@ -387,10 +387,9 @@ test("set_schedule rejects executable paths and path pieces in skill, and needs 
   assert.equal(created.nextRunAt, "2026-11-25T09:10:00.000Z");
   const changed = (await scheduler.setSchedule({ id: "example-loop", trigger: { expr: "30 18 * * *" }, action: { hostProfile: "abc-123" } })) as { schedule: Schedule };
   assert.equal(changed.schedule.trigger.expr, "30 18 * * *");
-  assert.equal(changed.schedule.action.hostProfile, "abc-123");
-  assert.deepEqual(changed.schedule.action.params, { maxVisit: 2 });
+  assert.deepEqual(changed.schedule.action, { kind: "aside", skill: "example-skill", params: { maxVisit: 2 }, hostProfile: "abc-123" });
   const cleared = (await scheduler.setSchedule({ id: "example-loop", action: { hostProfile: null } })) as { schedule: Schedule };
-  assert.equal(cleared.schedule.action.hostProfile, undefined);
+  assert.equal("hostProfile" in cleared.schedule.action, false);
   assert.equal((await new ScheduleFileStore(root).read()).length, 1);
 });
 

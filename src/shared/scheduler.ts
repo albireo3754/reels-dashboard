@@ -3,7 +3,7 @@ import { Cron } from "croner";
 
 /**
  * Built-in schedules kept in `<userData>/scheduler/schedules.json`.
- * v1 has one trigger kind (cron) and one action kind (aside); both are
+ * One trigger kind (cron) and two action kinds (aside, photos-sync); both are
  * discriminated unions so another kind can be added without a file migration.
  */
 export const scheduleIdSchema = z.string().regex(/^[a-z0-9-]{3,40}$/, "id: 3-40 of a-z, 0-9 and -");
@@ -12,8 +12,12 @@ export const skillNameSchema = z.string().regex(/^[a-z0-9-]{3,40}$/, "skill: 3-4
 
 export const DEFAULT_TIMEZONE = "Asia/Seoul";
 export const DEFAULT_CRON = "10 18 * * *";
+/** Default time of a photos-sync schedule. */
+export const PHOTOS_SYNC_CRON = "20 4 * * *";
 export const DEFAULT_CATCH_UP_MINUTES = 300;
 export const DEFAULT_TIMEOUT_MINUTES = 45;
+/** A daily schedule with this window always runs its latest missed time, whenever the app opens. */
+export const MAX_CATCH_UP_MINUTES = 1440;
 
 function validTimezone(value: string) {
   try {
@@ -43,7 +47,7 @@ export const triggerSchema = z.discriminatedUnion("type", [cronTriggerSchema]);
 export type ScheduleTrigger = z.infer<typeof triggerSchema>;
 
 export const misfireSchema = z.strictObject({
-  catchUpWithinMinutes: z.number().int().min(0).max(720).default(DEFAULT_CATCH_UP_MINUTES)
+  catchUpWithinMinutes: z.number().int().min(0).max(MAX_CATCH_UP_MINUTES).default(DEFAULT_CATCH_UP_MINUTES)
     .describe("Run the latest missed time if the app is up within this many minutes after it; older times are recorded as missed."),
 });
 export const limitsSchema = z.strictObject({
@@ -69,8 +73,18 @@ export const asideActionSchema = z.strictObject({
   model: modelSchema.optional(),
   params: paramsSchema.default({}),
 });
-export const actionSchema = z.discriminatedUnion("kind", [asideActionSchema]);
+const captureDate = z.iso.date();
+/** Copies recent Photos into app storage and writes a report (docs/photos-sync.md). */
+export const photosSyncActionSchema = z.strictObject({
+  kind: z.literal("photos-sync"),
+  /** First capture date of the very first run; later runs continue from where they got to. */
+  since: captureDate.optional(),
+});
+export const actionSchema = z.discriminatedUnion("kind", [asideActionSchema, photosSyncActionSchema]);
 export type ScheduleAction = z.infer<typeof actionSchema>;
+export type AsideAction = z.infer<typeof asideActionSchema>;
+/** Runs that share a key never overlap. Photos copies and Aside sessions do not block each other. */
+export const actionLockKey = (action: Pick<ScheduleAction, "kind">) => (action.kind === "photos-sync" ? "photos" : "aside");
 
 const iso = z.string().datetime();
 export const scheduleSchema = z.strictObject({
@@ -134,7 +148,9 @@ export const setScheduleInput = z.strictObject({
     .optional(),
   action: z
     .strictObject({
-      skill: skillNameSchema.optional().describe("Aside user skill folder name; required for a new schedule."),
+      kind: z.enum(["aside", "photos-sync"]).optional().describe("Only for a new schedule; default aside. An id keeps its kind."),
+      since: captureDate.optional().describe("photos-sync only: first capture date of the first run."),
+      skill: skillNameSchema.optional().describe("Aside user skill folder name; required for a new aside schedule."),
       hostProfile: hostProfileSchema.nullable().optional().describe("null clears it."),
       model: modelSchema.nullable().optional().describe("null clears it."),
       params: paramsSchema.optional().describe("Replaces all params: string (≤200 chars), number or boolean values, ≤20 keys."),
@@ -153,25 +169,36 @@ export type GetScheduleRunsInput = z.infer<typeof getScheduleRunsInput>;
 /** Apply a set-schedule input to the current definition (or the defaults for a new id). */
 export function mergeSchedule(current: Schedule | undefined, input: SetScheduleInput, now: Date): Schedule {
   const stamp = now.toISOString();
-  if (!current && !input.action?.skill) throw new Error("SCHEDULE_INCOMPLETE: a new schedule needs action.skill.");
+  const kind = current?.action.kind ?? input.action?.kind ?? "aside";
+  if (input.action?.kind && input.action.kind !== kind)
+    throw new Error("SCHEDULE_KIND_FIXED: an existing schedule keeps its action kind; use a new id.");
+  const foreign = kind === "aside" ? (["since"] as const) : (["skill", "hostProfile", "model", "params"] as const);
+  for (const key of foreign)
+    if (input.action?.[key] !== undefined) throw new Error(`SCHEDULE_ACTION_FIELD: ${key} does not belong to a ${kind} action.`);
+  if (!current && kind === "aside" && !input.action?.skill) throw new Error("SCHEDULE_INCOMPLETE: a new schedule needs action.skill.");
+  const photos = kind === "photos-sync";
   const base: Schedule = current ?? {
     id: input.id,
     name: input.id,
     enabled: true,
-    trigger: { type: "cron", expr: DEFAULT_CRON, timezone: DEFAULT_TIMEZONE },
-    misfire: { catchUpWithinMinutes: DEFAULT_CATCH_UP_MINUTES },
-    limits: { timeoutMinutes: DEFAULT_TIMEOUT_MINUTES },
-    action: { kind: "aside", skill: input.action!.skill!, params: {} },
+    trigger: { type: "cron", expr: photos ? PHOTOS_SYNC_CRON : DEFAULT_CRON, timezone: DEFAULT_TIMEZONE },
+    misfire: { catchUpWithinMinutes: photos ? MAX_CATCH_UP_MINUTES : DEFAULT_CATCH_UP_MINUTES },
+    limits: { timeoutMinutes: photos ? 120 : DEFAULT_TIMEOUT_MINUTES },
+    action: photos ? { kind: "photos-sync" } : { kind: "aside", skill: input.action!.skill!, params: {} },
     createdAt: stamp,
     updatedAt: stamp,
   };
   const action = { ...base.action };
-  if (input.action?.skill) action.skill = input.action.skill;
-  if (input.action?.params) action.params = input.action.params;
-  for (const key of ["hostProfile", "model"] as const) {
-    const value = input.action?.[key];
-    if (value === null) delete action[key];
-    else if (value !== undefined) action[key] = value;
+  if (action.kind === "photos-sync") {
+    if (input.action?.since) action.since = input.action.since;
+  } else {
+    if (input.action?.skill) action.skill = input.action.skill;
+    if (input.action?.params) action.params = input.action.params;
+    for (const key of ["hostProfile", "model"] as const) {
+      const value = input.action?.[key];
+      if (value === null) delete action[key];
+      else if (value !== undefined) action[key] = value;
+    }
   }
   const enabled = input.enabled ?? base.enabled;
   const next = {

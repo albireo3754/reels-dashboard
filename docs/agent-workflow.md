@@ -51,7 +51,7 @@
 
 - **통합 저장소**: 카드·output·run·폼·레퍼런스가 `reels.sqlite` 하나에 있고 `reels store migrate|status|link-run`으로 다룬다([unified-store](unified-store.md)).
 - **로컬 분석 창고**: `reels warehouse sync|status|schema|search|query|ingest-ref`가 생산 메타데이터·lake 관측·참조·Claude/Codex 사용량을 비공개 SQLite로 모은다. 원본 DB는 읽기 전용이고 앱이 필요 없다([warehouse](warehouse.md)).
-- **계획·자동화**: 주간 목표와 게시 대기열([weekly-goals](weekly-goals.md)), 소재 선정 후보([topic-selection](topic-selection.md)), 내장 스케줄러([scheduler](scheduler.md)), 퇴근 후 autopilot([autopilot](autopilot.md)).
+- **계획·자동화**: 주간 목표와 게시 대기열([weekly-goals](weekly-goals.md)), 소재 선정 후보([topic-selection](topic-selection.md)), 내장 스케줄러([scheduler](scheduler.md)), 매일 Photos를 앱 저장소로 복사하고 리포트를 남기는 자동 동기화([photos-sync](photos-sync.md)), 퇴근 후 autopilot([autopilot](autopilot.md)).
 - **모바일 브리핑**: 사이트 스냅샷·미디어 미리보기·저화질 영상, 그리고 휴대폰에서 보낸 자유 문장 지시를 Paseo 에이전트가 실행하는 지시 큐(`scripts/mobile-briefing/instructions.ts`, `scripts/mobile-briefing/instruction-runner/`). 2026-12-09부터는 Mac이 `tailscale serve`로 같은 PWA를 직접 띄우고(`npm --prefix apps/mobile-briefing run tailnet`), Sites+D1은 Mac이 꺼져 있을 때의 마지막 동기화본으로 남는다. 스노우볼 전략 판본과 원띵 애드포스트 규칙 화면도 이 사이트에 있다([mobile-briefing](mobile-briefing.md)).
 - **블로그**: 정본 마크다운(blog-markup v1)과 앱 내 편집 창, 비공개 주석, 스티커, 음성 입력, 발행 요청·예약 공개 확인·웹훅, 댓글 기록([blog-workspace](blog-workspace.md), [markup-editor-integration](markup-editor-integration.md), [blog-voice-intake](blog-voice-intake.md)).
 - **이웃 소통**: `reels blog-outreach`는 Bun 실행기가 정본이다. 카톡 수집은 구간 시작 `log_id`부터 읽고, 7일 블랙리스트·게이트·공감 판정·주간 이웃 동기화를 지킨다([blog-outreach](../pipelines/blog-outreach-bun/README.md)).

@@ -1,4 +1,4 @@
-import type { RunTrigger, Schedule } from "./schema";
+import type { AsideAction, RunTrigger, Schedule } from "./schema";
 
 /**
  * What the app tells Aside. The repository holds only this generic template; the
@@ -17,7 +17,7 @@ export function asidePrompt(skill: string, handoffPath: string, runId: string) {
 }
 
 /** Global options go before the subcommand: `aside exec --permission ...` style fails with exit 0. */
-export function asideExecArgs(action: Pick<Extract<Schedule["action"], { kind: "aside" }>, "hostProfile" | "model">, prompt: string) {
+export function asideExecArgs(action: Pick<AsideAction, "hostProfile" | "model">, prompt: string) {
   return [
     "--permission",
     "full-access",
@@ -30,7 +30,7 @@ export function asideExecArgs(action: Pick<Extract<Schedule["action"], { kind: "
 
 export interface HandoffInput {
   runId: string;
-  schedule: Pick<Schedule, "id" | "name" | "trigger" | "limits" | "action">;
+  schedule: Pick<Schedule, "id" | "name" | "trigger" | "limits"> & { action: AsideAction };
   trigger: RunTrigger;
   scheduledAt: Date;
   startedAt: Date;

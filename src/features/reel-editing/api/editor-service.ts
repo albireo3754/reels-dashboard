@@ -32,10 +32,12 @@ import type { LocalResource, Dashboard } from "../../../shared/contracts";
 import { safeID, serveMedia } from "./media-handler";
 import {
   emptyPhotosImportLedger,
+  importEntry,
   importPhotosBundle,
   type BundleAsset,
   type MaterializedMedia,
   type PhotosBundleInput,
+  type PhotosImportEntry,
   type PhotosImportLedger,
 } from "../model/photos-bundle";
 interface RecordData {
@@ -577,30 +579,99 @@ export class EditorService implements EditorBridge {
         )
       )
         throw new Error("선택한 촬영본을 확인해주세요.");
-      const result = await this.options.materialize(selection);
-      const project = await this.importFile(result.sourcePath);
-      const sourcePath = (await this.record(project.id)).sourcePath;
-      // A later bundle import of the same asset reuses this copy instead of
-      // copying again. Best effort and not awaited: a running bundle import
-      // holds the ledger, and this import already succeeded.
-      void this.withPhotosLedger(async (ledger, save) => {
-        const existing = ledger.assets[selection.assetID];
-        if (existing && (await this.isFile(existing.sourcePath))) return;
-        ledger.assets[selection.assetID] = {
-          assetId: selection.assetID,
-          mediaKind: "video",
-          sourcePath,
-          editId: project.id,
-          name: project.source.name,
-          importedAt: new Date().toISOString(),
-        };
-        await save(ledger);
-      }).catch(() => {});
+      const project = await this.withPhotosLedger(async (ledger, save) => {
+        const id = selection.assetID;
+        const previous = ledger.assets[id];
+        let entry: PhotosImportEntry;
+        if (previous?.mediaKind === "video" && (await this.isFile(previous.sourcePath))) {
+          // Reusing a copy skips the native call, so its selection checks run here.
+          const asset = (await this.options.groupAssets?.(selection))?.find((a) => a.id === id);
+          if (this.options.groupAssets && asset?.mediaKind !== "video")
+            throw new Error("editor-asset-not-in-group: 현재 그룹의 영상을 선택해주세요.");
+          entry = previous;
+        } else {
+          // A sync copying it now leaves a finished folder that the native call returns as it is.
+          await this.copying.get(id)?.catch(() => {});
+          const sourcePath = await realpath((await this.options.materialize(selection)).sourcePath);
+          entry = {
+            assetId: id,
+            mediaKind: "video",
+            sourcePath,
+            name: path.basename(sourcePath),
+            importedAt: new Date().toISOString(),
+          };
+          // Recorded before the edit is made, so a retry never copies again.
+          ledger.assets[id] = entry;
+          await save(ledger);
+        }
+        const created = await this.importFile(entry.sourcePath);
+        // A live edit keeps its place in the record: its card still owns the video.
+        if (!entry.editId || !(await this.editExists(entry.editId))) {
+          ledger.assets[id] = { ...entry, editId: created.id };
+          await save(ledger);
+        }
+        return created;
+      });
       this.options.catalogEdits?.([{ assetId: selection.assetID, editId: project.id }]);
       return project;
     });
   }
   private photosQueue: Promise<unknown> = Promise.resolve();
+  /** Sync copies being written; they finish without the ledger, so a card import may wait on them. */
+  private copying = new Map<string, Promise<MaterializedMedia>>();
+  private async editExists(id: string) {
+    // On disk, not the in-memory record cache.
+    try {
+      return await this.isFile(path.join(this.dir(safeID(id)), "project.json"));
+    } catch {
+      return false;
+    }
+  }
+  private async resolved(copied: MaterializedMedia): Promise<MaterializedMedia> {
+    // Same path form as the edit record, so later edits do not add a duplicate resource.
+    return {
+      ...copied,
+      sourcePath: await realpath(copied.sourcePath),
+      ...(copied.pairedVideoPath ? { pairedVideoPath: await realpath(copied.pairedVideoPath) } : {}),
+    };
+  }
+  photosLedger() {
+    return this.withPhotosLedger(async (ledger) => ledger);
+  }
+  /**
+   * Copy one asset for the daily sync and record it, without an edit project or a card.
+   * The ledger is held only to check and to record, never while the file is written, so a
+   * card import can run meanwhile; one that wants the same asset shares this copy.
+   * `admit` runs right before the copy starts, after any wait for the ledger, and throws to refuse it.
+   */
+  async copyPhotosAsset(
+    asset: BundleAsset,
+    copy: () => Promise<MaterializedMedia>,
+    admit: () => Promise<void> = async () => {},
+  ): Promise<{ status: "copied" | "known"; entry: PhotosImportEntry }> {
+    const started = await this.withPhotosLedger(async (ledger) => {
+      const entry = ledger.assets[asset.id];
+      if (entry) return { entry };
+      await admit();
+      const copying = copy().then((copied) => this.resolved(copied));
+      copying.catch(() => {});
+      this.copying.set(asset.id, copying);
+      return { copying };
+    });
+    if (started.entry) return { status: "known", entry: started.entry };
+    try {
+      const entry = importEntry(asset, await started.copying!, new Date());
+      return await this.withPhotosLedger(async (ledger, save) => {
+        const recorded = ledger.assets[asset.id];
+        if (recorded) return { status: recorded.sourcePath === entry.sourcePath ? "copied" : "known", entry: recorded };
+        ledger.assets[asset.id] = entry;
+        await save(ledger);
+        return { status: "copied", entry };
+      });
+    } finally {
+      this.copying.delete(asset.id);
+    }
+  }
   private async isFile(file: string) {
     try {
       return (await stat(file)).isFile();
@@ -661,28 +732,15 @@ export class EditorService implements EditorBridge {
           loadLedger: async () => ledger,
           saveLedger: save,
           isFile: (file) => this.isFile(file),
-          // On disk, not the in-memory record cache.
-          editExists: async (id) => {
-            try {
-              return await this.isFile(path.join(this.dir(safeID(id)), "project.json"));
-            } catch {
-              return false;
-            }
-          },
+          editExists: (id) => this.editExists(id),
           materialize: async (assetID) => {
-            const copied = await materializeMedia({
+            const shared = await this.copying.get(assetID)?.catch(() => undefined);
+            if (shared) return shared;
+            return this.resolved(await materializeMedia({
               groupID: input.groupId,
               indexRunID: input.indexRunId,
               assetID,
-            });
-            // Same path form as the edit record, so later edits do not add a duplicate resource.
-            return {
-              ...copied,
-              sourcePath: await realpath(copied.sourcePath),
-              ...(copied.pairedVideoPath
-                ? { pairedVideoPath: await realpath(copied.pairedVideoPath) }
-                : {}),
-            };
+            }));
           },
           createEdit: (sourcePath) => this.importFile(sourcePath, { card: false }),
           attach: async (mutate) => {

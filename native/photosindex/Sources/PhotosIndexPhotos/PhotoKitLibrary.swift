@@ -25,7 +25,18 @@ public final class PhotoKitLibrary: PhotoLibraryReading, @unchecked Sendable {
         try readAssets(from: start, to: end, center: center, radius: radius, includeFilenames: center != nil)
     }
 
-    private func readAssets(from start: Date, to end: Date, center: GeoPoint?, radius: Double, includeFilenames: Bool) throws -> (assets: [PhotoAsset], missingLocationCount: Int) {
+    public func scanAssets(from start: Date, to end: Date) throws -> [PhotoAsset] {
+        try readAssets(from: start, to: end, center: nil, radius: 0, includeFilenames: true, includeSizes: true).assets
+    }
+
+    public func asset(id: String, from start: Date, to end: Date) throws -> PhotoAsset? {
+        try readAssets(from: start, to: end, center: nil, radius: 0, includeFilenames: true, includeSizes: true, onlyID: id).assets.first
+    }
+
+    private func readAssets(
+        from start: Date, to end: Date, center: GeoPoint?, radius: Double, includeFilenames: Bool,
+        includeSizes: Bool = false, onlyID: String? = nil
+    ) throws -> (assets: [PhotoAsset], missingLocationCount: Int) {
         let options = PHFetchOptions()
         options.predicate = NSPredicate(
             format: "creationDate >= %@ AND creationDate < %@",
@@ -39,6 +50,7 @@ public final class PhotoKitLibrary: PhotoLibraryReading, @unchecked Sendable {
         var missingLocationCount = 0
         result.enumerateObjects { asset, _, _ in
             guard !asset.isHidden, let mediaKind = Self.mediaKind(asset.mediaType) else { return }
+            if let onlyID, PhotoAssetMapper.publicID(for: asset.localIdentifier) != onlyID { return }
             let coordinate = asset.location.map {
                 GeoPoint(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude)
             }
@@ -47,7 +59,7 @@ public final class PhotoKitLibrary: PhotoLibraryReading, @unchecked Sendable {
                 guard let coordinate, center.distanceMeters(to: coordinate) <= radius else { return }
             }
             // Resource lookup is expensive; do it only for geographic candidates.
-            let resource = includeFilenames ? PHAssetResource.assetResources(for: asset).first : nil
+            let resources = includeFilenames ? PHAssetResource.assetResources(for: asset) : []
             output.append(
                 PhotoAssetMapper.map(
                     PhotoMetadataInput(
@@ -58,12 +70,28 @@ public final class PhotoKitLibrary: PhotoLibraryReading, @unchecked Sendable {
                         pixelWidth: asset.pixelWidth,
                         pixelHeight: asset.pixelHeight,
                         coordinate: coordinate,
-                        originalFilename: resource?.originalFilename
+                        originalFilename: resources.first?.originalFilename,
+                        isScreenshot: asset.mediaSubtypes.contains(.photoScreenshot),
+                        expectedBytes: includeSizes ? Self.expectedBytes(resources, mediaKind: mediaKind) : nil
                     )
                 )
             )
         }
         return (output, missingLocationCount)
+    }
+
+    /// Bytes of the original plus a Live Photo's motion video. PhotoKit has no public size
+    /// property, so an unavailable value stays nil and the copy relies on its write guard.
+    private static func expectedBytes(_ resources: [PHAssetResource], mediaKind: MediaKind) -> Int64? {
+        let kinds: [PHAssetResourceType] = mediaKind == .video ? [.video] : [.photo, .pairedVideo]
+        let key = "fileSize"
+        var total: Int64 = 0
+        for resource in resources where kinds.contains(resource.type) {
+            guard resource.responds(to: NSSelectorFromString(key)),
+                  let size = (resource.value(forKey: key) as? NSNumber)?.int64Value, size > 0 else { return nil }
+            total += size
+        }
+        return total > 0 ? total : nil
     }
 
     private static func mediaKind(_ type: PHAssetMediaType) -> MediaKind? {
