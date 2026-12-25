@@ -703,14 +703,14 @@ test("a built-in blog prepare with an unreadable scene preview is rejected befor
   }
 });
 
-// Blog v3 has one definition: the content workspace's shared file workflows/blog-v3.yaml.
+// The content workspace's blog flow has one definition: its shared file workflows/blog.yaml.
 // The app has no built-in copy; runs choose the file by name (sharedDefinition) or path.
-// Synthetic flow, not the real v3 text: a review before an input step, then a review with
+// Synthetic flow, not the real text: a review before an input step, then a review with
 // its own revise budget after it.
-const sharedV3 = stringify({
+const sharedBlog = stringify({
   version: 1,
-  id: "blog-v3",
-  title: "Synthetic shared v3",
+  id: "blog",
+  title: "Synthetic shared blog",
   entry: "prepare",
   steps: [
     { id: "prepare", title: "Prepare", kind: "task", instruction: "Synthetic prepare.", outputs: ["notes.md"], completion: ["notes"], on: { done: "draft_review" } },
@@ -739,39 +739,39 @@ test("sharedDefinition finds workflows/<name>.yaml in the nearest ancestor and i
   const f = await fixture();
   try {
     await assert.rejects(
-      f.runtime.create({ ...f.input, builtinDefinition: undefined, sharedDefinition: "blog-v3" }),
-      /SHARED_DEFINITION: no workflows\/blog-v3.yaml/,
+      f.runtime.create({ ...f.input, builtinDefinition: undefined, sharedDefinition: "blog" }),
+      /SHARED_DEFINITION: no workflows\/blog.yaml/,
     );
-    const file = path.join(f.root, "workflows", "blog-v3.yaml");
+    const file = path.join(f.root, "workflows", "blog.yaml");
     // The file must define the id it is chosen by.
-    await writeFile(file, sharedV3.replace("id: blog-v3", "id: other"));
+    await writeFile(file, sharedBlog.replace("id: blog", "id: other"));
     await assert.rejects(
-      f.runtime.validateDefinition({ workspace: f.workspace, sharedDefinition: "blog-v3" }),
-      /defines other, not blog-v3/,
+      f.runtime.validateDefinition({ workspace: f.workspace, sharedDefinition: "blog" }),
+      /defines other, not blog/,
     );
-    await writeFile(file, sharedV3);
+    await writeFile(file, sharedBlog);
     await assert.rejects(
-      f.runtime.validateDefinition({ workspace: f.workspace, sharedDefinition: "blog-v3", definitionFile: file }),
+      f.runtime.validateDefinition({ workspace: f.workspace, sharedDefinition: "blog", definitionFile: file }),
       /exactly one/,
     );
     const real = await realpath(file);
-    let validated = await f.runtime.validateDefinition({ workspace: f.workspace, sharedDefinition: "blog-v3" });
+    let validated = await f.runtime.validateDefinition({ workspace: f.workspace, sharedDefinition: "blog" });
     assert.equal(await realpath(validated.file), real);
     assert.equal(validated.guide, undefined);
     await writeFile(
-      path.join(f.root, "workflows", "blog-v3.guides.yaml"),
-      guide({ prepare: { instruction: "Synthetic local v3 rule." } }, { definition: "blog-v3" }),
+      path.join(f.root, "workflows", "blog.guides.yaml"),
+      guide({ prepare: { instruction: "Synthetic local blog rule." } }, { definition: "blog" }),
     );
-    validated = await f.runtime.validateDefinition({ workspace: f.workspace, sharedDefinition: "blog-v3" });
-    assert.ok(validated.guide?.file.endsWith("blog-v3.guides.yaml"));
-    const run = await f.runtime.create({ ...f.input, builtinDefinition: undefined, sharedDefinition: "blog-v3" });
+    validated = await f.runtime.validateDefinition({ workspace: f.workspace, sharedDefinition: "blog" });
+    assert.ok(validated.guide?.file.endsWith("blog.guides.yaml"));
+    const run = await f.runtime.create({ ...f.input, builtinDefinition: undefined, sharedDefinition: "blog" });
     // Stored like a definitionFile run: the found path, its text and the guide beside it.
     assert.equal(await realpath(run.definitionFile!), real);
     assert.equal(run.definition!.file, run.definitionFile);
-    assert.equal(run.definition!.definition.id, "blog-v3");
+    assert.equal(run.definition!.definition.id, "blog");
     assert.equal(run.builtinDefinition, undefined);
-    assert.ok(run.guideFile?.endsWith("blog-v3.guides.yaml"));
-    assert.match(run.task!.instruction, /Synthetic local v3 rule\./);
+    assert.ok(run.guideFile?.endsWith("blog.guides.yaml"));
+    assert.match(run.task!.instruction, /Synthetic local blog rule\./);
   } finally {
     await f.runtime.close();
   }
@@ -780,7 +780,7 @@ test("sharedDefinition finds workflows/<name>.yaml in the nearest ancestor and i
 test("a review before the input step may revise back, and each review spends its own budget", async () => {
   const f = await fixture();
   try {
-    await writeFile(path.join(f.root, "workflows", "blog-v3.yaml"), sharedV3);
+    await writeFile(path.join(f.root, "workflows", "blog.yaml"), sharedBlog);
     const submit = (run: WorkflowRun, outcome: "done" | "pass" | "revise") =>
       f.runtime.submit({
         runId: run.runId,
@@ -795,7 +795,7 @@ test("a review before the input step may revise back, and each review spends its
     let run: WorkflowRun = await f.runtime.create({
       ...f.input,
       builtinDefinition: undefined,
-      sharedDefinition: "blog-v3",
+      sharedDefinition: "blog",
       maxRevisions: 1,
       skipCompleted: false,
     });
@@ -838,7 +838,7 @@ test("a review before the input step may revise back, and each review spends its
     // The form was opened once: no revision reached recall again.
     assert.equal(run.history.filter((h) => h.stepId === "recall").length, 1);
     // A new run skips the task whose outputs validate but never a review.
-    const next = await f.runtime.create({ ...f.input, builtinDefinition: undefined, sharedDefinition: "blog-v3" });
+    const next = await f.runtime.create({ ...f.input, builtinDefinition: undefined, sharedDefinition: "blog" });
     assert.equal(next.stepId, "draft_review");
     assert.deepEqual(next.history.map((h) => [h.stepId, h.outcome]), [["prepare", "skipped"]]);
   } finally {

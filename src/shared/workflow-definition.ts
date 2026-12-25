@@ -44,15 +44,15 @@ export const definitionPath = z.union([relativeFile, sharedDefinitionFile]);
  */
 export const builtinDefinitionNames = ["blog"] as const;
 /**
- * Built-in names new runs can no longer use. `blog-v3` (2026-11-26 to 2026-12-16) had a
- * second copy of the v3 flow in the app; the flow now lives only in the content workspace's
- * shared definition `workflows/blog-v3.yaml` (`sharedDefinition: "blog-v3"`). Runs created
+ * Built-in names new runs can no longer use. `blog-v3` (2026-11-26 to 2026-12-16) was a
+ * second copy of the content workspace's blog flow, which now lives only in the shared
+ * definition `workflows/blog.yaml` (`sharedDefinition: "blog"`). Runs created
  * with it keep reading the definition stored in their snapshot.
  */
 export const retiredBuiltinDefinitionNames = ["blog-v3"] as const;
 export const builtinDefinitionName = z.enum(builtinDefinitionNames, {
   error:
-    'Unknown built-in definition. Built-in "blog-v3" is retired: use sharedDefinition "blog-v3" (workflows/blog-v3.yaml in an ancestor of the workspace).',
+    'Unknown built-in definition. Built-in "blog-v3" is retired: use sharedDefinition "blog" (workflows/blog.yaml in an ancestor of the workspace).',
 });
 export type BuiltinDefinitionName = z.infer<typeof builtinDefinitionName>;
 /** What a stored run may carry: a current or a retired built-in name. */
@@ -65,7 +65,10 @@ export type StoredBuiltinDefinitionName =
  * must equal the name. The content workspace owns the flow; the app only runs it.
  */
 export const sharedDefinitionName = stepIdSchema;
-/** Definition ids whose finished (`ready`) runs are finished blog posts. */
+/**
+ * Definition ids whose finished (`ready`) runs are finished blog posts. `blog-v3` is the id
+ * stored in shared-definition runs made before the flow was renamed to `blog` (2026-12-25).
+ */
 export const finishedBlogDefinitionIds: readonly string[] = ["blog", "blog-v3"];
 /**
  * Exactly one of `definitionFile`, `builtinDefinition` and `sharedDefinition`; checked

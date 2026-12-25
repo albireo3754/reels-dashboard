@@ -49,7 +49,7 @@ function ExperimentCard({ experiment }: { experiment: AdpostExperiment }) {
     <div className="snow-section-body">
       <Facts rows={[
         ['검증할 가설', experiment.hypothesis], ['근거', experiment.evidenceGrade],
-        ['대조 조건', experiment.control], ['원고 적용 위치', experiment.targetAndV3Hook],
+        ['대조 조건', experiment.control], ['원고 적용 위치', experiment.targetAndHook],
         ['보조 지표', experiment.secondaryMetric], ['Pass', experiment.passRule],
         ['Fail · 원복', experiment.failRollbackRule], ['안전장치', experiment.riskGuardrail],
       ]} />

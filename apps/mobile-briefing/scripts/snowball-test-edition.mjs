@@ -38,7 +38,7 @@ const fixture = {
     experiments: ids(9).map((id, order) => ({
       id: 'TEST-EXP-' + id, order, title: '연습 실험 ' + id, category: '예시 분류',
       evidenceGrade: '테스트 근거', hypothesis: '연습 가설 ' + id, singleVariable: '연습 변수',
-      control: '비교 조건', targetAndV3Hook: '연습 글', primaryMetric: '연습 지표',
+      control: '비교 조건', targetAndHook: '연습 글', primaryMetric: '연습 지표',
       secondaryMetric: '보조 지표', duration: '테스트 기간', passRule: '테스트 통과 조건',
       failRollbackRule: '테스트 원복 조건', userMinutes: '테스트 시간', riskGuardrail: '테스트 안전장치',
     })),

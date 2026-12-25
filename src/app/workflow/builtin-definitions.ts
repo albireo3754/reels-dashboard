@@ -11,8 +11,8 @@ import type { BuiltinDefinitionName } from "../../shared/workflow-definition";
 
 /*
  * Review and layout contracts of the `blog` definition. Each fragment is a run of
- * folded-scalar lines indented for a step instruction. The blog v3 flow is not here: it
- * lives only in the content workspace's shared definition (workflows/blog-v3.yaml), which
+ * folded-scalar lines indented for a step instruction. The content workspace's own blog
+ * flow is not here: it lives only in its shared definition (workflows/blog.yaml), which
  * carries its own copy of these contracts.
  */
 const imageReviewChecks = `      media-scenes.json의 미리보기와 원고에 들어간 실제 사진·GIF 파일을 직접 열어 본다.

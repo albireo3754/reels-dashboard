@@ -32,7 +32,7 @@ export const SCHEMA_VERSION = 3;
  *
  * v3
  * - workflow_runs.definition_id: the `id` of the definition stored in the run, so a run of a
- *   shared definition file (`…/workflows/blog-v3.yaml`) is recognized like a built-in one.
+ *   shared definition file (`…/workflows/blog.yaml`) is recognized like a built-in one.
  *   Built-in rows are filled here; the workflow runtime rewrites every record when it opens,
  *   which fills the rest.
  */

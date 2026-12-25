@@ -127,7 +127,7 @@ steps:
     await expect(board.getByRole("heading", { name: "Actual draft" })).toBeVisible();
     await expect(board.getByRole("textbox", { name: "기억 메모" })).toHaveValue(note);
 
-    client = new Client({ name: "blog-v3-recall-qa", version: "1" });
+    client = new Client({ name: "blog-recall-qa", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL("/workflow/mcp", mcpUrl(profile))));
     const args = { runId: run.runId, taskId: run.task.taskId };
     const read = await client.callTool({ name: "reels_workflow_recall-read", arguments: args });
