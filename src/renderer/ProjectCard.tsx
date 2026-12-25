@@ -4,11 +4,8 @@ import { isYoutubeEpisode } from "../shared/episode-transcription";
 import { ClipUploadControls } from "./ClipUploadControls";
 import { EditsFinalShare } from "./EditsFinalShare";
 import { canShareInstagramFromEdits } from "../shared/edits-final-share";
-import type {
-  DashboardBridge,
-  LocalResource,
-  Project,
-} from "../shared/contracts";
+import type { DashboardBridge } from "../middleware/ipc/contract";
+import type { LocalResource, Project } from "../domain/content/project";
 import { ContentMediaCard, StageProgress } from "../features/content-board";
 import { ContentRouteMap } from "../features/route-map";
 import { ProjectAnalysis } from "../features/media-analysis";

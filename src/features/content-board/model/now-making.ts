@@ -1,4 +1,4 @@
-import type { Project } from "../../../shared/contracts";
+import type { Project } from "../../../domain/content/project";
 import type { EditorSummary } from "../../../shared/editor";
 import { currentRunProgress, type ProjectProgress } from "../../../shared/project-progress";
 import { projectState, type ProjectStateView } from "../../../shared/project-state";

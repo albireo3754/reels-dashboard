@@ -13,7 +13,6 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 
 export const agentRequestLimit = 2 * 1024 * 1024;
@@ -25,18 +24,6 @@ export const emptyErrorMessage = "앱이 오류 내용을 알려주지 않았어
 const connectionFile = (root: string) =>
   path.join(root, "agent", "connection.json");
 type Connection = { version: 1; socket: string; token: string; pid: number };
-
-/** The app's user-data folder, which holds the private connection file. */
-export function agentRoot(env: NodeJS.ProcessEnv = process.env): string {
-  return env.REELS_USER_DATA
-    ? path.resolve(env.REELS_USER_DATA)
-    : path.join(
-        os.homedir(),
-        "Library",
-        "Application Support",
-        "Reels Dashboard",
-      );
-}
 
 export type AgentOfflineReason =
   | "no_connection_file"

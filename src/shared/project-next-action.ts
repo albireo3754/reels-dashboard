@@ -1,4 +1,4 @@
-import { projectStageLabels, type Project, type Stage } from "./contracts";
+import { projectStageLabels, type Project, type Stage } from "../domain/content/project";
 import { publicationChannelLabels } from "./publications";
 
 const stageGuides: Record<Stage, string[]> = {

@@ -1,6 +1,6 @@
 import { resolveProjectState, type ProjectState } from "../../packages/briefing/model";
 export { projectStates, projectStateLabels, isActiveState, compareProductionPriority, type ProjectState } from "../../packages/briefing/model";
-import type { Project, Stage } from "./contracts";
+import type { Project, Stage } from "../domain/content/project";
 import type { Publication, PublicationChannel } from "./publications";
 
 /**

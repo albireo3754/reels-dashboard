@@ -28,7 +28,7 @@ import type {
 import { defaultEditSettings } from "../../../shared/editor";
 import { validateEditSettings } from "../../../shared/editor-model";
 import type { LocalStore } from "../../../shared/lib/storage";
-import type { LocalResource, Dashboard } from "../../../shared/contracts";
+import type { LocalResource, Dashboard } from "../../../domain/content/project";
 import { safeID, serveMedia } from "./media-handler";
 import {
   emptyPhotosImportLedger,

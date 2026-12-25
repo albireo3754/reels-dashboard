@@ -1,4 +1,4 @@
-import type { LocalResource } from "./contracts";
+import type { LocalResource } from "../domain/content/project";
 export type MediaKind =
   | "video"
   | "image"

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Project } from "../../src/shared/contracts";
+import type { Project } from "../../src/domain/content/project";
 import { validateDashboard } from "../../src/shared/data";
 import { publicationsSchema } from "../../src/shared/publications";
 import { setPublicationSchema, contentInputSchema } from "../../src/shared/local-resources";

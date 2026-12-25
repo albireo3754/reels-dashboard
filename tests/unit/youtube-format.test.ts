@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { Project } from "../../src/shared/contracts";
+import type { Project } from "../../src/domain/content/project";
 import { publicationsSchema } from "../../src/shared/publications";
 import { setPublicationSchema } from "../../src/shared/local-resources";
 import { emptyPlanning } from "../../src/shared/planning";

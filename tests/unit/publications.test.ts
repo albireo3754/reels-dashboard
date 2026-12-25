@@ -8,7 +8,7 @@ import { ContentLibrary } from "../../src/features/content-library";
 import { toSnapshot, validateDashboard } from "../../src/shared/data";
 import { mergeProjects } from "../../src/shared/production-project";
 import type { ContentInput } from "../../src/shared/local-resources";
-import type { Dashboard, Project } from "../../src/shared/contracts";
+import type { Dashboard, Project } from "../../src/domain/content/project";
 import {
   defaultBoardQuery,
   parseBoardQuery,

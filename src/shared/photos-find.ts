@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Arguments, Asset, CommandMethod, GroupDetail, Groups } from "./contracts";
+import type { Arguments, Asset, CommandMethod, GroupDetail, Groups } from "../domain/photos/native-protocol";
 
 export const photosFindInput = z.strictObject({
   date: z.iso.date(),

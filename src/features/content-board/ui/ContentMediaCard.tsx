@@ -1,10 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  projectStageLabels as stages,
-  projectStages,
-  type DashboardBridge,
-  type Project,
-} from "../../../shared/contracts";
+import { type DashboardBridge } from "../../../middleware/ipc/contract";
+import { projectStageLabels as stages, projectStages, type Project } from "../../../domain/content/project";
 import type {
   ContentDocumentText,
   ContentMediaItem,

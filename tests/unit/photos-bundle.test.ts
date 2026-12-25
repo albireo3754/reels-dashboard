@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyDashboard } from "../../src/shared/contracts";
-import type { Dashboard, Project } from "../../src/shared/contracts";
+import { emptyDashboard } from "../../src/domain/content/project";
+import type { Dashboard, Project } from "../../src/domain/content/project";
 import { editOwner } from "../../src/shared/production-project";
 import {
   attachPhotosBundle,

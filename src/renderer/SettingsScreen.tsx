@@ -1,8 +1,9 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
-import { CoverPreferencesPanel } from "./ClipUploadControls";
-import type { Dashboard, DashboardBridge } from "../shared/contracts";
+import { CoverPreferencesPanel } from "../frontend/screens/settings/CoverPreferencesPanel";
+import type { DashboardBridge } from "../middleware/ipc/contract";
+import type { Dashboard } from "../domain/content/project";
 import { Section, SectionHeader } from "../shared/ui/primitives";
-import { readableTime } from "./photo-export/shared";
+import { readableTime } from "../shared/lib/readable-time";
 import { TerminalSettingPanel } from "./TerminalSettingPanel";
 
 /** 설정 화면. 상태(동기화 주소·토큰 포함)는 App이 들고 있어 탭을 오가도 유지 규칙이 같다. */

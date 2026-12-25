@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { TopicBoard } from "../../packages/briefing/model";
 export type { TopicBoard } from "../../packages/briefing/model";
-import type { Project } from "./contracts";
+import type { Project } from "../domain/content/project";
 import { publicationChannelLabels, publicationChannels, type PublicationChannel } from "./publications";
 import { dashboardRevision } from "./production-project";
 

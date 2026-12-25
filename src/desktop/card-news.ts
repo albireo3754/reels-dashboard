@@ -27,7 +27,7 @@ import {
 } from "../shared/card-news";
 import { timeline, musicError, videoError } from "../shared/card-news-model";
 import type { LocalStore } from "../shared/lib/storage";
-import type { Dashboard } from "../shared/contracts";
+import type { Dashboard } from "../domain/content/project";
 
 type AssetRecord = {
   id: string;

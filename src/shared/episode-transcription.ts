@@ -1,4 +1,4 @@
-import type { Project } from "./contracts";
+import type { Project } from "../domain/content/project";
 
 export function isYoutubeEpisode(project: Project) {
   return project.publications?.some(p => p.channel === "youtube" && p.format !== "shorts")

@@ -6,7 +6,7 @@ import {
   publicationsSchema,
 } from "./publications";
 import { dashboardRevision } from "./production-project";
-import { projectDateBases, projectKinds, projectStages } from "./contracts";
+import { projectDateBases, projectKinds, projectStages } from "../domain/content/project";
 import { absolutePathSchema } from "./path-schema";
 
 export const localPathSchema = absolutePathSchema();

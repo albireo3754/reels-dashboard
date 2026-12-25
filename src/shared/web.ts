@@ -1,4 +1,4 @@
-import type { DashboardBridge } from "./contracts";
+import type { DashboardBridge } from "../middleware/ipc/contract";
 import { fromSnapshot } from "./data";
 export function createWebBridge(): DashboardBridge {
   const desktopOnly = async (): Promise<never> => {

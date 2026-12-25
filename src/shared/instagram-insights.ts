@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Project } from "./contracts";
+import type { Project } from "../domain/content/project";
 import { seoulDate } from "./planning";
 
 export const instagramConnectionInput = z.strictObject({

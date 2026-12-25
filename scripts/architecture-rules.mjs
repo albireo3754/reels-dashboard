@@ -123,8 +123,8 @@ export const pathText = {
 /** Relative imports are resolved in these folders, because the root tsconfig does not cover all of them. */
 export const resolvedFolders = ["src", "tests", "scripts", "tools", "pipelines"];
 
-/** shared/contracts.ts is split and deleted in S2. Until then it counts as the domain it mostly holds. */
-export const temporaryPlaces = { "src/shared/contracts.ts": "src/domain/content/contracts.ts" };
+/** Files judged at another place while a split is under way: {current: target}. Delete a line with its file. */
+export const temporaryPlaces = {};
 
-/** Both start with S2: the split there removes the violations that are known today. */
-export const enforced = { cycles: false, sealed: false };
+/** Both rules are on; a failure is fixed in the code, not here. */
+export const enforced = { cycles: true, sealed: true };

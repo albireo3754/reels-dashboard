@@ -1,21 +1,9 @@
-import { constants, type Stats } from "node:fs";
-import { copyFile, mkdir, realpath, stat, writeFile } from "node:fs/promises";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { errorMessage } from "../../../shared/lib/errors";
-import { sha256File } from "../../../shared/lib/hash";
 import { StoreUnreadable } from "../../../shared/lib/storage";
 import { mediaExtensions, UnsupportedMedia, type ContentLibrary } from "./library";
-
-export async function copyVerifiedFile(source: string, output: string, before?: Stats) {
-  const info = before ?? await stat(source);
-  const sourceHash = await sha256File(source);
-  await copyFile(source, output, constants.COPYFILE_EXCL);
-  const after = await stat(source);
-  const outputHash = await sha256File(output);
-  if (after.size !== info.size || after.mtimeMs !== info.mtimeMs || outputHash !== sourceHash)
-    throw new Error(`Media changed or copy verification failed: ${path.basename(source)}. Inspect the incomplete destination before retrying.`);
-  return {bytes:after.size,sha256:outputHash};
-}
+import { copyVerifiedFile } from "../../../shared/node/copy-verified-file";
 
 type PrepareInput = { projectId: string; sources: string[]; destination: string };
 type Library = Pick<ContentLibrary, "resolveMedia">;

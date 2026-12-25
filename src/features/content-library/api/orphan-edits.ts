@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { Dashboard } from "../../../shared/contracts";
+import type { Dashboard } from "../../../domain/content/project";
 
 const nfc = (value: string) => path.resolve(value.normalize("NFC"));
 const within = (child: string, parent: string) => {

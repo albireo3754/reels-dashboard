@@ -3,7 +3,7 @@ import path from "node:path";
 import {parseDocument} from "yaml";
 import {z} from "zod";
 import {parse} from "../shared/blog-markup";
-import type {Project} from "../shared/contracts";
+import type {Project} from "../domain/content/project";
 import type {CanonicalBlogProject} from "../shared/blog";
 import {isPublishedOn,publicationOn} from "../shared/publications";
 import {errorMessage} from "../shared/lib/errors";

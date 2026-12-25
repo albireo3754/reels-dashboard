@@ -8,8 +8,7 @@
  */
 
 import { createAnthropicClient, createOpenAIClient, extractSdkErrorInfo } from "./llm-sdk";
-
-export type CreditProvider = "openai" | "claude";
+import type { CreditProvider } from "../../domain/credit/provider";
 
 /**
  * The exact model IDs and list prices (USD per million tokens) every path is pinned to. Not

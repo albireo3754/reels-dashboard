@@ -11,7 +11,7 @@ import { mergeProjects } from "../../src/shared/production-project";
 import { mobileMonitor } from "../../src/shared/mobile-monitor";
 import { emptyPlanning } from "../../src/shared/planning";
 import { defaultAutopilotConfig, emptyAutopilotState } from "../../src/shared/autopilot";
-import type { Project, Dashboard } from "../../src/shared/contracts";
+import type { Project, Dashboard } from "../../src/domain/content/project";
 
 const at = "2026-01-01T00:00:00.000Z";
 const ref = { account: "@example", url: "https://www.instagram.com/reel/test_1/", metric: "조회 100", hook: "여기서 시작", ourVersion: "첫 장면부터" };

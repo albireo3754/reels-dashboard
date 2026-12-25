@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Project } from "../shared/contracts";
+import type { Project } from "../domain/content/project";
 import { isEpisodeVideo, type EpisodeTranscriptionBridge } from "../shared/episode-transcription";
 
 export function EpisodeTranscription({ project, bridge }: { project: Project; bridge: EpisodeTranscriptionBridge }) {

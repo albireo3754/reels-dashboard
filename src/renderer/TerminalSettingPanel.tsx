@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { DashboardBridge, TerminalSetting } from "../shared/contracts";
+import type { TerminalSetting } from "../domain/workbench/terminal-setting";
+import type { DashboardBridge } from "../middleware/ipc/contract";
 import {
   Button,
   Notice,

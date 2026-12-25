@@ -5,7 +5,7 @@ import { emptyPlanning } from "../../src/shared/planning";
 import { defaultAutopilotConfig, emptyAutopilotState } from "../../src/shared/autopilot";
 import { weeklyGoalsView } from "../../src/shared/weekly-goals";
 import { projectState } from "../../src/shared/project-state";
-import type { Dashboard, Project } from "../../src/shared/contracts";
+import type { Dashboard, Project } from "../../src/domain/content/project";
 // @ts-expect-error Plain node SDK is also used by the LaunchAgent.
 import { projectSnapshot } from "../../packages/icloud-object-sdk/index.mjs";
 const now = new Date("2026-11-17T10:00:00Z");

@@ -6,7 +6,7 @@ import path from "node:path";
 import { emptyPlanning, planningSchema, weekPlan, type Planning } from "../../src/shared/planning";
 import { PlanningStore } from "../../src/shared/lib/planning-store";
 import { bookingQueue, defaultWeeklyTargets, finishedBlogRuns, targetFields, weekGoals, weeklyGoalsView, weeklyTargetsOf } from "../../src/shared/weekly-goals";
-import type { Project } from "../../src/shared/contracts";
+import type { Project } from "../../src/domain/content/project";
 import type { Publication } from "../../src/shared/publications";
 
 /** A workflow `list` entry: what finishedBlogRuns reads is the stored definition's id. */

@@ -19,13 +19,10 @@ import {
   useRef,
   useState,
 } from "react";
-import type {
-  Dashboard,
-  DashboardBridge,
-  Project,
-  Status,
-} from "../shared/contracts";
-import { emptyDashboard } from "../shared/contracts";
+import type { DashboardBridge } from "../middleware/ipc/contract";
+import type { Status } from "../domain/photos/native-protocol";
+import type { Dashboard, Project } from "../domain/content/project";
+import { emptyDashboard } from "../domain/content/project";
 import type { EditorProject, EditorSummary } from "../shared/editor";
 import type { EditRef } from "../shared/production-project";
 import { errorMessage } from "../shared/lib/errors";
@@ -72,7 +69,7 @@ import { ProjectDialog } from "./ProjectDialog";
 import { Empty, Icon } from "./ui";
 import { SettingsScreen } from "./SettingsScreen";
 import { isActiveState, projectState } from "../shared/project-state";
-import { readableTime } from "./photo-export/shared";
+import { readableTime } from "../shared/lib/readable-time";
 import { LibraryScreen } from "./photo-export/LibraryScreen";
 import { TransfersScreen } from "./photo-export/TransfersScreen";
 import { photoExportActions, usePhotoExport } from "./photo-export/usePhotoExport";

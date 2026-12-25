@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Project } from "../../../shared/contracts";
+import type { Project } from "../../../domain/content/project";
 import type { Planning, PlanningBridge } from "../../../shared/planning";
 import { weeklyGoalsView } from "../../../shared/weekly-goals";
 import {

@@ -6,7 +6,7 @@ import test, { type TestContext } from "node:test";
 import { scanBlogProjects } from "../../src/desktop/blog-projects";
 import { blogBookingChecker, reconcileScheduledBlogs } from "../../src/desktop/scheduled-blog-publications";
 import { ContentLibrary } from "../../src/features/content-library";
-import type { Project } from "../../src/shared/contracts";
+import type { Project } from "../../src/domain/content/project";
 import { LocalStore } from "../../src/shared/lib/storage";
 import { emptyPlanning, weekPlan } from "../../src/shared/planning";
 import { publicationOn } from "../../src/shared/publications";

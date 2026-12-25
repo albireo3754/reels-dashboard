@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { Dashboard, LocalResource } from "../../../shared/contracts";
+import type { Dashboard, LocalResource } from "../../../domain/content/project";
 import { attachEdit, editOwner } from "../../../shared/production-project";
 
 /**

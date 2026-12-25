@@ -1,4 +1,4 @@
-import type { Dashboard } from "../shared/contracts";
+import type { Dashboard } from "../domain/content/project";
 import { toSnapshot } from "../shared/data";
 export async function syncSnapshot(
   dashboard: Dashboard,

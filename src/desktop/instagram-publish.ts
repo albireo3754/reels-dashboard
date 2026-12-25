@@ -9,7 +9,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { EditsBridge } from "../shared/edits";
 import { canShareInstagramFromEdits, isEditsCaption } from "../shared/edits-final-share";
 import type { InstagramPublishInput } from "../shared/instagram-publish";
-import type { Project } from "../shared/contracts";
+import type { Project } from "../domain/content/project";
 import type { EditsFinalShare } from "./edits-final-share";
 
 const run = promisify(execFile);

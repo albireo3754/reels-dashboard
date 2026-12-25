@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { agentRoot } from "../src/shared/lib/agent-socket";
+import { agentRoot } from "../src/shared/node/agent-root";
 import { prepareOpenCutPackage } from "../src/app/cli/opencut-package";
 
 const [input, ...extra] = process.argv.slice(2);

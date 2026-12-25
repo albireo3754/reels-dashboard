@@ -7,7 +7,7 @@ import test, { type TestContext } from "node:test";
 import type { PowerMonitor } from "electron";
 import { EditsFinalShare } from "../../src/desktop/edits-final-share";
 import { EditsShareSession } from "../../src/desktop/edits-share-session";
-import type { Project } from "../../src/shared/contracts";
+import type { Project } from "../../src/domain/content/project";
 import { countEditsCaption, isEditsCaption } from "../../src/shared/edits-final-share";
 import type { EditsNativePort } from "../../src/shared/edits";
 

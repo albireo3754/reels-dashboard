@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Project } from "./contracts";
+import type { Project } from "../domain/content/project";
 import { seoulDate, type Planning } from "./planning";
 import { isActiveState, projectState, projectStateLabels } from "./project-state";
 import { publicationChannelLabels, publicationStatusLabels } from "./publications";

@@ -6,7 +6,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import type { DashboardBridge } from "../shared/contracts";
+import type { DashboardBridge } from "../middleware/ipc/contract";
 import type {
   AgentUiBridge,
   CaptionCue,

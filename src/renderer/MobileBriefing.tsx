@@ -1,6 +1,6 @@
 import { koreanDateTime } from "../shared/lib/format";
 import { useEffect, useState } from "react";
-import type { DashboardBridge } from "../shared/contracts";
+import type { DashboardBridge } from "../middleware/ipc/contract";
 import type { MobileBriefingStatus } from "../shared/mobile-briefing";
 import { Button, Section, SectionHeader } from "../shared/ui/primitives";
 

@@ -23,7 +23,7 @@ import {
   mediaKind,
   type ContentMediaPage,
 } from "../../../shared/content-media";
-import type { LocalResource, Dashboard, Project } from "../../../shared/contracts";
+import type { LocalResource, Dashboard, Project } from "../../../domain/content/project";
 import {
   contentInputSchema,
   localPathSchema,
@@ -41,7 +41,7 @@ import {
   type DecidePitchInput,
   type SetPitchesInput,
 } from "../../../shared/topic-pitch";
-import type { OutboundFile } from "../../../shared/icloud-delivery";
+import type { OutboundFile } from "../../../domain/content/outbound";
 
 const media = new Set([
   ".mov",

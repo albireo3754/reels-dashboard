@@ -6,7 +6,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { buildStatusReport, renderStatusReportHtml, statusReportMarker, type StatusReport } from "../../src/features/status-report";
 import { emptyPlanning, type Planning } from "../../src/shared/planning";
-import type { Dashboard, Project } from "../../src/shared/contracts";
+import type { Dashboard, Project } from "../../src/domain/content/project";
 import type { Publication } from "../../src/shared/publications";
 import { run } from "../../src/app/cli/run";
 import type { CliIO } from "../../src/app/cli/tool-command";

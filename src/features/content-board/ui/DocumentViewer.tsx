@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BlogBody, type BlogBlock } from "../../../../packages/briefing/ui";
-import type { DashboardBridge } from "../../../shared/contracts";
+import type { DashboardBridge } from "../../../middleware/ipc/contract";
 import { errorMessage } from "../../../shared/lib/errors";
 import type {
   ContentDocumentText,

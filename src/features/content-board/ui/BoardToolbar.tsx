@@ -5,7 +5,7 @@ import {
   sortLabels,
   type BoardQuery,
 } from "../model/board-query";
-import { projectStageLabels as stageLabels } from "../../../shared/contracts";
+import { projectStageLabels as stageLabels } from "../../../domain/content/project";
 import { useState } from "react";
 import { Segmented } from "../../../shared/ui/primitives";
 import { errorMessage } from "../../../shared/lib/errors";

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Project } from "../../src/shared/contracts";
+import type { Project } from "../../src/domain/content/project";
 import type { ProjectProgress } from "../../src/shared/project-progress";
 import { agoLabel, selectNowMaking } from "../../src/features/content-board/model/now-making";
 

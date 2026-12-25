@@ -1,4 +1,4 @@
-import type { Project } from "./contracts";
+import type { Project } from "../domain/content/project";
 import { publicationChannels } from "./publications";
 import {
   isReviewStage,

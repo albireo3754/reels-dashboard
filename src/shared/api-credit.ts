@@ -1,4 +1,4 @@
-import type { CreditProvider } from "./lib/credit-provider";
+import type { CreditProvider } from "../domain/credit/provider";
 
 /**
  * Paid API credit shared by every feature of the app: one balance per provider (entered by the

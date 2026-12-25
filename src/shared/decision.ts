@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Decision } from "./contracts";
+import type { Decision } from "../domain/photos/native-protocol";
 
 const ids = z.array(z.string());
 

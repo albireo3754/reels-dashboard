@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Project } from "../../../shared/contracts";
+import type { Project } from "../../../domain/content/project";
 import { addDays, emptyPlanning, weekStart, weekStartsOnOf, weekdayLabels, weekPlan, type Planning, type PlanningBridge } from "../../../shared/planning";
 import { classifyLinear } from "../../../shared/autopilot";
 import { goalChannels, goalChannelLabels, weeklyTargetsOf, type GoalChannel } from "../../../shared/weekly-goals";

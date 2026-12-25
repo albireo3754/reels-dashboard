@@ -12,7 +12,7 @@ import { AutopilotStore } from "../../src/shared/lib/autopilot-store";
 import { PlanningStore } from "../../src/shared/lib/planning-store";
 import { LocalStore } from "../../src/shared/lib/storage";
 import { emptyPlanning, linearImportSchema, type Planning } from "../../src/shared/planning";
-import type { Project, Stage } from "../../src/shared/contracts";
+import type { Project, Stage } from "../../src/domain/content/project";
 import {
   autopilotCommand, execute, outerPrompt, resolveKey, runManual, spillLongInput, status, tick, workflowInput, type AutopilotContext, type AutopilotDeps, type ModelRun,
 } from "../../src/app/cli/autopilot";

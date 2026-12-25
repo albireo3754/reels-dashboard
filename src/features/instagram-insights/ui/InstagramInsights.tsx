@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { Project } from "../../../shared/contracts";
+import type { Project } from "../../../domain/content/project";
 import {
   emptyInstagramState,
   insightMedian,

@@ -3,7 +3,7 @@ import {
   projectStageLabels as stageLabels,
   type Project,
   type Stage,
-} from "../shared/contracts";
+} from "../domain/content/project";
 import { SourceBoardPanel } from "../../packages/briefing/ui";
 import { Icon } from "./ui";
 import {

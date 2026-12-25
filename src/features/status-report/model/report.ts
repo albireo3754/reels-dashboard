@@ -1,4 +1,4 @@
-import { projectStageLabels, projectKindLabels, type Dashboard, type Project, type Stage } from "../../../shared/contracts";
+import { projectStageLabels, projectKindLabels, type Dashboard, type Project, type Stage } from "../../../domain/content/project";
 import type { AutopilotView } from "../../../shared/autopilot";
 import { addDays, seoulDate, type Planning } from "../../../shared/planning";
 import {

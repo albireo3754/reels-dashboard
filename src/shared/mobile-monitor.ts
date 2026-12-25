@@ -1,4 +1,4 @@
-import type { Dashboard } from "./contracts";
+import type { Dashboard } from "../domain/content/project";
 import type { Planning } from "./planning";
 import { computeAutopilotView, outcomeLabel, type AutopilotConfig, type AutopilotState, type ProcessProbe } from "./autopilot";
 import { projectState } from "./project-state";

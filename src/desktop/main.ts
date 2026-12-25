@@ -86,7 +86,10 @@ import { installCli } from "./cli-install";
 import { APP_NAME, DEV_BUILD_ARGUMENT, appDisplayName } from "./build-identity";
 import { connectAgent } from "../app/automation";
 import { AgentSession } from "../entities/agent-session";
-import { ContentLibrary, BoardMedia, ICloudDownload, ICloudDelivery, ClipUpload } from "../features/content-library";
+import { ContentLibrary, BoardMedia } from "../features/content-library";
+import { ClipUpload } from "../features/content-library/api/clip-upload";
+import { ICloudDelivery } from "../features/content-library/api/icloud-delivery";
+import { ICloudDownload } from "../features/content-library/api/icloud-download";
 import { GifConverter } from "../features/gif-convert";
 import { SLOWMO_DEFAULT_SPEED } from "../shared/slowmo";
 import { SlowmoService } from "../features/slowmo";
@@ -116,7 +119,7 @@ import type {
   GroupDetail,
   Inspection,
   Status,
-} from "../shared/contracts";
+} from "../domain/photos/native-protocol";
 import { createDemoBridge } from "../shared/demo";
 if (process.env.REELS_USER_DATA)
   app.setPath("userData", path.resolve(process.env.REELS_USER_DATA));

@@ -1,12 +1,12 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
+import type { DashboardBridge } from "../../middleware/ipc/contract";
 import type {
-  DashboardBridge,
   Decision,
   GroupDetail,
   Groups,
   Inspection,
   PlanEnvelope,
-} from "../../shared/contracts";
+} from "../../domain/photos/native-protocol";
 import { decisionFileSchema } from "../../shared/decision";
 import type { EditorProject } from "../../shared/editor";
 import type {

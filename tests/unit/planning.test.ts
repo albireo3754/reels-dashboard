@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { emptyPlanning, weekPlan, weekStart, weekStartsOnOf, calendarImportSchema, type Planning } from "../../src/shared/planning";
 import { PlanningStore } from "../../src/shared/lib/planning-store";
-import type { Project } from "../../src/shared/contracts";
+import type { Project } from "../../src/domain/content/project";
 
 const event = (id: string, projectId: string, start: string) => ({ id, projectId, title: id, start, url: "https://calendar.google.com/calendar/event?eid=sample", channel: "naver-clip" as const, cancelled: false });
 const calendar = { url: "https://calendar.google.com/calendar/u/0/r/week", syncedAt: "2026-11-12T08:00:00Z", window: { from: "2026-11-09", to: "2026-11-23" }, events: [event("one", "p1", "2026-11-13T15:56:00+09:00"), event("two", "p2", "2026-11-20T15:56:00+09:00")] };

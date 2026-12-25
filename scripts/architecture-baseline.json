@@ -41,45 +41,9 @@
       "to": "scripts/mobile-briefing/preview-preset.mjs",
       "rule": "outward",
       "reason": "S10b: the body moves to src/engine/media"
-    },
-    {
-      "from": "src/engine/media/work-copy-media.ts",
-      "to": "src/backend/content/index.ts",
-      "rule": "layer",
-      "reason": "removed by the split in S2: copyVerifiedFile moves to src/shared/node"
-    },
-    {
-      "from": "src/backend/publishing/edits-final-share.ts",
-      "to": "src/desktop/windows/edits-share-session.ts",
-      "rule": "layer",
-      "reason": "removed by the split in S2: the file declares the port it needs"
-    },
-    {
-      "from": "src/frontend/screens/settings/SettingsScreen.tsx",
-      "to": "src/frontend/screens/projects/ClipUploadControls.tsx",
-      "rule": "peer",
-      "reason": "removed by the split in S2: CoverPreferencesPanel moves to screens/settings"
-    },
-    {
-      "from": "src/frontend/screens/settings/SettingsScreen.tsx",
-      "to": "src/frontend/screens/photos/shared.ts",
-      "rule": "peer",
-      "reason": "removed by the split in S2: readableTime moves to src/shared/lib"
-    },
-    {
-      "from": "src/domain/credit/api-credit.ts",
-      "to": "src/engine/llm/credit-provider.ts",
-      "rule": "layer",
-      "reason": "removed by the split in S2: CreditProvider moves to src/domain/credit"
-    },
-    {
-      "from": "scripts/prepare-opencut.ts",
-      "to": "src/middleware/agent/agent-socket.ts",
-      "rule": "inward",
-      "reason": "removed by the split in S2: agentRoot moves to src/shared/node"
     }
   ],
   "maxLines": {
-    "src/desktop/main.ts": 1861
+    "src/desktop/main.ts": 1864
   }
 }

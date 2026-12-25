@@ -14,7 +14,8 @@ import {
 import { createHash } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
-import { ClipUpload, ContentLibrary } from "../../src/features/content-library";
+import { ContentLibrary } from "../../src/features/content-library";
+import { ClipUpload } from "../../src/features/content-library/api/clip-upload";
 import { LocalStore } from "../../src/shared/lib/storage";
 import { CoverPreferencesStore } from "../../src/shared/lib/cover-preferences";
 import { toSnapshot } from "../../src/shared/data";

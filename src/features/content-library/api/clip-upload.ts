@@ -8,15 +8,15 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
-import type { Project } from "../../../shared/contracts";
+import type { Project } from "../../../domain/content/project";
 import {
   clipUploadInput,
   type ClipUploadBridge,
   type ClipUploadResult,
 } from "../../../shared/clip-upload";
 import { sha256File } from "../../../shared/lib/hash";
-import type { ContentLibrary } from "./library";
-import { copyVerifiedFile } from "./prepare-local-media";
+import type { ContentLibrary } from "../index";
+import { copyVerifiedFile } from "../../../shared/node/copy-verified-file";
 
 const extensions = {
   video: [".mp4", ".mov", ".m4v"],

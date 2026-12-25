@@ -25,12 +25,8 @@ import {
   defaultEditSettings,
   type EditorProject,
 } from "../../src/shared/editor";
-import {
-  AgentCallError,
-  agentRoot,
-  callAgent,
-  startAgentSocket,
-} from "../../src/shared/lib/agent-socket";
+import { AgentCallError, callAgent, startAgentSocket } from "../../src/shared/lib/agent-socket";
+import { agentRoot } from "../../src/shared/node/agent-root";
 
 const project: EditorProject = {
   schemaVersion: 1,

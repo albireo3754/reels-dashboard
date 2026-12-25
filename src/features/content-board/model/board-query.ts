@@ -2,7 +2,7 @@ import {
   projectStages,
   type Project,
   type Stage,
-} from "../../../shared/contracts";
+} from "../../../domain/content/project";
 import {
   isPublishedOn,
   publicationChannelLabels,

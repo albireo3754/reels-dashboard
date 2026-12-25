@@ -5,7 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { Dashboard, Project } from "../../src/shared/contracts";
+import type { Dashboard, Project } from "../../src/domain/content/project";
 import { LocalStore } from "../../src/shared/lib/storage";
 import { closeProfileStores, profileStore, storeFileOf, UnifiedStore } from "../../src/shared/lib/store/unified-store";
 import { sqlite } from "../../src/shared/lib/store/sqlite";

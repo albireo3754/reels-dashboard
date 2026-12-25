@@ -3,7 +3,7 @@ import {
   validateProductionLinks,
 } from "./production-project";
 import { localResourcesSchema, projectPrioritySchema } from "./local-resources";
-import { outboundSchema } from "./icloud-delivery";
+import { outboundSchema } from "../domain/content/outbound";
 import { publicationsSchema } from "./publications";
 import { sourceBoardSchema } from "./source-board";
 import { topicPitchesSchema } from "./topic-pitch";
@@ -14,7 +14,7 @@ import {
   type Dashboard,
   type Project,
   type Snapshot,
-} from "./contracts";
+} from "../domain/content/project";
 const stages = new Set<string>(projectStages);
 const record = (value: unknown): value is Record<string, unknown> =>
   Boolean(value) && typeof value === "object" && !Array.isArray(value);

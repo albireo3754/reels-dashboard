@@ -9,18 +9,17 @@ import { emptyPlanning, planningSchema, planningUpdateSchema } from "./planning"
 import { targetFields } from "./weekly-goals";
 import { autopilotStateSchema, computeAutopilotView, defaultAutopilotConfig, emptyAutopilotState } from "./autopilot";
 import { emptyInstagramState, instagramSnapshotSchema, instagramTopicsInput, type InstagramInsightsState } from "./instagram-insights";
+import type { DashboardBridge } from "../middleware/ipc/contract";
 import type {
   Arguments,
   Asset,
   CommandMethod,
-  Dashboard,
-  DashboardBridge,
   Decision,
   Group,
   PlanEnvelope,
-  Snapshot,
-} from "./contracts";
-import { emptyDashboard } from "./contracts";
+} from "../domain/photos/native-protocol";
+import type { Dashboard, Snapshot } from "../domain/content/project";
+import { emptyDashboard } from "../domain/content/project";
 import { validateDashboard, toSnapshot } from "./data";
 import { evaluatePublishReadiness } from "./publish-readiness";
 

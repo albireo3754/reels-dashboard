@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import type { DashboardBridge } from "../../shared/contracts";
+import type { DashboardBridge } from "../../middleware/ipc/contract";
 import { photosSyncSummary, type PhotosSyncReport, type PhotosSyncView } from "../../shared/photos-sync";
-import { readableTime } from "./shared";
+import { readableTime } from "../../shared/lib/readable-time";
 
 const reasons: Record<string, string> = {
   "catalog-unreadable": "제외 목록을 읽지 못해 복사하지 않았어요. 저장된 촬영 날짜의 안내를 확인해주세요.",

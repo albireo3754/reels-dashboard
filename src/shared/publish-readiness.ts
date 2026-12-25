@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { ICloudUploadStatus, OutboundFile } from "./icloud-delivery";
+import type { ICloudUploadStatus } from "./icloud-delivery";
+import type { OutboundFile } from "../domain/content/outbound";
 import { publicationOn, type Publication } from "./publications";
 
 /**

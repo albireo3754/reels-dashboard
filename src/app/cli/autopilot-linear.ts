@@ -1,5 +1,5 @@
 import type { AutopilotConfig } from "../../shared/autopilot";
-import type { Project } from "../../shared/contracts";
+import type { Project } from "../../domain/content/project";
 import { errorMessage } from "../../shared/lib/errors";
 import {
   addLinearKey, keychainAccount, keychainService, linearFailureHint, refreshLinear, removeLinearKey,

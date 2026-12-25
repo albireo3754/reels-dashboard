@@ -3,7 +3,7 @@ import {
   planTick, reclaim, renderToday,
   type AutopilotConfig, type AutopilotState, type TickResult,
 } from "../../shared/autopilot";
-import type { Project } from "../../shared/contracts";
+import type { Project } from "../../domain/content/project";
 import { errorMessage } from "../../shared/lib/errors";
 import type { Planning } from "../../shared/planning";
 import { seoulDate } from "../../shared/planning";

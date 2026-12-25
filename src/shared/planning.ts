@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Project } from "./contracts";
+import type { Project } from "../domain/content/project";
 import { isShorts, publicationChannels, type Publication, type PublicationChannel } from "./publications";
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {

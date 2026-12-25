@@ -18,7 +18,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { ICloudDownload } from "../../src/features/content-library";
+import { ICloudDownload } from "../../src/features/content-library/api/icloud-download";
 import {
   type DriveProvider,
   type DriveStatus,

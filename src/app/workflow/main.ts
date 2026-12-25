@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { errorMessage } from "../../shared/lib/errors";
 import { startWorkflowServer } from "./server";
 import { workflowRequest } from "./client";
-import { agentRoot } from "../../shared/lib/agent-socket";
+import { agentRoot } from "../../shared/node/agent-root";
 
 const [command, arg] = process.argv.slice(2);
 try {

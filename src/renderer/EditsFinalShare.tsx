@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Project } from "../shared/contracts";
+import type { Project } from "../domain/content/project";
 import {
   editsShareLabel, countEditsCaption, isEditsCaption, maxEditsCaptionLength,
   type EditsConnectionStatus,

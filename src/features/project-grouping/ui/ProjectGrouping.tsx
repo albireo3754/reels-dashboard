@@ -1,10 +1,7 @@
 import { koreanDateTime } from "../../../shared/lib/format";
 import { useEffect, useState } from "react";
-import type {
-  Dashboard,
-  DashboardBridge,
-  Project,
-} from "../../../shared/contracts";
+import type { DashboardBridge } from "../../../middleware/ipc/contract";
+import type { Dashboard, Project } from "../../../domain/content/project";
 import { useBusy } from "../../../shared/ui/useBusy";
 import "./project-grouping.css";
 

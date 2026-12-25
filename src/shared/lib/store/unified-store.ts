@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } 
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { privateSqliteFile, sqlite } from "./sqlite";
-import type { Dashboard } from "../../contracts";
+import type { Dashboard } from "../../../domain/content/project";
 import { knownProjectKeys, validateDashboard } from "../../data";
 import type { Publication } from "../../publications";
 import {

@@ -1,7 +1,8 @@
 import { MosaicReview } from "./MosaicReview";
 import { useEffect, useState, useRef } from "react";
 import { createPortal } from "react-dom";
-import type { DashboardBridge, Project } from "../../../shared/contracts";
+import type { DashboardBridge } from "../../../middleware/ipc/contract";
+import type { Project } from "../../../domain/content/project";
 import {
   analysisContext,
   type AnalysisContext,

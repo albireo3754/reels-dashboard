@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { Project } from "../../src/shared/contracts";
+import type { Project } from "../../src/domain/content/project";
 import { validateDashboard } from "../../src/shared/data";
 import { LocalStore } from "../../src/shared/lib/storage";
 import { ContentLibrary } from "../../src/features/content-library";

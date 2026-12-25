@@ -1,7 +1,7 @@
 import { publicationChannels } from "./publications";
 import { localDate } from "./lib/format";
 import { z } from "zod";
-import type { Dashboard, LocalResource, Project } from "./contracts";
+import type { Dashboard, LocalResource, Project } from "../domain/content/project";
 
 export const editRefSchema = z.strictObject({
   kind: z.enum(["video", "card-news"]),

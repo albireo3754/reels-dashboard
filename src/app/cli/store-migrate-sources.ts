@@ -4,8 +4,8 @@ import { copyFile, mkdir, mkdtemp, open, readFile, readlink, realpath, writeFile
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import type { Dashboard, Project } from "../../shared/contracts";
-import { emptyDashboard } from "../../shared/contracts";
+import type { Dashboard, Project } from "../../domain/content/project";
+import { emptyDashboard } from "../../domain/content/project";
 import { validateDashboard } from "../../shared/data";
 import { processAlive } from "../../shared/lib/autopilot-store";
 import { errorMessage } from "../../shared/lib/errors";

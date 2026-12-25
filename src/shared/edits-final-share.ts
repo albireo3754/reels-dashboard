@@ -1,4 +1,4 @@
-import type { Project } from "./contracts";
+import type { Project } from "../domain/content/project";
 
 export const maxEditsCaptionLength = 2200;
 const captionCharacters = new Intl.Segmenter("ko", { granularity: "grapheme" });

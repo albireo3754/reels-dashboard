@@ -9,8 +9,8 @@ import {
   type ICloudBridge,
   type ICloudDeliveryJob,
   type ICloudUploadStatus,
-  type OutboundFile,
 } from "../../../shared/icloud-delivery";
+import { type OutboundFile } from "../../../domain/content/outbound";
 import {
   evaluatePublishReadiness,
   publishReadinessInput,
@@ -19,7 +19,7 @@ import {
 import { errorMessage } from "../../../shared/lib/errors";
 import { isMissing } from "../../../shared/lib/fs";
 import { sha256File, sha256Hex } from "../../../shared/lib/hash";
-import type { ContentLibrary } from "./library";
+import type { ContentLibrary } from "../index";
 import { publishOutbound } from "./publish-outbound";
 
 /** One persistent outbound folder per project; history stays in app-local storage. */

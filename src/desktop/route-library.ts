@@ -1,6 +1,6 @@
 import { open, lstat, realpath } from "node:fs/promises";
 import path from "node:path";
-import type { Project } from "../shared/contracts";
+import type { Project } from "../domain/content/project";
 import { parseRouteMap, ROUTE_MAP_FILENAME, type LocalRouteMap } from "../shared/route-map";
 
 export interface RouteLibraryAccess {

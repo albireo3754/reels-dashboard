@@ -12,11 +12,8 @@ import type {
   EditSettings,
   RenderJob,
 } from "../../../shared/editor";
-import type {
-  CommandMethod,
-  Arguments,
-  Dashboard,
-} from "../../../shared/contracts";
+import type { CommandMethod, Arguments } from "../../../domain/photos/native-protocol";
+import type { Dashboard } from "../../../domain/content/project";
 import { AgentSession, patchProject } from "../../../entities/agent-session";
 import { toolDefinitions, type ToolName } from "../model/tools";
 import { projectState } from "../../../shared/project-state";

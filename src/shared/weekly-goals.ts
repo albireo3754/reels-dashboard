@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { Project, Stage } from "./contracts";
+import type { Project, Stage } from "../domain/content/project";
 import { addDays, weekStart, weekStartsOnOf, seoulDate, weekPlan, weeklyTargetsSchema, type Planning, type PlannedPost, type PlanningUpdate } from "./planning";
 import { projectState } from "./project-state";
 import { isShorts, type Publication, type PublicationChannel } from "./publications";

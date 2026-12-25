@@ -1,4 +1,4 @@
-import type { Dashboard } from "../../src/shared/contracts";
+import type { Dashboard } from "../../src/domain/content/project";
 import { mobileMonitor } from "../../src/shared/mobile-monitor";
 import { PlanningStore } from "../../src/shared/lib/planning-store";
 import { AutopilotStore, processAlive, processStartTime } from "../../src/shared/lib/autopilot-store";

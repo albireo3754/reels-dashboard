@@ -2,7 +2,7 @@ import { useId, useRef, useState } from "react";
 import { Button, Dialog, Notice } from "../shared/ui/primitives";
 import { projectWorkPrompt, type WorkbenchBridge } from "../shared/workbench";
 import { errorMessage } from "../shared/lib/errors";
-import { projectStageLabels, type Project } from "../shared/contracts";
+import { projectStageLabels, type Project } from "../domain/content/project";
 import { projectNextActionGuide } from "../shared/project-next-action";
 
 export function ProjectTerminalDialog({

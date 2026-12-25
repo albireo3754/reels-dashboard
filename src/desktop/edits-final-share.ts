@@ -3,12 +3,11 @@ import { mkdir, open, rename, unlink, readFile, stat, writeFile } from "node:fs/
 import path from "node:path";
 import { performance } from "node:perf_hooks";
 import { z } from "zod";
-import type { Project } from "../shared/contracts";
+import type { Project } from "../domain/content/project";
 import { canShareInstagramFromEdits, isEditsCaption, type EditsShareBlock, type EditsShareResult } from "../shared/edits-final-share";
 import type { EditsNativePort } from "../shared/edits";
 import { sha256Hex } from "../shared/lib/hash";
 import { readJsonFile } from "../shared/lib/fs";
-import type { EditsShareSession } from "./edits-share-session";
 
 // @ts-expect-error The publishing-copy SDK is a JavaScript module.
 import { parsePublishingCopy } from "../../packages/icloud-object-sdk/publishing-copy.mjs";
@@ -56,6 +55,14 @@ function refusal(error: unknown): EditsShareBlock | undefined {
   return code && Object.hasOwn(noDispatch, code) ? noDispatch[code as keyof typeof noDispatch] : undefined;
 }
 
+/** What the share flow needs from the desktop's lock and power watcher. */
+export interface ShareSessionPort {
+  readonly revision: number;
+  readonly blocked: boolean;
+  watch(): { file: string; close(): void };
+  invalidate(): void;
+}
+
 /** The Dashboard main is single-instance for its profile. The on-disk reservations also survive its exit. */
 export class EditsFinalShare {
   private inFlight = false;
@@ -65,7 +72,7 @@ export class EditsFinalShare {
 
   constructor(root: string, private readonly native: EditsNativePort,
     private readonly project: (id: string) => Promise<Project | undefined>,
-    private readonly session: Pick<EditsShareSession, "watch" | "revision" | "blocked" | "invalidate">) {
+    private readonly session: ShareSessionPort) {
     this.dir = path.join(root, "edits-final-share");
   }
 

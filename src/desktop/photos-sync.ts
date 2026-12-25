@@ -11,7 +11,7 @@ import {
   type PhotosImportLedger,
 } from "../features/reel-editing";
 import { dayIn, type Schedule } from "../features/scheduler";
-import type { Dashboard } from "../shared/contracts";
+import type { Dashboard } from "../domain/content/project";
 import { isMissing, readJsonFile, writeJsonAtomic } from "../shared/lib/fs";
 import { editOwner } from "../shared/production-project";
 import {

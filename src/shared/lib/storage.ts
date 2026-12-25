@@ -3,7 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { errorMessage } from "./errors";
 import { readJsonFile, writeJsonAtomic } from "./fs";
-import { emptyDashboard, type Dashboard } from "../contracts";
+import { emptyDashboard, type Dashboard } from "../../domain/content/project";
 import { validateDashboard } from "../data";
 import {
   acquireDashboardWriteLock,

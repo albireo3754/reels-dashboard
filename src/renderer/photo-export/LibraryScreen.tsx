@@ -3,11 +3,13 @@ import { localDate } from "../../shared/lib/format";
 import { PhotoFinder } from "./PhotoFinder";
 import { PhotosSyncReports } from "./PhotosSyncReports";
 import type { ReactNode } from "react";
-import type { Asset, DashboardBridge, Status } from "../../shared/contracts";
+import type { DashboardBridge } from "../../middleware/ipc/contract";
+import type { Asset, Status } from "../../domain/photos/native-protocol";
 import { Section, SectionHeader } from "../../shared/ui/primitives";
 import { PreviewImage } from "../../shared/ui/PreviewImage";
 import { Empty, Icon } from "../ui";
-import { readableTime, type Choice } from "./shared";
+import { type Choice } from "./shared";
+import { readableTime } from "../../shared/lib/readable-time";
 import type { PhotoExportActions, PhotoExportState } from "./usePhotoExport";
 
 /** 촬영 보관함 화면(데스크톱). 상태와 핸들러는 App의 usePhotoExport에서 받는다. */

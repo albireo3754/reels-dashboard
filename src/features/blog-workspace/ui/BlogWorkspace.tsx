@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import type {BlogBlock,BlogBridge,BlogDraft,BlogSpan,BlogStyle,CanonicalEditorTab} from '../../../shared/blog';
-import type {Project} from '../../../shared/contracts';
+import type {Project} from '../../../domain/content/project';
 import type {ContentMediaBridge,ContentMediaItem} from '../../../shared/content-media';
 import './blog.css';
 import {BlogReferences} from './BlogReferences';
