@@ -1,6 +1,6 @@
 import { startBlogBookingLoop } from "../backend/blog/blog-booking-loop";
 import { AnalysisSelection } from "../backend/analysis/analysis-selection";
-import { constants as fsConstants } from "node:fs";
+import { transcribeAudio } from "../backend/transcription/audio-transcript";
 import { InputFormWindows } from "./windows/input-form-window";
 import { CANONICAL_EDITOR_HELP_URL, DesktopCanonicalEditor } from "./windows/canonical-editor";
 import { liveWindow, ShutdownSequence } from "./lifecycle/shutdown";
@@ -8,7 +8,6 @@ import { WorkflowNotifications } from "./lifecycle/workflow-notifications";
 import { BlogExtractor } from "./windows/blog-extractor";
 import { app, BrowserWindow, dialog, shell, protocol, nativeImage, powerMonitor, Notification } from "electron";
 import path from "node:path";
-import { lstat, open as openFile } from "node:fs/promises";
 import os from "node:os";
 import { DEFAULT_KEYMAP, matchAction, type KeyAction } from "../shared/lib/keymap";
 import { DEVELOPMENT_MODE_ARGUMENT } from "../domain/workbench/development-mode";
@@ -145,7 +144,7 @@ async function awaitReady() {
     requestWorkflow, workbench, contentLibrary, blogResults, blogComments, scheduler, analysis, coverPreferences,
     planning, instagramInsights, youtubeMetrics, youtube, refreshInstagramInsights, convertGif, slowmo,
     createClipBundle, downloads, icloudDelivery, photosCatalog, editorService, photosSync, boardMedia, cardNews,
-    meeting,
+    meeting, episodeTranscription,
   } = services;
   let closeAgent: (() => Promise<void>) | undefined;
   const workflowToasts = new Set<Notification>();
@@ -319,7 +318,7 @@ async function awaitReady() {
   const photos = registerPhotos(handle, ipc);
   registerEditing(handle, ipc);
   const instagramPublisher = registerPublishing(handle, ipc);
-  const runEpisodeTranscriptionForAgent = registerTranscription(handle, ipc);
+  registerTranscription(handle, ipc);
   registerAnalysis(handle, ipc);
   registerWorkbench(handle, ipc);
   registerWorkflow(handle, ipc);
@@ -510,36 +509,11 @@ async function awaitReady() {
       },
       transcription: {
         credits: () => creditGuard.credits(),
-        transcribeAudio: (input) => shutdown.track(async () => {
-          if (input.outputPath) {
-            const exists = await lstat(input.outputPath).then(() => true, () => false);
-            if (exists) throw new Error("outputPath에 이미 파일이 있어요. 기존 파일은 덮어쓰지 않아요.");
-          }
-          const result = await meeting.transcribe(
-            input.filePath,
-            input.context ?? "",
-            input.feature ?? "meeting-notes",
-          );
-          // An empty transcript is returned as-is: no file is created for footage without speech.
-          if (!input.outputPath || result.empty) return result;
-          const handle = await openFile(
-            input.outputPath,
-            fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_NOFOLLOW,
-            0o600,
-          );
-          try {
-            await handle.writeFile(result.text + "\n", "utf8");
-            await handle.sync();
-          } finally {
-            await handle.close();
-          }
-          return { ...result, outputPath: input.outputPath };
-        }),
+        transcribeAudio: (input) => shutdown.track(() => transcribeAudio(meeting, input)),
         transcribeEpisode: async (input) => {
-          if (!runEpisodeTranscriptionForAgent) {
+          if (!episodeTranscription)
             throw new Error("유튜브 회차 전사는 macOS 데스크톱 앱에서만 지원해요.");
-          }
-          return runEpisodeTranscriptionForAgent(input);
+          return shutdown.track(() => episodeTranscription.fromTool(input));
         },
       },
       preview: async (project, time, kind) => {

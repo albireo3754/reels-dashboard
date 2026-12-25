@@ -28,6 +28,7 @@ import os from "node:os";
 import { ApiCreditGuard } from "../backend/credit/api-credit";
 import { createSuggestApi } from "../backend/blog/suggest-api";
 import { MeetingNotes } from "../backend/transcription/meeting-notes";
+import { EpisodeCardTranscription, episodeWording } from "../backend/transcription/episode-card-transcription";
 import { Workbench } from "../backend/workbench/workbench";
 import { TerminalSettingStore } from "../backend/workbench/terminal-setting";
 import { developmentModeEnabled } from "../domain/workbench/development-mode";
@@ -411,6 +412,27 @@ export async function createServices(root: string, host: ServiceHost) {
     changed: (value) => emit(events.dashboardChanged, value),
   });
   const meeting = new MeetingNotes(creditGuard);
+  // The local Whisper runtime exists on macOS only.
+  const episodeTranscription = process.platform === "darwin"
+    ? new EpisodeCardTranscription({
+        store,
+        content: contentLibrary,
+        session: agentSession,
+        transcribe: episodeWording(meeting),
+        chooseSource: () => host.chooseFile({
+          title: "회차에 연결하고 전사할 촬영 원본",
+          properties: ["openFile"],
+          filters: [{ name: "촬영 영상", extensions: ["mov", "mp4", "m4v"] }],
+        }),
+        chooseWorkDirectory: (defaultPath) => host.chooseFile({
+          title: "이 회차의 전사 결과를 저장할 작업 폴더",
+          defaultPath,
+          properties: ["openDirectory", "createDirectory"],
+        }),
+        changed: (dashboard) => emit(events.dashboardChanged, dashboard),
+        track: (operation) => activity.run(operation),
+      })
+    : undefined;
   const autopilot = new AutopilotStore(root);
   return {
     activity, logs, store, terminalSettings, developmentMode, native, editsNative, edits, demo, agentSession,
@@ -418,7 +440,7 @@ export async function createServices(root: string, host: ServiceHost) {
     blogResults, blogComments, scheduler, analysis, coverPreferences, planning, instagramInsights,
     youtubeMetrics, youtube, refreshInstagramInsights, convertGif, slowmo, createClipBundle, downloads,
     icloudDelivery, photosCatalog, photosCall, photosPermission, editorService, photosSync, boardMedia, editor,
-    cardNews, meeting, autopilot,
+    cardNews, meeting, episodeTranscription, autopilot,
   };
 }
 
