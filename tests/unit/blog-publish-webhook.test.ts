@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
-import { blogPublishWebhook } from "../../src/desktop/blog-publish-webhook";
+import { blogPublishWebhook } from "../../src/backend/blog/blog-publish-webhook";
 import { LocalStore } from "../../src/backend/storage/local-store";
 
 const post = {

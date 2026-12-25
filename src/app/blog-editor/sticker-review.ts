@@ -3,10 +3,10 @@ import {mkdir,readFile,writeFile,realpath} from "node:fs/promises";
 import path from "node:path";
 import {z} from "zod";
 import {parse,serialize} from "../../domain/blog/blog-markup";
-import {fingerprint} from "../../shared/blog-markup-source";
+import {fingerprint} from "../../backend/blog/blog-markup-source";
 import {replaceStickers,stickerPlan,stickerAnchors,STICKER_PRESETS} from "../../domain/blog/blog-stickers";
-import {MarkupStore} from "./markup-store";
-import type {EditorConfig} from "./store";
+import {MarkupStore} from "../../backend/blog/markup-store";
+import type {EditorConfig} from "../../backend/blog/store";
 
 const sha=(bytes:Buffer)=>createHash("sha256").update(bytes).digest("hex");
 const json=async(file:string)=>JSON.parse(await readFile(file,"utf8"));

@@ -7,9 +7,9 @@ import { promisify } from "node:util";
 import { execFile } from "node:child_process";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { startMcpHttpServer } from "../../src/app/mcp/http";
-import { WorkflowRuntime } from "../../src/app/workflow/runtime";
+import { WorkflowRuntime } from "../../src/backend/workflow/runtime";
 import { startWorkflowServer } from "../../src/app/workflow/server";
-import { workflowRequest } from "../../src/app/workflow/client";
+import { workflowRequest } from "../../src/backend/workflow/client";
 import type { WorkflowRun } from "../../src/domain/workflow/workflow";
 
 async function fixture() {

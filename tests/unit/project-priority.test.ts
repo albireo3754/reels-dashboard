@@ -6,7 +6,7 @@ import path from "node:path";
 import type { Project } from "../../src/domain/content/project";
 import { validateDashboard } from "../../src/domain/content/data";
 import { LocalStore } from "../../src/backend/storage/local-store";
-import { ContentLibrary } from "../../src/features/content-library";
+import { ContentLibrary } from "../../src/backend/content";
 import type { ContentInput } from "../../src/domain/content/local-resources";
 import { selectBoardProjects, defaultBoardQuery } from "../../src/features/content-board/model/board-query";
 import { buildQueue, pickToday } from "../../src/domain/autopilot/autopilot";

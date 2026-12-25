@@ -6,7 +6,7 @@ import os from "node:os";
 import {markupFixture} from "../fixtures/markup-editor";
 import {startCanonicalEditor} from "../../src/app/blog-editor/server";
 import {parse} from "../../src/domain/blog/blog-markup";
-import {bundleHashes} from "../../src/shared/blog-markup-source";
+import {bundleHashes} from "../../src/backend/blog/blog-markup-source";
 
 // Synthetic manuscript only. Real manuscripts are never opened by this spec.
 // Cursor-style in-text diffs: deleted characters are the `rv-del` CSS highlight, inserted

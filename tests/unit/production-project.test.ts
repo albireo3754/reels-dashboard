@@ -9,7 +9,7 @@ import type { Dashboard, Project } from "../../src/domain/content/project";
 import { validateDashboard, toSnapshot } from "../../src/domain/content/data";
 import { emptyProduction, editOwner, recordExports, upsertExportedProject } from "../../src/domain/content/production-project";
 import { LocalStore } from "../../src/backend/storage/local-store";
-import { ContentLibrary } from "../../src/features/content-library";
+import { ContentLibrary } from "../../src/backend/content";
 const project = (id: string, extra: Partial<Project> = {}): Project => ({
   id, title: id, date: "2026-10-31", stage: "review", nextAction: "", publicURL: "", shared: false, ...extra,
 });

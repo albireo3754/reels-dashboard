@@ -4,7 +4,7 @@ import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { emptyPlanning, weekPlan, weekStart, weekStartsOnOf, calendarImportSchema, type Planning } from "../../src/domain/planning/planning";
-import { PlanningStore } from "../../src/shared/lib/planning-store";
+import { PlanningStore } from "../../src/backend/planning/planning-store";
 import type { Project } from "../../src/domain/content/project";
 
 const event = (id: string, projectId: string, start: string) => ({ id, projectId, title: id, start, url: "https://calendar.google.com/calendar/event?eid=sample", channel: "naver-clip" as const, cancelled: false });

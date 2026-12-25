@@ -4,9 +4,9 @@ import {mkdtemp,mkdir,readFile,writeFile,rm} from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import {markupFixture} from "../fixtures/markup-editor";
-import {MarkupStore} from "../../src/app/blog-editor/markup-store";
+import {MarkupStore} from "../../src/backend/blog/markup-store";
 import {parse} from "../../src/domain/blog/blog-markup";
-import {paragraphNodes} from "../../src/shared/blog-markup-source";
+import {paragraphNodes} from "../../src/backend/blog/blog-markup-source";
 import {startCanonicalEditor} from "../../src/app/blog-editor/server";
 
 test("markup editor saves AST, preserves mark roles, merges outside edits and settles a conflict for the writer",async()=>{

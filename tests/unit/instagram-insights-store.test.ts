@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile, stat, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { InstagramInsightsStore } from "../../src/shared/lib/instagram-insights-store";
+import { InstagramInsightsStore } from "../../src/backend/insights/instagram-insights-store";
 import {
   insightRates,
   insightMedian,

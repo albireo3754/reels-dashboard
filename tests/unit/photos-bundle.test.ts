@@ -10,7 +10,7 @@ import {
   type BundleAsset,
   type PhotosBundleDeps,
   type PhotosImportLedger,
-} from "../../src/features/reel-editing/model/photos-bundle";
+} from "../../src/backend/editing/reels/model/photos-bundle";
 
 const card = (id: string, extra: Partial<Project> = {}): Project => ({
   id,

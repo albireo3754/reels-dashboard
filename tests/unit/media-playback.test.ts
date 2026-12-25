@@ -20,8 +20,8 @@ import {
   isDatalessFile,
   videoContentType,
 } from "../../src/engine/media/media-playback";
-import { ContentLibrary, BoardMedia } from "../../src/features/content-library";
-import { EditorService } from "../../src/features/reel-editing";
+import { ContentLibrary, BoardMedia } from "../../src/backend/content";
+import { EditorService } from "../../src/backend/editing/reels";
 
 // A stand-in for the bundled `reels-editor`: probe reports fixed metadata and proxy
 // writes a marker file, counting calls so tests can prove when a copy is made.

@@ -352,7 +352,7 @@ test("the day view can leave the asset list out and keeps counts for the list sc
 test("the store keeps the file private, survives a restart and sets an unreadable file aside", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "photos-catalog-"));
   const { PhotosCatalogStore } = await import(
-    "../../src/desktop/photos-catalog"
+    "../../src/backend/photos/photos-catalog"
   );
   const at1 = new Date("2026-11-01T10:00:00Z");
   const store = new PhotosCatalogStore(root, () => at1);
@@ -414,7 +414,7 @@ test("the store keeps the file private, survives a restart and sets an unreadabl
 test("MCP reads and writes the same saved catalog the desktop library uses", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "photos-catalog-mcp-"));
   const { PhotosCatalogStore } = await import(
-    "../../src/desktop/photos-catalog"
+    "../../src/backend/photos/photos-catalog"
   );
   const now = new Date("2026-11-01T10:00:00Z");
   const store = new PhotosCatalogStore(root, () => now);

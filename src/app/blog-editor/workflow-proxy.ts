@@ -1,6 +1,6 @@
 import { readJsonBody } from "../lib/http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { workflowRequest } from "../workflow/client";
+import { workflowRequest } from "../../backend/workflow/client";
 import {
   isReadOnlyWorkflowAction,
   workflowAction,

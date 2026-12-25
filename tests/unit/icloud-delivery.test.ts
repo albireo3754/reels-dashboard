@@ -13,8 +13,8 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { ContentLibrary } from "../../src/features/content-library";
-import { ICloudDelivery } from "../../src/features/content-library/api/icloud-delivery";
+import { ContentLibrary } from "../../src/backend/content";
+import { ICloudDelivery } from "../../src/backend/publishing/icloud-delivery";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import { toSnapshot } from "../../src/domain/content/data";
 import {

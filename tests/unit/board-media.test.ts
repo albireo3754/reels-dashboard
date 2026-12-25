@@ -12,7 +12,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { LocalStore } from "../../src/backend/storage/local-store";
-import { ContentLibrary, BoardMedia } from "../../src/features/content-library";
+import { ContentLibrary, BoardMedia } from "../../src/backend/content";
 
 test("board media is paginated, scoped to current links, and rejects symlink escapes and removed grants", async () => {
   const root = await realpath(

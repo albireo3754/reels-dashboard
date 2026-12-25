@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { loadCredentials, saveCredentials } from "muse-client/credentials";
 import type { Reply } from "muse-client";
-import { MuseChat } from "../../src/desktop/muse-chat";
+import { MuseChat } from "../../src/backend/workbench/muse-chat";
 
 async function directory(t: TestContext, paired = true) {
   const path = await mkdtemp(join(tmpdir(), "muse-test-"));

@@ -18,7 +18,7 @@ import {
   createAgentDispatch,
   type AgentPorts,
 } from "../../src/features/agent-tools";
-import { EditorService } from "../../src/features/reel-editing";
+import { EditorService } from "../../src/backend/editing/reels";
 import { validateRequest } from "../../src/engine/native/photosindex";
 import { AgentSession, patchProject } from "../../src/domain/editing/agent-session";
 import {

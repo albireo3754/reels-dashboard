@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import {randomUUID} from "node:crypto";
 import {markupFixture} from "../fixtures/markup-editor";
-import {AnnotationStore} from "../../src/app/blog-editor/annotations";
-import {MarkupStore} from "../../src/app/blog-editor/markup-store";
+import {AnnotationStore} from "../../src/backend/blog/annotations";
+import {MarkupStore} from "../../src/backend/blog/markup-store";
 
 test("private quote annotations persist, check independently and detect changed wording",async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),"annotations-"));

@@ -1,6 +1,6 @@
 import {ZodError} from "zod";
-import {workflowRequest} from "../workflow/client";
-import type {MarkupStore} from "./markup-store";
+import {workflowRequest} from "../../backend/workflow/client";
+import type {MarkupStore} from "../../backend/blog/markup-store";
 import {cleanChatResult,type BlogChatInput,type BlogChatResponse} from "../../domain/blog/blog-chat";
 
 /** Calls the workflow backend's synchronous `chat-blog` action. Replaceable in tests. */

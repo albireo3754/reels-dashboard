@@ -9,7 +9,7 @@ import {
   nextRunAt,
   occurrenceKey,
   type Cursor,
-} from "../../src/features/scheduler";
+} from "../../src/backend/scheduler/rules";
 import { cronTriggerSchema, scheduleSchema } from "../../src/domain/scheduler/schema";
 
 const trigger = { type: "cron" as const, expr: "10 18 * * *", timezone: "Asia/Seoul" };

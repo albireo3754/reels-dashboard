@@ -2,7 +2,7 @@ import { instagramCollectionSource } from "../../domain/insights/instagram-insig
 import {
   InstagramInsightsStore,
   instagramFailure,
-} from "../../shared/lib/instagram-insights-store";
+} from "../../backend/insights/instagram-insights-store";
 import { CliError, type ErrorDetails } from "./outcome";
 import { profileRoot } from "./status";
 import { parseOptions, wantsHelp, type CliIO } from "./tool-command";

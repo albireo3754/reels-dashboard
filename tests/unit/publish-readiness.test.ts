@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, realpath, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ContentLibrary } from "../../src/features/content-library";
-import { ICloudDelivery } from "../../src/features/content-library/api/icloud-delivery";
+import { ContentLibrary } from "../../src/backend/content";
+import { ICloudDelivery } from "../../src/backend/publishing/icloud-delivery";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import {
   createAgentDispatch,

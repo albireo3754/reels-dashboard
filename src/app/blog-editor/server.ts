@@ -1,10 +1,10 @@
-import {collectFeedback} from "./content-feedback";
+import {collectFeedback} from "../../backend/blog/content-feedback";
 import { readJsonBody } from "../lib/http";
 import { errorMessage } from "../../shared/lib/errors";
 import type {VisualEvidence} from "../../domain/blog/markup-review";
-import {MarkupReviewWorker} from "./review-worker";
-import { AnnotationStore } from "./annotations";
-import { MarkupStore } from "./markup-store";
+import {MarkupReviewWorker} from "../../backend/blog/review-worker";
+import { AnnotationStore } from "../../backend/blog/annotations";
+import { MarkupStore } from "../../backend/blog/markup-store";
 import {proxyWorkflow} from "./workflow-proxy";
 import {handleSuggest,type SuggestCall} from "./inline-suggest";
 import {handleChat,type ChatCall} from "./blog-chat";
@@ -15,7 +15,7 @@ import { pipeline } from "node:stream/promises";
 import { parseRange } from "../../shared/lib/http-range";
 import { blogPublishRequest, type BlogPublishLaunch, type BlogPublishRequest } from "../../domain/blog/blog-publication";
 import path from "node:path";
-import { CanonicalStore, type EditorConfig } from "./store";
+import { CanonicalStore, type EditorConfig } from "../../backend/blog/store";
 import { frameScript } from "./frame-script";
 export async function startCanonicalEditor(
   config: EditorConfig,

@@ -8,7 +8,7 @@ import {
   prepareEvidence,
   renderEvidenceMetadataTable,
   type EvidenceManifest,
-} from "../../src/desktop/media-evidence";
+} from "../../src/backend/analysis/media-evidence";
 import type { ImageAnalyzer } from "../../src/engine/llm/analysis-provider";
 
 const fields = {

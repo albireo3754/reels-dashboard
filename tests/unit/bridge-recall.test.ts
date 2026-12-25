@@ -6,7 +6,7 @@ import { join } from "node:path";
 import {
   readRecall,
   appendRecall,
-} from "../../src/app/workflow/markdown-recall";
+} from "../../src/backend/workflow/markdown-recall";
 import type { WorkflowRun } from "../../src/domain/workflow/workflow";
 // @ts-expect-error plain JS bridge
 import { createRecallSync } from "../../scripts/mobile-briefing/recall-sync.mjs";

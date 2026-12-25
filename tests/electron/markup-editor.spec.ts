@@ -1,5 +1,5 @@
 import {parse} from "../../src/domain/blog/blog-markup";
-import {paragraphNodes} from "../../src/shared/blog-markup-source";
+import {paragraphNodes} from "../../src/backend/blog/blog-markup-source";
 import {test,expect,type Frame} from "@playwright/test";
 import {readFile,writeFile} from "node:fs/promises";
 import path from "node:path";
@@ -174,7 +174,7 @@ test("markup review button runs engine and refreshes completed results without r
 });
 
 test("independent proposals stay applicable after label recolor and sequential edits",async({},testInfo)=>{
- const {bundleHashes}=await import("../../src/shared/blog-markup-source");
+ const {bundleHashes}=await import("../../src/backend/blog/blog-markup-source");
  const profile=await makeProfile();let app;
  try{
   const config={...await markupFixture(profile),review:path.join(profile,"reviews.json")};

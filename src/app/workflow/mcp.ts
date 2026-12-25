@@ -1,4 +1,4 @@
-import { recallAppendInput } from "./markdown-recall";
+import { recallAppendInput } from "../../backend/workflow/markdown-recall";
 import { definitionLocationInput } from "../../domain/workflow/workflow-definition";
 import { mcpResult, mcpError } from "../../shared/mcp-result";
 import { inputFormTools } from "../../shared/input-form-tools";

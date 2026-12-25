@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Scheduler, schedulerEnabled } from "../../src/desktop/scheduler";
-import { SchedulerDb, ScheduleFileStore } from "../../src/desktop/scheduler-store";
-import { setScheduleInput } from "../../src/features/scheduler";
+import { Scheduler, schedulerEnabled } from "../../src/backend/scheduler/scheduler";
+import { SchedulerDb, ScheduleFileStore } from "../../src/backend/scheduler/scheduler-store";
+import { setScheduleInput } from "../../src/backend/scheduler/rules";
 import { exampleSchedule, FakeRunner } from "../fixtures/scheduler";
-import type { Schedule } from "../../src/features/scheduler";
+import type { Schedule } from "../../src/backend/scheduler/rules";
 
 const ok = () => ({ status: "ok" as const, counts: { accepted: 1, visited: 1, commented: 1, liked: 1 } });
 

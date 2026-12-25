@@ -9,9 +9,9 @@ import {
   fetchLinearTeam, issueBlockersQuery, keychainAccount, keychainService, linearEndpoint, maskSecrets, maxIssues, maxPages, pageSize,
   linearFailureHint, refreshLinear, selectedFields, teamIssuesQuery, viewerOrganizationQuery,
   type FetchLike, type FetchResponseLike, type LinearDeps, type SecurityRunner,
-} from "../../src/shared/lib/linear-source";
-import { AutopilotStore } from "../../src/shared/lib/autopilot-store";
-import { PlanningStore } from "../../src/shared/lib/planning-store";
+} from "../../src/backend/planning/linear-source";
+import { AutopilotStore } from "../../src/backend/autopilot/autopilot-store";
+import { PlanningStore } from "../../src/backend/planning/planning-store";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import { linearImportSchema } from "../../src/domain/planning/planning";
 import { autopilotCommand, execute, runManual, tick, type AutopilotContext, type AutopilotDeps, type ModelRun } from "../../src/app/cli/autopilot";

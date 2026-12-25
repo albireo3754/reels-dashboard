@@ -7,8 +7,8 @@ import path from "node:path";
 import {
   CodexExecutor,
   type SdkFactory,
-} from "../../src/app/workflow/codex-executor";
-import { WorkflowRuntime } from "../../src/app/workflow/runtime";
+} from "../../src/backend/workflow/codex-executor";
+import { WorkflowRuntime } from "../../src/backend/workflow/runtime";
 import type { CodexObservationPort } from "../../src/app/observability/codex-observer";
 
 const source =

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createAgentDispatch, toolDefinitions, annotationsOf } from "../../src/features/agent-tools";
 import { AgentSession } from "../../src/domain/editing/agent-session";
 import { toolGroupOf, toolGroups } from "../../src/app/cli/tool-groups";
-import { MeetingNotes } from "../../src/desktop/meeting-notes";
+import { MeetingNotes } from "../../src/backend/transcription/meeting-notes";
 import type { ApiCredit, ApiCreditFeatureId, CreditProvider } from "../../src/domain/credit/api-credit";
 
 function makeCredits(overrides: Partial<ApiCredit> = {}, featureOverrides: Partial<ApiCredit["features"][number]> = {}): ApiCredit[] {

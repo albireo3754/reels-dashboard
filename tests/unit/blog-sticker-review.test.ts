@@ -5,9 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import {createHash} from "node:crypto";
 import {markupFixture} from "../fixtures/markup-editor";
-import {MarkupStore} from "../../src/app/blog-editor/markup-store";
+import {MarkupStore} from "../../src/backend/blog/markup-store";
 import {parse,serialize} from "../../src/domain/blog/blog-markup";
-import {fingerprint,protectedText} from "../../src/shared/blog-markup-source";
+import {fingerprint,protectedText} from "../../src/backend/blog/blog-markup-source";
 import {stickerPlan,stickerAnchors} from "../../src/domain/blog/blog-stickers";
 import {checkStickerReview,finishStickerReview,applyStickerReview} from "../../src/app/blog-editor/sticker-review";
 

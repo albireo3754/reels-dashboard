@@ -15,8 +15,8 @@ import {
   type WorkflowServerHandle,
 } from "../../src/desktop/workflow-host";
 import { startWorkflowServer } from "../../src/app/workflow/server";
-import { workflowRequest } from "../../src/app/workflow/client";
-import { codexEnvironment } from "../../src/app/workflow/codex-executor";
+import { workflowRequest } from "../../src/backend/workflow/client";
+import { codexEnvironment } from "../../src/backend/workflow/codex-executor";
 import {
   NEWER_WORKFLOW_SERVER_MESSAGE,
   STALE_WORKFLOW_SERVER_MESSAGE,

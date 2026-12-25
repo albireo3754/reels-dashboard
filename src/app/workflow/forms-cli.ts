@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { workflowRequest } from "./client";
+import { workflowRequest } from "../../backend/workflow/client";
 import { inputFormTools } from "../../shared/input-form-tools";
 const [command, arg, flag] = process.argv.slice(2);
 try {

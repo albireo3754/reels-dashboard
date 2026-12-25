@@ -2,7 +2,7 @@ import path from "node:path";
 import os from "node:os";
 import {readFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
-import {readBlogProjects} from "../src/desktop/blog-projects";
+import {readBlogProjects} from "../src/backend/blog/blog-projects";
 import {prepareStickerReview,finishStickerReview,applyStickerReview} from "../src/app/blog-editor/sticker-review";
 
 async function main(){

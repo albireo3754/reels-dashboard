@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { blogTerminalContext, blogTerminalTask } from '../../src/features/blog-workspace/model/terminal-context';
-import { terminalCommand } from '../../src/desktop/workbench';
+import { terminalCommand } from '../../src/backend/workbench/workbench';
 
 const editors = [{ projectId: 'editor-a', title: '편집 중인 글', url: 'http://127.0.0.1:1234/?token=private' }];
 const project = { id: 'draft-b', title: '배치 초안', resources: [{ path: '/private/manuscript.md' }], nextAction: 'private note' };

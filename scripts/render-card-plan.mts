@@ -1,7 +1,7 @@
 /** Render an already saved, template-only plan through the same service as the app. */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { CardNewsService } from "../src/desktop/card-news.ts";
+import { CardNewsService } from "../src/backend/editing/card-news.ts";
 import { LocalStore } from "../src/backend/storage/local-store.ts";
 import { cardPlanSchema } from "../src/domain/editing/card-news.ts";
 const [root, input, output] = process.argv.slice(2);

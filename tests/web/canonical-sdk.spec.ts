@@ -4,7 +4,7 @@ import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { startCanonicalEditor } from "../../src/app/blog-editor/server";
 import { startWorkflowServer } from "../../src/app/workflow/server";
-import type { SdkFactory } from "../../src/app/workflow/codex-executor";
+import type { SdkFactory } from "../../src/backend/workflow/codex-executor";
 import { makeCanonicalFixture } from "../fixtures/canonical-content";
 
 test("standalone blog UI proxies the shared SDK service and applies only on explicit choice", async ({ page }, info) => {

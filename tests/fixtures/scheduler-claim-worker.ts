@@ -2,8 +2,8 @@
  * One OS process racing others on the same scheduler database (scheduler-store.test.ts).
  * argv: root, start time (ms), occurrence count. Prints what this process created and claimed.
  */
-import { SchedulerDb } from "../../src/desktop/scheduler-store";
-import { definitionHash } from "../../src/features/scheduler";
+import { SchedulerDb } from "../../src/backend/scheduler/scheduler-store";
+import { definitionHash } from "../../src/backend/scheduler/rules";
 
 const [root, startAt, count] = [process.argv[2], Number(process.argv[3]), Number(process.argv[4])];
 const trigger = { type: "cron" as const, expr: "10 18 * * *", timezone: "Asia/Seoul" };

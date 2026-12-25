@@ -6,15 +6,15 @@ import { errorMessage } from "../../shared/lib/errors";
 import { createServer } from "node:http";
 import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
-import { WorkflowRuntime } from "./runtime";
-import { CodexExecutor, type SdkFactory } from "./codex-executor";
+import { WorkflowRuntime } from "../../backend/workflow/runtime";
+import { CodexExecutor, type SdkFactory } from "../../backend/workflow/codex-executor";
 import {
   sdkJobIdInput,
   workflowAction,
   WORKFLOW_PROTOCOL_VERSION,
 } from "../../domain/workflow/workflow";
 import { configureObservation } from "../observability/configure";
-import { ProjectRegistry } from "./project-registry";
+import { ProjectRegistry } from "../../backend/workflow/project-registry";
 
 export async function startWorkflowServer(options: {
   root: string;

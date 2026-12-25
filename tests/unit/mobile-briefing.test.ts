@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-import { readMobileBriefingStatus } from "../../src/desktop/mobile-briefing";
+import { readMobileBriefingStatus } from "../../src/backend/briefing/mobile-briefing";
 
 test("briefing status expires while retaining last server save; credentials never cross IPC", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "briefing-status-"));

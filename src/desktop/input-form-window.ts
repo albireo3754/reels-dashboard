@@ -1,6 +1,6 @@
 import { BrowserWindow, session } from "electron";
 import { formIdInput } from "../domain/workflow/input-forms";
-import { workflowRequest } from "../app/workflow/client";
+import { workflowRequest } from "../backend/workflow/client";
 export class InputFormWindows {
   private windows = new Map<string, BrowserWindow>();
   private opening = new Map<string, Promise<{ formId: string; url: string }>>();

@@ -9,9 +9,9 @@ import {
   outlineOf,
   trimStyleEdges,
   type RemoteEdit,
-} from "../../src/app/blog-editor/remote-edit";
+} from "../../src/backend/blog/remote-edit";
 import { parse } from "../../src/domain/blog/blog-markup";
-import { fingerprint, paragraphNodes } from "../../src/shared/blog-markup-source";
+import { fingerprint, paragraphNodes } from "../../src/backend/blog/blog-markup-source";
 import { readInline } from "../../src/domain/blog/canonical-blog";
 
 type Config = Awaited<ReturnType<typeof markupFixture>>;

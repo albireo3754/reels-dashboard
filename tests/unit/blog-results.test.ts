@@ -10,7 +10,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { BlogResults } from "../../src/desktop/blog-results";
+import { BlogResults } from "../../src/backend/blog/blog-results";
 import { LocalStore } from "../../src/backend/storage/local-store";
 const rect = { x: 0, y: 0, width: 600, height: 100 };
 const refs = [
@@ -95,7 +95,7 @@ test("remove unlinks without deleting files and notifies listeners", async () =>
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { LocalStore } = await import("../../src/backend/storage/local-store");
-  const { BlogResults } = await import("../../src/desktop/blog-results");
+  const { BlogResults } = await import("../../src/backend/blog/blog-results");
   const root = await mkdtemp(join(tmpdir(), "blog-results-remove-"));
   const folder = await mkdtemp(join(tmpdir(), "blog-results-folder-"));
   try {

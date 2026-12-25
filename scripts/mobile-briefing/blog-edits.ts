@@ -6,8 +6,8 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, readdir, unlink } from "node:fs/promises";
 import path from "node:path";
-import type { EditorConfig } from "../../src/app/blog-editor/store";
-import type { RemoteEdit, RemoteOutcome } from "../../src/app/blog-editor/remote-edit";
+import type { EditorConfig } from "../../src/backend/blog/store";
+import type { RemoteEdit, RemoteOutcome } from "../../src/backend/blog/remote-edit";
 import type { RawRequest } from "./instruction-runner/api";
 import { execText } from "./instruction-runner/exec";
 import { ensurePrivateDir, writePrivateFile } from "./instruction-runner/ledger";
@@ -32,7 +32,7 @@ export type EditableProject = { id: string; title: string; config: EditorConfig 
 export async function readEditableProjects(userData: string): Promise<EditableProject[]> {
   const { LocalStore } = await import("../../src/backend/storage/local-store");
   const { hasStore } = await import("../../src/backend/storage/unified-store");
-  const { blogProjectsFrom, blogQuery } = await import("../../src/desktop/blog-projects");
+  const { blogProjectsFrom, blogQuery } = await import("../../src/backend/blog/blog-projects");
   // A wrong folder reads as an empty dashboard, which would clear every list on the site.
   if (!hasStore(userData) && !existsSync(path.join(userData, "dashboard.json")))
     throw new Error("PROFILE_MISSING");
@@ -105,10 +105,10 @@ export function createBlogEditRunner(deps: {
   const failures = new Map<string, number>();
   /** A list the site refused (400/413) is not sent again until the manuscript changes. */
   const refused = new Map<string, string>();
-  type Outline = ReturnType<typeof import("../../src/app/blog-editor/remote-edit").outlineOf>;
+  type Outline = ReturnType<typeof import("../../src/backend/blog/remote-edit").outlineOf>;
   const outlines = new Map<string, Outline>();
   let cached: { at: number; list: EditableProject[] } | null = null;
-  const app = () => import("../../src/app/blog-editor/remote-edit");
+  const app = () => import("../../src/backend/blog/remote-edit");
   const send = (method: string, route: string, body: string) =>
     request("/api/bridge/blog-edits/" + route, {
       method,

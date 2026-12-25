@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdtemp, rename, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { processAlive } from "../../shared/lib/autopilot-store";
+import { processAlive } from "../autopilot/autopilot-store";
 import { STORE_FILE } from "../storage/schema";
 import {
   acquireDashboardWriteLock,

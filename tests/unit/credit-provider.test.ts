@@ -8,7 +8,7 @@ import {
   creditReserveUsd,
   creditUsageUsd,
 } from "../../src/engine/llm/credit-provider";
-import { meetingSummaryReserve, summaryProviders } from "../../src/desktop/meeting-notes";
+import { meetingSummaryReserve, summaryProviders } from "../../src/backend/transcription/meeting-notes";
 
 // Synthetic prompts and provider JSON only: nothing leaves the machine.
 

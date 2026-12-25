@@ -14,8 +14,8 @@ import {
   HERDR_COMMAND_VARIABLE,
   parseHerdrLabel,
   type HerdrRun,
-} from "../../src/desktop/herdr";
-import { terminalCommand } from "../../src/desktop/workbench";
+} from "../../src/backend/workbench/herdr";
+import { terminalCommand } from "../../src/backend/workbench/workbench";
 import { workPrompt } from "../../src/domain/workbench/workbench";
 
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";

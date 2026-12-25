@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, mkdir, realpath, rm, symlink } from "node:fs/promis
 import os from "node:os";
 import path from "node:path";
 import { LocalStore } from "../../src/backend/storage/local-store";
-import { ContentLibrary } from "../../src/features/content-library";
+import { ContentLibrary } from "../../src/backend/content";
 import { toSnapshot, fromSnapshot } from "../../src/domain/content/data";
 import type { ContentInput } from "../../src/domain/content/local-resources";
 

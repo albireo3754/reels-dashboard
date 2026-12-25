@@ -1,8 +1,8 @@
 import { chmod, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { ActionHandle, ActionOutcome, ActionRunner } from "../../src/desktop/scheduler";
-import type { RunRow } from "../../src/desktop/scheduler-store";
-import type { Schedule } from "../../src/features/scheduler";
+import type { ActionHandle, ActionOutcome, ActionRunner } from "../../src/backend/scheduler/scheduler";
+import type { RunRow } from "../../src/backend/scheduler/scheduler-store";
+import type { Schedule } from "../../src/backend/scheduler/rules";
 
 /** A schedule with public example values only. */
 export function exampleSchedule(overrides: Partial<Schedule> = {}): Schedule {

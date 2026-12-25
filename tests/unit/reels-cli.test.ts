@@ -28,7 +28,7 @@ import { AgentSession } from "../../src/domain/editing/agent-session";
 import {
   ContentLibrary,
   mediaExtensions,
-} from "../../src/features/content-library";
+} from "../../src/backend/content";
 import { callAgent, startAgentSocket } from "../../src/shared/lib/agent-socket";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import { cliLauncher } from "../../src/shared/cli-launcher";

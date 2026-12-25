@@ -1,8 +1,8 @@
 import type { Dashboard } from "../../src/domain/content/project";
 import { mobileMonitor } from "../../src/domain/briefing/mobile-monitor";
-import { PlanningStore } from "../../src/shared/lib/planning-store";
-import { AutopilotStore, processAlive, processStartTime } from "../../src/shared/lib/autopilot-store";
-import { finishedBlogsFromServer } from "../../src/app/workflow/client";
+import { PlanningStore } from "../../src/backend/planning/planning-store";
+import { AutopilotStore, processAlive, processStartTime } from "../../src/backend/autopilot/autopilot-store";
+import { finishedBlogsFromServer } from "../../src/backend/workflow/client";
 import type { WeeklyGoalsView } from "../../src/domain/planning/weekly-goals";
 export async function readMonitor(dashboard: Dashboard, root: string, goals: WeeklyGoalsView) {
   const store = new AutopilotStore(root);

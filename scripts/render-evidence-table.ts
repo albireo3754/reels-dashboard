@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { renderEvidenceMetadataTable } from "../src/desktop/media-evidence";
+import { renderEvidenceMetadataTable } from "../src/backend/analysis/media-evidence";
 
 const [resultsFile, outputFile, ...extra] = process.argv.slice(2);
 if (!resultsFile || !outputFile || extra.length)

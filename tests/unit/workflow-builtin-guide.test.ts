@@ -13,8 +13,8 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { stringify } from "yaml";
-import { WorkflowRuntime } from "../../src/app/workflow/runtime";
-import { builtinDefinition } from "../../src/app/workflow/definition";
+import { WorkflowRuntime } from "../../src/backend/workflow/runtime";
+import { builtinDefinition } from "../../src/backend/workflow/definition";
 import type { WorkflowRun } from "../../src/domain/workflow/workflow";
 import { guidedStep } from "../../src/domain/workflow/workflow-guide";
 

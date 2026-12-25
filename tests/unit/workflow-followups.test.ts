@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { WorkflowRuntime } from "../../src/app/workflow/runtime";
+import { WorkflowRuntime } from "../../src/backend/workflow/runtime";
 import type { WorkflowRun } from "../../src/domain/workflow/workflow";
 
 test("answer requests become durable individual tasks; blocked work prevents drafting; completed review can reopen for corrections", async () => {

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import type { PowerMonitor } from "electron";
-import { EditsFinalShare } from "../../src/desktop/edits-final-share";
+import { EditsFinalShare } from "../../src/backend/publishing/edits-final-share";
 import { EditsShareSession } from "../../src/desktop/edits-share-session";
 import type { Project } from "../../src/domain/content/project";
 import { countEditsCaption, isEditsCaption } from "../../src/domain/publishing/edits-final-share";
@@ -181,7 +181,7 @@ test("unverified caption, different sharing window or invalid body cannot author
 });
 
 test("scripted export applies copy to the prepared window and a repeated now reuses its receipt", async t => {
-  const { publishInstagram } = await import("../../src/desktop/instagram-publish");
+  const { publishInstagram } = await import("../../src/backend/publishing/instagram-publish");
   const { writeFile } = await import("node:fs/promises");
   const root = await mkdtemp(path.join(tmpdir(), "reels-ig-script-"));
   t.after(() => rm(root, { recursive: true, force: true }));

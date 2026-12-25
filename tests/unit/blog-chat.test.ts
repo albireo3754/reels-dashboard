@@ -11,8 +11,8 @@ import {snapshot} from "../fixtures/fs-snapshot";
 import {startCanonicalEditor} from "../../src/app/blog-editor/server";
 import type {ChatCall} from "../../src/app/blog-editor/blog-chat";
 import {buildChatPrompt,cleanChatResult,fitChatInput,type BlogChatInput} from "../../src/domain/blog/blog-chat";
-import {CodexExecutor,type SdkFactory} from "../../src/app/workflow/codex-executor";
-import {WorkflowRuntime} from "../../src/app/workflow/runtime";
+import {CodexExecutor,type SdkFactory} from "../../src/backend/workflow/codex-executor";
+import {WorkflowRuntime} from "../../src/backend/workflow/runtime";
 import type {CodexObservationPort} from "../../src/app/observability/codex-observer";
 
 // Synthetic fixtures only; no real manuscript or credential is used.

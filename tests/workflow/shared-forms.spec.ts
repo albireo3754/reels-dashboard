@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';import os from 'node:os';import path from 'node:path';import {execFile} from 'node:child_process';import {promisify} from 'node:util';
-import {startWorkflowServer} from '../../src/app/workflow/server';import {workflowRequest} from '../../src/app/workflow/client';
+import {startWorkflowServer} from '../../src/app/workflow/server';import {workflowRequest} from '../../src/backend/workflow/client';
 test('CLI session form uses the input form page, detects conflicting edits, and returns exact submitted output',async({page,context})=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'forms-ui-'));const h=await startWorkflowServer({root:path.join(root,'db'),port:0});
  const cli=async(...args:string[])=>JSON.parse((await promisify(execFile)(process.execPath,['--import','tsx','src/app/workflow/forms-cli.ts',...args],{cwd:process.cwd(),env:{...process.env,REELS_WORKFLOW_URL:h.url}})).stdout);

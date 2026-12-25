@@ -5,8 +5,8 @@ import { mkdtemp, mkdir, writeFile, rm, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LocalStore } from "../../src/backend/storage/local-store";
-import { ContentLibrary } from "../../src/features/content-library";
-import { MediaAnalysis } from "../../src/desktop/media-analysis";
+import { ContentLibrary } from "../../src/backend/content";
+import { MediaAnalysis } from "../../src/backend/analysis/media-analysis";
 const fields = {
   description: "잔이 나란히 있어요.",
   tags: ["맥주"],
@@ -257,7 +257,7 @@ test("usage preserves missing counters and sums only observed turns", async () =
 
 
 test("content identity survives copy/mtime changes and detects same-size edits", async () => {
-  const { analysisContentDigest } = await import("../../src/desktop/media-analysis");
+  const { analysisContentDigest } = await import("../../src/backend/analysis/media-analysis");
   const { copyFile, utimes } = await import("node:fs/promises");
   const dir = await mkdtemp(path.join(tmpdir(), "analysis-hash-"));
   try {

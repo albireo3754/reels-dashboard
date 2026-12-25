@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtemp,mkdir,realpath,rm,symlink,writeFile} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {readWorkspaceJson} from "../../src/app/workflow/files";
+import {readWorkspaceJson} from "../../src/backend/workflow/files";
 
 async function withWorkspace(run:(workspace:string,outside:string)=>Promise<void>){
  const root=await realpath(await mkdtemp(path.join(os.tmpdir(),"workflow-files-")));

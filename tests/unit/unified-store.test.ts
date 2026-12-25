@@ -11,10 +11,10 @@ import { closeProfileStores, profileStore, storeFileOf, UnifiedStore } from "../
 import { sqlite } from "../../src/backend/storage/sqlite";
 import { finishedBlogProjects, projectProgress, runFactsOf } from "../../src/domain/content/project-progress";
 import type { WorkflowRun } from "../../src/domain/workflow/workflow";
-import { WorkflowRuntime } from "../../src/app/workflow/runtime";
-import { ProjectRegistry } from "../../src/app/workflow/project-registry";
+import { WorkflowRuntime } from "../../src/backend/workflow/runtime";
+import { ProjectRegistry } from "../../src/backend/workflow/project-registry";
 import { migrateStore, MigrationRefused, type MigrationReport } from "../../src/backend/migration/store-migrate";
-import { scanBlogProjects } from "../../src/desktop/blog-projects";
+import { scanBlogProjects } from "../../src/backend/blog/blog-projects";
 
 const card = (id: string, extra: Partial<Project> = {}): Project => ({
   id,

@@ -9,7 +9,7 @@ import {
 } from "../../src/domain/autopilot/autopilot";
 import { emptyPlanning, linearImportSchema, type Planning } from "../../src/domain/planning/planning";
 import type { Project, Stage } from "../../src/domain/content/project";
-import { AutopilotStore } from "../../src/shared/lib/autopilot-store";
+import { AutopilotStore } from "../../src/backend/autopilot/autopilot-store";
 import { autopilotCommand, resolveKey, type AutopilotContext, type AutopilotDeps, type CommandScope } from "../../src/app/cli/autopilot";
 import { run as runCli } from "../../src/app/cli/run";
 

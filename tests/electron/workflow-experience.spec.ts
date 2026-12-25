@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { startWorkflowServer } from '../../src/app/workflow/server';
-import { workflowRequest } from '../../src/app/workflow/client';
+import { workflowRequest } from '../../src/backend/workflow/client';
 import { callAgent } from '../../src/shared/lib/agent-socket';
 import { launchApp, makeProfile, closeApp, cleanProfile } from './helpers';
 

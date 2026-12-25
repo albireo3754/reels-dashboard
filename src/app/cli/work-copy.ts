@@ -5,7 +5,7 @@ import {
   ContentLibrary,
   createMediaDestination,
   LocalMediaRejected,
-} from "../../features/content-library";
+} from "../../backend/content";
 import { errorMessage } from "../../shared/lib/errors";
 import { LocalStore, StoreUnreadable } from "../../backend/storage/local-store";
 import { CliError, exitCodes } from "./outcome";

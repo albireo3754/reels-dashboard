@@ -7,7 +7,7 @@ import {
   validateEditSettings,
 } from "../../src/domain/editing/editor-model";
 import { patchProject } from "../../src/domain/editing/agent-session";
-import { parseRange } from "../../src/features/reel-editing";
+import { parseRange } from "../../src/backend/editing/reels";
 const settings = () => {
   const s = defaultEditSettings(10);
   s.place.name = "서울";

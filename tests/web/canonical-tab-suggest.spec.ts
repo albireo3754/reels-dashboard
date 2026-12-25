@@ -7,7 +7,7 @@ import {markupFixture} from "../fixtures/markup-editor";
 import {makeCanonicalFixture} from "../fixtures/canonical-content";
 import {startCanonicalEditor} from "../../src/app/blog-editor/server";
 import {parse} from "../../src/domain/blog/blog-markup";
-import {bundleHashes} from "../../src/shared/blog-markup-source";
+import {bundleHashes} from "../../src/backend/blog/blog-markup-source";
 
 // Synthetic manuscripts only. Real manuscripts are never opened by this spec.
 // LAYER 1: Tab navigation over existing review proposals.

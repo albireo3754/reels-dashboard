@@ -5,7 +5,7 @@ import {
   type AutopilotConfig, type AutopilotState, type QueueItem, type Reservation, type RunOutput,
 } from "../../domain/autopilot/autopilot";
 import { errorMessage } from "../../shared/lib/errors";
-import type { AutopilotStore } from "../../shared/lib/autopilot-store";
+import type { AutopilotStore } from "../../backend/autopilot/autopilot-store";
 import { CliError } from "./outcome";
 import { strictRecheck, type Recheck } from "./autopilot-linear";
 import { loadSources, lockWaitMs, runTokenEnv, storeOf, type AutopilotContext, type AutopilotDeps } from "./autopilot-shared";

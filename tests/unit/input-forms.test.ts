@@ -8,9 +8,9 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { startMcpHttpServer } from "../../src/app/mcp/http";
-import { WorkflowRuntime } from "../../src/app/workflow/runtime";
+import { WorkflowRuntime } from "../../src/backend/workflow/runtime";
 import { startWorkflowServer } from "../../src/app/workflow/server";
-import { workflowRequest } from "../../src/app/workflow/client";
+import { workflowRequest } from "../../src/backend/workflow/client";
 const form = {
   version: 1,
   title: "Shared fixture form",

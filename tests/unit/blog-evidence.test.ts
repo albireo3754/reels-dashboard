@@ -6,11 +6,11 @@ import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { markupFixture } from "../fixtures/markup-editor";
-import { EvidenceStore } from "../../src/app/blog-editor/evidence-store";
-import { MarkupStore } from "../../src/app/blog-editor/markup-store";
+import { EvidenceStore } from "../../src/backend/blog/evidence-store";
+import { MarkupStore } from "../../src/backend/blog/markup-store";
 import { defaultAlt, insertPhotos, searchEvidence, type EvidenceImage } from "../../src/domain/blog/blog-evidence";
 import { parse, serialize } from "../../src/domain/blog/blog-markup";
-import { readBlogProjects } from "../../src/desktop/blog-projects";
+import { readBlogProjects } from "../../src/backend/blog/blog-projects";
 import { writeBlogCards } from "../fixtures/blog-cards";
 
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");

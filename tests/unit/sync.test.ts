@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { syncSnapshot } from "../../src/desktop/sync";
+import { syncSnapshot } from "../../src/backend/briefing/sync";
 import type { Dashboard } from "../../src/domain/content/project";
 const dashboard: Dashboard = {
   schemaVersion: 1,

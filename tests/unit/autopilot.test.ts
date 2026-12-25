@@ -8,8 +8,8 @@ import {
   admission, buildQueue, classifyLinear, computeAutopilotView, defaultAutopilotConfig, emptyAutopilotState, evidenceFingerprint, fingerprint,
   interpretRun, pickToday, rankItems, reclaim, renderToday, selectCandidates, autopilotConfigSchema, linearKey, type RawItem, type Reservation,
 } from "../../src/domain/autopilot/autopilot";
-import { AutopilotStore } from "../../src/shared/lib/autopilot-store";
-import { PlanningStore } from "../../src/shared/lib/planning-store";
+import { AutopilotStore } from "../../src/backend/autopilot/autopilot-store";
+import { PlanningStore } from "../../src/backend/planning/planning-store";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import { emptyPlanning, linearImportSchema, type Planning } from "../../src/domain/planning/planning";
 import type { Project, Stage } from "../../src/domain/content/project";

@@ -6,10 +6,10 @@ import { strict as assert } from "node:assert";
 import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import { chromium, type Page } from "@playwright/test";
-import { MarkupStore } from "../../src/app/blog-editor/markup-store";
+import { MarkupStore } from "../../src/backend/blog/markup-store";
 import { parse } from "../../src/domain/blog/blog-markup";
 import { publicationPage } from "../../src/domain/blog/blog-page";
-import { embeddedStyles, layoutPath } from "../../src/shared/blog-page-styles";
+import { embeddedStyles, layoutPath } from "../../src/backend/blog/blog-page-styles";
 
 const shot = (page: Page) =>
   page.evaluate(async () => {

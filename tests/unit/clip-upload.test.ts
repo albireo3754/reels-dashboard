@@ -14,10 +14,10 @@ import {
 import { createHash } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
-import { ContentLibrary } from "../../src/features/content-library";
-import { ClipUpload } from "../../src/features/content-library/api/clip-upload";
+import { ContentLibrary } from "../../src/backend/content";
+import { ClipUpload } from "../../src/backend/publishing/clip-upload";
 import { LocalStore } from "../../src/backend/storage/local-store";
-import { CoverPreferencesStore } from "../../src/shared/lib/cover-preferences";
+import { CoverPreferencesStore } from "../../src/backend/publishing/cover-preferences";
 import { toSnapshot } from "../../src/domain/content/data";
 import {
   createAgentDispatch,

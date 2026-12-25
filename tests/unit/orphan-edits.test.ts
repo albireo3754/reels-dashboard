@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Dashboard, Project } from "../../src/domain/content/project";
 import { LocalStore } from "../../src/backend/storage/local-store";
-import { ContentLibrary, scanOrphanEdits } from "../../src/features/content-library";
+import { ContentLibrary, scanOrphanEdits } from "../../src/backend/content";
 
 const clip = "/clips";
 const project = (id: string, extra: Partial<Project> = {}): Project => ({

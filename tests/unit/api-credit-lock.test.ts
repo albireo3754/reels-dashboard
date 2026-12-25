@@ -5,7 +5,7 @@ import {constants} from "node:fs";
 import {open} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
-import {ApiCreditGuard} from "../../src/desktop/api-credit";
+import {ApiCreditGuard} from "../../src/backend/credit/api-credit";
 
 // Fake key and balance. Separate guard instances and processes stand for the app and the blog CLI.
 async function ledger(spareUsd:number){

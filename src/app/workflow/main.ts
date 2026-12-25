@@ -3,7 +3,7 @@ import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { errorMessage } from "../../shared/lib/errors";
 import { startWorkflowServer } from "./server";
-import { workflowRequest } from "./client";
+import { workflowRequest } from "../../backend/workflow/client";
 import { agentRoot } from "../../shared/node/agent-root";
 
 const [command, arg] = process.argv.slice(2);

@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ContentLibrary } from "../../src/features/content-library";
+import { ContentLibrary } from "../../src/backend/content";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import { toSnapshot } from "../../src/domain/content/data";
 import { sourceBoardSchema, type SourceBoard } from "../../src/domain/content/source-board";

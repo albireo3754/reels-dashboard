@@ -4,8 +4,8 @@ import {mkdtemp,mkdir,writeFile,readFile,rm,realpath,symlink} from 'node:fs/prom
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {LocalStore} from '../../src/backend/storage/local-store';
-import {ContentLibrary} from '../../src/features/content-library';
-import {BlogLibrary} from '../../src/desktop/blog-library';
+import {ContentLibrary} from '../../src/backend/content';
+import {BlogLibrary} from '../../src/backend/blog/blog-library';
 import {importSpec} from '../../src/features/blog-workspace/model/import-spec';
 
 test('blog uses registered markdown, local image grants and revision checked private drafts',async()=>{

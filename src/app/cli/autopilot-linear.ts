@@ -4,8 +4,8 @@ import { errorMessage } from "../../shared/lib/errors";
 import {
   addLinearKey, keychainAccount, keychainService, linearFailureHint, refreshLinear, removeLinearKey,
   type LinearDeps, type LinearFailure, type LinearRefresh,
-} from "../../shared/lib/linear-source";
-import { PlanningStore } from "../../shared/lib/planning-store";
+} from "../../backend/planning/linear-source";
+import { PlanningStore } from "../../backend/planning/planning-store";
 import type { Planning } from "../../domain/planning/planning";
 import { CliError, exitCodes } from "./outcome";
 import { loadSources, storeOf, type AutopilotContext, type AutopilotDeps } from "./autopilot-shared";

@@ -1,6 +1,6 @@
 import {ZodError} from "zod";
-import {workflowRequest} from "../workflow/client";
-import type {MarkupStore} from "./markup-store";
+import {workflowRequest} from "../../backend/workflow/client";
+import type {MarkupStore} from "../../backend/blog/markup-store";
 import {cleanSuggestions,type BlogSuggestResponse,type InlineSuggestInput} from "../../domain/blog/inline-suggest";
 
 /** Calls the workflow backend's synchronous `suggest-inline` action. Replaceable in tests. */

@@ -9,7 +9,7 @@ import { setPublicationSchema } from "../../src/domain/content/local-resources";
 import { emptyPlanning } from "../../src/domain/planning/planning";
 import { weekGoals, bookingQueue } from "../../src/domain/planning/weekly-goals";
 import { LocalStore } from "../../src/backend/storage/local-store";
-import { ContentLibrary } from "../../src/features/content-library";
+import { ContentLibrary } from "../../src/backend/content";
 
 const base = (p: Partial<Project> & Pick<Project, "id" | "stage">): Project => ({
   title: p.id, date: "2026-11-15", nextAction: "", publicURL: "", shared: false, ...p,

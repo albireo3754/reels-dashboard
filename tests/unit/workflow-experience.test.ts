@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile, rm, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { WorkflowRuntime } from "../../src/app/workflow/runtime";
+import { WorkflowRuntime } from "../../src/backend/workflow/runtime";
 
 test("experience intake survives restart, preserves original answers, rejects bypass and stale writes, unlocks draft only on submission", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "experience-"));

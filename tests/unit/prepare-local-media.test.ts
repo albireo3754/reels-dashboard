@@ -4,7 +4,7 @@ import { mkdtemp, readFile, writeFile, rm, realpath, access } from "node:fs/prom
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { LocalStore } from "../../src/backend/storage/local-store";
-import { ContentLibrary, prepareLocalMedia } from "../../src/features/content-library";
+import { ContentLibrary, prepareLocalMedia } from "../../src/backend/content";
 
 test("local media preparation verifies registered copies and rejects missing grants and overwrites", async () => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "prepare-media-")));

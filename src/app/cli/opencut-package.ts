@@ -4,7 +4,7 @@ import { writeFile } from "node:fs/promises";
 import {
   ContentLibrary,
   prepareLocalMedia,
-} from "../../features/content-library";
+} from "../../backend/content";
 import {
   buildOpenCutProject,
   openCutPackageSchema,

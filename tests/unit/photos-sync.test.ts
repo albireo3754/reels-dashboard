@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { ExecutionLogs } from "../../src/shared/node/execution-logs";
 import { LocalStore } from "../../src/backend/storage/local-store";
-import { PhotosCatalogStore } from "../../src/desktop/photos-catalog";
-import { PhotosSync, PhotosSyncRunner } from "../../src/desktop/photos-sync";
-import { runnersByKind, Scheduler } from "../../src/desktop/scheduler";
-import { ScheduleFileStore, type RunRow } from "../../src/desktop/scheduler-store";
-import { EditorService, type BundleAsset, type MaterializedMedia, type PhotosDayScan, type PhotosScanAsset } from "../../src/features/reel-editing";
-import { photosSyncDates } from "../../src/features/reel-editing/model/photos-sync";
+import { PhotosCatalogStore } from "../../src/backend/photos/photos-catalog";
+import { PhotosSync, PhotosSyncRunner } from "../../src/backend/photos/photos-sync";
+import { runnersByKind, Scheduler } from "../../src/backend/scheduler/scheduler";
+import { ScheduleFileStore, type RunRow } from "../../src/backend/scheduler/scheduler-store";
+import { EditorService, type BundleAsset, type MaterializedMedia, type PhotosDayScan, type PhotosScanAsset } from "../../src/backend/editing/reels";
+import { photosSyncDates } from "../../src/backend/editing/reels/model/photos-sync";
 import { FakeRunner, exampleSchedule } from "../fixtures/scheduler";
 
 const GB = 1_000_000_000;

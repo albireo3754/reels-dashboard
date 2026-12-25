@@ -4,8 +4,8 @@ import { mkdtemp, readFile, writeFile, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { parse, serialize } from "../../src/domain/blog/blog-markup";
-import { textOf, classify, bundleHashes, reviewFresh, merge3, normalize } from "../../src/shared/blog-markup-source";
-import { load, save } from "../../src/shared/blog-markup-store";
+import { textOf, classify, bundleHashes, reviewFresh, merge3, normalize } from "../../src/backend/blog/blog-markup-source";
+import { load, save } from "../../src/backend/blog/blog-markup-store";
 import { renderHtml, MARKUP_STYLE_CSS } from "../../src/domain/blog/blog-markup-render";
 const source = '<Bundle id="B1" name="test" question="q">\n\n¶ P1\n⟦alpha⟧^1  \nbeta\ngamma\n  ^1 적갈 · focus\n</Bundle>\n';
 test("normalization preserves text whitespace, YAML comments/order, omits derived notes",()=>{

@@ -9,7 +9,7 @@ import {
   musicError,
 } from "../../src/domain/editing/card-news-model";
 import { cardPlanSchema } from "../../src/domain/editing/card-news";
-import { CardNewsService } from "../../src/desktop/card-news";
+import { CardNewsService } from "../../src/backend/editing/card-news";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

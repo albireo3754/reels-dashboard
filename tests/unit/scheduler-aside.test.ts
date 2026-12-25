@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { AsideRunner, asideEnv, resolveAsideBin } from "../../src/desktop/scheduler-aside";
-import { Scheduler } from "../../src/desktop/scheduler";
-import { ScheduleFileStore, SchedulerDb, type RunRow } from "../../src/desktop/scheduler-store";
-import { dayIn } from "../../src/features/scheduler";
+import { AsideRunner, asideEnv, resolveAsideBin } from "../../src/backend/scheduler/scheduler-aside";
+import { Scheduler } from "../../src/backend/scheduler/scheduler";
+import { ScheduleFileStore, SchedulerDb, type RunRow } from "../../src/backend/scheduler/scheduler-store";
+import { dayIn } from "../../src/backend/scheduler/rules";
 import type { BlogComment } from "../../src/domain/blog/blog-comments";
 import { exampleSchedule, writeFakeAside } from "../fixtures/scheduler";
 

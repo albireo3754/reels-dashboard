@@ -2,11 +2,11 @@ import {randomUUID} from "node:crypto";
 import {mkdir,readdir,readFile,writeFile} from "node:fs/promises";
 import path from "node:path";
 import {z} from "zod";
-import {MarkupStore} from "./markup-store";
-import type {EditorConfig} from "./store";
-import {atomic,storeMarkupReviews} from "./review-store";
+import {MarkupStore} from "../../backend/blog/markup-store";
+import type {EditorConfig} from "../../backend/blog/store";
+import {atomic,storeMarkupReviews} from "../../backend/blog/review-store";
 import {markupReviewInput,markupReviewResult,validateMarkupReview} from "../../domain/blog/markup-review";
-import {bundleHashes} from "../../shared/blog-markup-source";
+import {bundleHashes} from "../../backend/blog/blog-markup-source";
 import {parse,serialize,type MarkupBundle} from "../../domain/blog/blog-markup";
 
 /**
