@@ -17,12 +17,6 @@
       "to": "pipelines/call-shorts/src/watcher.ts",
       "rule": "outward",
       "reason": "the pipeline runs on its own and keeps its folder"
-    },
-    {
-      "from": "src/agent/cli/offline/blog-outreach.ts",
-      "to": "scripts/find-bun.mjs",
-      "rule": "outward",
-      "reason": "S10c: the body moves to src/shared/node"
     }
   ],
   "maxLines": {
