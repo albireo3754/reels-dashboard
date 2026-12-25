@@ -240,7 +240,12 @@ export function sendNative(
       }
     });
     socket.on("end", () => {
-      if (!settled) finish(new Error("Native helper disconnected"));
+      if (!settled) finish(
+        Object.assign(
+          new Error("사진 도우미가 응답하기 전에 종료됐어요. 다시 시도하면 새로 시작해요. 같은 문제가 반복되면 앱을 최신 빌드로 바꿔주세요."),
+          { code: "NATIVE_DISCONNECTED" },
+        ),
+      );
     });
   });
 }

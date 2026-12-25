@@ -169,7 +169,8 @@
       "identity": null,
       "minimumSystemVersion": "15.0",
       "extendInfo": {
-        "NSAppleEventsUsageDescription": "메모의 통화 녹음 폴더에서 새 녹음을 가져와 쇼츠 제작에 사용합니다."
+        "NSAppleEventsUsageDescription": "메모의 통화 녹음 폴더에서 새 녹음을 가져와 쇼츠 제작에 사용합니다.",
+        "NSPhotoLibraryUsageDescription": "사진 앱의 촬영 날짜와 장소로 사진·영상을 찾아 콘텐츠 제작용으로 복사합니다. 원본은 직접 선택해 확인한 경우에만 옮깁니다."
       }
     },
     "asar": true,
