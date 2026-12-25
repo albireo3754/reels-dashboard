@@ -8,8 +8,6 @@ import { publishInstagram } from "../backend/publishing/instagram-publish";
 import { EditsFinalShare } from "../backend/publishing/edits-final-share";
 import { EditsShareSession } from "./windows/edits-share-session";
 import { constants as fsConstants } from "node:fs";
-import { processAlive, processStartTime } from "../backend/autopilot/autopilot-store";
-import { computeAutopilotView } from "../domain/autopilot/autopilot";
 import { InputFormWindows } from "./windows/input-form-window";
 import { CANONICAL_EDITOR_HELP_URL, DesktopCanonicalEditor } from "./windows/canonical-editor";
 import { workflowAction } from "../domain/workflow/workflow";
@@ -58,6 +56,7 @@ import { channels, events, type EventName } from "../middleware/ipc/channels";
 import { registerInsights } from "./ipc/insights";
 import { registerCredit } from "./ipc/credit";
 import { registerPlanning } from "./ipc/planning";
+import { registerAutopilot } from "./ipc/autopilot";
 import { createHandle, handleMethods, type IpcContext } from "./ipc/register";
 import { runtimePaths } from "./runtime-paths";
 import { createServices } from "./services";
@@ -175,7 +174,7 @@ async function awaitReady() {
     creditGuard, workflowHost, requestWorkflow, workbench, contentLibrary, routeLibrary, blogs, blogResults,
     blogComments, scheduler, analysis, coverPreferences, planning, instagramInsights, youtubeMetrics, youtube,
     refreshInstagramInsights, convertGif, slowmo, createClipBundle, downloads, icloudDelivery, photosCatalog,
-    photosCall, photosPermission, editorService, photosSync, boardMedia, editor, cardNews, meeting, autopilot,
+    photosCall, photosPermission, editorService, photosSync, boardMedia, editor, cardNews, meeting,
   } = services;
   let { workbenchError } = services;
   let closeAgent: (() => Promise<void>) | undefined;
@@ -459,6 +458,7 @@ async function awaitReady() {
   registerInsights(handle, ipc);
   registerCredit(handle, ipc);
   registerPlanning(handle, ipc);
+  registerAutopilot(handle, ipc);
   let runEpisodeTranscriptionForAgent:
     | import("../domain/transcription/transcription").TranscriptionPort["transcribeEpisode"]
     | undefined;
@@ -854,11 +854,6 @@ async function awaitReady() {
     verifyPhotosCatalogDay(photosCatalogVerifyInput.parse(value).localDate),
   );
   handle(channels.coverPreferences.get, () => coverPreferences.get());
-  // Read-only: the same queue the CLI computes. Starting or changing anything stays in `reels autopilot`.
-  handle(channels.autopilot.get, async () => {
-    const [snapshot, dashboard, config, state] = await Promise.all([planning.get(), store.load(), autopilot.readConfig(), autopilot.readState()]);
-    return computeAutopilotView({ planning: snapshot, projects: dashboard.projects, state, config, now: new Date(), probe: { isAlive: processAlive, startedAt: processStartTime } });
-  });
   handle(channels.coverPreferences.set, (input: unknown) => coverPreferences.set(input));
   handle(channels.clipUpload.create, createClipBundle);
   handle(channels.icloud.status, (value: unknown) => icloudDelivery.status(icloudStatusInput.parse(value).paths));
