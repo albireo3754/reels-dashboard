@@ -619,7 +619,7 @@ export function validate(doc: MarkupDoc, opts: ValidateOptions = {}): MarkupIssu
 
 // ─── BlogDraft에서 만들기 ───────────────────────────────────────────────────
 
-/** BlogDraft와 구조만 맞춘 최소 타입. shared/blog.ts의 blogDraft를 그대로 넘길 수 있다. */
+/** BlogDraft와 구조만 맞춘 최소 타입. domain/blog/blog.ts의 blogDraft를 그대로 넘길 수 있다. */
 export interface DraftLike {
   blocks: (
     | { id: string; type: "text"; text: string; role?: string; spans?: { text: string; color?: string; background?: string; weight?: number; occurrence?: "first" | "all" }[] }

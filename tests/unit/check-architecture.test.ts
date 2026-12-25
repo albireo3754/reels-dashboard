@@ -30,6 +30,7 @@ const fixtureRules = {
   enforced: { cycles: true, sealed: true },
   temporaryPlaces: {},
   globalExceptions: [],
+  loadExceptions: [],
   pathText: { ...rules.pathText, files: [] },
 };
 const check = (files: Files, { rules: changed = {}, baseline = {}, moves = {} } = {}): string[] =>
@@ -75,6 +76,12 @@ test("domain folders use the listed names only", () => {
   assert.deepEqual(check({ "src/backend/storage/a.ts": "", "src/desktop/ipc/blog.ts": "", "src/desktop/ipc/register.ts": "" }), []);
 });
 
+test("desktop holds only the listed files and folders", () => {
+  for (const file of ["src/desktop/new-publisher.ts", "src/desktop/misc/a.ts"])
+    assertOne(check({ [file]: 'import "node:fs";' }), file, /src\/desktop holds only main\.ts, /, guide);
+  assert.deepEqual(check({ "src/desktop/main.ts": "", "src/desktop/preload.ts": "", "src/desktop/windows/a.ts": "", "src/desktop/lifecycle/a.ts": "" }), []);
+});
+
 test("a layer imports only the layers below it, types included", () => {
   const cases: [string, string, string][] = [
     ["src/shared/lib/a.ts", "src/shared/node/b.ts", 'import "../node/b";'],
@@ -84,10 +91,10 @@ test("a layer imports only the layers below it, types included", () => {
     ["src/middleware/ipc/a.ts", "src/backend/blog/b.ts", 'import "../../backend/blog/b";'],
     ["src/middleware/http/a.ts", "src/agent/mcp/b.ts", 'await import("../../agent/mcp/b");'],
     ["src/agent/mcp/a.ts", "src/middleware/ipc/b.ts", 'import "../../middleware/ipc/b";'],
-    ["src/agent/mcp/a.ts", "src/desktop/b.ts", 'import "../../desktop/b";'],
+    ["src/agent/mcp/a.ts", "src/desktop/main.ts", 'import "../../desktop/main";'],
     ["src/frontend/ui/a.ts", "src/backend/blog/b.ts", 'import "../../backend/blog/b";'],
-    ["src/desktop/a.ts", "src/frontend/ui/b.ts", 'import "../frontend/ui/b";'],
-    ["src/desktop/preload.ts", "src/desktop/b.ts", 'import "./b";'],
+    ["src/desktop/main.ts", "src/frontend/ui/b.ts", 'import "../frontend/ui/b";'],
+    ["src/desktop/preload.ts", "src/desktop/main.ts", 'import "./main";'],
   ];
   for (const [from, to, text] of cases)
     assertOne(check({ [from]: text, [to]: "export type B = 1;" }), from, new RegExp("does not import " + to), /may import /, guide);
@@ -141,8 +148,46 @@ test("globals of another platform fail, names of properties and local bindings d
   assertOne(check({ "src/domain/blog/a.ts": "" }, { rules: { globalExceptions } }), "scripts/architecture-rules.mjs", /no longer uses "window"/, /Delete the exception/);
 });
 
-test("ipcMain stays in one file", () => {
-  assertOne(check({ "src/desktop/windows/a.ts": 'import { ipcMain } from "electron";' }), "src/desktop/windows/a.ts", /ipcMain is used only in src\/desktop\/main\.ts/, /Register the channel there/);
+test("ipcMain stays in one file, however it is reached", () => {
+  for (const text of [
+    'import { ipcMain } from "electron";',
+    'import { ipcMain as m } from "electron";',
+    'import { ipcMain } from "electron/main";',
+    'import * as e from "electron";\ne.ipcMain.handle("a", () => 1);',
+    'import e from "electron";\ne["ipcMain"].handle("a", () => 1);',
+    'const { ipcMain: m } = await import("electron");',
+    'export { ipcMain } from "electron";',
+  ])
+    assertOne(check({ "src/desktop/windows/a.ts": text }), "src/desktop/windows/a.ts", /ipcMain is used only in src\/desktop\/main\.ts/, /Register the channel there/);
+  assert.deepEqual(check({ "src/desktop/windows/a.ts": '// ipcMain is in main.ts\nexport const a = "ipcMain";' }), []);
+});
+
+test("src loads modules only by a path the check can read", () => {
+  const b = { "src/backend/content/b.ts": "" };
+  for (const text of [
+    'await import("../../backend/" + "content/b");',
+    "const n = 1;\nawait import(`../../backend/${n}/b.ts`);",
+    'const p = "../../backend/content/b";\nawait import(p);',
+    'const p = "../../backend/content/b";\nrequire(p);',
+    'const p = "../../backend/content/b";\nawait tsx.tsImport(p, import.meta.url);',
+    'createRequire(import.meta.url)("../../backend/content/b");',
+    'const req = module.createRequire(import.meta.url);\nreq("../../backend/content/b");',
+    'export const all = import.meta.glob("../../backend/**");',
+  ])
+    assertOne(check({ ...b, "src/domain/blog/a.ts": text }), "src/domain/blog/a.ts", /cannot read which module/, /literal path/);
+  for (const text of [
+    'await import("../../backend/content/b");',
+    "await import(`../../backend/content/b`);",
+    'await tsx.tsImport("../../backend/content/b.ts", import.meta.url);',
+    'new Worker(new URL("../../backend/content/b.ts", import.meta.url));',
+  ])
+    assertOne(check({ ...b, "src/domain/blog/a.ts": text }), "src/domain/blog/a.ts", /domain does not import src\/backend\/content\/b\.ts/);
+  assertOne(check({ "scripts/a.mjs": 'await import(new URL("../src/middleware/http/b.ts", import.meta.url).href);', "src/middleware/http/b.ts": "" }), "scripts/a.mjs", /scripts may use only/);
+  // A folder is not a module, and only src has to spell its paths out.
+  assert.deepEqual(check({ "scripts/a.mjs": 'const root = new URL("../", import.meta.url);\nawait import(root.href + "b.mjs");' }), []);
+  const loadExceptions = [{ file: "domain/blog/a.ts", reason: "fixture" }];
+  assert.deepEqual(check({ "src/domain/blog/a.ts": "await import(globalThis.name);" }, { rules: { loadExceptions } }), []);
+  assertOne(check({ "src/domain/blog/a.ts": "" }, { rules: { loadExceptions } }), "scripts/architecture-rules.mjs", /loads every module by a literal path/, /Delete the exception/);
 });
 
 test("a cycle between domain folders fails", () => {
@@ -185,8 +230,7 @@ test("a src path written as text must exist", () => {
   assertOne(check({ "tests/web/a.spec.ts": 'const url = "/src/shared/a.ts";' }), "tests/web/a.spec.ts", /src\/shared\/a\.ts/);
   assertOne(check({ "tests/unit/a.test.ts": "const path = /src\\/shared\\/ui\\/A\\.tsx/;" }), "tests/unit/a.test.ts", /src\/shared\/ui\/A\.tsx/);
   assertOne(check({ "scripts/a.mjs": "const a = `node src/agent/${name}.ts`;" }), "scripts/a.mjs", /names src\/agent, /);
-  const files = ["package.json", "src/frontend/features/blog-workspace/model/terminal-context.ts"];
-  const only = { rules: { pathText: { ...rules.pathText, files: files.slice(0, 1) } } };
+  const only = { rules: { pathText: { ...rules.pathText, files: ["package.json"] } } };
   assertOne(check({ "package.json": '{ "scripts": { "forms": "node src/agent/forms.ts" } }' }, only), "package.json", /src\/agent\/forms\.ts/);
   assertOne(check({}, only), "package.json", /missing/);
   assert.deepEqual(check({
@@ -194,19 +238,20 @@ test("a src path written as text must exist", () => {
     "package.json": '{ "scripts": { "cli": "node src/agent/cli/main.ts", "p": "node pipelines/p/src/cli.ts" } }',
     "scripts/a.mjs": '// was src/app/main.ts\nconst a = "src/agent/cli/main.ts"; const b = "/src/sub"; const c = `src/agent/${name}.ts`;',
   }, only), []);
-  // The prompt file is found at its old place until it moves.
-  const old = "src/features/blog-workspace/model/terminal-context.ts";
-  assertOne(
-    check({ [old]: 'export const text = "src/renderer/App.tsx";' }, { rules: { pathText: { ...rules.pathText, files: files.slice(1) } }, moves: { [old]: files[1] } }),
-    old, /names src\/renderer\/App\.tsx/,
-  );
 });
 
-test("a file that has not moved is judged at its place in the table", () => {
-  const moves = { "src/desktop/blog.ts": "src/backend/blog/blog.ts", "src/app/http.ts": "src/middleware/http/http.ts" };
-  const files = { "src/desktop/blog.ts": 'import "../app/http";', "src/app/http.ts": "" };
-  assertOne(check(files, { moves }), "src/desktop/blog.ts (moves to src/backend/blog/blog.ts)", /backend does not import src\/middleware\/http\/http\.ts/);
+test("a file at an old place fails, and its imports are judged at the new one", () => {
+  const moves = { S6: { "src/desktop/blog.ts": "src/backend/blog/blog.ts" }, S7: { "src/app/http.ts": "src/middleware/http/http.ts" } };
+  assertOne(check({ "src/app/http.ts": "" }, { moves }), "src/app/http.ts", /belongs at src\/middleware\/http\/http\.ts/, /node scripts\/architecture-move\.mjs --step S7/);
   assertOne(check({ "src/desktop/blog.ts": "", "src/backend/blog/blog.ts": "" }, { moves }), "src/desktop/blog.ts", /already moved to/, /delete the old one/);
+  const failures = check({ "src/desktop/blog.ts": 'import "../app/http";', "src/app/http.ts": "" }, { moves });
+  assert.equal(failures.length, 3, failures.join("\n"));
+  assertOne(failures.filter((failure) => /does not import/.test(failure)), "src/desktop/blog.ts (moves to src/backend/blog/blog.ts)", /backend does not import src\/middleware\/http\/http\.ts/);
+});
+
+test("a folder from before the move cannot come back", () => {
+  for (const file of ["src/app/content-evals/dataset.ts", "src/renderer/App.tsx", "src/desktop/scheduler.ts"])
+    assertOne(check({ [file]: "" }, { moves: table.moves }), file, /architecture-move\.mjs --step S\d/);
 });
 
 test("exceptions need a reason and disappear with the import, and maxLines only goes down", () => {

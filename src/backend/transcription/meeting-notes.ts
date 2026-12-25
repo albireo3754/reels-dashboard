@@ -106,7 +106,7 @@ async function summarizeWithSession(input: SummaryInput): Promise<string> {
 }
 
 // Costs are deliberately conservative reservations, not billing receipt values.
-// The pinned models and prices live with the other paid paths in shared/lib/credit-provider.
+// The pinned models and prices live with the other paid paths in engine/llm/credit-provider.
 export const summaryProviders = creditProviders;
 export function meetingSummaryReserve(provider: CreditProvider, input: SummaryInput): number {
   return creditReserveUsd(payload(input) + prompts, maxOutput, summaryProviders[provider]);

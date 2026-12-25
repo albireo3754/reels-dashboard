@@ -178,7 +178,7 @@ export async function readSources(options: MigrateOptions, scratch: string): Pro
 /**
  * Whether a card links a blog-markup manuscript (a `.md` document whose frontmatter says
  * `markup: 1`): the pre-store rule for a blog project, so those cards keep a blog output.
- * Reads only the first bytes, like desktop/blog-projects.ts, without its YAML parser.
+ * Reads only the first bytes, like backend/blog/blog-projects.ts, without its YAML parser.
  */
 export async function linksManuscript(card: Project) {
   for (const r of card.resources ?? []) {

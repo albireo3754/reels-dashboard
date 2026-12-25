@@ -92,6 +92,12 @@ export const outsideCallers = {
   allow: ["shared/lib", "shared/node", "domain", "engine", "backend", "agent/batch", "agent/evals"],
 };
 
+/** Everything src/desktop may hold directly. A service belongs in backend, so a new name here is a decision. */
+export const desktopEntries = [
+  "main.ts", "preload.ts", "build-identity.ts", "analysis-context-mcp.ts", "analysis-context-server.ts",
+  "windows", "lifecycle", "ipc",
+];
+
 /** Folder cycles are looked for among the direct children of each of these. */
 export const cycleFolders = ["domain", "engine", "backend"];
 
@@ -103,6 +109,11 @@ export const sealExceptions = [
 
 /** ipcMain is reached from one place, so no channel skips the sender check. */
 export const ipcMainFiles = ["desktop/main.ts"];
+
+/** Files that may load a module by a path the check cannot read. */
+export const loadExceptions = [
+  { file: "agent/evals/runner.ts", reason: "runs the adapter file that the frozen experiment names" },
+];
 
 export const globalExceptions = [
   { file: "domain/workbench/workbench.ts", name: "localStorage", reason: "remembers the drawer state where a window exists" },

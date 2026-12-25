@@ -1,4 +1,4 @@
-/* 블로그 작업공간 전용 16px 아이콘. 공용 아이콘(CloseIcon 등)은 shared/ui/primitives. */
+/* 블로그 작업공간 전용 16px 아이콘. 공용 아이콘(CloseIcon 등)은 frontend/ui/primitives. */
 const iconProps = {
   width: 16,
   height: 16,

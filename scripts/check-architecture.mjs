@@ -1,12 +1,13 @@
 // Fails when a file sits in no layer, or imports something its layer may not use. The rules are data in
 // architecture-rules.mjs; the imports that still break them are listed with a reason in
-// architecture-baseline.json. A file that has not moved yet is judged at its place in architecture-moves.json.
+// architecture-baseline.json. A file at an old place in architecture-moves.json fails, and its imports are
+// judged at the new one.
 import ts from "typescript";
 import { existsSync, readFileSync } from "node:fs";
 import { builtinModules } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { isCode, isNameOnly, listFiles, moduleSpecifiers, parse, resolveRelative, sourcePathsIn, stringTexts } from "./architecture-imports.mjs";
+import { isCode, isNameOnly, listFiles, mentions, moduleSpecifiers, parse, resolveRelative, sourcePathsIn, stringTexts, unreadableLoads } from "./architecture-imports.mjs";
 import * as defaultRules from "./architecture-rules.mjs";
 
 const guide = 'To choose a place, read "어디에 두나" in docs/agent-workflow.md.';
@@ -108,13 +109,13 @@ function siteFailures(root) {
 
 /**
  * Checks the repository at `root` and returns the failure messages. `rules`, `baseline` and `moves`
- * default to the files in scripts/ and can be replaced by a test.
+ * ({step: {old path: new path}}) default to the files in scripts/ and can be replaced by a test.
  */
 export function checkArchitecture({
   root = process.cwd(),
   rules = defaultRules,
   baseline = readJson(path.join(root, "scripts/architecture-baseline.json"), {}),
-  moves = Object.assign({}, ...Object.values(readJson(path.join(root, "scripts/architecture-moves.json"), {}).moves ?? {})),
+  moves = readJson(path.join(root, "scripts/architecture-moves.json"), {}).moves ?? {},
 } = {}) {
   const failures = [];
   const exceptions = (baseline.exceptions ?? []).map((entry) => ({ ...entry, used: false }));
@@ -134,8 +135,9 @@ export function checkArchitecture({
     return sources.get(file);
   };
 
-  /** Where the file belongs once the move is finished. */
-  const place = (file) => moves[file] ?? rules.temporaryPlaces[file] ?? file;
+  const moved = Object.assign({}, ...Object.values(moves));
+  /** Where the file belongs. */
+  const place = (file) => moved[file] ?? rules.temporaryPlaces[file] ?? file;
   const shown = (file) => (place(file) === file ? file : `${file} (moves to ${place(file)})`);
   const zoneNames = Object.keys(rules.zones).sort((a, b) => b.length - a.length);
   const zoneOf = (target) => (target.startsWith("src/") ? zoneNames.find((name) => within("src/" + name, target)) : undefined);
@@ -157,10 +159,14 @@ export function checkArchitecture({
     const target = place(file);
     if (target !== file && present.has(target))
       failures.push(`${file}: already moved to ${target}. Merge the two files and delete the old one.`);
+    else if (moved[file])
+      failures.push(`${file}: belongs at ${target} since the move. Run node scripts/architecture-move.mjs --step ${Object.keys(moves).find((step) => moves[step][file])}.`);
     if (!zoneOf(target) || (zoneOf(target) === "frontend" && frontendRow(target) < 0)) {
       failures.push(`${file}: no layer owns this place. Move it below ${zoneNames.slice().sort().map((name) => "src/" + name).join(", ")}. ${guide}`);
       continue;
     }
+    if (within("src/desktop", target) && !rules.desktopEntries.includes(target.split("/")[2]))
+      failures.push(`${shown(file)}: src/desktop holds only ${rules.desktopEntries.join(", ")}. Put a service in src/backend, or add the name to scripts/architecture-rules.mjs. ${guide}`);
     for (const [folder, names] of Object.entries(rules.domainFolders)) {
       if (!within("src/" + folder, target)) continue;
       const name = target.slice(folder.length + 5).split("/")[0].replace(/\.\w+$/, "");
@@ -240,8 +246,9 @@ export function checkArchitecture({
       for (const cycle of folderCycles(graph))
         failures.push(`src/${folder}: ${cycle.join(" → ")} is a cycle (${cycle.slice(1).map((next, i) => graph.get(cycle[i]).get(next)).join("; ")}). Move the shared part to the folder both depend on. ${guide}`);
 
-  // Globals and ipcMain.
+  // Globals, ipcMain and imports that cannot be read.
   const globalExceptions = rules.globalExceptions.map((entry) => ({ ...entry, used: false }));
+  const loadExceptions = rules.loadExceptions.map((entry) => ({ ...entry, used: false }));
   for (const file of sourceFiles.filter(isCode)) {
     const target = place(file), zone = zoneOf(target);
     for (const name of zone ? globalReferences(source(file), rules.zones[zone].forbiddenGlobals) : []) {
@@ -249,19 +256,22 @@ export function checkArchitecture({
       if (known) known.used = true;
       else failures.push(`${shown(file)}: ${zone} does not use the global "${name}". Pass the value in, or move the code to a layer that runs there. ${guide}`);
     }
-    if (!rules.ipcMainFiles.some((entry) => "src/" + entry === target) && moduleImports(source(file), "electron", "ipcMain"))
+    if (!rules.ipcMainFiles.some((entry) => "src/" + entry === target) && mentions(source(file), "ipcMain"))
       failures.push(`${shown(file)}: ipcMain is used only in ${rules.ipcMainFiles.map((entry) => "src/" + entry).join(", ")}. Register the channel there so the sender is checked.`);
+    const loads = unreadableLoads(source(file)), known = loadExceptions.find((entry) => "src/" + entry.file === target);
+    if (loads.length && known) known.used = true;
+    else for (const load of loads)
+      failures.push(`${shown(file)}: the check cannot read which module "${load}" loads. Import it by a literal path, or add the file with a reason to loadExceptions in scripts/architecture-rules.mjs.`);
   }
 
   // 5. Paths written as text.
   const exists = (file) => existsSync(path.join(root, file));
-  const original = Object.fromEntries(Object.entries(moves).map(([from, to]) => [to, from]));
   const textFiles = [
     ...rules.pathText.folders.flatMap((folder) => listFiles(root, folder)).filter(isCode).filter((file) => !rules.pathText.skip.some((pattern) => pattern.test(file))),
     ...rules.pathText.files.flatMap((file) => {
-      const current = [file, original[file]].find((candidate) => candidate && exists(candidate));
-      if (!current) failures.push(`${file}: listed in pathText of scripts/architecture-rules.mjs but missing. Correct the list.`);
-      return current ? [current] : [];
+      if (exists(file)) return [file];
+      failures.push(`${file}: listed in pathText of scripts/architecture-rules.mjs but missing. Correct the list.`);
+      return [];
     }),
   ];
   for (const file of textFiles) {
@@ -284,21 +294,15 @@ export function checkArchitecture({
     else if (!entry.reason) failures.push(`scripts/architecture-baseline.json: ${entry.from} → ${entry.to} has no reason. Write why it stays.`);
   for (const entry of globalExceptions)
     if (!entry.used) failures.push(`scripts/architecture-rules.mjs: ${entry.file} no longer uses "${entry.name}". Delete the exception.`);
-  for (const [target, limit] of Object.entries(baseline.maxLines ?? {})) {
-    const file = [target, original[target]].find((candidate) => candidate && exists(candidate));
-    const lines = file ? read(file).split("\n").length - (read(file).endsWith("\n") ? 1 : 0) : 0;
-    if (!file) failures.push(`scripts/architecture-baseline.json: maxLines names ${target}, which does not exist. Delete the entry.`);
+  for (const entry of loadExceptions)
+    if (!entry.used) failures.push(`scripts/architecture-rules.mjs: ${entry.file} loads every module by a literal path. Delete the exception.`);
+  for (const [file, limit] of Object.entries(baseline.maxLines ?? {})) {
+    const lines = exists(file) ? read(file).split("\n").length - (read(file).endsWith("\n") ? 1 : 0) : 0;
+    if (!exists(file)) failures.push(`scripts/architecture-baseline.json: maxLines names ${file}, which does not exist. Delete the entry.`);
     else if (lines > limit) failures.push(`${file}: ${lines} lines, over the limit of ${limit}. Move the addition into its own module. ${guide}`);
     else if (lines < limit) failures.push(`${file}: ${lines} lines. Lower its maxLines in scripts/architecture-baseline.json from ${limit} to ${lines}.`);
   }
   return [...new Set([...failures, ...siteFailures(root)])];
-}
-
-function moduleImports(source, module, name) {
-  return source.statements.some((statement) =>
-    ts.isImportDeclaration(statement) && statement.moduleSpecifier.text === module &&
-    statement.importClause?.namedBindings && ts.isNamedImports(statement.importClause.namedBindings) &&
-    statement.importClause.namedBindings.elements.some((element) => (element.propertyName ?? element.name).text === name));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

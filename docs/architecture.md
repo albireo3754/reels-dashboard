@@ -30,7 +30,7 @@ shared/lib ← domain ← middleware/ipc ← frontend
 - A folder with an `index.ts` is used through it from outside. A folder without one is used file by file; do not add a new barrel.
 - `src` does not import `scripts`, `pipelines`, `tools` or `apps`. `scripts` and `pipelines` may use `shared`, `domain`, `engine`, `backend`, `agent/batch` and `agent/evals`.
 
-`npm run check:architecture` enforces all of this, plus the external packages and the global names each layer may use. The rules are data in `scripts/architecture-rules.mjs`. The imports that still break them are listed with a reason in `scripts/architecture-baseline.json`; that list and the line limit of `src/desktop/main.ts` only shrink.
+`npm run check:architecture` enforces all of this, plus the external packages and the global names each layer may use, and what `src/desktop` may hold directly. Code in `src` names a module by a literal path, because the check cannot follow a computed one; `src/agent/evals/runner.ts` is the one exception. The rules are data in `scripts/architecture-rules.mjs`. The imports that still break them are listed with a reason in `scripts/architecture-baseline.json`; that list and the line limit of `src/desktop/main.ts` only shrink.
 
 ### Domains
 
@@ -75,6 +75,8 @@ A request reaches the same `backend` service by IPC, MCP, the CLI socket or loca
 ### Rebasing a branch made before the move
 
 `scripts/architecture-moves.json` maps every old path to its new one, and `scripts/architecture-move.mjs` applies it. Older records such as [Workdesk adoption](workdesk-adoption.md) keep the old paths; look them up in the same file. The tool has no preview and changes the working tree at once, so start from a clean one.
+
+`npm run check:architecture` fails while a file sits at one of the old paths.
 
 1. Run `git rebase origin/develop`. Git follows renamed files, so most edits land in the new place. `src/shared/contracts.ts` was split and deleted; put a change to it in the file that now holds the name (`splits` in the moves file).
 2. For each file the branch adds in an old folder, add an `"old path": "new path"` line under a step of `moves`, usually the step that moved its neighbours.

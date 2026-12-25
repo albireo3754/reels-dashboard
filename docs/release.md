@@ -7,7 +7,7 @@
 ## 로컬 빌드 흐름 (기본)
 
 1. `develop → main` 릴리스 PR을 머지한다([에이전트 작업 흐름](agent-workflow.md), 로컬 Mac 세션만).
-2. main 폴더(`~/side/reels-dashboard`)에서 `git pull --ff-only` → `npm ci`.
+2. main 폴더(`~/side/reels-dashboard`)에서 `git pull --ff-only` → `npm ci`. `src` 파일이 옮겨진 릴리스(2026-12-26 레이어 이동이 첫 사례)는 이때 저장소 밖 스크립트의 import도 같이 고친다. 콘텐츠 작업 폴더에서 `reels-dashboard/src/`를 찾아 지금도 실행하거나 복사해 쓰는 파일만 고치고, 새 위치는 `scripts/architecture-moves.json`에서 확인한다. pull 전에 고치면 아직 옛 구조인 main 폴더에서 깨진다.
 3. monitor에 실리는 값이 바뀐 릴리스는 모바일 사이트를 먼저 배포한다.
 4. `npm run package:mac -- --config.directories.output=release/pending/local-<커밋 7자>`로 실행본과 다른 폴더에 패키징한다. 패키징된 앱에서 `Contents/Resources/editor-runtime/reels-editor --help`와 네이티브 보조 서명(`codesign --verify --strict`)을 확인한다.
 5. 앱을 정상 종료하고, 이전 실행본을 `release/backups/mac-arm64-before-local-<커밋 7자>-<날짜>`로 옮기고, 새 앱을 `release/mac-arm64`에 놓는다.

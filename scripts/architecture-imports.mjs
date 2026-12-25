@@ -22,7 +22,8 @@ export const parse = (file, text) =>
 
 /**
  * Every string literal in `source` that names a module: static imports and re-exports, `import x =
- * require()`, `import("…")` calls and types, `require("…")`, and tsx's `tsImport("…")`.
+ * require()`, `import("…")` calls and types, `require("…")`, tsx's `tsImport("…")`, and a file named by
+ * `new URL("./…", import.meta.url)`.
  */
 export function moduleSpecifiers(source) {
   const found = [];
@@ -33,16 +34,55 @@ export function moduleSpecifiers(source) {
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) add(node.moduleSpecifier);
     else if (ts.isExternalModuleReference(node)) add(node.expression);
     else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) add(node.argument.literal);
-    else if (
-      ts.isCallExpression(node) &&
-      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) && ["require", "tsImport"].includes(node.expression.text)))
-    )
-      add(node.arguments[0]);
+    else if (isLoad(node) || isFileURL(node)) add(node.arguments[0]);
     ts.forEachChild(node, visit);
   };
   visit(source);
   return found;
+}
+
+/** `import(…)`, `require(…)`, `tsImport(…)` or `tsx.tsImport(…)`. */
+function isLoad(node) {
+  if (!ts.isCallExpression(node)) return false;
+  const callee = node.expression;
+  return callee.kind === ts.SyntaxKind.ImportKeyword ||
+    (ts.isIdentifier(callee) && ["require", "tsImport"].includes(callee.text)) ||
+    (ts.isPropertyAccessExpression(callee) && callee.name.text === "tsImport");
+}
+
+const isImportMeta = (node) => ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword;
+
+/** `new URL("./file", import.meta.url)`. One that ends in a slash or dots names a folder, not a module. */
+function isFileURL(node) {
+  if (!ts.isNewExpression(node) || !ts.isIdentifier(node.expression) || node.expression.text !== "URL") return false;
+  const [target, base] = node.arguments ?? [];
+  return Boolean(target && base) && ts.isStringLiteralLike(target) && /^\.{1,2}\//.test(target.text) && !/(?:^|\/)\.{0,2}$/.test(target.text) &&
+    ts.isPropertyAccessExpression(base) && base.name.text === "url" && isImportMeta(base.expression);
+}
+
+/** Where `source` loads a module that `moduleSpecifiers` cannot name, as the code that does it. */
+export function unreadableLoads(source) {
+  const found = [];
+  const visit = (node) => {
+    if (
+      (isLoad(node) && !(node.arguments[0] && ts.isStringLiteralLike(node.arguments[0]))) ||
+      (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "glob" && isImportMeta(node.expression.expression))
+    )
+      found.push(node.getText(source));
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  if (mentions(source, "createRequire")) found.push("createRequire");
+  return found;
+}
+
+/** True when the code uses `name` as an identifier or as `x["name"]`; comments and other text do not count. */
+export function mentions(source, name) {
+  const visit = (node) =>
+    (ts.isIdentifier(node) && node.text === name) ||
+    (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && node.argumentExpression.text === name) ||
+    Boolean(ts.forEachChild(node, visit));
+  return visit(source);
 }
 
 /** True where the identifier is only a label: `x.document`, `{ document: 1 }`, a member or an attribute name. */
