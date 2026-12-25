@@ -59,7 +59,7 @@ OpenAI·Claude 공식 API 크레딧(개인 구독 혜택 등)을 앱의 여러 �
 
 ## 잔액을 확인한 시각과 로컬 추정
 
-잔액 링을 누르면 마지막으로 확인한 콘솔 잔액(`observedRemainingUsd`)과 시각(`observedAt`)이 나온다. 이후 사용 기록이 있으면 로컬 추정 잔액(`remainingUsd`)도 함께 표시한다. 앱은 30초마다 저장된 관측값을 다시 읽는다. 만료되거나 8일이 지난 금액은 숨긴다.
+잔액 링을 누르면 마지막으로 확인한 콘솔 잔액(`observedRemainingUsd`)과 시각(`observedAt`)이 나온다. 이후 사용 기록이 있으면 로컬 추정 잔액(`remainingUsd`)도 함께 표시한다. 사이드바의 콘솔 확인 시각은 저장된 관측 시각이다. 앱은 30초마다, 창으로 돌아올 때, 사이드바에서 잔액 새로고침을 누를 때 저장된 관측값과 사용 원장을 다시 읽는다. 새로고침으로 제공자 콘솔을 조회하거나 관측 시각을 갱신하지 않는다. 만료되거나 8일이 지난 금액은 숨긴다.
 
 외부 수집기가 이름 없는 지급 건을 금액과 결제 주기로 식별했으면 관측 파일에 `inferredGrant: true`를 붙일 수 있다. 링과 입력창에 구독분 추정임을 표시하고 새로 직접 입력하면 이 표시가 사라진다. 이 값은 호출 여부에 영향을 주지 않는다. [OpenAI Credit grants](https://platform.openai.com/settings/organization/billing/credit-grants)와 [Claude Billing](https://platform.claude.com/spending/billing)에서 지급 내역을 확인할 수 있다.
 

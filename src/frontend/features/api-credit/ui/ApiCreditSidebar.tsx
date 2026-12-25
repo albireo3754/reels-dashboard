@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ApiCredit, ApiCreditObservation, ApiCreditReason, CreditProvider } from "../../../../domain/credit/api-credit";
+import type { ApiCredits } from "../model/use-api-credits";
 import "./api-credit.css";
 
 const labels: Record<CreditProvider, string> = { openai: "OpenAI", claude: "Claude" };
@@ -48,7 +49,13 @@ function CreditRing({ credit, provider }: { credit?: ApiCredit; provider: Credit
           fill="none" strokeDasharray={`${percent} 100`} transform="rotate(-90 18 18)" />}
         <text x="18" y="21" textAnchor="middle">{percent === null ? "?" : Math.floor(percent)}</text>
       </svg>
-      <span><strong>{labels[provider]}</strong><small>{caption}{inference}{off}</small></span>
+      <span>
+        <strong>{labels[provider]}</strong>
+        {credit?.observedAt && <small>콘솔 확인 <time dateTime={credit.observedAt}>
+          {new Date(credit.observedAt).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })}
+        </time></small>}
+        <small>{caption}{inference}{off}</small>
+      </span>
     </span>
   );
 }
@@ -148,13 +155,16 @@ function CreditDialog({ provider, credit, record, onConnect, onClose }: {
 }
 
 /** Sidebar rings for the shared credit; a ring opens the balance entry for that provider. */
-export function ApiCreditSidebar({ credits, record, onConnect }: {
-  credits: ApiCredit[]; record?: (input: ApiCreditObservation) => Promise<ApiCredit[]>;
+export function ApiCreditSidebar({ credits, record, load, onConnect }: ApiCredits & {
   /** Opens the settings at this provider's key. */
   onConnect: (provider: CreditProvider) => void;
 }) {
   const [editing, setEditing] = useState<CreditProvider | null>(null);
   return <section className="sidebar-credits" aria-label="API 크레딧 잔액">
+    <button className="api-credit-button credit-refresh" type="button" aria-label="API 크레딧 새로고침"
+      title="저장된 잔액과 사용 기록 다시 읽기" onClick={() => void load()}>
+      <span aria-hidden="true">↻</span> <span>잔액 새로고침</span>
+    </button>
     {providers.map(provider => {
       const credit = credits.find(item => item.provider === provider);
       // The name replaces the text inside the button, so it has to say this itself.

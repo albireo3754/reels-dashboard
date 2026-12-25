@@ -82,7 +82,7 @@ export function App({ bridge }: { bridge: DashboardBridge }) {
           </p>
         )}
         {bridge.mode === "desktop" && bridge.apiCredits && (
-          <ApiCreditSidebar credits={apiCredits.credits} record={apiCredits.record} onConnect={shell.requests.openApiKey} />
+          <ApiCreditSidebar {...apiCredits} onConnect={shell.requests.openApiKey} />
         )}
       </aside>
       <main className={`main ${tab === "dashboard" ? "dashboard-home" : ""}`}>
