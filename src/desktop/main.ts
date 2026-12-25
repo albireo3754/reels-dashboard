@@ -43,7 +43,6 @@ import { connectAgent } from "../agent/connect";
 import { SLOWMO_DEFAULT_SPEED } from "../domain/editing/slowmo";
 import { icloudStatusInput } from "../domain/publishing/icloud-delivery";
 import { toSnapshot } from "../domain/content/data";
-import type { EditorBridge } from "../domain/editing/editor";
 import { channels, events, type EventName } from "../middleware/ipc/channels";
 import { registerInsights } from "./ipc/insights";
 import { registerCredit } from "./ipc/credit";
@@ -51,6 +50,7 @@ import { registerPlanning } from "./ipc/planning";
 import { registerAutopilot } from "./ipc/autopilot";
 import { registerBlog } from "./ipc/blog";
 import { registerPhotos } from "./ipc/photos";
+import { registerEditing } from "./ipc/editing";
 import { createHandle, handleMethods, type IpcContext } from "./ipc/register";
 import { runtimePaths } from "./runtime-paths";
 import { createServices } from "./services";
@@ -161,11 +161,11 @@ async function awaitReady() {
     images: nativeImage,
   });
   const {
-    activity, logs, store, terminalSettings, developmentMode, native, editsNative, edits, demo, agentSession,
+    activity, store, terminalSettings, developmentMode, native, editsNative, edits, demo, agentSession,
     creditGuard, workflowHost, requestWorkflow, workbench, contentLibrary, blogResults, blogComments, scheduler,
     analysis, coverPreferences, planning, instagramInsights, youtubeMetrics, youtube, refreshInstagramInsights,
     convertGif, slowmo, createClipBundle, downloads, icloudDelivery, photosCatalog, editorService, photosSync,
-    boardMedia, editor, cardNews, meeting,
+    boardMedia, cardNews, meeting,
   } = services;
   let { workbenchError } = services;
   let closeAgent: (() => Promise<void>) | undefined;
@@ -338,6 +338,7 @@ async function awaitReady() {
   registerAutopilot(handle, ipc);
   registerBlog(handle, ipc);
   const photos = registerPhotos(handle, ipc);
+  registerEditing(handle, ipc);
   let runEpisodeTranscriptionForAgent:
     | import("../domain/transcription/transcription").TranscriptionPort["transcribeEpisode"]
     | undefined;
@@ -556,7 +557,6 @@ async function awaitReady() {
     });
     handle(channels.meetingNotes.summarize, (input: unknown) => meeting.summarize(input));
   }
-  handle(channels.executionLogs.list, () => logs.list());
   handle(channels.workflow.request, (action, input) => requestWorkflow(workflowAction.parse(action), input));
   handle(channels.workflow.hostStatus, () => workflowHost.status());
   const { mosaicSample, mosaicExport, ...analysisMethods } = channels.analysis;
@@ -567,7 +567,6 @@ async function awaitReady() {
     if (result.canceled || !result.filePath) return null;
     return analysis.mosaicExport(input, result.filePath);
   });
-  handleMethods(handle, channels.cardNews, cardNews);
   if (workbench) {
     const { chooseWorkspace, openPreview, hideWindow, ...sessionMethods } = channels.workbench;
     handleMethods(
@@ -595,7 +594,6 @@ async function awaitReady() {
     handle(openPreview, () => shell.openExternal(PREVIEW_URL));
     handle(hideWindow, () => window.hide());
   }
-  handleMethods(handle, channels.editor, editor as Required<EditorBridge>);
   const terminalSetting = async () =>
     resolveTerminalSetting(process.env, await terminalSettings.get(), developmentMode);
   handle(channels.terminalSetting.get, terminalSetting);
@@ -624,7 +622,6 @@ async function awaitReady() {
   });
   handle(channels.icloud.get, (jobId: string) => icloudDelivery.get(jobId));
   handle(channels.icloud.readiness, (input: unknown) => icloudDelivery.readiness(input));
-  handle(channels.agent.context, (context) => agentSession.update(context));
   handle(channels.dashboard.load, () => store.load());
   handle(channels.projects.listEdits, () => contentLibrary.listEdits());
   handle(channels.projects.progress, () => {
