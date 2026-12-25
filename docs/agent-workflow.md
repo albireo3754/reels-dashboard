@@ -103,5 +103,6 @@ node scripts/audit-public.mjs --worktree
 ## 리모트 세션에 넘길 때
 
 - 지시문에 "`docs/agent-workflow.md`를 먼저 읽고, develop 기반 브랜치에서 작업해 develop으로 PR"을 적는다.
+- **지시문은 결과·지킬 선·완료 기준으로 적는다.** 단계를 1·2·3으로 잘게 지정하면 모델이 더 나은 순서를 못 찾는다. 무엇을 끝내면 되는지, 건드리면 안 되는 것, 끝났다고 볼 기준(테스트·검증 명령)을 적고 순서는 맡긴다.
 - Mac 전용 검증(Photos, Keychain, LaunchAgent, 서명, 실제 앱·브리지)은 리모트에서 하지 않고 PR 본문에 "Mac 검증 필요"로 남긴다.
 - 토큰·Keychain 값·개인 경로·운영 데이터는 지시·커밋·PR에 넣지 않는다. 커밋 전 `npm run audit:public`.
