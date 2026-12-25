@@ -51,7 +51,23 @@ test("private file and repeatable migration", () => {
   expect(statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
   const again = openDb(file);
   opened.push(again);
-  expect(again.all<{ version: number }>("SELECT version FROM schema_migrations ORDER BY version").map((row) => row.version)).toEqual([1, 2, 3, 4]);
+  expect(again.all<{ version: number }>("SELECT version FROM schema_migrations ORDER BY version").map((row) => row.version)).toEqual([1, 2, 3, 4, 5]);
+});
+
+test("one actions table for every route, with the first contact as the origin", () => {
+  addTwo();
+  db.run("INSERT INTO blogs (blog_id, updated_at) VALUES ('example_c', '2026-12-01T00:00:00Z')");
+  db.run("INSERT INTO actions (action_id, post_url, blog_id, selected_at, action_result) VALUES ('sent', ?, 'example_a', '2026-12-02T00:00:00Z', 'success')", CANON);
+  // A neighbor request on its own has no post.
+  db.run("INSERT INTO actions (action_id, origin, blog_id, selected_at, action_result, request_state) VALUES ('asked', 'incoming_comment', 'example_c', '2026-12-03T00:00:00Z', 'success', 'done')");
+  // example_a wrote to us before we visited.
+  db.run("INSERT INTO incoming_comments (comment_key, post_log_no, blog_id, reg_time, reg_ms, classification, status, scan_id, first_seen_at, updated_at) VALUES ('1', '1', 'example_a', 'x', ?, 'first_visit', 'answered', 's', 'x', 'x')", Date.parse("2026-12-01T00:00:00Z"));
+  expect(db.all("SELECT blog_id, origin, first_at FROM blog_origins ORDER BY blog_id")).toEqual([
+    { blog_id: "example_a", origin: "incoming_comment", first_at: "2026-12-01T00:00:00Z" },
+    { blog_id: "example_c", origin: "incoming_comment", first_at: "2026-12-03T00:00:00Z" },
+  ]);
+  expect(urls()).not.toContain(CANON);
+  expect(() => db.run("INSERT INTO actions (action_id, origin, blog_id, selected_at) VALUES ('bad', 'elsewhere', 'example_c', 'x')")).toThrow(/CHECK/);
 });
 
 test("migration keeps version one actions", () => {
