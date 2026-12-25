@@ -112,8 +112,8 @@ test("desktop copy is the primary plan action and move needs an explicit, cancel
   assert.match(library.slice(library.lastIndexOf("<button", copy), copy), /className="primary"/);
   assert.match(library.slice(library.lastIndexOf("<button", move), move), /className="secondary"/);
 
-  const main = await readFile("src/desktop/main.ts", "utf8");
-  const gate = main.slice(main.indexOf('if (method === "move.apply")'));
+  const channels = await readFile("src/desktop/ipc/photos.ts", "utf8");
+  const gate = channels.slice(channels.indexOf('if (method === "move.apply")'));
   assert.match(gate.slice(0, 600), /defaultId: 0,\s*cancelId: 0/);
 });
 
