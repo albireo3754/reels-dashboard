@@ -29,18 +29,6 @@
       "to": "scripts/find-bun.mjs",
       "rule": "outward",
       "reason": "S10c: the body moves to src/shared/node"
-    },
-    {
-      "from": "src/agent/cli/briefing-draft-media.ts",
-      "to": "scripts/mobile-briefing/preview-preset.mjs",
-      "rule": "outward",
-      "reason": "S10b: the body moves to src/engine/media"
-    },
-    {
-      "from": "src/agent/cli/briefing-draft-types.ts",
-      "to": "scripts/mobile-briefing/preview-preset.mjs",
-      "rule": "outward",
-      "reason": "S10b: the body moves to src/engine/media"
     }
   ],
   "maxLines": {
