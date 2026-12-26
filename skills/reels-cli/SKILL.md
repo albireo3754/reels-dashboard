@@ -38,7 +38,7 @@ For warehouse-only analysis, use the [warehouse topic](topics/warehouse.md); app
 2. `reels doctor` when something is off: read-only checks of runtime, profile, app, the `~/.local/bin/reels` launcher and `PATH`, each with a `fix` the CLI never applies.
 3. `REELS_USER_DATA` selects the app profile. Leave it unset to use the app's normal profile; set it only when you were told to use another one.
 
-Commands that work without the app: `prepare-media`, `work-copy`, `report`, `autopilot`, `blog-outreach`, `briefing-draft`, `store`, `warehouse`, `collect-instagram-insights`. So do `status`, `doctor`, `tools`, `help` and `completion`. Every tool needs the app.
+Commands that work without the app: `prepare-media`, `work-copy`, `report`, `autopilot`, `blog-outreach`, `briefing-draft`, `store`, `warehouse`, `collect-instagram-insights`. So do `status`, `doctor`, `tools`, `help` and `completion`. Every tool needs the app, and `reels workflow` needs the workflow server that the app runs.
 
 ## Discover
 
@@ -84,7 +84,7 @@ On exit 5 (`STALE_*`) someone else wrote first: run the `next` read, check that 
 
 ## Output contract
 
-stdout is one line of JSON, including errors and help. `reels <command> --help` shows a command, and `reels <command> <action> --help` one action of `autopilot`, `blog-outreach`, `briefing-draft`, `store` or `warehouse`. stderr is for people. No prompts or colors. The exceptions: `blog-outreach` prints its records' own lines (see `reels help agent blog-outreach`), and `reels help --plain`, `reels tools --plain`, `reels warehouse schema --plain` and `reels completion` print text, and `reels warehouse query --plain` prints indented JSON.
+stdout is one line of JSON, including errors and help. `reels <command> --help` shows a command, and `reels <command> <action> --help` one action of `autopilot`, `blog-outreach`, `briefing-draft`, `store`, `warehouse` or `workflow`. stderr is for people. No prompts or colors. The exceptions: `blog-outreach` prints its records' own lines (see `reels help agent blog-outreach`), and `reels help --plain`, `reels tools --plain`, `reels warehouse schema --plain` and `reels completion` print text, and `reels warehouse query --plain` prints indented JSON.
 
 - Success: `{"ok":true,"tool":"…","data":…}`. An answer of more than 30,000 characters also has `warnings` before `data`; the `use` of `LARGE_OUTPUT` is the same read with a shorter answer.
 - Failure: `{"ok":false,"error":{"code","message","exitCode","retry","writeOutcome",…}}`, sometimes with `next`, `hint`, `issues`, `usage` or `didYouMean`.
@@ -94,7 +94,7 @@ stdout is one line of JSON, including errors and help. `reels <command> --help` 
 
 **When `writeOutcome` is `unknown`, never retry the write.** The app may have applied it, or part of it. Run the `next` read first and decide from the state you see; without a `next`, do what `hint` says to check. Treat an empty stdout from a write the same way.
 
-Exit codes (`reels help exit-codes` has all of them): 0 ok, 2 refused input or an output file that already exists (nothing changed), 3 app offline (nothing sent), 4 not found, unavailable or another app error, 5 stale revision or mismatched data, 6 busy, 7 outcome unknown, 8 job failed, 9 job cancelled, 10 time limit reached (with a `jobId` the job keeps running), 11 local file or program failed. Branch on `retry` and `writeOutcome`; the number is only a coarse group.
+Exit codes (`reels help exit-codes` has all of them): 0 ok, 2 refused input or an output file that already exists (nothing changed), 3 app or workflow server offline (nothing sent), 4 not found, unavailable or another app error, 5 stale revision or mismatched data, 6 busy, 7 outcome unknown, 8 job failed, 9 job cancelled, 10 time limit reached (with a `jobId` the job keeps running), 11 local file or program failed. Branch on `retry` and `writeOutcome`; the number is only a coarse group.
 
 ## More
 

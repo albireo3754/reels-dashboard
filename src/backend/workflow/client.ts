@@ -7,12 +7,13 @@ import {
 import { finishedBlogRuns } from "../../domain/planning/weekly-goals";
 import { finishedBlogProjects } from "../../domain/content/project-progress";
 import { profileStore } from "../storage/unified-store";
-export async function workflowRequest(
-  action: WorkflowAction,
-  input: unknown = {},
-  base = process.env.REELS_WORKFLOW_URL ?? "http://127.0.0.1:4318",
-  signal?: AbortSignal,
-) {
+
+/** The server answered and refused the request. After any other error it may have done the work, or never got it. */
+export class WorkflowRefused extends Error {}
+
+export const defaultWorkflowUrl = "http://127.0.0.1:4318";
+/** Requests carry local paths and drafts, so they go to this Mac only. */
+export function workflowServerUrl(base: string) {
   const url = new URL(base);
   if (
     url.protocol !== "http:" ||
@@ -21,6 +22,16 @@ export async function workflowRequest(
     url.password
   )
     throw new Error("Workflow server must use loopback HTTP");
+  return url;
+}
+
+export async function workflowRequest(
+  action: WorkflowAction,
+  input: unknown = {},
+  base = process.env.REELS_WORKFLOW_URL ?? defaultWorkflowUrl,
+  signal?: AbortSignal,
+) {
+  const url = workflowServerUrl(base);
   const result = await fetch(
     new URL(workflowEndpoint(action, input), url),
     { ...workflowFetchInit(action, input), signal },
@@ -28,8 +39,8 @@ export async function workflowRequest(
   const data = await result.json();
   // An older server rejects actions added since it started; say so instead of the raw route error.
   if (result.status === 404 && data.error === "Unknown workflow action")
-    throw new Error(STALE_WORKFLOW_SERVER_MESSAGE);
-  if (!result.ok) throw new Error(data.error ?? "Workflow request failed");
+    throw new WorkflowRefused(STALE_WORKFLOW_SERVER_MESSAGE);
+  if (!result.ok) throw new WorkflowRefused(data.error ?? "Workflow request failed");
   return data;
 }
 

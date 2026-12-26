@@ -51,6 +51,7 @@ import {
   toolSlug,
 } from "./tool-command";
 import { isToolGroup, toolGroupGuide, toolGroupIds } from "./tool-groups";
+import { workflow } from "./workflow-command";
 export type { Scope, Success };
 
 const showHelp = (text: string): Success => ({ data: { help: text } });
@@ -81,7 +82,7 @@ Preview: reels preview-frame --project-id <id> --expected-updated-at <rev> --kin
 Render:  reels start-render --project-id <id> --expected-updated-at <rev> --target video --output-path /abs/new.mov --wait
 Resume:  reels get-render-job --job-id <id> --wait
 Any:     reels call <tool> --input - < input.json
-Copy:    reels prepare-media --list | reels prepare-media --help | reels work-copy --help
+More:    reels workflow --help (YAML production runs) | reels prepare-media --help | reels work-copy --help
 No app:  reels report | autopilot | blog-outreach | briefing-draft | store | warehouse | prepare-media | work-copy | collect-instagram-insights   (each: --help)
 Env:     REELS_USER_DATA selects the app profile.
 Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first.
@@ -111,7 +112,7 @@ const doctorCommand = {
   name: "doctor",
   usage: doctorUsage,
   help: doctorHelp,
-  summary: "Read-only checks of runtime, profile, app, launcher and PATH.",
+  summary: "Checks of runtime, profile, app, launcher and PATH.",
   needsApp: false,
   effects: { readOnly: true },
   completions: () => optionWords(statusOptions),
@@ -223,7 +224,7 @@ const completionCommand = {
 
 /**
  * Every built-in. The order of commands is the order of suggestions and of data.builtins. A command
- * that works without the app is a record in offline/ (see command.ts), listed here.
+ * that is no tool is a record (see command.ts), in offline/ when it works without the app.
  */
 export const builtins: readonly Builtin[] = [
   helpFlag,
@@ -232,6 +233,7 @@ export const builtins: readonly Builtin[] = [
   doctorCommand,
   toolsCommand,
   callCommand,
+  defineCommand(workflow),
   defineCommand(prepareMedia),
   defineCommand(workCopy),
   defineCommand(collectInstagram),

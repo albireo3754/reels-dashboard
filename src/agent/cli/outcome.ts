@@ -39,7 +39,7 @@ export const exitCodeMeanings = {
   internal: "CLI bug.",
   usage:
     "Refused: a bad command, flag, JSON or input, or an output file that already exists. Nothing changed.",
-  appOffline: "The app cannot be called; nothing was sent.",
+  appOffline: "The app, or the workflow server it runs, cannot be called; nothing was sent.",
   toolError:
     "Refused or failed for another reason; retry and writeOutcome say what that means.",
   conflict:
@@ -93,6 +93,11 @@ export const ruleOf = (kind: ErrorKind, readOnly?: boolean) =>
   readOnly ? forRead(kindRules[kind]) : kindRules[kind];
 
 const usage = kindRules.invalid;
+const offline: Rule = {
+  exitCode: exitCodes.appOffline,
+  retry: "safe",
+  writeOutcome: "not_applied",
+};
 /** `--wait` saw the job end this way. */
 const jobEnded = (exitCode: number): Rule => ({
   exitCode,
@@ -110,6 +115,7 @@ const localRules: Record<string, Rule> = {
   UNKNOWN_TOOL: usage,
   INVALID_JSON: usage,
   INVALID_INPUT: usage,
+  WORKFLOW_OFFLINE: offline,
   JOB_FAILED: jobEnded(exitCodes.jobFailed),
   JOB_CANCELLED: jobEnded(exitCodes.jobCancelled),
   // Renders were first and keep their own names.
@@ -154,11 +160,6 @@ const localRules: Record<string, Rule> = {
   },
 };
 
-const offline: Rule = {
-  exitCode: exitCodes.appOffline,
-  retry: "safe",
-  writeOutcome: "not_applied",
-};
 /** A code in no list: the app may have stopped halfway, so nothing here claims that it did not write. */
 const unclassified: Rule = {
   exitCode: exitCodes.toolError,

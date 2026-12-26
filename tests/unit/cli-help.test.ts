@@ -18,7 +18,7 @@ async function text(...argv: string[]) {
     stdin: () => Object.assign(Readable.from([]), { isTTY: true }),
     stdout: (chunk) => (stdout += chunk),
     stderr: () => {},
-    env: { REELS_USER_DATA: nowhere, HOME: nowhere, PATH: "" },
+    env: { REELS_USER_DATA: nowhere, HOME: nowhere, PATH: "", REELS_WORKFLOW_URL: "http://127.0.0.1:2" },
     cwd: () => nowhere,
   });
   return { code, stdout };
@@ -53,6 +53,7 @@ test("a command with actions explains itself, each action, and what was wrong wi
     "briefing-draft": ["put", "putt", "--verify-download"],
     store: ["migrate", "migrat", "--accept-missing-run"],
     warehouse: ["search", "serach", "--entity-type"],
+    workflow: ["submit", "submitt", "--input-file"],
   };
   for (const [name, [action, near, option]] of Object.entries(actions)) {
     const page = (await json(name, "--help")).document.data.help;
@@ -83,7 +84,8 @@ test("reels tools says which commands need the app and what their actions change
   const { builtins } = (await json("tools")).document.data;
   const entry = (name: string) => builtins.find(({ command }: { command: string }) => command === `reels ${name}`);
   for (const { command, needsApp, readOnly, actions } of builtins) {
-    assert.equal(needsApp, command === "reels briefing-draft" ? "partial" : false, command);
+    const expected: Record<string, unknown> = { "reels briefing-draft": "partial", "reels workflow": true };
+    assert.equal(needsApp, expected[command] ?? false, command);
     assert.equal(typeof readOnly === "boolean", actions === undefined, `${command}: its own effects or its actions'`);
   }
   assert.deepEqual(entry("store").actions, [
@@ -125,15 +127,12 @@ test("a tool group's name used as a command leads to the group's tools", async (
   }
 });
 
-test("reels workflow says where workflows are run", async () => {
-  for (const argv of [["workflow"], ["workflow", "get", "sample"], ["workflow", "--help"], ["help", "workflow"]]) {
-    const { code, document } = await json(...argv);
-    assert.equal(code, 2, argv.join(" "));
-    assert.equal(document.error.code, "USAGE");
-    assert.deepEqual(document.error.next, ["reels help agent workflow"], argv.join(" "));
-    assert.match(document.error.hint, /npm run --silent workflow -- /);
-  }
-  assert.equal((await json("help", "agent", "workflow")).code, 0);
-  const scripts = JSON.parse(await readFile("package.json", "utf8")).scripts;
-  assert.ok(scripts.workflow, "the script the hint names");
+test("the help of a workflow action lists the fields of its JSON input", async () => {
+  const { help } = (await json("workflow", "submit", "--help")).document.data;
+  assert.match(help, /^ {2}outcome {2}\(done\|pass\|revise\|blocked\|cancel, required\)$/m);
+  assert.match(help, /^ {2}evidence {2}\(list of string, optional\)$/m);
+  // A chat with an older installed CLI reads the repository's skill first, so the way without this command stays there.
+  const skill = await readFile("skills/reels-workflow/SKILL.md", "utf8");
+  assert.match(skill, /npm run --silent workflow -- /);
+  assert.ok(JSON.parse(await readFile("package.json", "utf8")).scripts.workflow);
 });

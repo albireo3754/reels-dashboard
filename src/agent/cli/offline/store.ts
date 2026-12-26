@@ -155,7 +155,7 @@ async function migrate({ root, io }: StoreContext, options: MigrateOptions) {
 const action = actionOf<StoreContext>();
 export const store: CommandRecord<StoreContext> = {
   name: "store",
-  summary: "Unified store reels.sqlite: move older files into it, check it, tie a run to its card.",
+  summary: "Unified store reels.sqlite: migrate, check, tie a run to a card.",
   needsApp: false,
   guide: "store",
   notes: `The unified store (<profile>/reels.sqlite) holds content cards, their channel outputs, workflow

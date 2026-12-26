@@ -1,4 +1,4 @@
-// The shape of a command that works without the app. Its record holds the words, arguments and effects once; the
+// The shape of a command that is not a tool of the app: most work without it. Its record holds the words, arguments and effects once; the
 // router, help pages, completion, suggestions and `reels tools` all read them here, and a command file keeps only
 // what the command does.
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
@@ -107,7 +107,7 @@ type CommandText<Action extends ActionText<Options>> = {
   summary?: string;
   examples?: readonly string[];
   /** `partial`: it works without the app and does more with it. */
-  needsApp: false | "partial";
+  needsApp: boolean | "partial";
   /** What is true of every action. */
   notes?: string;
   /** The `reels help agent` topic about it. */
@@ -148,7 +148,7 @@ export type Builtin = {
   help?: string;
   /** Set on commands that do work; `reels tools` lists them in data.builtins. */
   summary?: string;
-  needsApp?: false | "partial";
+  needsApp?: boolean | "partial";
   /** Its effects, for a command without action words. */
   effects?: EffectSummary;
   /** Its action words and their effects. */

@@ -92,7 +92,7 @@ const online = { readOnly: false, effects: { openWorld: true } } as const;
 
 export const blogOutreach: PassthroughRecord = {
   name: "blog-outreach",
-  summary: "Blog neighbor outreach in one SQLite file: the records, and the scheduled start and vote.",
+  summary: "Blog neighbor outreach: records, scheduled start and vote.",
   needsApp: false,
   guide: "blog-outreach",
   notes: `The record commands only store; start and vote run the scheduled outreach (KakaoTalk room, public posts, Aside).

@@ -15,8 +15,16 @@ Use the running Dashboard workflow server. Read [DSL contract](../../docs/workfl
 6. For task/review, write the required output paths returned in `task.step.outputs` and submit `reels_workflow_submit {runId, taskId, outcome, summary, evidence}`. Use done for tasks, pass/revise for reviews; blocked/cancel report unresolved/stopped work. Evidence paths are workspace-relative. Reviews freeze tracked inputs and use new report paths; `{attempt}` is expanded by the server. Read the actual artifact before judging quality.
 7. Re-read context after submission. Continue only within the user's scope; wait at user input or a real blocker. A completed graph does not prove publication or tool success beyond the submitted evidence. Keep the run ID in the content record so another chat can resume it.
 
-If workflow MCP is not exposed in the current chat, use its official CLI from the repository root: `npm run --silent workflow -- context <runId>` (or `list`, `get`, `create`, `submit`, `validate-definition`). JSON operations accept a file or `-` for stdin. The CLI uses the same server and records. App tools similarly use `node <repo>/dist-cli/reels.mjs <command>`; inspect `tools <name>` first. Do not modify DB files or start a competing server against the same data root.
+If workflow MCP is not exposed in the current chat, use `reels workflow <action>` from any folder. It has the same actions on the same server and records:
+
+- `reels workflow list --project-id <card>` finds a run, `reels workflow context <runId>` reads its task, `reels workflow restart <runId>` reissues it.
+- `validate-definition`, `create`, `submit` and the other actions with fields take them as JSON: `--input <json|->` (`-` is stdin) or `--input-file <path>`. `reels workflow <action> --help` lists the fields.
+- The answer is one line, `{"ok":true,"data":…}`; what the MCP tool returns is in `data`, except that `list` is a summary (`--view full` has every field). On failure follow `error.retry`, `error.next` and `error.hint`. Exit 3 (`WORKFLOW_OFFLINE`) means that no server runs and nothing was sent. While `error.writeOutcome` is `unknown`, read the context before you submit again.
+
+If `reels` answers `Unknown command: workflow`, the installed app is older than this file. Then run the same actions from the repository root: `npm run --silent workflow -- context <runId>` (or `list`, `get`, `create <file|->`, `submit <file|->`, `validate-definition <file|->`). That form prints the bare result and, on failure, a message on stderr with exit 1.
+
+App tools similarly use `reels <command>`; inspect `reels tools <name>` first. Do not modify DB files or start a competing server against the same data root.
 
 `restart` is specifically for changed tracked inputs or resuming a held run, invalidates the old task ID, and keeps budgets/history. YAML is frozen per run; editing its source does not change an existing execution. Start a new run for a revised definition, with the previous run linked as evidence.
 
-The app has no workflow tab (removed 2026-12-16): read a run with `npm run workflow -- context <runId>` or `reels_workflow_context`, and the card shows its progress line. Do not hand the user `?workflow=1&run=` links; that screen no longer exists. DSL steps use the current session, not the read-only SDK runner.
+The app has no workflow tab (removed 2026-12-16): read a run with `reels workflow context <runId>` or `reels_workflow_context`, and the card shows its progress line. Do not hand the user `?workflow=1&run=` links; that screen no longer exists. DSL steps use the current session, not the read-only SDK runner.

@@ -22,7 +22,7 @@ const started = (retry: ErrorDetails["retry"]): ErrorDetails => ({
 
 export const autopilot: CommandRecord<AutopilotCall> = {
   name: "autopilot",
-  summary: "After-work queue: at most 3 automatic reservations, manual runs, and one item for today.",
+  summary: "After-work queue: automatic and manual runs, one item for today.",
   needsApp: false,
   guide: "autopilot",
   notes: "REELS_USER_DATA selects the profile. Never prints credentials.",

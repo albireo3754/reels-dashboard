@@ -12,7 +12,7 @@
         "Render:  reels start-render --project-id <id> --expected-updated-at <rev> --target video --output-path /abs/new.mov --wait",
         "Resume:  reels get-render-job --job-id <id> --wait",
         "Any:     reels call <tool> --input - < input.json",
-        "Copy:    reels prepare-media --list | reels prepare-media --help | reels work-copy --help",
+        "More:    reels workflow --help (YAML production runs) | reels prepare-media --help | reels work-copy --help",
         "No app:  reels report | autopilot | blog-outreach | briefing-draft | store | warehouse | prepare-media | work-copy | collect-instagram-insights   (each: --help)",
         "Env:     REELS_USER_DATA selects the app profile.",
         "Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first.",
@@ -24,7 +24,7 @@
         "0  Success, including offline status and a completed --wait.",
         "1  CLI bug.",
         "2  Refused: a bad command, flag, JSON or input, or an output file that already exists. Nothing changed.",
-        "3  The app cannot be called; nothing was sent.",
+        "3  The app, or the workflow server it runs, cannot be called; nothing was sent.",
         "4  Refused or failed for another reason; retry and writeOutcome say what that means.",
         "5  Out of step: an old revision (read again, then write with the new one), or saved data that does not match.",
         "6  The app is busy: wait, then try again.",
@@ -58,7 +58,7 @@
       "text": [
         "Usage: reels tools [<name|slug> | --group <id>]",
         "Lists every tool and built-in command, or prints one tool's input schema and flags.",
-        "needsApp: false works with the app closed; partial does more with it open.",
+        "needsApp: false works with the app closed; partial does more with it open; true needs what the app runs.",
         "Marks: readOnly only reads; destructive replaces or removes what was there; openWorld reaches outside this Mac. A mark is not permission to call the tool.",
         "--group <id>  Only the tools in one domain group, without the rest of the list. Groups: editor, render, content, photos, delivery, forms, analysis, blog, planning, edits, insights, transcription, scheduler.",
         "--plain       Text for people instead of JSON; failures stay JSON. Also: reels help --plain [<name>].",
@@ -74,10 +74,269 @@
         "Example: reels call reels_update_project --input - < input.json"
       ]
     },
+    "workflow": {
+      "text": [
+        "Usage: reels workflow <list|context|get|validate-definition|create|submit|restart|followups-open|recall-read|recall-append|experience-save|experience-media|execute|job|stop|capabilities> [options]",
+        "YAML production runs: find, read, create, submit.",
+        "Commands, each explained by reels workflow <command> --help:",
+        "  list [--project-id <card>] [--limit <n>] [--offset <n>] [--view <summary|full>]",
+        "      Saved runs, the newest first: title, card, workspace, status and step. (read-only)",
+        "  context <runId>",
+        "      The pending task of a run: instruction, inputs, outputs and the ids to submit with. Read this to resume. (read-only)",
+        "  get <runId>",
+        "      The whole run with its history, definition and guide. Often too long to read at once; context is short. (read-only)",
+        "  validate-definition (--input <json|-> | --input-file <path>)",
+        "      Check a definition and guide without creating a run, and show which steps a new run would skip. (read-only)",
+        "  create (--input <json|-> | --input-file <path>)",
+        "      Start a run for a content card. Look for an existing one with list first.",
+        "  submit (--input <json|-> | --input-file <path>)",
+        "      Record the result of the pending task and move the run on.",
+        "  restart <runId>",
+        "      Issue the pending task again after its inputs changed, or reopen a held run. The old task id stops working.",
+        "  followups-open (--input <json|-> | --input-file <path>)",
+        "      Go back from a draft or review to sort requests in the user's answers. Runs without a definition only.",
+        "  recall-read (--input <json|-> | --input-file <path>)",
+        "      The long draft of a blog run and the author's recall note, with the note's revision and noteLength. (read-only)",
+        "  recall-append (--input <json|-> | --input-file <path>)",
+        "      Add what the author said to the recall note. Never submits the step.",
+        "  experience-save (--input <json|-> | --input-file <path>)",
+        "      Save answers the user gave to the run's form, or submit them.",
+        "  experience-media (--input <json|-> | --input-file <path>) --out <path>",
+        "      Save one question image of the run's form as a file. (read-only)",
+        "  execute (--input <json|-> | --input-file <path>)",
+        "      Let Codex work on the pending step in the background. Returns a job. Not for runs with a definition. (open-world)",
+        "  job <jobId>",
+        "      The state of a Codex job: running, completed, failed, cancelled or interrupted. (read-only)",
+        "  stop <jobId>",
+        "      Cancel a Codex job. The step stays pending.",
+        "  capabilities",
+        "      Which server answers, its data folder, and whether Codex jobs use an API key or the saved login. (read-only)",
+        "The app runs the workflow server; without the app, npm run start:server in the repository does. The same actions",
+        "are MCP tools: reels_workflow_<action>. Default address: http://127.0.0.1:4318. REELS_WORKFLOW_URL selects",
+        "another server; REELS_USER_DATA does not. Forms of input steps: reels tools --group forms.",
+        "Example: reels workflow list --project-id content:sample",
+        "Example: reels workflow context 00000000-0000-4000-8000-000000000000",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow list": {
+      "text": [
+        "Usage: reels workflow list [--project-id <card>] [--limit <n>] [--offset <n>] [--view <summary|full>]",
+        "Saved runs, the newest first: title, card, workspace, status and step. (read-only)",
+        "  --project-id <card>  Only the runs of this content card.",
+        "  --limit <n>  At most this many, the newest first. Default: 50.",
+        "  --offset <n>  Runs to skip; nextOffset of the part before.",
+        "  --view <summary|full>  full: every field with the definition and guide, some 100,000 characters a run. Default: summary.",
+        "Example: reels workflow list --project-id content:sample",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow context": {
+      "text": [
+        "Usage: reels workflow context <runId>",
+        "The pending task of a run: instruction, inputs, outputs and the ids to submit with. Read this to resume. (read-only)",
+        "  <runId>  From .data.runs[] of reels workflow list.",
+        "Example: reels workflow context 00000000-0000-4000-8000-000000000000",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow get": {
+      "text": [
+        "Usage: reels workflow get <runId>",
+        "The whole run with its history, definition and guide. Often too long to read at once; context is short. (read-only)",
+        "  <runId>  From .data.runs[] of reels workflow list.",
+        "Example: reels workflow get 00000000-0000-4000-8000-000000000000",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow validate-definition": {
+      "text": [
+        "Usage: reels workflow validate-definition (--input <json|-> | --input-file <path>)",
+        "Check a definition and guide without creating a run, and show which steps a new run would skip. (read-only)",
+        "Name exactly one of definitionFile, builtinDefinition and sharedDefinition.",
+        "Input fields:",
+        "  workspace  (string, required)",
+        "  definitionFile  (string, optional)",
+        "  builtinDefinition  (blog, optional)",
+        "  sharedDefinition  (string, optional)",
+        "  guideFile  (string, optional)",
+        "  --input <json|->  The input as JSON; - reads stdin.",
+        "  --input-file <path>  The input from a JSON file.",
+        "Example: reels workflow validate-definition --input '{\"workspace\":\"/abs/content\",\"sharedDefinition\":\"blog\"}'",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow create": {
+      "text": [
+        "Usage: reels workflow create (--input <json|-> | --input-file <path>)",
+        "Start a run for a content card. Look for an existing one with list first.",
+        "Name at most one of definitionFile, builtinDefinition and sharedDefinition.",
+        "Input fields:",
+        "  title  (string, required)",
+        "  workspace  (string, required)",
+        "  instructions  (string, required)",
+        "  trackedFiles  (list of string, required)",
+        "  definitionFile  (string, optional)",
+        "  builtinDefinition  (blog, optional)",
+        "  sharedDefinition  (string, optional)",
+        "  guideFile  (string, optional)",
+        "  projectId  (string, optional)",
+        "  inputFormId  (uuid, optional)",
+        "  collectExperience  (boolean, optional)",
+        "  maxRevisions  (integer, optional)",
+        "  skipCompleted  (boolean, optional)",
+        "  --input <json|->  The input as JSON; - reads stdin.",
+        "  --input-file <path>  The input from a JSON file.",
+        "Example: reels workflow create --input-file /abs/content/run-input.json",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow submit": {
+      "text": [
+        "Usage: reels workflow submit (--input <json|-> | --input-file <path>)",
+        "Record the result of the pending task and move the run on.",
+        "Evidence paths are relative to the workspace. done is for work, pass and revise for reviews, blocked and cancel for any step.",
+        "Input fields:",
+        "  runId  (uuid, required)",
+        "  taskId  (string, required)",
+        "  outcome  (done|pass|revise|blocked|cancel, required)",
+        "  summary  (string, required)",
+        "  evidence  (list of string, optional)",
+        "  --input <json|->  The input as JSON; - reads stdin.",
+        "  --input-file <path>  The input from a JSON file.",
+        "Example: reels workflow submit --input '{\"runId\":\"00000000-0000-4000-8000-000000000000\",\"taskId\":\"00000000-0000-4000-8000-000000000000:1\",\"outcome\":\"done\",\"summary\":\"Facts collected.\",\"evidence\":[\"facts.md\"]}'",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow restart": {
+      "text": [
+        "Usage: reels workflow restart <runId>",
+        "Issue the pending task again after its inputs changed, or reopen a held run. The old task id stops working.",
+        "  <runId>  From .data.runs[] of reels workflow list.",
+        "Example: reels workflow restart 00000000-0000-4000-8000-000000000000",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow followups-open": {
+      "text": [
+        "Usage: reels workflow followups-open (--input <json|-> | --input-file <path>)",
+        "Go back from a draft or review to sort requests in the user's answers. Runs without a definition only.",
+        "Input fields:",
+        "  runId  (uuid, required)",
+        "  expectedTaskId  (string, required)",
+        "  evidence  (list of string, optional)",
+        "  --input <json|->  The input as JSON; - reads stdin.",
+        "  --input-file <path>  The input from a JSON file.",
+        "Example: reels workflow followups-open --input '{\"runId\":\"00000000-0000-4000-8000-000000000000\",\"expectedTaskId\":\"00000000-0000-4000-8000-000000000000:1\"}'",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow recall-read": {
+      "text": [
+        "Usage: reels workflow recall-read (--input <json|-> | --input-file <path>)",
+        "The long draft of a blog run and the author's recall note, with the note's revision and noteLength. (read-only)",
+        "Input fields:",
+        "  runId  (uuid, required)",
+        "  taskId  (string, required)",
+        "  --input <json|->  The input as JSON; - reads stdin.",
+        "  --input-file <path>  The input from a JSON file.",
+        "Example: reels workflow recall-read --input '{\"runId\":\"00000000-0000-4000-8000-000000000000\",\"taskId\":\"00000000-0000-4000-8000-000000000000:1\"}'",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow recall-append": {
+      "text": [
+        "Usage: reels workflow recall-append (--input <json|-> | --input-file <path>)",
+        "Add what the author said to the recall note. Never submits the step.",
+        "revision and noteLength come from recall-read. Repeating it with the same input adds the text only once.",
+        "Input fields:",
+        "  runId  (uuid, required)",
+        "  taskId  (string, required)",
+        "  noteLength  (integer, required)",
+        "  text  (string, required)",
+        "  revision  (string, required)",
+        "  --input <json|->  The input as JSON; - reads stdin.",
+        "  --input-file <path>  The input from a JSON file.",
+        "Example: reels workflow recall-append --input - < note.json",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow experience-save": {
+      "text": [
+        "Usage: reels workflow experience-save (--input <json|-> | --input-file <path>)",
+        "Save answers the user gave to the run's form, or submit them.",
+        "Never invent an answer. expectedRevision is .data.experience.revision of get.",
+        "Input fields:",
+        "  runId  (uuid, required)",
+        "  taskId  (string, required)",
+        "  expectedRevision  (integer, required)",
+        "  answers  (list of {questionId: string, status: answered|unknown|omit, text: string}, required)",
+        "  submit  (boolean, optional)",
+        "  --input <json|->  The input as JSON; - reads stdin.",
+        "  --input-file <path>  The input from a JSON file.",
+        "Example: reels workflow experience-save --input '{\"runId\":\"00000000-0000-4000-8000-000000000000\",\"taskId\":\"00000000-0000-4000-8000-000000000000:1\",\"expectedRevision\":0,\"answers\":[{\"questionId\":\"q1\",\"status\":\"unknown\",\"text\":\"\"}]}'",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow experience-media": {
+      "text": [
+        "Usage: reels workflow experience-media (--input <json|-> | --input-file <path>) --out <path>",
+        "Save one question image of the run's form as a file. (read-only)",
+        "Input fields:",
+        "  runId  (uuid, required)",
+        "  questionId  (string, required)",
+        "  imageIndex  (integer, required)",
+        "  --input <json|->  The input as JSON; - reads stdin.",
+        "  --input-file <path>  The input from a JSON file.",
+        "  --out <path>  New file for the image.",
+        "Example: reels workflow experience-media --input '{\"runId\":\"00000000-0000-4000-8000-000000000000\",\"questionId\":\"q1\",\"imageIndex\":0}' --out question.png",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow execute": {
+      "text": [
+        "Usage: reels workflow execute (--input <json|-> | --input-file <path>)",
+        "Let Codex work on the pending step in the background. Returns a job. Not for runs with a definition. (open-world)",
+        "Start it only when the user asked for it. Do not submit or restart while the job runs.",
+        "Input fields:",
+        "  runId  (uuid, required)",
+        "  taskId  (string, required)",
+        "  --input <json|->  The input as JSON; - reads stdin.",
+        "  --input-file <path>  The input from a JSON file.",
+        "Example: reels workflow execute --input '{\"runId\":\"00000000-0000-4000-8000-000000000000\",\"taskId\":\"00000000-0000-4000-8000-000000000000:1\"}'",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow job": {
+      "text": [
+        "Usage: reels workflow job <jobId>",
+        "The state of a Codex job: running, completed, failed, cancelled or interrupted. (read-only)",
+        "  <jobId>  From reels workflow execute, or runningJobId of reels workflow list.",
+        "Example: reels workflow job 00000000-0000-4000-8000-000000000000",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow stop": {
+      "text": [
+        "Usage: reels workflow stop <jobId>",
+        "Cancel a Codex job. The step stays pending.",
+        "  <jobId>  From reels workflow execute, or runningJobId of reels workflow list.",
+        "Example: reels workflow stop 00000000-0000-4000-8000-000000000000",
+        "Guide: reels help agent workflow"
+      ]
+    },
+    "workflow capabilities": {
+      "text": [
+        "Usage: reels workflow capabilities",
+        "Which server answers, its data folder, and whether Codex jobs use an API key or the saved login. (read-only)",
+        "Example: reels workflow capabilities",
+        "Guide: reels help agent workflow"
+      ]
+    },
     "prepare-media": {
       "text": [
         "Usage: reels prepare-media --project-id <id> --selection <file|-> --destination <abs> | --list [--project-id <id>]",
-        "Copy registered media to a new folder with receipt.json.",
+        "Copy a card's registered media to a new folder.",
         "Select files, not folders; for a folder resource list the files inside it. Media: .mov .mp4 .m4v .jpg .jpeg .png .heic .webp .m4a .mp3 .wav .zip",
         "  --project-id <id>  The dashboard card that registers the media.",
         "  --selection <file|->  File holding a JSON array of absolute registered paths, or - for stdin.",
@@ -92,7 +351,7 @@
     "work-copy": {
       "text": [
         "Usage: reels work-copy (--project-id <id> | --file <abs> [--file <abs> ...]) --destination <abs>",
-        "Make smaller photo and video copies offline, with receipt.json.",
+        "Make smaller copies of photos and videos.",
         "Originals stay in place. Photos up to 1920px, video up to 1080p/30 fps with audio. HDR video becomes SDR.",
         "VideoToolbox first, CPU fallback. In-range SDR files are copied unchanged.",
         "  --project-id <id>  All footage files registered to one dashboard card.",
@@ -107,7 +366,7 @@
     "collect-instagram-insights": {
       "text": [
         "Usage: reels collect-instagram-insights [--source <manual|scheduled>]",
-        "Collect private Instagram insights once without the app; wait for completion. (open-world)",
+        "Collect Instagram insights once and wait for them. (open-world)",
         "Collects directly into the app's private profile, even when the app is closed. Nonzero exit on failure; no",
         "retries. REELS_USER_DATA selects the same profile as the app. Never pass a token here.",
         "  --source <manual|scheduled>  What started it, kept with the collection. Default: manual.",
@@ -119,7 +378,7 @@
     "autopilot": {
       "text": [
         "Usage: reels autopilot <status|inbox|tick|run|today|resolve|pause|resume|refresh-linear|connect-linear|disconnect-linear> [options]",
-        "After-work queue: at most 3 automatic reservations, manual runs, and one item for today.",
+        "After-work queue: automatic and manual runs, one item for today.",
         "Commands, each explained by reels autopilot <command> --help:",
         "  status",
         "      Queue, occupancy, automatic slots, freshness, pause and last tick. (read-only)",
@@ -262,7 +521,7 @@
     "blog-outreach": {
       "text": [
         "Usage: reels blog-outreach <init|ingest|candidates|score|select|result|neighbor|export|start|grade|vote|neighbor-sync> [options]",
-        "Blog neighbor outreach in one SQLite file: the records, and the scheduled start and vote.",
+        "Blog neighbor outreach: records, scheduled start and vote.",
         "Commands, each explained by reels blog-outreach <command> --help:",
         "  init",
         "      Create or upgrade the database; prints its path and schema version.",
@@ -463,7 +722,7 @@
     "briefing-draft": {
       "text": [
         "Usage: reels briefing-draft <put|status> [options]",
-        "One card's web draft (video, cover, copy) on the mobile briefing site: upload it, read it back.",
+        "One card's web draft on the mobile briefing site: upload it, read it back.",
         "Commands, each explained by reels briefing-draft <command> --help:",
         "  put --project-id <id> --video <file> [--cover <file>] [--copy-file <file>] [--document <file>] [--transcode <auto|always|never>] [--no-link] [--dry-run] [--verify-download]",
         "      Upload the draft of one existing content card, check it, and link the files to the card. (destructive, open-world)",
@@ -511,7 +770,7 @@
     "report": {
       "text": [
         "Usage: reels report [--out <path>] [--now <iso-datetime>]",
-        "Write the current progress as one HTML file to share with people and sessions. (read-only)",
+        "Write the current progress as one HTML file to share. (read-only)",
         "It has today's pick, counts by state, weekly goals and the two-week video queue, the work order, what waits",
         "for review or a channel, and posts from the last 14 days, with the same report as JSON in",
         "<script id=\"reels-status-report\">. Local paths, notes, resources and calendar links are left out; live post",
@@ -526,7 +785,7 @@
     "store": {
       "text": [
         "Usage: reels store <migrate|status|link-run> [options]",
-        "Unified store reels.sqlite: move older files into it, check it, tie a run to its card.",
+        "Unified store reels.sqlite: migrate, check, tie a run to a card.",
         "Commands, each explained by reels store <command> --help:",
         "  migrate (--dry-run|--apply|--verify) [--link <runId>=<projectId>]... [--accept-missing-run <runId>]... [--workflow-data <dir>]",
         "      Create reels.sqlite from the files used before it, or report or check that.",
@@ -585,7 +844,7 @@
     "warehouse": {
       "text": [
         "Usage: reels warehouse <sync|status|schema|query|search|ingest-ref|log-decision|log-failure|lookup-failure> [options]",
-        "Private analytics warehouse: sync, query, search, and agents' decisions and failures.",
+        "Private analytics warehouse: query, search, agents' decisions and failures.",
         "Commands, each explained by reels warehouse <command> --help:",
         "  sync [--db <path>] [--<source> <path>]...",
         "      Rebuild the warehouse from its sources, which are only read.",
@@ -782,7 +1041,7 @@
         "Render:  reels start-render --project-id <id> --expected-updated-at <rev> --target video --output-path /abs/new.mov --wait",
         "Resume:  reels get-render-job --job-id <id> --wait",
         "Any:     reels call <tool> --input - < input.json",
-        "Copy:    reels prepare-media --list | reels prepare-media --help | reels work-copy --help",
+        "More:    reels workflow --help (YAML production runs) | reels prepare-media --help | reels work-copy --help",
         "No app:  reels report | autopilot | blog-outreach | briefing-draft | store | warehouse | prepare-media | work-copy | collect-instagram-insights   (each: --help)",
         "Env:     REELS_USER_DATA selects the app profile.",
         "Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first.",
@@ -3184,7 +3443,7 @@
     {
       "id": "workflow",
       "title": "YAML production workflows",
-      "summary": "Production workflows (blog production and other YAML definitions) are not `reels` commands. They run on the app's workflow server and have their own skill."
+      "summary": "Finding, reading, creating and submitting production runs (blog production and other YAML definitions) with `reels workflow <action>`."
     }
   ],
   "tools": {
@@ -3193,32 +3452,55 @@
       {"command":"reels status","summary":"Whether the app can be called.","needsApp":false,"readOnly":true},
       {
         "command": "reels doctor",
-        "summary": "Read-only checks of runtime, profile, app, launcher and PATH.",
+        "summary": "Checks of runtime, profile, app, launcher and PATH.",
         "needsApp": false,
         "readOnly": true
       },
       {
+        "command": "reels workflow",
+        "summary": "YAML production runs: find, read, create, submit.",
+        "needsApp": true,
+        "actions": [
+          {"name":"list","readOnly":true},
+          {"name":"context","readOnly":true},
+          {"name":"get","readOnly":true},
+          {"name":"validate-definition","readOnly":true},
+          {"name":"create","readOnly":false},
+          {"name":"submit","readOnly":false},
+          {"name":"restart","readOnly":false},
+          {"name":"followups-open","readOnly":false},
+          {"name":"recall-read","readOnly":true},
+          {"name":"recall-append","readOnly":false},
+          {"name":"experience-save","readOnly":false},
+          {"name":"experience-media","readOnly":true},
+          {"name":"execute","readOnly":false,"openWorld":true},
+          {"name":"job","readOnly":true},
+          {"name":"stop","readOnly":false},
+          {"name":"capabilities","readOnly":true}
+        ]
+      },
+      {
         "command": "reels prepare-media",
-        "summary": "Copy registered media to a new folder with receipt.json.",
+        "summary": "Copy a card's registered media to a new folder.",
         "needsApp": false,
         "readOnly": false
       },
       {
         "command": "reels work-copy",
-        "summary": "Make smaller photo and video copies offline, with receipt.json.",
+        "summary": "Make smaller copies of photos and videos.",
         "needsApp": false,
         "readOnly": false
       },
       {
         "command": "reels collect-instagram-insights",
-        "summary": "Collect private Instagram insights once without the app; wait for completion.",
+        "summary": "Collect Instagram insights once and wait for them.",
         "needsApp": false,
         "readOnly": false,
         "openWorld": true
       },
       {
         "command": "reels autopilot",
-        "summary": "After-work queue: at most 3 automatic reservations, manual runs, and one item for today.",
+        "summary": "After-work queue: automatic and manual runs, one item for today.",
         "needsApp": false,
         "actions": [
           {"name":"status","readOnly":true},
@@ -3236,7 +3518,7 @@
       },
       {
         "command": "reels blog-outreach",
-        "summary": "Blog neighbor outreach in one SQLite file: the records, and the scheduled start and vote.",
+        "summary": "Blog neighbor outreach: records, scheduled start and vote.",
         "needsApp": false,
         "actions": [
           {"name":"init","readOnly":false},
@@ -3255,7 +3537,7 @@
       },
       {
         "command": "reels briefing-draft",
-        "summary": "One card's web draft (video, cover, copy) on the mobile briefing site: upload it, read it back.",
+        "summary": "One card's web draft on the mobile briefing site: upload it, read it back.",
         "needsApp": "partial",
         "actions": [
           {"name":"put","readOnly":false,"destructive":true,"openWorld":true},
@@ -3264,13 +3546,13 @@
       },
       {
         "command": "reels report",
-        "summary": "Write the current progress as one HTML file to share with people and sessions.",
+        "summary": "Write the current progress as one HTML file to share.",
         "needsApp": false,
         "readOnly": true
       },
       {
         "command": "reels store",
-        "summary": "Unified store reels.sqlite: move older files into it, check it, tie a run to its card.",
+        "summary": "Unified store reels.sqlite: migrate, check, tie a run to a card.",
         "needsApp": false,
         "actions": [
           {"name":"migrate","readOnly":false},
@@ -3280,7 +3562,7 @@
       },
       {
         "command": "reels warehouse",
-        "summary": "Private analytics warehouse: sync, query, search, and agents' decisions and failures.",
+        "summary": "Private analytics warehouse: query, search, agents' decisions and failures.",
         "needsApp": false,
         "actions": [
           {"name":"sync","readOnly":false},
@@ -5920,6 +6202,7 @@
       "doctor",
       "tools",
       "call",
+      "workflow",
       "prepare-media",
       "work-copy",
       "collect-instagram-insights",
@@ -6319,6 +6602,35 @@
         ],
         "values": []
       },
+      "workflow": {
+        "words": [
+          "list",
+          "context",
+          "get",
+          "validate-definition",
+          "create",
+          "submit",
+          "restart",
+          "followups-open",
+          "recall-read",
+          "recall-append",
+          "experience-save",
+          "experience-media",
+          "execute",
+          "job",
+          "stop",
+          "capabilities",
+          "--project-id",
+          "--limit",
+          "--offset",
+          "--view",
+          "--input",
+          "--input-file",
+          "--out",
+          "--help"
+        ],
+        "values": ["--project-id","--limit","--offset","--view","--input","--input-file","--out"]
+      },
       "prepare-media": {
         "words": ["--project-id","--selection","--destination","--list","--help"],
         "values": ["--project-id","--selection","--destination"]
@@ -6555,6 +6867,7 @@
           "doctor",
           "tools",
           "call",
+          "workflow",
           "prepare-media",
           "work-copy",
           "collect-instagram-insights",
@@ -7711,34 +8024,6 @@
         "usage": "reels --help"
       }
     },
-    "reels workflow": {
-      "ok": false,
-      "error": {
-        "code": "USAGE",
-        "message": "Unknown command: workflow",
-        "exitCode": 2,
-        "retry": "fix_input",
-        "writeOutcome": "not_applied",
-        "didYouMean": [],
-        "usage": "reels --help",
-        "next": ["reels help agent workflow"],
-        "hint": "Workflows are not a reels command. Without the workflow MCP tools, run them from the repository root: npm run --silent workflow -- <action>, such as list or get <runId>."
-      }
-    },
-    "reels workflow list": {
-      "ok": false,
-      "error": {
-        "code": "USAGE",
-        "message": "Unknown command: workflow",
-        "exitCode": 2,
-        "retry": "fix_input",
-        "writeOutcome": "not_applied",
-        "didYouMean": [],
-        "usage": "reels --help",
-        "next": ["reels help agent workflow"],
-        "hint": "Workflows are not a reels command. Without the workflow MCP tools, run them from the repository root: npm run --silent workflow -- <action>, such as list or get <runId>."
-      }
-    },
     "reels photos": {
       "ok": false,
       "error": {
@@ -7838,20 +8123,6 @@
       }
     },
     "reels help photos": {"exitCode":0,"answer":"group photos"},
-    "reels help workflow": {
-      "ok": false,
-      "error": {
-        "code": "USAGE",
-        "message": "Unknown command: workflow",
-        "exitCode": 2,
-        "retry": "fix_input",
-        "writeOutcome": "not_applied",
-        "didYouMean": [],
-        "usage": "reels --help",
-        "next": ["reels help agent workflow"],
-        "hint": "Workflows are not a reels command. Without the workflow MCP tools, run them from the repository root: npm run --silent workflow -- <action>, such as list or get <runId>."
-      }
-    },
     "reels help agent editor": {"exitCode":0,"answer":"topic editing"},
     "reels help agent render": {"exitCode":0,"answer":"topic editing"},
     "reels help agent planning": {"exitCode":0,"answer":"topic content"},
@@ -8520,6 +8791,101 @@
         "retry": "fix_input",
         "writeOutcome": "not_applied",
         "usage": "reels work-copy (--project-id <id> | --file <abs> [--file <abs> ...]) --destination <abs>"
+      }
+    },
+    "reels workflow": {"exitCode":0,"answer":"help"},
+    "reels workflow nope": {
+      "ok": false,
+      "error": {
+        "code": "USAGE",
+        "message": "Unknown workflow command: nope. Commands: list, context, get, validate-definition, create, submit, restart, followups-open, recall-read, recall-append, experience-save, experience-media, execute, job, stop, capabilities.",
+        "exitCode": 2,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "didYouMean": [],
+        "usage": "reels workflow <list|context|get|validate-definition|create|submit|restart|followups-open|recall-read|recall-append|experience-save|experience-media|execute|job|stop|capabilities> [options]"
+      }
+    },
+    "reels workflow list": {
+      "ok": false,
+      "error": {
+        "code": "WORKFLOW_OFFLINE",
+        "message": "No workflow server answers at http://127.0.0.1:2.",
+        "exitCode": 3,
+        "retry": "safe",
+        "writeOutcome": "none",
+        "next": ["reels status"],
+        "hint": "Open Reels Dashboard, which runs the server; this CLI never launches it. Without the app, npm run start:server in the repository runs one. REELS_WORKFLOW_URL selects a server at another port."
+      }
+    },
+    "reels workflow get sample": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "runId: Invalid UUID",
+        "exitCode": 2,
+        "retry": "fix_input",
+        "writeOutcome": "none",
+        "issues": [{"path":["runId"],"message":"Invalid UUID"}],
+        "usage": "reels workflow get <runId>",
+        "next": ["reels workflow list"],
+        "hint": "A run id is .data.runs[].runId; --project-id <card> lists the runs of one card."
+      }
+    },
+    "reels workflow submit": {
+      "ok": false,
+      "error": {
+        "code": "USAGE",
+        "message": "Give the input once: with --input or with --input-file.",
+        "exitCode": 2,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "usage": "reels workflow submit (--input <json|-> | --input-file <path>)"
+      }
+    },
+    "reels workflow submit result.json": {
+      "ok": false,
+      "error": {
+        "code": "USAGE",
+        "message": "Unexpected argument 'result.json'",
+        "exitCode": 2,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "usage": "reels workflow submit (--input <json|-> | --input-file <path>)"
+      }
+    },
+    "reels workflow submit --input '{}'": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "runId: required (+3 more)",
+        "exitCode": 2,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "issues": [
+          {"path":["runId"],"message":"Invalid input: expected string, received undefined"},
+          {"path":["taskId"],"message":"Invalid input: expected string, received undefined"},
+          {
+            "path": ["outcome"],
+            "message": "Invalid option: expected one of \"done\"|\"pass\"|\"revise\"|\"blocked\"|\"cancel\""
+          },
+          {"path":["summary"],"message":"Invalid input: expected string, received undefined"}
+        ],
+        "usage": "reels workflow submit (--input <json|-> | --input-file <path>)",
+        "next": ["reels workflow list"],
+        "hint": "A run id is .data.runs[].runId; --project-id <card> lists the runs of one card."
+      }
+    },
+    "reels workflow restart 00000000-0000-4000-8000-000000000000": {
+      "ok": false,
+      "error": {
+        "code": "WORKFLOW_OFFLINE",
+        "message": "No workflow server answers at http://127.0.0.1:2.",
+        "exitCode": 3,
+        "retry": "safe",
+        "writeOutcome": "not_applied",
+        "next": ["reels status"],
+        "hint": "Open Reels Dashboard, which runs the server; this CLI never launches it. Without the app, npm run start:server in the repository runs one. REELS_WORKFLOW_URL selects a server at another port."
       }
     }
   },

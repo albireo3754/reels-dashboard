@@ -202,20 +202,29 @@ function inputFileHint(text: string) {
     : undefined;
 }
 
+/** A whole input given as JSON with `--input` or `--input-file`; undefined with neither. */
+export async function readJsonInput(
+  { input, inputFile }: { input?: string; inputFile?: string },
+  io: CliIO,
+): Promise<unknown> {
+  if (input === "-") return parseJson(await readStdin(io), "stdin");
+  if (input !== undefined) {
+    if (Buffer.byteLength(input) > agentRequestLimit) throw tooLarge();
+    return parseJson(input, "--input", inputFileHint(input));
+  }
+  if (inputFile !== undefined)
+    return parseJson(
+      await readInputFile(inputFile, "--input-file", io),
+      inputFile,
+    );
+}
+
 export async function readToolInput(
   parsed: ReturnType<typeof parseToolArgs>,
   io: CliIO,
 ): Promise<unknown> {
-  if (parsed.input === "-") return parseJson(await readStdin(io), "stdin");
-  if (parsed.input !== undefined) {
-    if (Buffer.byteLength(parsed.input) > agentRequestLimit) throw tooLarge();
-    return parseJson(parsed.input, "--input", inputFileHint(parsed.input));
-  }
-  if (parsed.inputFile !== undefined)
-    return parseJson(
-      await readInputFile(parsed.inputFile, "--input-file", io),
-      parsed.inputFile,
-    );
+  if (parsed.input !== undefined || parsed.inputFile !== undefined)
+    return readJsonInput(parsed, io);
   return Object.fromEntries(
     parsed.given.map(([flag, value]) => [
       flag.property,

@@ -1,6 +1,6 @@
 # `reels` CLI
 
-`reels` lets an agent work with Reels Dashboard from a shell. It is a thin client: it reuses the MCP tool definitions and the same private Unix socket, so every MCP tool is available and the two cannot drift apart. Electron still owns projects, Photos access and render jobs. The CLI has no project store, no render queue and no retry logic, and it never launches the app.
+`reels` lets an agent work with Reels Dashboard from a shell. It is a thin client: it reuses the MCP tool definitions and the same private Unix socket, so every MCP tool is available and the two cannot drift apart. Electron still owns projects, Photos access and render jobs. Production workflows are the one part with another route: [`reels workflow`](#production-workflows) asks the local workflow server over HTTP. The CLI has no project store, no render queue and no retry logic, and it never launches the app.
 
 ## Setup
 
@@ -30,6 +30,7 @@ The launcher carries the line `# reels-dashboard-managed-cli`. The app writes `~
 | `reels tools <name\|slug>` | no | Input schema, generated flags, CLI options, an example and the tool's `group`. |
 | `reels <slug> [options]` | yes | Any tool. `reels_get_project` is `reels get-project`. |
 | `reels call <name\|slug> [options]` | yes | The same, by full tool name. |
+| `reels workflow <list\|context\|get\|validate-definition\|create\|submit\|restart\|followups-open\|recall-read\|recall-append\|experience-save\|experience-media\|execute\|job\|stop\|capabilities>` | yes | [Production workflows](#production-workflows): the actions of the `reels_workflow_*` MCP tools, on the workflow server the app runs. |
 | `reels prepare-media ...` | no | [Local media copy](#local-media-copy). |
 | `reels work-copy ...` | no | [Working copies](#working-copies) from card footage or local files. |
 | `reels autopilot <status\|inbox\|tick\|run --manual\|today\|resolve\|pause\|resume\|refresh-linear\|connect-linear\|disconnect-linear>` | no | After-work queue and the automatic tick: at most 3 automatic reservations, manual runs unlimited, one item for today. Contract, config and scheduling: [autopilot.md](autopilot.md). `AUTOPILOT_BUSY` (another tick holds the lock) exits 6. `refresh-linear` and `connect-linear` fail with a `LINEAR_*` code and exit 4; `connect-linear` refuses to run outside a terminal (exit 2) and never prints or accepts the key as an argument. |
@@ -213,7 +214,7 @@ Code: `src/agent/cli/doctor.ts` and `doctor` in `src/agent/cli/builtins.ts`.
 | 0 | Success | Includes offline `status`, every `doctor` result and a completed `--wait` | | |
 | 1 | CLI bug | `INTERNAL` | `unknown` | `no` |
 | 2 | Refused input or an output file that already exists; nothing changed | From the CLI, before anything is sent: `USAGE`, `UNKNOWN_TOOL`, `INVALID_JSON`, `INVALID_INPUT`, `REQUEST_TOO_LARGE`, `OUTPUT_EXISTS` for `--out`, and every `prepare-media` refusal before the destination exists. From the app: `INVALID_INPUT`, an input it cannot use (`INVALID_POST_URL`, `INVALID_RESOURCE`, `GIF_RANGE`, `SLOWMO_SOURCE`, `UPLOAD_SELECTION`, …) and a name already taken (`OUTPUT_EXISTS`, `GIF_OUTPUT_EXISTS`, `SLOWMO_OUTPUT_EXISTS`, `EDITS_OUTPUT_EXISTS`, `DUPLICATE`, `FORM_ID_CONFLICT`) | `not_applied` | `fix_input` |
-| 3 | App offline | `APP_OFFLINE` | `not_applied` | `safe`, after opening the app |
+| 3 | App offline | `APP_OFFLINE`; `WORKFLOW_OFFLINE` when no workflow server answers `reels workflow` | `not_applied` | `safe`, after opening the app |
 | 4 | Not found | `CONTENT_NOT_FOUND`, `EDITOR_PROJECT_NOT_FOUND`, `RENDER_JOB_NOT_FOUND`, `SCHEDULE_NOT_FOUND`, `PITCH_NOT_FOUND`, `PROJECT_MERGED`, …; `next` lists the ids that exist | `not_applied` | `fix_input` |
 | 4 | Unavailable | `UNSUPPORTED`, `UNKNOWN_TOOL` (from the app, which needs rebuilding), `INSUFFICIENT_SPACE`, `OUTBOUND_NOT_CONFIGURED`, `*_NOT_CONNECTED`, `EDITS_UNAVAILABLE`, `*_MERGE_CONFLICT`, … | `not_applied` | `no` |
 | 4 | Not classified | Any other code, or `TOOL_ERROR` for an error without one | `unknown` | writes `inspect_first`, reads `no` |
@@ -275,6 +276,34 @@ Base64 never reaches stdout: a data URL in any other result becomes `{omitted: "
 A start returns a job at once. `--wait` prints the job id to stderr and polls once a second until the job is terminal; `.data` is then what the read command answers. `reels get-render-job --job-id <id> --wait` and its two siblings attach to a job later. Without `--wait`, reading a failed job is a successful read (exit 0); only `--wait` turns the job's state into an exit code. A download that ends `partial` lost some of its files, so it is a `JOB_FAILED`: `.error.job.totals` counts them and `.error.job.files[].error` says why. Those are the first 50 files, as in any read; page the rest with `--offset`.
 
 Waiting never controls the job. SIGINT, SIGTERM and `--wait-timeout` end the wait and leave the job running. A failed poll ends the wait without retrying. The wait has no limit of its own; when your shell ends a command after some minutes, its SIGTERM still leaves `next`, the command that resumes the wait. Use the stop command to cancel. A signal that arrives before the app has returned the job id is an interrupted write, not an interrupted wait: see the exit code table.
+
+## Production workflows
+
+`reels workflow <action>` runs one action of the workflow server, the ones the `reels_workflow_*` MCP tools have. Both read one table, `src/agent/workflow/actions.ts`. The app runs the server; without the app, `npm run start:server` does. The address is `http://127.0.0.1:4318`, or `REELS_WORKFLOW_URL`. `REELS_USER_DATA` does not select a server. How to work through a run is in the [session skill](../skills/reels-workflow/SKILL.md), what the server does in [workflows.md](workflows.md).
+
+```sh
+reels workflow list --project-id <card>
+reels workflow context <runId>
+reels workflow create --input-file /abs/run-input.json
+reels workflow submit --input - < result.json
+```
+
+- `context`, `get` and `restart` take a run id alone, `job` and `stop` a job id. The others take their fields as JSON with `--input <json|->` or `--input-file <path>`, and `--help` of the action lists the fields. The input is checked by the server's own schema before anything is sent (`INVALID_INPUT`, exit 2).
+- `.data` is the server's answer, with two exceptions. `list` gives `total`, `nextOffset` and a summary of the newest 50 runs, because every run carries its definition and guide; `--limit` and `--offset` page through them and `--view full` gives every field. `experience-media` saves the image at `--out`.
+- `get`, `create`, `submit` and `restart` answer with the whole run, often more than 30,000 characters. The `LARGE_OUTPUT` warning then names `reels workflow context <runId>`, which has what the next step needs.
+- One request lasts at most 180 seconds. `execute` returns a job at once: `reels workflow job <jobId>` reads it, and while it runs `list` shows it as `runningJobId`.
+- `npm run --silent workflow -- <action>` in the repository remains, for a machine without `reels` or with an older one. It prints the bare result without an envelope and exits 1 on any failure.
+
+| Failure | Code | Exit | What to do |
+| --- | --- | --- | --- |
+| No server answers; nothing was sent | `WORKFLOW_OFFLINE` | 3 | Open the app, then call again. |
+| No run or job has this id; no card has this `projectId` | `RUN_NOT_FOUND`, `JOB_NOT_FOUND`, `PROJECT_NOT_FOUND` | 4 | `next` lists the ids. |
+| The run is at another task | `STALE_TASK` | 5 | Read `context`. With `writeOutcome: "applied"` and `retry: "no"` this very result was recorded before. |
+| Tracked files, the recall note or the form changed | `STALE_INPUT`, `STALE_RECALL`, `STALE_FORM` | 5 | `hint` names the read and the field. |
+| A Codex job works on the step | `SDK_BUSY` | 6 | Wait for the job or stop it. |
+| The step waits for the user or for a session | `USER_INPUT_REQUIRED`, `SESSION_WORK_REQUIRED` | 4 | `retry` is `no`. |
+| The request may have arrived, and no answer came | `CONNECTION_LOST`, `REQUEST_TIMEOUT`, `RESPONSE_INVALID` | 7 | Run `next` before repeating a write. |
+| Any other refusal, such as a missing evidence file | its code, or `TOOL_ERROR` | 4 | `writeOutcome` is `unknown`: the result can be recorded before the next step fails to start. Run `next` first. |
 
 ## Local media copy
 

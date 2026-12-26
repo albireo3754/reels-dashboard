@@ -119,7 +119,7 @@ export const prepareMedia: CommandRecord<PrepareMediaContext> = {
   context: ({ io, scope }) => ({ io, scope }),
   actions: {
     "": actionOf<PrepareMediaContext>()({
-      summary: "Copy registered media to a new folder with receipt.json.",
+      summary: "Copy a card's registered media to a new folder.",
       usage: "--project-id <id> --selection <file|-> --destination <abs> | --list [--project-id <id>]",
       notes: `Select files, not folders; for a folder resource list the files inside it. Media: ${mediaExtensions.join(" ")}`,
       options: {

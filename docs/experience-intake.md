@@ -37,7 +37,7 @@ CLI/MCP로 `collectExperience: true`를 넣어 만들면 `근거 준비 → 내 
 - 오래된 탭의 저장은 `expectedRevision`으로 거절한다. 입력은 화면에 남는다. 근거가 바뀌면 제출을 차단하며 새 워크플로에서 새 질문을 준비한다. 기존 답변은 보존된다.
 - 경험 단계는 일반 결과 제출이나 SDK 실행으로 건너뛸 수 없다. 취소/보류는 가능하다. 답변은 에이전트가 추정하지 않는다.
 
-CLI: `npm run workflow -- experience-save /path/to/answers.json`. MCP: `reels_workflow_experience-save`. 입력은 `{runId, taskId, expectedRevision, answers:[{questionId,status:"answered|unknown|omit",text}], submit:false|true}`다. `get`으로 현재 질문·revision·답변을 읽는다. `experience-media`는 등록된 질문 ID/사진 인덱스만 받아 미리보기 data URL을 반환한다. 기존 Desktop preload와 HTTP/CLI/MCP가 같은 저장소를 사용한다. 외부 폼 서비스, 외부 공유, 게시 기능은 추가하지 않는다.
+CLI: `reels workflow experience-save --input-file /path/to/answers.json`. MCP: `reels_workflow_experience-save`. 입력은 `{runId, taskId, expectedRevision, answers:[{questionId,status:"answered|unknown|omit",text}], submit:false|true}`다. `get`으로 현재 질문·revision·답변을 읽는다. `experience-media`는 등록된 질문 ID/사진 인덱스만 받아 미리보기 data URL을 반환한다. 기존 Desktop preload와 HTTP/CLI/MCP가 같은 저장소를 사용한다. 외부 폼 서비스, 외부 공유, 게시 기능은 추가하지 않는다.
 
 직접 열기: `http://127.0.0.1:4318/?form=<formId>`(실행의 `experience.formId`). `reels_open_input_form`이 같은 페이지를 앱 창으로 연다. 이 주소는 이 Mac에서 사용한다.
 

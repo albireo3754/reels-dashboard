@@ -2925,6 +2925,7 @@ test("suggestions and tool lookups lead to the command an agent wanted", async (
       [
         "reels status",
         "reels doctor",
+        "reels workflow",
         "reels prepare-media",
         "reels work-copy",
         "reels collect-instagram-insights",

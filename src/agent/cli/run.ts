@@ -16,7 +16,6 @@ import {
   exitCodes,
   failureDocument,
   serialize,
-  type ErrorDetails,
 } from "./outcome";
 import { didYouMean, resolveTool, type CliIO } from "./tool-command";
 import { groupList, isToolGroup } from "./tool-groups";
@@ -24,16 +23,6 @@ import { groupList, isToolGroup } from "./tool-groups";
 // The built-in table lives in builtins.ts; callers and tests still read it here.
 export { builtinCommands, builtins, helpTopics };
 export type { Scope, Success };
-
-/** Where to go from a word that is no command but that agents try as one. */
-function insteadOf(word: string): ErrorDetails {
-  if (word === "workflow")
-    return {
-      next: ["reels help agent workflow"],
-      hint: "Workflows are not a reels command. Without the workflow MCP tools, run them from the repository root: npm run --silent workflow -- <action>, such as list or get <runId>.",
-    };
-  return isToolGroup(word) ? { next: [groupList(word)] } : {};
-}
 
 async function route(
   argv: string[],
@@ -54,7 +43,8 @@ async function route(
   throw new CliError("USAGE", `Unknown command: ${command}`, {
     didYouMean: didYouMean(command, builtinCommands),
     usage: "reels --help",
-    ...insteadOf(command),
+    // The name of a tool group is no command, but agents try it as one.
+    ...(isToolGroup(command) ? { next: [groupList(command)] } : {}),
   });
 }
 

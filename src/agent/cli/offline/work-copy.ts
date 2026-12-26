@@ -163,7 +163,7 @@ export const workCopy: CommandRecord<WorkCopyContext> = {
   context: ({ io, scope }) => ({ io, scope }),
   actions: {
     "": actionOf<WorkCopyContext>()({
-      summary: "Make smaller photo and video copies offline, with receipt.json.",
+      summary: "Make smaller copies of photos and videos.",
       usage: "(--project-id <id> | --file <abs> [--file <abs> ...]) --destination <abs>",
       notes: `Originals stay in place. Photos up to 1920px, video up to 1080p/30 fps with audio. HDR video becomes SDR.
 VideoToolbox first, CPU fallback. In-range SDR files are copied unchanged.`,

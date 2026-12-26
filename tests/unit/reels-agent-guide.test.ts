@@ -101,8 +101,10 @@ async function passage(file: string, pattern: RegExp) {
 }
 
 test("every list of the commands that work without the app has all of them", async () => {
-  // Every built-in that does work runs without the app; status and doctor are listed as the checks they are.
-  const offline = builtins.flatMap(({ name, summary }) => (summary && !["status", "doctor"].includes(name) ? [name] : [])).sort();
+  // status and doctor are listed as the checks they are, and workflow needs the server the app runs.
+  const offline = builtins
+    .flatMap(({ name, summary, needsApp }) => (summary && needsApp !== true && !["status", "doctor"].includes(name) ? [name] : []))
+    .sort();
   const top = builtins.find(({ name }) => name === "--help")?.help ?? "";
   const firstScreen = (/^No app: +reels (.+?) +\(/m.exec(top)?.[1] ?? "").split(" | ");
   assert.deepEqual(firstScreen.sort(), offline, "reels --help");

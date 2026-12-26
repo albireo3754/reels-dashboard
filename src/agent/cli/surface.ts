@@ -32,8 +32,6 @@ const mistakes: readonly (readonly string[])[] = [
   // Command names
   [],
   ["nope"],
-  ["workflow"],
-  ["workflow", "list"],
   ["photos"],
   ["render"],
   ["list-forms"],
@@ -44,7 +42,6 @@ const mistakes: readonly (readonly string[])[] = [
   // Help, lists and completion
   ["help", "nope"],
   ["help", "photos"],
-  ["help", "workflow"],
   ["help", "agent", "editor"],
   ["help", "agent", "render"],
   ["help", "agent", "planning"],
@@ -108,6 +105,15 @@ const mistakes: readonly (readonly string[])[] = [
   ["warehouse", "ingest-ref"],
   ["warehouse", "ingest-ref", "--file", "-"],
   ["work-copy"],
+  // The workflow server, which is not there either
+  ["workflow"],
+  ["workflow", "nope"],
+  ["workflow", "list"],
+  ["workflow", "get", "sample"],
+  ["workflow", "submit"],
+  ["workflow", "submit", "result.json"],
+  ["workflow", "submit", "--input", "{}"],
+  ["workflow", "restart", "00000000-0000-4000-8000-000000000000"],
 ];
 
 /** Nothing is at this path, so a call that passes its argument checks still finds no app and no data. */
@@ -121,7 +127,8 @@ async function call(argv: readonly string[]) {
     stdin: () => Object.assign(Readable.from([]), { isTTY: true }),
     stdout: (text) => (stdout += text),
     stderr: () => {},
-    env: { REELS_USER_DATA: nowhere, HOME: nowhere, PATH: "" },
+    // Nothing listens at this port, so no call finds the workflow server of an installed app.
+    env: { REELS_USER_DATA: nowhere, HOME: nowhere, PATH: "", REELS_WORKFLOW_URL: "http://127.0.0.1:2" },
     cwd: () => nowhere,
   };
   const exitCode = await run([...argv], io);

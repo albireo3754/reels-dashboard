@@ -109,7 +109,7 @@ export const report: CommandRecord<ReportContext> = {
   context: ({ io }) => ({ root: profileRoot(io), io }),
   actions: {
     "": actionOf<ReportContext>()({
-      summary: "Write the current progress as one HTML file to share with people and sessions.",
+      summary: "Write the current progress as one HTML file to share.",
       notes: `It has today's pick, counts by state, weekly goals and the two-week video queue, the work order, what waits
 for review or a channel, and posts from the last 14 days, with the same report as JSON in
 <script id="reels-status-report">. Local paths, notes, resources and calendar links are left out; live post

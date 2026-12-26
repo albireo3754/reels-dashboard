@@ -35,7 +35,7 @@ import { toolPage } from "./tool-help";
 export type BuiltinSummary = {
   command: string;
   summary: string;
-  needsApp?: false | "partial";
+  needsApp?: boolean | "partial";
   actions?: Builtin["actions"];
 } & Partial<EffectSummary>;
 
@@ -45,7 +45,7 @@ export const toolsUsage = "reels tools [<name|slug> | --group <id>]";
 export const toolsOptions = { group: { type: "string" } } as const;
 export const toolsHelp = `Usage: ${toolsUsage}
 Lists every tool and built-in command, or prints one tool's input schema and flags.
-needsApp: false works with the app closed; partial does more with it open.
+needsApp: false works with the app closed; partial does more with it open; true needs what the app runs.
 Marks: readOnly only reads; destructive replaces or removes what was there; openWorld reaches outside this Mac. A mark is not permission to call the tool.
 --group <id>  Only the tools in one domain group, without the rest of the list. Groups: ${toolGroupIds.join(", ")}.
 --plain       Text for people instead of JSON; failures stay JSON. Also: reels help --plain [<name>].

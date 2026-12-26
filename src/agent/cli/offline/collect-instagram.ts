@@ -74,7 +74,7 @@ export const collectInstagram: CommandRecord<CollectInstagramContext> = {
   context: ({ io, scope }) => ({ io, scope }),
   actions: {
     "": actionOf<CollectInstagramContext>()({
-      summary: "Collect private Instagram insights once without the app; wait for completion.",
+      summary: "Collect Instagram insights once and wait for them.",
       notes: `Collects directly into the app's private profile, even when the app is closed. Nonzero exit on failure; no
 retries. REELS_USER_DATA selects the same profile as the app. Never pass a token here.`,
       options: {
