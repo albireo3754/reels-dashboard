@@ -1,3 +1,4 @@
+import {nodeArgsForChild} from '../fixtures/children';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,writeFile,readdir,rm,mkdir} from 'node:fs/promises';
@@ -91,7 +92,7 @@ test('command adapter stops aborted child and runner records cancellation',async
  const root=await temp();try{
  const file=path.join(root,'in'),adapter=path.join(root,'adapter.mjs');await writeFile(file,'input');await writeFile(adapter,'export {}');
  const frozen=await freezeExperiment({version:1,name:'abort',model:'none',workflow:'fixture',settings:{},adapter,files:[{role:'input',file}],cases:[confirmedCase],scope:['text'],unexecuted:[],timeoutMs:100},path.join(root,'runs'));
- const result=await replay(frozen.directory,commandAdapter(process.execPath,['-e','setInterval(()=>{},1000)']));assert.equal(result.status,'aborted');assert.equal(result.cases[0].status,'not-run');
+ const result=await replay(frozen.directory,commandAdapter(process.execPath,nodeArgsForChild('idle')));assert.equal(result.status,'aborted');assert.equal(result.cases[0].status,'not-run');
  }finally{await rm(root,{recursive:true,force:true});}
 });
 test('compare summarizes pass counts per split and warns on a development-only gain',async()=>{

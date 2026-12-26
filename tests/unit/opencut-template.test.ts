@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -83,6 +84,9 @@ const recipe = () =>
     ],
   });
 
+const inBrowserPage = (expression: string) =>
+  runInNewContext("(" + expression + ")", { structuredClone, crypto });
+
 test("retiming uses consumed source time and independent captions; replacement does not retain prior media/text/effects", () => {
   const before = seed();
   const p = buildOpenCutProject(before, media, recipe(), travelCaptionTemplate);
@@ -119,16 +123,14 @@ test("retiming uses consumed source time and independent captions; replacement d
 });
 
 test("browser builder is standalone and package script is executable JavaScript", () => {
-  const standalone = new Function(
-    `return (${buildOpenCutProject.toString()})`,
-  )();
+  const standalone = inBrowserPage(buildOpenCutProject.toString());
   assert.equal(
     standalone(seed(), media, recipe(), travelCaptionTemplate).metadata
       .duration,
     720000,
   );
   assert.equal(
-    typeof new Function(`return (${openCutApplyScript(recipe())})`)(),
+    typeof inBrowserPage(openCutApplyScript(recipe())),
     "function",
   );
 });
@@ -251,9 +253,7 @@ test("letterbox preserves source audio, keeps media inside its horizontal viewpo
   assert.deepEqual(tracks.audio, []);
   assert.equal(project.settings.fps.numerator, 60);
   assert.equal(before.scenes[0].tracks.main.elements[0].mediaId, "old");
-  const standalone = new Function(
-    `return (${buildOpenCutProject.toString()})`,
-  )();
+  const standalone = inBrowserPage(buildOpenCutProject.toString());
   assert.equal(
     standalone(seed(), dimensions, input, letterboxShortsTemplate).scenes[0]
       .tracks.main.muted,

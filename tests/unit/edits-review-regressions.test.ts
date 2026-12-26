@@ -450,9 +450,11 @@ test("search distinguishes fresh same results, explicit empty results and unconf
         return tree();
       },
     };
-    // A confirmed search returns as soon as it is seen, so it gets a budget a busy machine cannot miss;
-    // an unconfirmed one always waits its whole budget, so that one stays short.
-    const service = new EditsAutomation(native, { timeoutMs: mode.endsWith("complete") ? 5000 : 15, pollMs: 1 });
+    const returnsOnceConfirmed = mode.endsWith("complete");
+    const service = new EditsAutomation(native, {
+      timeoutMs: returnsOnceConfirmed ? 5000 : 15,
+      pollMs: 1,
+    });
     const result = (await service.request("reels_edits_audio_search", {
       query: "new query",
     })) as any;

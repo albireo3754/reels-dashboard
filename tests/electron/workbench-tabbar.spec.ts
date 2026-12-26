@@ -260,8 +260,11 @@ test.describe("one development app", () => {
     await resize(app, 760);
     await expectOneLineBar(page);
     // At 760px the tab strip overflows horizontally; keyboard selection scrolls the tab into view.
-    await page.getByRole("tab").nth(0).click();
-    await page.getByRole("tab").nth(0).focus();
+    const firstTab = page.getByRole("tab").nth(0);
+    const terminalHoldingFocus = page.locator(".xterm-helper-textarea:focus");
+    await firstTab.click();
+    await expect(terminalHoldingFocus).toHaveCount(1);
+    await firstTab.focus();
     await page.keyboard.press("End");
     await expect(page.getByRole("tab").nth(11)).toBeFocused();
     const strip = await page

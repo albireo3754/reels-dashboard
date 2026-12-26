@@ -1,3 +1,4 @@
+import { installExecutable, nodeArgsForChild } from "../fixtures/children";
 import { ExecutionLogs } from "../../src/shared/node/execution-logs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -228,16 +229,13 @@ test("noninteractive subprocess receives EOF instead of hanging on piped stdin",
   const { runFile } = await import("../../src/engine/llm/analysis-provider");
   const { stdout } = await runFile(
     process.execPath,
-    [
-      "-e",
-      "let input='';process.stdin.on('data',s=>input+=s);process.stdin.on('end',()=>process.stdout.write('EOF:'+input))",
-    ],
+    nodeArgsForChild("echo-stdin"),
     { timeout: 2000 },
   );
   assert.equal(stdout, "EOF:");
   const piped = await runFile(
     process.execPath,
-    ["-e", "let input='';process.stdin.on('data',s=>input+=s);process.stdin.on('end',()=>process.stdout.write('EOF:'+input))"],
+    nodeArgsForChild("echo-stdin"),
     { timeout: 2000 },
     '{"context":"private"}',
   );
@@ -278,18 +276,17 @@ test("usage-less completed turns make aggregate counters unknown", async () => {
 });
 
 test("metadata cache skips original digest and extraction across service restarts", async () => {
-  const { chmod, utimes } = await import("node:fs/promises");
+  const { utimes } = await import("node:fs/promises");
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "analysis-cache-")));
   try {
     const media = path.join(root, "media"), bin = path.join(root, "bin");
     await mkdir(media); await mkdir(bin);
     const source = path.join(media, "photo.jpg");
     await writeFile(source, "synthetic");
-    // The fake extractor records invocations and creates its last output argument.
     const marker = path.join(root, "extract-count");
     const ffmpeg = path.join(bin, "ffmpeg");
-    await writeFile(ffmpeg, `#!${process.execPath}\nconst fs=require('fs');fs.appendFileSync(${JSON.stringify(marker)},'x');fs.writeFileSync(process.argv.at(-1),'jpeg');`);
-    await chmod(ffmpeg, 0o755);
+    const installExtractor = () => installExecutable("recording-extractor", ffmpeg, { marker });
+    await installExtractor();
     const store = new LocalStore(root); await store.initialize();
     await store.update(d => ({ ...d, projects: [{ id: "cache", title: "cache", date: "2026-11-14", stage: "captured", nextAction: "", publicURL: "", shared: false, resources: [{ role: "folder", path: media, label: "synthetic" }] }] }));
     let calls = 0;
@@ -308,8 +305,7 @@ test("metadata cache skips original digest and extraction across service restart
     assert.equal(warm.runs.at(-1)?.skippedSamples,1); assert.equal(calls,1);
     const {readFile}=await import("node:fs/promises"); assert.equal(await readFile(marker,"utf8"),"x");
 
-    // Recreate the synthetic extractor; metadata changes must invalidate the cached digest.
-    await writeFile(ffmpeg, `#!${process.execPath}\nconst fs=require('fs');fs.appendFileSync(${JSON.stringify(marker)},'x');fs.writeFileSync(process.argv.at(-1),'jpeg');`); await chmod(ffmpeg,0o755);
+    await installExtractor();
     await utimes(source,1,1); await run(make());
     assert.equal(await readFile(marker,"utf8"),"xx"); assert.equal(calls,1);
     await writeFile(source,"synthetic changed size"); await run(make());

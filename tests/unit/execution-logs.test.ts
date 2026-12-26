@@ -4,6 +4,8 @@ import { mkdtemp, rm, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
+import { nodeArgsForChild } from "../fixtures/children";
+import { until } from "../fixtures/until";
 import { ExecutionLogs } from "../../src/shared/node/execution-logs";
 import {
   loggedSpawn,
@@ -25,31 +27,22 @@ async function fixture() {
 }
 test("registered child reports real progress, output, exit and survives reopening; unrelated child is absent", async () => {
   const f = await fixture();
+  const releaseFile = path.join(f.root, "release-child");
   try {
-    const unrelated = spawn(process.execPath, [
-      "-e",
-      "setTimeout(()=>{},2000)",
-    ]);
+    const unrelated = spawn(process.execPath, nodeArgsForChild("idle"));
     const child = loggedSpawn(
       f.logs,
       context,
       process.execPath,
-      [
-        "-e",
-        // The child holds until the test has read its progress, so a slow start cannot outrun the checks.
-        'console.log(JSON.stringify({type:"progress",percent:45})); const fs=require("fs"); const t=setInterval(()=>{ if(fs.existsSync(process.argv[1])){ clearInterval(t); console.error("완료 진단"); } },20)',
-        path.join(f.root, "release-child"),
-      ],
+      nodeArgsForChild("progress-then-hold", releaseFile),
       { stdio: ["ignore", "pipe", "pipe"] },
     );
     try {
       assert.equal(f.logs.list().length, 1);
       assert.equal(f.logs.list()[0].pid, child.pid);
-      for (let i = 0; i < 500 && f.logs.list()[0].progress !== 45; i++)
-        await new Promise((r) => setTimeout(r, 20));
+      await until(() => f.logs.list()[0].progress === 45);
       assert.equal(f.logs.list()[0].status, "running");
-      assert.equal(f.logs.list()[0].progress, 45);
-      await writeFile(path.join(f.root, "release-child"), "");
+      await writeFile(releaseFile, "");
       await new Promise((r) => child.once("close", r));
       const done = f.logs.list()[0];
       assert.equal(done.status, "completed");
@@ -79,7 +72,7 @@ test("exec failures and signals persist terminal state before returning to calle
         f.logs,
         context,
         process.execPath,
-        ["-e", 'console.error("bad media");process.exit(7)'],
+        nodeArgsForChild("fail-with-diagnostic"),
         {},
       ),
     );
@@ -94,7 +87,7 @@ test("exec failures and signals persist terminal state before returning to calle
       f.logs,
       context,
       process.execPath,
-      ["-e", "setInterval(()=>{},1000)"],
+      nodeArgsForChild("idle"),
       { stdio: ["ignore", "pipe", "pipe"] },
     );
     const closed = new Promise((r) => child.once("close", r));
@@ -161,10 +154,7 @@ test("noninteractive commands receive EOF and stdout payloads are not copied int
       f.logs,
       context,
       process.execPath,
-      [
-        "-e",
-        'process.stdin.resume(); process.stdin.on("end",()=>console.log(JSON.stringify({type:"result",image:"private-base64-payload"})))',
-      ],
+      nodeArgsForChild("result-after-stdin"),
       { timeout: 2000 },
     );
     assert.match(result.stdout, /private-base64-payload/);

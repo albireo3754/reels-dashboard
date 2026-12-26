@@ -1,3 +1,4 @@
+import {installExecutable, nodeArgsForChild} from '../fixtures/children';
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
 import {mkdtemp, readFile, readdir, rm, stat, writeFile} from 'node:fs/promises';
@@ -121,18 +122,7 @@ test('mobile preview bounds wide SDR, leaves small muted video at native size, a
 async function controlledEncoder(dir: string) {
   const marker = join(dir, 'encoder-pids');
   const release = join(dir, 'encoder-release');
-  const file = join(dir, 'converter.cjs');
-  await writeFile(file, `#!${process.execPath}
-const fs = require('node:fs');
-const child = require('node:child_process').spawn('/bin/sleep', ['300'], {stdio:'ignore'});
-fs.writeFileSync(process.argv.at(-1), 'partial-output');
-fs.appendFileSync(${JSON.stringify(marker)}, JSON.stringify([process.pid, child.pid]) + '\\n');
-const timer = setInterval(() => {
-  if (!fs.existsSync(${JSON.stringify(release)})) return;
-  clearInterval(timer);
-  child.kill();
-}, 15);
-`, {mode: 0o700});
+  const file = await installExecutable('controlled-encoder', join(dir, 'converter'), {marker, release});
   return {file, marker, release};
 }
 
@@ -213,10 +203,7 @@ test('mobile preview deadline, cancellation and process exit reap the FFmpeg gro
       if (mode === 'parent-exit') {
         const module = new URL('../../scripts/mobile-briefing/media-preview.mjs', import.meta.url);
         const options = {registry: join(f.dir, 'registry.json'), cacheDir: f.cacheDir, ffmpeg: fake.file, ffprobe};
-        const parent = spawn(process.execPath, ['--input-type=module', '-e',
-          `import {createPreviewRunner} from ${JSON.stringify(module.href)};
-          await createPreviewRunner(${JSON.stringify(options)})(${JSON.stringify(job)});`,
-        ], {stdio: 'ignore'});
+        const parent = spawn(process.execPath, nodeArgsForChild('run-preview', module.href, JSON.stringify(options), JSON.stringify(job)), {stdio: 'ignore'});
         t.after(() => parent.kill('SIGKILL'));
         const [pids] = await encoderPids(fake.marker);
         parent.kill('SIGKILL');

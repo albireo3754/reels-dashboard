@@ -1,3 +1,4 @@
+import { installExecutable } from "../fixtures/children";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -3384,32 +3385,8 @@ test("work-copy uses only card footage, verifies GPU output, falls back to CPU a
       REELS_PREVIEW_FFMPEG: ffmpeg,
       REELS_PREVIEW_FFPROBE: ffprobe,
     };
-    await writeFile(
-      ffprobe,
-      `#!${process.execPath}
-const input = require("node:fs").readFileSync(process.argv.at(-1), "utf8");
-const original = input === "synthetic source";
-const video = {
-  codec_type: "video", duration:"2", codec_name:original?"hevc":"h264",
-  width:original?3840:1080, height:original?2160:1920, avg_frame_rate:original?"60/1":"30/1",
-  color_transfer:original?"arib-std-b67":"bt709", color_space:"bt709", color_primaries:"bt709",
-  side_data_list:original?[{rotation:-90}]:[]
-};
-console.log(JSON.stringify({streams: input==="gpu" ? [video] : [video,{codec_type:"audio"}]}));`,
-      { mode: 0o700 },
-    );
-    await writeFile(
-      ffmpeg,
-      `#!${process.execPath}
-const args = process.argv;
-const filters = args[args.indexOf("-vf")+1];
-const gpu = args.includes("h264_videotoolbox");
-if (!args.includes("0:a:0?") || !filters.includes("fps=30")) process.exit(1);
-if (gpu && !filters.includes("transpose_vt=dir=clock,scale_vt=w=1080:h=1920:color_matrix=bt709")) process.exit(1);
-if (!gpu && (!args.includes("libx264") || !filters.includes("tonemap=tonemap=hable"))) process.exit(1);
-require("node:fs").writeFileSync(args.at(-1), gpu?"gpu":"cpu",{flag:"wx"});`,
-      { mode: 0o700 },
-    );
+    await installExecutable("preview-ffprobe", ffprobe);
+    await installExecutable("preview-ffmpeg", ffmpeg);
     const args = [
       "work-copy",
       "--project-id",
