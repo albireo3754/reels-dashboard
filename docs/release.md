@@ -8,7 +8,7 @@
 
 1. `develop → main` 릴리스 PR을 머지한다([에이전트 작업 흐름](agent-workflow.md), 로컬 Mac 세션만).
 2. main 폴더(`~/side/reels-dashboard`)에서 `git pull --ff-only` → `npm ci`. `src` 파일이 옮겨진 릴리스(2026-12-26 레이어 이동이 첫 사례)는 이때 저장소 밖 스크립트의 import도 같이 고친다. 콘텐츠 작업 폴더에서 `reels-dashboard/src/`를 찾아 지금도 실행하거나 복사해 쓰는 파일만 고치고, 새 위치는 `scripts/architecture-moves.json`에서 확인한다. pull 전에 고치면 아직 옛 구조인 main 폴더에서 깨진다.
-3. monitor에 실리는 값이 바뀐 릴리스는 모바일 사이트를 먼저 배포한다.
+3. monitor에 실리는 값이 바뀐 릴리스는 모바일 사이트를 먼저 배포한다. `list-projects`의 기본값이 요약으로 바뀌는 첫 릴리스는 5번 전에 모바일 브리지를 다시 띄우고 확인한다. 순서는 [모바일 브리핑](mobile-briefing.md#로컬-서비스)에 있다. 앱만 바꾸면 휴대폰 사이트 동기화가 멈춘다.
 4. `npm run package:mac -- --config.directories.output=release/pending/local-<커밋 7자>`로 실행본과 다른 폴더에 패키징한다. 패키징된 앱에서 `Contents/Resources/editor-runtime/reels-editor --help`와 네이티브 보조 서명(`codesign --verify --strict`)을 확인한다.
 5. 앱을 정상 종료하고, 이전 실행본을 `release/backups/mac-arm64-before-local-<커밋 7자>-<날짜>`로 옮기고, 새 앱을 `release/mac-arm64`에 놓는다.
 6. `/usr/bin/open -n --env REELS_DEV_MODE=1 "release/mac-arm64/Reels Dashboard.app"`으로 띄우고 `reels status`가 online인지 확인한다.
@@ -28,7 +28,7 @@
 3. 워크플로가 `npm ci` → `package:mac` → 패키징된 앱 점검(편집 엔진 실행, 네이티브 보조 서명 검증) → zip과 sha256을 GitHub Release에 올린다. 태그는 `build-<UTC 날짜-시각>-<커밋 7자>`다.
 4. Mac의 main 폴더(`~/side/reels-dashboard`)에서 `npm run release:install -- <태그>`로 받아 `release/pending/<태그>`에 풀고 검사한다. 이어서 `npm run release:install -- <태그> --swap`이 앱을 끄고, 이전 실행본을 `release/backups/mac-arm64-before-<태그>`로 옮기고, 새 앱을 `release/mac-arm64`에 놓고 다시 켠다. 태그를 생략하면 가장 최근 `build-*` 릴리스를 쓴다(`local-*`은 보관한 이전 실행본이라 건너뛴다). 이전 실행본은 로컬 흐름 7번대로 올리고 지운다.
 
-monitor에 실리는 값이 바뀐 릴리스는 지금처럼 모바일 사이트를 먼저 배포한다. 이 순서는 워크플로가 대신해 주지 않는다.
+monitor에 실리는 값이 바뀐 릴리스는 지금처럼 모바일 사이트를 먼저 배포한다. 로컬 흐름 3번의 브리지 재시작은 `--swap` 전에 한다. 이 순서는 워크플로가 대신해 주지 않는다.
 
 ## 초안과 공개
 

@@ -20,7 +20,7 @@ Validated with 4 query unit tests, 5 board browser scenarios, type/architecture/
 
 ## MCP flow
 
-1. Call `reels_get_app_state`, then `reels_list_projects` with `view: "summary"` for current production entries and `dashboard.updatedAt`.
+1. Call `reels_get_app_state`, then `reels_list_projects` for current production entries and `dashboard.updatedAt`. It answers with a summary; `query` finds one entry by a part of its title or ID.
 2. Use `reels_list_local_media` on an explicitly chosen directory. It returns one paginated level of media files and directories; it does not read media contents or recurse through symlinks.
 3. For an existing entry, call `reels_get_content` to inspect metadata, resources and current revision.
 4. Call `reels_upsert_content` with a stable content ID, current dashboard `expectedUpdatedAt`, and the full content record. Resources are an explicit replacement list. A matching ID updates the same record; a different ID creates a record. Re-read after a stale-revision error; do not blindly retry uncertain writes.

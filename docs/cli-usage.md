@@ -127,15 +127,16 @@ Flags come from the tool's input schema: `expectedUpdatedAt` is `--expected-upda
 
 ### Cards and editing projects in one list
 
-`reels list-projects` returns every stored field of every card, which can pass 400,000 characters. Agents read the summary instead:
+`reels list-projects` returns a summary, short enough to read whole. Every stored field of every card is `--view full`, which can pass 400,000 characters: send it to a file or `jq`.
 
 ```sh
-reels list-projects --view summary                        # 100 cards, unfinished work first
-reels list-projects --view summary --query <text>         # by a part of the title or id
-reels list-projects --view summary --offset 100           # nextOffset of the page before
+reels list-projects                        # 100 cards, unfinished work first
+reels list-projects --query <text>         # by a part of the title or id
+reels list-projects --offset 100           # nextOffset of the page before
+reels list-projects --view full            # every stored field
 ```
 
-| Field of `.data` | Summary | `--view full` (the default) |
+| Field of `.data` | Summary (the default) | `--view full` |
 | --- | --- | --- |
 | `view` | `"summary"` | not there |
 | `dashboard.updatedAt` | the dashboard revision | the same |
@@ -145,7 +146,7 @@ reels list-projects --view summary --offset 100           # nextOffset of the pa
 | `editorProjects[]` | the 10 latest, with `editorProjectsTotal` | all |
 | `instagramReels` | the counts and the 10 latest `items`, without `captionHead` | all `items` |
 
-`--query` ignores case and Unicode form, and narrows the cards and the editing projects, not the Reels. Use it to see whether a card exists: one that is missing from a page may be on the next. `--limit` and `--offset` count cards, in both views. Files, post links and dates of one card are in `reels get-content`. The code is `src/domain/content/project-list.ts`.
+`--query` ignores case and Unicode form, and narrows the cards and the editing projects, not the Reels. Use it to see whether a card exists: one that is missing from a page may be on the next. `--limit` and `--offset` count cards, in both views. Files, post links and dates of one card are in `reels get-content`. The commands in help, `next` and `use` name `--view summary`, because an older app answers with the full list when no view is given. The code is `src/domain/content/project-list.ts`.
 
 Three more reads outgrow a shell tool and take `--limit` and `--offset`: `forms-list`, `list-project-edits` and `get-instagram-insights` (its `snapshot.media`). With either flag the answer gains `total` and `nextOffset`, and `list-project-edits` puts its list under `edits`. Without them the answers are what they were.
 

@@ -13,8 +13,9 @@ import { publicationChannels } from "../../src/domain/content/publications";
 import type { InstagramSnapshot } from "../../src/domain/insights/instagram-insights";
 import { startAgentSocket } from "../../src/middleware/agent/agent-socket";
 
-// `list-projects` had grown past 400,000 characters, which a shell tool cuts. A summary has to stay readable whole on
-// a board larger than the real one and still answer what the long list was read for.
+// `list-projects` had grown past 400,000 characters, which a shell tool cuts. It now answers with a summary unless the
+// full view is named. A summary has to stay readable whole on a board larger than the real one and still answer what
+// the long list was read for.
 
 const revision = "2026-12-01T00:00:00.000Z";
 const number = (n: number) => String(n).padStart(3, "0");
@@ -92,9 +93,25 @@ async function openApp(t: TestContext, dispatch: Dispatch = dispatcher()) {
 /** A command the CLI suggested, as argv. The suggestions here have no quoted words. */
 const argv = (command: string) => command.split(" ").slice(1);
 
-test("without a view the list is what it was, byte for byte", async (t) => {
+test("without a view the list is the summary, over MCP and the CLI", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-02T03:00:00.000Z") });
-  const answer = await dispatcher()("reels_list_projects", {});
+  const dispatch = dispatcher();
+  const answer = await dispatch("reels_list_projects", {});
+  assert.equal(answer.view, "summary");
+  assert.equal(answer.dashboard.projects.length, 100);
+  assert.equal(JSON.stringify(answer), JSON.stringify(await dispatch("reels_list_projects", { view: "summary" })));
+  // A query or a page does not change the view.
+  assert.equal((await dispatch("reels_list_projects", { query: "sample-00", limit: 3 })).view, "summary");
+  const { reels } = await openApp(t);
+  const { stdout, document } = await reels("list-projects");
+  assert.ok(stdout.length < 30_000, String(stdout.length));
+  assert.ok(!Object.hasOwn(document, "warnings"));
+  assert.equal(JSON.stringify(document.data), JSON.stringify(answer));
+});
+
+test("the full view is the list as it was before the summary, byte for byte", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-02T03:00:00.000Z") });
+  const answer = await dispatcher()("reels_list_projects", { view: "full" });
   assert.deepEqual(Object.keys(answer), ["instagramReels", "editorProjects", "dashboard", "projectStates", "projectStatesAt", "projectProgress"]);
   assert.equal(JSON.stringify(answer.dashboard), JSON.stringify(dashboard));
   assert.equal(JSON.stringify(answer.editorProjects), JSON.stringify(edits));
@@ -102,9 +119,8 @@ test("without a view the list is what it was, byte for byte", async (t) => {
   assert.equal(answer.instagramReels.items.length, 60);
   assert.equal(answer.instagramReels.items[0].captionHead, "Caption ".repeat(6));
   assert.equal(answer.projectProgress.length, 30);
-  assert.equal(JSON.stringify(await dispatcher()("reels_list_projects", { view: "full" })), JSON.stringify(answer));
   // A run whose card is gone stays, as before.
-  const orphan = await dispatcher(ports({ runRecords: async () => [{ ...openRun(0), projectId: "gone" }] }))("reels_list_projects", {});
+  const orphan = await dispatcher(ports({ runRecords: async () => [{ ...openRun(0), projectId: "gone" }] }))("reels_list_projects", { view: "full" });
   assert.equal(orphan.projectProgress.length, 1);
 });
 
@@ -128,7 +144,7 @@ test("a summary of a large board is short, and the first page has the work that 
 
 test("the pages of a summary hold every card once and agree with the full list", async () => {
   const dispatch = dispatcher();
-  const full = await dispatch("reels_list_projects", {});
+  const full = await dispatch("reels_list_projects", { view: "full" });
   const states = new Map(full.projectStates.map((state: { id: string }) => [state.id, state]));
   const seen: any[] = [];
   for (let offset: number | null = 0; offset !== null; ) {
@@ -192,7 +208,7 @@ test("a query finds a card past the first page, by id or title, in either Unicod
   const none = (await reels("list-projects", "--view", "summary", "--query", "nothing like it")).document.data;
   assert.deepEqual([none.dashboard.total, none.dashboard.updatedAt], [0, revision]);
   // The full view narrows every list of the cards alike and gains no field.
-  const full = (await reels("list-projects", "--query", "sample-00", "--limit", "3", "--offset", "1")).document.data;
+  const full = (await reels("list-projects", "--view", "full", "--query", "sample-00", "--limit", "3", "--offset", "1")).document.data;
   const ids = cards.slice(1, 4).map(({ id }) => id);
   assert.deepEqual(full.dashboard, { ...dashboard, projects: cards.slice(1, 4) });
   assert.deepEqual(full.projectStates.map((s: any) => s.id), ids);
@@ -202,8 +218,7 @@ test("a query finds a card past the first page, by id or title, in either Unicod
 
 test("an answer too long for a shell tool says so first and names a call that is not", async (t) => {
   const { reels, sent } = await openApp(t);
-  const { stdout, document } = await reels("list-projects");
-  assert.deepEqual(sent, [{}], "an app that does not know the new fields still answers");
+  const { stdout, document } = await reels("list-projects", "--view", "full");
   assert.deepEqual(Object.keys(document), ["ok", "tool", "warnings", "data"]);
   assert.equal(document.warnings.length, 1);
   assert.equal(document.warnings[0].code, "LARGE_OUTPUT");
@@ -214,9 +229,28 @@ test("an answer too long for a shell tool says so first and names a call that is
   // What the call already asked for stays; a summary that is still too long gets a page.
   const [full] = (await reels("list-projects", "--view", "full", "--limit", "200")).document.warnings;
   assert.equal(full.use, "reels list-projects --view summary --limit 200");
-  const [wide] = (await reels("list-projects", "--view", "summary", "--limit", "300")).document.warnings;
-  assert.equal(wide.use, "reels list-projects --view summary --limit 50");
-  assert.ok(!Object.hasOwn((await reels(...argv(wide.use))).document, "warnings"));
+  for (const [view, use] of [[["--view", "summary"], "reels list-projects --view summary --limit 50"], [[], "reels list-projects --view summary --limit 50"]] as const) {
+    const [wide] = (await reels("list-projects", ...view, "--limit", "300")).document.warnings;
+    assert.equal(wide.use, use);
+    assert.ok(!Object.hasOwn((await reels(...argv(wide.use))).document, "warnings"));
+  }
+  // The CLI adds no view of its own: an app from before the option refuses one and still answers this.
+  sent.length = 0;
+  await reels("list-projects");
+  assert.deepEqual(sent, [{}]);
+});
+
+test("an app that still answers with the full list gets the summary from the call in use", async (t) => {
+  // The CLI is replaced before the app: until the app is, a call without a view is answered in full.
+  const dispatch = dispatcher();
+  const { reels } = await openApp(t, (name, args) => dispatch(name, { view: "full", ...args }));
+  for (const page of [[], ["--limit", "50"], ["--limit", "300"]]) {
+    const { document } = await reels("list-projects", ...page);
+    assert.ok(!Object.hasOwn(document.data, "view"));
+    const next = (await reels(...argv(document.warnings[0].use))).document;
+    assert.equal(next.data.view, "summary", document.warnings[0].use);
+    assert.ok(!Object.hasOwn(next, "warnings"));
+  }
 });
 
 test("a long answer of a tool with no shorter form still warns, and a failure has no warnings", async (t) => {

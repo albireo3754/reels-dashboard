@@ -110,13 +110,13 @@ async function blogEditLoop(){
   for(let i=0;i<10&&!shutdown.signal.aborted;i++)await new Promise(r=>setTimeout(r,1000));
  }
 }
-async function mcp(name){
+async function mcp(name,args={}){
  try{
   if(!client){
    client=new Client({name:'reels-mobile-bridge',version:'1'});
    await client.connect(new StreamableHTTPClientTransport(mcpUrl));
   }
-  const r=await client.callTool({name,arguments:{}},{timeout:20000});
+  const r=await client.callTool({name,arguments:args},{timeout:20000});
   if(r.isError)throw new Error('Local app unavailable');
   return r.structuredContent;
  }catch(error){
@@ -137,7 +137,8 @@ async function refresh(){
  let candidate=null;
  try{
   await mcp('reels_get_app_state');
-  const state=await mcp('reels_list_projects');
+  // Named, so that the app's default view does not matter.
+  const state=await mcp('reels_list_projects',{view:'full'});
   // A summary has no files, dates or post links; a snapshot made from it would drop them from the site.
   if(state.view==='summary')throw new Error('SUMMARY_VIEW');
   const weeklyGoals=await mcp('reels_get_weekly_goals');
