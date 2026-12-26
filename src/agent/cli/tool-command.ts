@@ -7,6 +7,7 @@ import {
   reservedOptions,
   toolCliOption,
   toolFlags,
+  toolNames,
   toolOptionDocs,
   toolSlug,
   toolUsage,
@@ -132,6 +133,8 @@ function strayMessage(name: ToolName, word: string, given: Given[]) {
   return `Unexpected argument '${word}'. ${hint}`;
 }
 
+const jobTools = () => toolNames.filter((name) => toolCliOption(name).wait).map(toolSlug);
+
 /** Parses a tool's arguments. Reads no input, so option errors never touch stdin. */
 export function parseToolArgs(name: ToolName, args: string[]) {
   const usage = toolUsage(name);
@@ -168,7 +171,8 @@ export function parseToolArgs(name: ToolName, args: string[]) {
     throw fail("--out only applies to tools that return an image.");
   if (out === undefined && imageField)
     throw fail("--out <path> is required: this tool returns an image.");
-  if (wait && !waitable) throw fail("--wait only applies to render jobs.");
+  if (wait && !waitable)
+    throw fail(`--wait only applies to these tools: ${jobTools().join(", ")}.`);
   if (waitTimeout !== undefined && !wait)
     throw fail("--wait-timeout needs --wait.");
   return {

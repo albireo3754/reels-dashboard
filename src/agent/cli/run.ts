@@ -93,11 +93,10 @@ function watchSignals() {
 function interruption(signal: Interrupt, { wait, inFlight }: Scope) {
   const exitCode = interrupts[signal];
   if (wait)
-    return new CliError(
-      "INTERRUPTED",
-      "Stopped waiting; the render keeps running in the app.",
-      { ...wait, exitCode },
-    );
+    return new CliError("INTERRUPTED", wait.stopMessage, {
+      ...wait.details,
+      exitCode,
+    });
   if (inFlight)
     return new CliError("INTERRUPTED", "Stopped before the result was known.", {
       ...inFlight,

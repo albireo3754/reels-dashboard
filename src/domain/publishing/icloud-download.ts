@@ -20,6 +20,14 @@ export const downloadGetInput = downloadIdInput.extend({
 export const downloadCleanupInput = z.strictObject({ copyId: z.uuid() });
 export type DownloadStart = z.output<typeof downloadStartInput>;
 
+export type DownloadJobState =
+  | "preflighting"
+  | "running"
+  | "succeeded"
+  | "partial"
+  | "failed"
+  | "cancelled";
+
 export interface DriveStatus {
   directory: boolean;
   package: boolean;

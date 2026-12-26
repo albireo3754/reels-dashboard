@@ -89,6 +89,26 @@ test("a declared read exists, and so does the input field its id comes from", ()
   }
 });
 
+test("a tool that answers with a job can wait for it, and the job can be found again", () => {
+  // Their end is not in the job alone, or nobody has polled them over and over: a delivery ends with its upload.
+  const without = ["reels_start_icloud_delivery", "reels_get_icloud_delivery"];
+  const reads = toolNames.filter((name) => record(name).readOnly && record(name).cli?.ids && "jobId" in record(name).cli!.ids!);
+  assert.ok(reads.length >= 4);
+  for (const name of reads.filter((read) => !without.includes(read)))
+    assert.equal(record(name).cli?.wait?.poll, toolSlug(name), `${name}: declare cli.wait`);
+  for (const name of toolNames) {
+    const { cli, failure } = record(name);
+    if (!cli?.wait) continue;
+    const poll = resolveTool(cli.wait.poll);
+    assert.ok(poll && reads.includes(poll), `${name}: ${cli.wait.poll} reads the job`);
+    assert.equal(record(poll).cli?.wait, cli.wait, `${name}: the start and the read tell the same story`);
+    const outcomes = Object.values(cli.wait.states);
+    for (const outcome of ["running", "done", "failed", "cancelled"]) assert.ok(outcomes.includes(outcome as never), `${name}: ${outcome}`);
+    // A lost answer leaves only the lists of the app to find the job in.
+    if (!record(name).readOnly) assert.match(failure?.state?.command ?? "", /^(status|get-app-state)$/, name);
+  }
+});
+
 test("a flag whose id has been mistaken for another kind says which kind it is", () => {
   // One flag name, several kinds: a project id is a card, an editing project or an Edits app project.
   const mixedUp = ["projectId", "targetId", "editsProjectId", "jobId", "formId"];
@@ -176,11 +196,12 @@ test("the read after a failure is the one that holds the answer", () => {
   assert.deepEqual(afterWrite("reels_set_youtube_watch"), ["reels get-youtube-metrics"]);
   assert.deepEqual(afterWrite("reels_photos_catalog_select", { localDate: "2026-01-15" }), ["reels photos-catalog --local-date 2026-01-15"]);
   assert.deepEqual(afterWrite("reels_start_icloud_delivery", card), ["reels get-app-state"]);
+  assert.deepEqual(afterWrite("reels_start_slowmo", { outputPath: "/abs/out.mov" }), ["reels get-app-state"]);
   assert.deepEqual(afterWrite("reels_publish_instagram", card), ["reels publish-instagram --mode status --project-id content:sample"]);
   // The import makes a new project; the reused one does not say whether it did.
   assert.deepEqual(afterWrite("reels_import_video", { reuse: { projectId: "p" } }), ["reels list-projects --view summary"]);
   // Nothing in the app lists these, so there is no command to run.
-  for (const name of ["reels_start_slowmo", "reels_convert_gif", "reels_transcribe_audio", "reels_create_clip_upload_bundle"] as const) {
+  for (const name of ["reels_convert_gif", "reels_transcribe_audio", "reels_create_clip_upload_bundle"] as const) {
     const { next, hint } = inFlight(name, { outputPath: "/abs/out" });
     assert.equal(next, undefined, name);
     assert.match(hint!, /outputPath|folder/, name);

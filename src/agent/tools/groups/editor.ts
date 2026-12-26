@@ -83,14 +83,15 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
   reels_get_app_state: defineTool({
     summary: "What is open and unsaved, and running jobs.",
     description:
-      "Read live editor selection, unsaved changes, current time, runtime availability and render jobs. Start here; unsaved UI changes must not be overwritten.",
+      "Read live editor selection, unsaved changes, current time, runtime availability, render jobs, slow-motion jobs, iCloud downloads and deliveries. Start here; unsaved UI changes must not be overwritten.",
     input: z.strictObject({}),
     readOnly: true,
-    run: async ({ downloads, editor, icloud, session }) => ({
+    run: async ({ downloads, editor, icloud, session, slowmo }) => ({
       context: session.context,
       busy: editor.busy,
       runtime: await editor.runtime(),
       jobs: editor.activeJobs(),
+      slowmoJobs: slowmo?.list() ?? [],
       icloudDownloads: (await downloads?.list()) ?? { jobs: [], copies: [] },
       deliveries: (await icloud?.list()) ?? [],
     }),

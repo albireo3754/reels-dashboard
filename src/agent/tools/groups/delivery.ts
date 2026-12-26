@@ -10,14 +10,37 @@ import {
   downloadGetInput,
   downloadIdInput,
   downloadStartInput,
+  type DownloadJobState,
 } from "../../../domain/publishing/icloud-download";
 import { publishReadinessInput } from "../../../domain/publishing/publish-readiness";
 import { requirePort } from "../api/ports";
 import { cardWrite } from "../model/reads";
-import { defineTool, toolGroup } from "../model/tool";
+import { defineTool, toolGroup, type ToolWait } from "../model/tool";
 
 const ids = { projectId: "content-card" } as const;
 const downloadJob = { jobId: "download-job" } as const;
+const downloadWait: ToolWait<{
+  state: DownloadJobState;
+  totals?: { files: number; alreadyLocal: number; downloaded: number };
+}> = {
+  name: "download",
+  poll: "get-icloud-download-job",
+  idField: "jobId",
+  states: {
+    preflighting: "running",
+    running: "running",
+    succeeded: "done",
+    // Not every file is here, so it must not read as a success.
+    partial: "failed",
+    failed: "failed",
+    cancelled: "cancelled",
+  },
+  progress: ({ totals }) => (totals ? `${totals.alreadyLocal + totals.downloaded}/${totals.files} files` : ""),
+  hints: {
+    partial:
+      "Some of the files are here: .error.job.totals counts them and .error.job.files[].error says why the others are not.",
+  },
+};
 /** Downloads, copies and deliveries are listed in the app state. */
 const appState = { command: "get-app-state" };
 
@@ -58,7 +81,7 @@ export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copie
     input: downloadStartInput,
     readOnly: false,
     effects: { openWorld: true },
-    cli: { sample: { paths: `'["/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/clip.mov"]'` } },
+    cli: { wait: downloadWait, sample: { paths: `'["/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/clip.mov"]'` } },
     failure: { state: appState },
     run: (ports, input) => requirePort(ports, "downloads").start(input),
   }),
@@ -67,7 +90,7 @@ export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copie
     description: "Read a paged Drive download job, per-file hydration, copy progress and failures.",
     input: downloadGetInput,
     readOnly: true,
-    cli: { ids: downloadJob, positional: "jobId" },
+    cli: { ids: downloadJob, wait: downloadWait, positional: "jobId" },
     run: (ports, input) => requirePort(ports, "downloads").get(input),
   }),
   reels_cancel_icloud_download: defineTool({

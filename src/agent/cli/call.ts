@@ -4,11 +4,11 @@ import {
   toolDefinitions,
   type ToolName,
 } from "../tools";
-import type { RenderJob } from "../../domain/editing/editor";
 import { callAgent } from "../../middleware/agent/agent-socket";
 import { guidance, idGuidance, inFlight, olderApp } from "./call-guidance";
 import { requireTool } from "./call-tools";
 import { waitForJob } from "./call-wait";
+import type { JobWait } from "./command";
 import { checkOutputPath, saveImage } from "./image-output";
 import { smallerCall } from "./large-output";
 import {
@@ -45,7 +45,6 @@ export {
 
 const defaultCallSeconds = 180;
 
-export type JobWait = ErrorDetails & { jobId: string; job: RenderJob };
 export type CallScope = {
   signal: AbortSignal;
   tool?: ToolName;
@@ -107,7 +106,7 @@ export async function runTool(
         ...idGuidance(name, checked.error.issues),
       },
     );
-  const imageField = toolCliOption(name).imageField;
+  const { imageField, wait } = toolCliOption(name);
   const target =
     parsed.out === undefined
       ? undefined
@@ -125,8 +124,11 @@ export async function runTool(
     throw agentFailure(error, (code) => olderApp(error, input) ?? guidance(code, input, name));
   }
   if (target && imageField) data = await saveImage(data, imageField, target);
-  if (parsed.wait)
+  if (parsed.wait && wait)
     data = await waitForJob(data, {
+      wait,
+      tool: name,
+      input,
       root,
       io,
       scope,

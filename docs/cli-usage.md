@@ -141,7 +141,7 @@ They are the same input field, so two of them together count as a repeated flag.
 | `--input-file <path>` | any tool | The whole input from a file. |
 | `--timeout <s>` | any tool | Limit for one whole app call, including reading its answer, up to 180 (the default). Also applies to each `--wait` poll. |
 | `--out <path>` | image tools | Required. A new file for the image. |
-| `--wait` | `start-render`, `get-render-job` | Wait until the job is terminal. |
+| `--wait` | `start-render`, `get-render-job`, `start-slowmo`, `get-slowmo-job`, `start-icloud-download`, `get-icloud-download-job` | Wait until the job is terminal. See [Jobs](#jobs-and---wait). |
 | `--wait-timeout <s>` | with `--wait` | Stop waiting after this long, up to 2147483 (a timer cannot hold more). Default: no limit. |
 
 Use one input source: schema flags, `--input` or `--input-file`. With none, the input is `{}`. stdin is read only for an explicit `-`, and a terminal stdin is a usage error. Input over 2 MiB is rejected. Input is validated against the schema before the app is called, and the validated value (with defaults applied) is what is sent.
@@ -170,7 +170,7 @@ The commands that work without the app read their arguments one way: options com
 
 - `retry`: `safe`, `fix_input`, `refresh_first` (read again first), `wait` (the app is busy), `inspect_first` (check state before doing anything), `no`.
 - `writeOutcome`: `not_applied`, `applied`, `unknown`, or `none`. Read-only tools always report `none`.
-- `next`: always an array of commands you can run as they are, filled in from your input. With `--wait`, `retry` refers to the `next` command, never to rerunning `start-render`.
+- `next`: always an array of commands you can run as they are, filled in from your input. With `--wait`, `retry` refers to the `next` command, never to starting the job again.
 - `hint`: a sentence for anything that is not a command, such as opening the app or which field to read from a `next` command's output.
 
 `reels status` when the app cannot be called:
@@ -179,7 +179,7 @@ The commands that work without the app read their arguments one way: options com
 {"ok":true,"data":{"app":{"online":false,"reason":"no_connection_file"},"cli":{"version":"0.1.0"},"userData":"/absolute/profile","hint":"Open Reels Dashboard; this CLI never launches it."}}
 ```
 
-`reason` is `no_connection_file`, `stale_connection`, `unsafe_connection_file`, `unresponsive` or `user_data_unresolved` (a relative `REELS_USER_DATA` with no working folder: `userData` is `null` and `hint` says what to fix). `online: false` means the app cannot be called right now, not that it is certainly closed. When online, `app` holds `reels_get_app_state`: `context`, `busy`, `runtime` and `jobs`. If the app answers but cannot produce that state, `status` still exits 0 with `"app":{"online":true,"stateError":{"code":"…","message":"…"}}`.
+`reason` is `no_connection_file`, `stale_connection`, `unsafe_connection_file`, `unresponsive` or `user_data_unresolved` (a relative `REELS_USER_DATA` with no working folder: `userData` is `null` and `hint` says what to fix). `online: false` means the app cannot be called right now, not that it is certainly closed. When online, `app` holds `reels_get_app_state`: `context`, `busy`, `runtime`, `jobs` (running renders), `slowmoJobs`, `icloudDownloads` and `deliveries`. If the app answers but cannot produce that state, `status` still exits 0 with `"app":{"online":true,"stateError":{"code":"…","message":"…"}}`.
 
 ## Diagnostics
 
@@ -220,27 +220,27 @@ Code: `src/agent/cli/doctor.ts` and `doctor` in `src/agent/cli/builtins.ts`.
 | 5 | Out of step | An old revision: `STALE_*`, `stale-index-run` (Photos), `CONTEXT_REVISION_REQUIRED`. Saved data that does not match: `STORE_DIVERGED`, `STORE_MISMATCH`, and the warehouse's `SCHEMA_VERSION`, `EVENT_CONFLICT` | `not_applied` | `refresh_first` for a revision, otherwise `inspect_first` |
 | 6 | Busy | `BUSY`, `*_BUSY`, such as `EDITOR_BUSY`, `BLOG_EXTRACT_BUSY`, `RENDER_SAVE_BUSY` | `not_applied` | `wait` |
 | 7 | Outcome uncertain | `REQUEST_TIMEOUT`, `CONNECTION_LOST`, `RESPONSE_INVALID`, a stopped `warehouse` query (`QUERY_ABORTED`) | `unknown` | writes `inspect_first`, reads `safe` |
-| 8 | Job failed | `RENDER_FAILED` | `applied` | `no` |
-| 9 | Job cancelled | `RENDER_CANCELLED` | `applied` | `no` |
+| 8 | Job failed | `RENDER_FAILED` for a render, `JOB_FAILED` for the others | `applied` | `no` |
+| 9 | Job cancelled | `RENDER_CANCELLED` for a render, `JOB_CANCELLED` for the others | `applied` | `no` |
 | 10 | Time limit reached | `WAIT_TIMEOUT`: the job in `jobId` is still running. `QUERY_TIMEOUT`: a `warehouse` query was stopped and nothing is left running | `applied`; `none` for a query | `safe` |
 | 11 | Local file failure | `OUTPUT_WRITE_FAILED` (the app call succeeded, saving the image did not, and nothing is left at `--out`), `PREPARE_FAILED` (after the destination folder was created), `STORE_UNREADABLE` (the app's saved data is damaged, unreadable or from a newer app), `MEDIA_TOOLS_MISSING`, `TRANSCODE_FAILED` and `CREDENTIAL_UNAVAILABLE` (`briefing-draft`: FFmpeg or the bridge credential is missing), `BUN_NOT_FOUND` and `RUNNER_NOT_FOUND` (`reels blog-outreach` found no bun, or not the bundled `blog-outreach.js`; nothing ran). `WAREHOUSE_IO`, `JOURNAL_CORRUPT`, `RESULT_TOO_LARGE` (narrow the query) and the other local failures of `warehouse`. Also a stdout that could not be written, which has no document | `none`, `unknown`, `not_applied` | `safe`, `inspect_first`, `fix_input`, `no` |
 | 129, 130, 143 | SIGHUP, SIGINT or SIGTERM before the input was sent | `INTERRUPTED` | `not_applied` | `safe` |
-| 129, 130, 143 | SIGHUP, SIGINT or SIGTERM during an app call or a `prepare-media` copy, including the first call of `start-render --wait` | `INTERRUPTED` | `unknown` | writes `inspect_first`, reads `safe` |
-| 129, 130, 143 | SIGHUP, SIGINT or SIGTERM while `--wait` follows a job whose id it holds | `INTERRUPTED` | `applied` for `start-render` | `safe`, meaning the `next` command |
+| 129, 130, 143 | SIGHUP, SIGINT or SIGTERM during an app call or a `prepare-media` copy, including the first call of a start command with `--wait` | `INTERRUPTED` | `unknown` | writes `inspect_first`, reads `safe` |
+| 129, 130, 143 | SIGHUP, SIGINT or SIGTERM while `--wait` follows a job whose id it holds | `INTERRUPTED` | `applied` for the command that started it | `safe`, meaning the `next` command |
 
 Read-only commands report `writeOutcome: "none"` in every row.
 
 `not_applied` is a promise: every place in the app that throws such a code comes before the call's first write. Two calls have done something that leaves no trace to look for: `photos-find` has rebuilt the temporary date index when it answers `stale-index-run`, and `create-clip-upload-bundle` has already removed its unfinished folder. The codes and their kinds are in `src/agent/tools/model/error-codes.ts`; the CLI carries that list and reads the codes of an older app with it. A code that can follow a write stays out of that list and reads as `unknown`; `tests/unit/cli-error-codes.test.ts` names those with the reason and fails on a new code that is in neither. The number for each kind is set only in `src/agent/cli/outcome.ts`.
 
-**Never retry a write while `writeOutcome` is `unknown`.** That covers exit 7, an interrupted call and an app error that is not classified: the app may have applied the write, or part of it, and may still be applying it. Inspect state first: `next` holds the read for that write, filled in from your input. Each tool declares its own: `reels get-project` for an editing write, `reels get-content` for a card write, `reels list-projects --view summary` for `import-video`, and with `--query <card id>` for `upsert-content`, `reels status` for `start-render`, whose running jobs it lists. Four writes leave nothing the app can list: `start-slowmo`, `convert-gif`, `transcribe-audio` and `create-clip-upload-bundle`. They have no `next`; `hint` says which file or folder to look for.
+**Never retry a write while `writeOutcome` is `unknown`.** That covers exit 7, an interrupted call and an app error that is not classified: the app may have applied the write, or part of it, and may still be applying it. Inspect state first: `next` holds the read for that write, filled in from your input. Each tool declares its own: `reels get-project` for an editing write, `reels get-content` for a card write, `reels list-projects --view summary` for `import-video`, and with `--query <card id>` for `upsert-content`, `reels status` for `start-render`, whose running jobs it lists, and `reels get-app-state` for `start-slowmo`, `start-icloud-download` and `start-icloud-delivery`. Three writes leave nothing the app can list: `convert-gif`, `transcribe-audio` and `create-clip-upload-bundle`. They have no `next`; `hint` says which file or folder to look for.
 
 On exit 5, `next` is the read that returns the current revision for that tool, whatever the `STALE_*` code is called, and `hint` names the field to take and the input it goes to. An editing project reads `get-project`, a card `get-content` (`upsert-content` searches `list-projects` for its id, because the card may not exist yet), a form `form-get`, planning `get-planning`, an analysis `search-analysis`, a selection `get-analysis-selection`, a comment `list-blog-comments` and a Photos group `photos-groups`.
 
-When `--wait` fails after a job is known, the error carries the job id and the last known job. `writeOutcome` is `applied` for `start-render --wait` and `none` for `get-render-job --wait`. `next` depends on the failure:
+When `--wait` fails after a job is known, the error carries the job id and the last known job. `writeOutcome` is `applied` for the command that started the job and `none` for the one that reads it, such as `get-render-job --wait`. `next` depends on the failure:
 
 - `WAIT_TIMEOUT`, `INTERRUPTED` and a failed poll such as `APP_OFFLINE`: `next` resumes waiting.
-- `RENDER_JOB_NOT_FOUND`: the job is gone, so `retry` is `no` and `next` is `reels status`.
-- `RENDER_FAILED` and `RENDER_CANCELLED`: the job is finished, so there is no `next`.
+- `RENDER_JOB_NOT_FOUND`, `SLOWMO_JOB` and `JOB_NOT_FOUND`: the job is gone, so `retry` is `no` and `next` lists the jobs there are: `reels status` for renders, `reels get-app-state` for the others.
+- `RENDER_FAILED`, `RENDER_CANCELLED`, `JOB_FAILED` and `JOB_CANCELLED`: the job is finished, so there is no `next`.
 
 ## Writing safely
 
@@ -264,11 +264,17 @@ Before `reels start-analysis`, follow [context intake](media-analysis.md#context
 
 Base64 never reaches stdout: a data URL in any other result becomes `{omitted: "data_url", mimeType, bytes}` with a warning on stderr. The JSON result does not show you the image, so open the saved file and look at it before claiming a visual change worked.
 
-## Renders
+## Jobs and `--wait`
 
-`start-render` returns a job at once. `.data` is the same job shape with or without `--wait`. `--wait` prints the job id to stderr and polls once a second until the job is terminal. `get-render-job --job-id <id> --wait` attaches to a job later. Without `--wait`, reading a failed job is a successful read (exit 0); only `--wait` turns the job's state into an exit code.
+| Job | Start | Read, and wait for later | Stop | Find a lost id |
+| --- | --- | --- | --- | --- |
+| Render | `start-render` | `get-render-job` | `cancel-render` | `reels status`, `.data.app.jobs`, while it runs |
+| Slow motion | `start-slowmo` | `get-slowmo-job` | `cancel-slowmo` | `reels get-app-state`, `.data.slowmoJobs`, by `outputPath` |
+| iCloud download | `start-icloud-download` | `get-icloud-download-job` | `cancel-icloud-download` | `reels get-app-state`, `.data.icloudDownloads.jobs` |
 
-Waiting never controls the job. SIGINT, SIGTERM and `--wait-timeout` end the wait and leave the render running. A failed poll ends the wait without retrying. Use `reels cancel-render` to cancel. A signal that arrives before the app has returned the job id is an interrupted write, not an interrupted wait: see the exit code table.
+A start returns a job at once. `--wait` prints the job id to stderr and polls once a second until the job is terminal; `.data` is then what the read command answers. `reels get-render-job --job-id <id> --wait` and its two siblings attach to a job later. Without `--wait`, reading a failed job is a successful read (exit 0); only `--wait` turns the job's state into an exit code. A download that ends `partial` lost some of its files, so it is a `JOB_FAILED`: `.error.job.totals` counts them and `.error.job.files[].error` says why. Those are the first 50 files, as in any read; page the rest with `--offset`.
+
+Waiting never controls the job. SIGINT, SIGTERM and `--wait-timeout` end the wait and leave the job running. A failed poll ends the wait without retrying. The wait has no limit of its own; when your shell ends a command after some minutes, its SIGTERM still leaves `next`, the command that resumes the wait. Use the stop command to cancel. A signal that arrives before the app has returned the job id is an interrupted write, not an interrupted wait: see the exit code table.
 
 ## Local media copy
 
@@ -371,13 +377,13 @@ The `delivery` group includes four commands for shared Drive originals. This exa
 
 ```sh
 node dist-cli/reels.mjs start-icloud-download --input '{"paths":["/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/a.mov","/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/b.mov"],"localCopy":{}}'
-node dist-cli/reels.mjs get-icloud-download-job --job-id "$JOB_ID"
+node dist-cli/reels.mjs get-icloud-download-job --job-id "$JOB_ID" --wait
 node dist-cli/reels.mjs cancel-icloud-download --job-id "$JOB_ID"
 node dist-cli/reels.mjs get-app-state
 node dist-cli/reels.mjs cleanup-icloud-download-copy --copy-id "$COPY_ID"
 ```
 
-The first command returns after path and disk checks. Use the returned jobId to poll for per-file status. Cancel only to stop pending work. For analysis, use the file's copyPath after the copy completes. For one selected folder the copy contains its contents directly. A default destination includes a selection hash to distinguish same-name inputs. An explicit `localCopy.directory` accepts a trailing slash and must be separate from other managed folders. A reused file reports its full size in `copiedBytes`.
+The first command returns after path and disk checks. The second waits for the end of the job; without `--wait` it reads the per-file status now. `start-icloud-download --wait` does both in one call. Cancel only to stop pending work. For analysis, use the file's copyPath after the copy completes. For one selected folder the copy contains its contents directly. A default destination includes a selection hash to distinguish same-name inputs. An explicit `localCopy.directory` accepts a trailing slash and must be separate from other managed folders. A reused file reports its full size in `copiedBytes`.
 
 Find registered copy IDs in `.data.icloudDownloads.copies`. For `JOB_NOT_FOUND` or `COPY_NOT_FOUND`, run `reels get-app-state` to discover current IDs. Cleanup retires the registration of a manually removed folder and reports `alreadyRemoved`. [Download contract](mcp-usage.md#download-shared-icloud-drive-footage)
 

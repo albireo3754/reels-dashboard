@@ -55,6 +55,7 @@ function recordingPorts(scenario: Scenario, calls: unknown[][]) {
     }),
     "editor.list": () => [],
     "editor.activeJobs": () => [],
+    "slowmo.list": () => [],
     "editor.job": (id) => ({ id, state: "running" }),
     "downloads.list": () => ({ jobs: [], copies: [] }),
     "icloud.list": () => [],
@@ -63,7 +64,7 @@ function recordingPorts(scenario: Scenario, calls: unknown[][]) {
     "content.get": (id) => ({ id }),
   };
   /** Synchronous in the real port, so its reply is not a promise. */
-  const direct = new Set(["editor.activeJobs"]);
+  const direct = new Set(["editor.activeJobs", "slowmo.list"]);
   const port = (name: string, fixed: Record<string, unknown> = {}) =>
     new Proxy(fixed, {
       get(target, key) {

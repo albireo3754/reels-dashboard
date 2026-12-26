@@ -2,13 +2,13 @@
 // router, help pages, completion, suggestions and `reels tools` all read them here, and a command file keeps only
 // what the command does.
 import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
-import type { RenderJob } from "../../domain/editing/editor";
 import type { ToolEffects, ToolName } from "../tools";
 import { CliError, type ErrorDetails } from "./outcome";
 import { closest, markText } from "./tool-catalog";
 import { parseArguments, wantsHelp, type CliIO } from "./tool-input";
 
-export type JobWait = ErrorDetails & { jobId: string; job: RenderJob };
+/** A job `--wait` follows: what to report when a signal ends the wait. */
+export type JobWait = { stopMessage: string; details: ErrorDetails };
 /** What the command is doing now, which decides how a failure or a signal reads. */
 export type Scope = {
   /** Aborted by SIGHUP, SIGINT or SIGTERM. */
@@ -18,7 +18,7 @@ export type Scope = {
   readOnly?: boolean;
   /** Set once work may have reached the app or the disk: how an interruption reads from then on. */
   inFlight?: ErrorDetails;
-  /** Set once a render job is known. */
+  /** Set once the job to wait for is known. */
   wait?: JobWait;
 };
 /**

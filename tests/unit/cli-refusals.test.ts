@@ -238,7 +238,7 @@ test("an output that is there, or a range outside the clip, is an input to chang
     ["start-slowmo", { sourcePath, outputPath: at("none/new.mov") }, "SLOWMO_OUTPUT", invalid],
     ["start-slowmo", { sourcePath: at("none.mov"), outputPath: at("media/new.mov") }, "SLOWMO_SOURCE", invalid],
     ["start-slowmo", { sourcePath, outputPath: at("media/new.mov"), start: 500 }, "SLOWMO_RANGE", invalid],
-    ["cancel-slowmo", { jobId: "none" }, "SLOWMO_JOB", notFound],
+    ["cancel-slowmo", { jobId: "none" }, "SLOWMO_JOB", notFound, ["reels get-app-state"]],
     ["convert-gif", { sourcePath, outputPath: app.takenGif }, "GIF_OUTPUT_EXISTS", invalid],
     ["convert-gif", { sourcePath, outputPath: at("none/new.gif") }, "GIF_OUTPUT", invalid],
     ["convert-gif", { sourcePath: at("none.mov"), outputPath: at("media/new.gif") }, "GIF_SOURCE", invalid],

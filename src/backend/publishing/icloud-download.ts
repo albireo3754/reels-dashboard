@@ -3,6 +3,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   downloadStartInput,
+  type DownloadJobState,
   type DownloadStart,
   type DriveProvider,
   type DriveStatus,
@@ -19,13 +20,6 @@ import {
   type SelectedFile,
 } from "./icloud-download-paths";
 
-type JobState =
-  | "preflighting"
-  | "running"
-  | "succeeded"
-  | "partial"
-  | "failed"
-  | "cancelled";
 type Issue = { code: string; message: string; retryable: boolean };
 type Disk = Awaited<ReturnType<typeof diskBudget>>;
 type Copy = Awaited<ReturnType<DownloadCopies["create"]>>;
@@ -56,7 +50,7 @@ interface Item {
 }
 interface Job {
   jobId: string;
-  state: JobState;
+  state: DownloadJobState;
   createdAt: string;
   updatedAt: string;
   finishedAt: string | null;

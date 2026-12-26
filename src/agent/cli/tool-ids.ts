@@ -36,11 +36,11 @@ const idSources: Record<IdKind, IdSource> = {
     field: ".data.app.jobs[].id",
     hint: "Use a render job id from .data.app.jobs[].id.",
   },
-  // The app lists no slow-motion jobs, so there is nothing to run.
   "slowmo-job": {
     name: "a slow-motion job",
-    field: ".data.id in the answer of reels start-slowmo",
-    hint: "Only the answer of start-slowmo has this id, and the app forgets it when it quits. If the job is gone, look for the file at its outputPath.",
+    read: "get-app-state",
+    field: ".data.slowmoJobs[].id",
+    hint: "Use an id from .data.slowmoJobs. The app forgets a job when it quits, and older ones once 20 have finished; then look for the file at its outputPath.",
   },
   "download-job": {
     name: "a download job",

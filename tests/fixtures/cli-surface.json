@@ -1390,9 +1390,9 @@
     "start-slowmo": {
       "text": [
         "reels start-slowmo",
-        "Make a smooth slow-motion copy of a video file: GPU optical-flow frame interpolation (Apple Vision flow + Metal warp/blend) draws the in-between frames so a 30 fps clip slowed to 0.5x stays smooth instead of repeating frames. Default speed 0.5, output fps = source rate rounded (at most 60); start/end pick the source range (max 60 s of source, 600 s of result). Hardware encoding only: SDR -> H.264, HDR (HLG/PQ) stays HDR as HEVC Main10 (Dolby Vision metadata is not kept). Display rotation is kept; audio is removed. Returns a job ID at once; poll reels_get_slowmo_job until succeeded/failed/cancelled (result has outputPath, bytes, frames, interpolatedFrames, elapsedMs, warnings). Fast motion across the frame, objects crossing each other and scene cuts can show warping; check the result. Source is never changed; existing outputs need overwrite. Not registered to any project.",
-        "Usage: reels start-slowmo --source-path <abs-path> --output-path <abs-path> [--start <number>] [--end <number>] [--speed <number>] [--fps <integer>] [--overwrite|--no-overwrite]",
-        "Example: reels start-slowmo --source-path <abs-path> --output-path /abs/slow.mov --speed 0.5",
+        "Make a smooth slow-motion copy of a video file: GPU optical-flow frame interpolation (Apple Vision flow + Metal warp/blend) draws the in-between frames so a 30 fps clip slowed to 0.5x stays smooth instead of repeating frames. Default speed 0.5, output fps = source rate rounded (at most 60); start/end pick the source range (max 60 s of source, 600 s of result). Hardware encoding only: SDR -> H.264, HDR (HLG/PQ) stays HDR as HEVC Main10 (Dolby Vision metadata is not kept). Display rotation is kept; audio is removed. Returns a job ID at once; poll reels_get_slowmo_job until succeeded/failed/cancelled (result has outputPath, bytes, frames, interpolatedFrames, elapsedMs, warnings). If the answer was lost, find the job by its outputPath in slowmoJobs of reels_get_app_state. Fast motion across the frame, objects crossing each other and scene cuts can show warping; check the result. Source is never changed; existing outputs need overwrite. Not registered to any project.",
+        "Usage: reels start-slowmo --source-path <abs-path> --output-path <abs-path> [--start <number>] [--end <number>] [--speed <number>] [--fps <integer>] [--overwrite|--no-overwrite] [--wait [--wait-timeout <s>]]",
+        "Example: reels start-slowmo --source-path <abs-path> --output-path /abs/slow.mov --speed 0.5 --wait",
         "Flags:",
         "  --source-path  (string, abs-path, required)",
         "      Video file (mov/mp4/m4v). Never modified.",
@@ -1413,6 +1413,8 @@
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
         "  --timeout <s>        Limit for one app call, up to 180. Default 180.",
+        "  --wait               Wait for the job to reach a terminal state.",
+        "  --wait-timeout <s>   Stop waiting after this long, up to 2147483; the job keeps running. Default none.",
         "Schema: reels tools start-slowmo",
         "Group: render (reels tools --group render)"
       ]
@@ -1421,16 +1423,18 @@
       "text": [
         "reels get-slowmo-job (read-only)",
         "Read a slow-motion job: state, percent, result or error. A running job is not completion. Jobs are kept in memory until the app quits.",
-        "Usage: reels get-slowmo-job --job-id <string>",
-        "Example: reels get-slowmo-job --job-id <string>",
+        "Usage: reels get-slowmo-job --job-id <string> [--wait [--wait-timeout <s>]]",
+        "Example: reels get-slowmo-job --job-id <string> --wait",
         "Flags:",
         "  --job-id  (string, required)",
-        "      The id of a slow-motion job: .data.id in the answer of reels start-slowmo.",
+        "      The id of a slow-motion job: .data.slowmoJobs[].id of reels get-app-state.",
         "      Also: --id, or the value alone, as in reels get-slowmo-job <id>.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
         "  --timeout <s>        Limit for one app call, up to 180. Default 180.",
+        "  --wait               Wait for the job to reach a terminal state.",
+        "  --wait-timeout <s>   Stop waiting after this long, up to 2147483; the job keeps running. Default none.",
         "Schema: reels tools get-slowmo-job",
         "Group: render (reels tools --group render)"
       ]
@@ -1443,7 +1447,7 @@
         "Example: reels cancel-slowmo --job-id <string>",
         "Flags:",
         "  --job-id  (string, required)",
-        "      The id of a slow-motion job: .data.id in the answer of reels start-slowmo.",
+        "      The id of a slow-motion job: .data.slowmoJobs[].id of reels get-app-state.",
         "      Also: --id.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
@@ -1477,8 +1481,8 @@
       "text": [
         "reels start-icloud-download (open-world)",
         "Download explicitly selected iCloud Drive files or folders on this Mac. Preflights disk space. recursive includes subfolders; localCopy optionally creates a managed analysis copy. Poll get_icloud_download_job.",
-        "Usage: reels start-icloud-download --paths '<json>' [--recursive] [--local-copy '<json>']",
-        "Example: reels start-icloud-download --paths '[\"/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/clip.mov\"]'",
+        "Usage: reels start-icloud-download --paths '<json>' [--recursive] [--local-copy '<json>'] [--wait [--wait-timeout <s>]]",
+        "Example: reels start-icloud-download --paths '[\"/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/clip.mov\"]' --wait",
         "Flags:",
         "  --paths  (array, required)",
         "  --recursive  (boolean, optional, default false)",
@@ -1487,6 +1491,8 @@
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
         "  --timeout <s>        Limit for one app call, up to 180. Default 180.",
+        "  --wait               Wait for the job to reach a terminal state.",
+        "  --wait-timeout <s>   Stop waiting after this long, up to 2147483; the job keeps running. Default none.",
         "Schema: reels tools start-icloud-download",
         "Group: delivery (reels tools --group delivery)"
       ]
@@ -1495,8 +1501,8 @@
       "text": [
         "reels get-icloud-download-job (read-only)",
         "Read a paged Drive download job, per-file hydration, copy progress and failures.",
-        "Usage: reels get-icloud-download-job --job-id <uuid> [--offset <integer>] [--limit <integer>]",
-        "Example: reels get-icloud-download-job --job-id <uuid>",
+        "Usage: reels get-icloud-download-job --job-id <uuid> [--offset <integer>] [--limit <integer>] [--wait [--wait-timeout <s>]]",
+        "Example: reels get-icloud-download-job --job-id <uuid> --wait",
         "Flags:",
         "  --job-id  (string, uuid, required)",
         "      The id of a download job: .data.icloudDownloads.jobs[].jobId of reels get-app-state.",
@@ -1507,6 +1513,8 @@
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
         "  --timeout <s>        Limit for one app call, up to 180. Default 180.",
+        "  --wait               Wait for the job to reach a terminal state.",
+        "  --wait-timeout <s>   Stop waiting after this long, up to 2147483; the job keeps running. Default none.",
         "Schema: reels tools get-icloud-download-job",
         "Group: delivery (reels tools --group delivery)"
       ]
@@ -2546,7 +2554,7 @@
     "get-app-state": {
       "text": [
         "reels get-app-state (read-only)",
-        "Read live editor selection, unsaved changes, current time, runtime availability and render jobs. Start here; unsaved UI changes must not be overwritten.",
+        "Read live editor selection, unsaved changes, current time, runtime availability, render jobs, slow-motion jobs, iCloud downloads and deliveries. Start here; unsaved UI changes must not be overwritten.",
         "Usage: reels get-app-state",
         "Example: reels get-app-state",
         "Flags:",
@@ -3893,7 +3901,7 @@
         "readOnly": false,
         "summary": "Start a slow-motion copy of a video file.",
         "group": "render",
-        "example": "reels start-slowmo --source-path <abs-path> --output-path /abs/slow.mov --speed 0.5",
+        "example": "reels start-slowmo --source-path <abs-path> --output-path /abs/slow.mov --speed 0.5 --wait",
         "flags": [
           {
             "flag": "--source-path",
@@ -3954,7 +3962,7 @@
         "readOnly": true,
         "summary": "State and result of a slow-motion job.",
         "group": "render",
-        "example": "reels get-slowmo-job --job-id <string>",
+        "example": "reels get-slowmo-job --job-id <string> --wait",
         "flags": [
           {
             "flag": "--job-id",
@@ -4015,7 +4023,7 @@
         "openWorld": true,
         "summary": "Download chosen iCloud Drive items here.",
         "group": "delivery",
-        "example": "reels start-icloud-download --paths '[\"/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/clip.mov\"]'",
+        "example": "reels start-icloud-download --paths '[\"/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/clip.mov\"]' --wait",
         "flags": [
           {"flag":"--paths","property":"paths","type":"array","required":true},
           {
@@ -4034,7 +4042,7 @@
         "readOnly": true,
         "summary": "Progress and failures of an iCloud download.",
         "group": "delivery",
-        "example": "reels get-icloud-download-job --job-id <uuid>",
+        "example": "reels get-icloud-download-job --job-id <uuid> --wait",
         "flags": [
           {
             "flag": "--job-id",
@@ -6962,6 +6970,8 @@
           "--input",
           "--input-file",
           "--timeout",
+          "--wait",
+          "--wait-timeout",
           "--help"
         ],
         "values": [
@@ -6973,12 +6983,13 @@
           "--fps",
           "--input",
           "--input-file",
-          "--timeout"
+          "--timeout",
+          "--wait-timeout"
         ]
       },
       "get-slowmo-job reels_get_slowmo_job": {
-        "words": ["--job-id","--input","--input-file","--timeout","--help"],
-        "values": ["--job-id","--input","--input-file","--timeout"]
+        "words": ["--job-id","--input","--input-file","--timeout","--wait","--wait-timeout","--help"],
+        "values": ["--job-id","--input","--input-file","--timeout","--wait-timeout"]
       },
       "cancel-slowmo reels_cancel_slowmo": {
         "words": ["--job-id","--input","--input-file","--timeout","--help"],
@@ -6997,13 +7008,25 @@
           "--input",
           "--input-file",
           "--timeout",
+          "--wait",
+          "--wait-timeout",
           "--help"
         ],
-        "values": ["--paths","--local-copy","--input","--input-file","--timeout"]
+        "values": ["--paths","--local-copy","--input","--input-file","--timeout","--wait-timeout"]
       },
       "get-icloud-download-job reels_get_icloud_download_job": {
-        "words": ["--job-id","--offset","--limit","--input","--input-file","--timeout","--help"],
-        "values": ["--job-id","--offset","--limit","--input","--input-file","--timeout"]
+        "words": [
+          "--job-id",
+          "--offset",
+          "--limit",
+          "--input",
+          "--input-file",
+          "--timeout",
+          "--wait",
+          "--wait-timeout",
+          "--help"
+        ],
+        "values": ["--job-id","--offset","--limit","--input","--input-file","--timeout","--wait-timeout"]
       },
       "cancel-icloud-download reels_cancel_icloud_download": {
         "words": ["--job-id","--input","--input-file","--timeout","--help"],
@@ -8213,16 +8236,16 @@
         "writeOutcome": "not_applied"
       }
     },
-    "reels start-slowmo --source-path /abs/in.mov --output-path /abs/out.mov --wait": {
+    "reels convert-gif --source-path /abs/in.mov --output-path /abs/out.gif --wait": {
       "ok": false,
-      "tool": "reels_start_slowmo",
+      "tool": "reels_convert_gif",
       "error": {
         "code": "USAGE",
-        "message": "--wait only applies to render jobs.",
+        "message": "--wait only applies to these tools: start-slowmo, get-slowmo-job, start-icloud-download, get-icloud-download-job, start-render, get-render-job.",
         "exitCode": 2,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "usage": "reels start-slowmo --source-path <abs-path> --output-path <abs-path> [--start <number>] [--end <number>] [--speed <number>] [--fps <integer>] [--overwrite|--no-overwrite]"
+        "usage": "reels convert-gif --source-path <abs-path> --output-path <abs-path> [--start <number>] [--end <number>] [--crop '<json>'] [--width <integer>] [--fps <integer>] [--dither <bayer|smooth>] [--max-bytes <integer>] [--overwrite|--no-overwrite]"
       }
     },
     "reels preview-frame --project-id sample --expected-updated-at sample --kind cover": {
@@ -9219,20 +9242,28 @@
       }
     },
     "start-slowmo": {
-      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"not_applied"},
+      "stale": {
+        "code": "STALE_INPUT",
+        "exitCode": 5,
+        "retry": "refresh_first",
+        "writeOutcome": "not_applied",
+        "next": ["reels get-app-state"]
+      },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "hint": "The app may still apply this write. No command lists slow-motion jobs. The file appears at outputPath only when it is finished, so look for it there."
+        "next": ["reels get-app-state"],
+        "hint": "The app may still apply this write. Check its state before repeating it. A job that started is in .data.slowmoJobs under this outputPath."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
         "exitCode": 4,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "hint": "This error does not say whether part of the write was applied. No command lists slow-motion jobs. The file appears at outputPath only when it is finished, so look for it there."
+        "next": ["reels get-app-state"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it. A job that started is in .data.slowmoJobs under this outputPath."
       }
     },
     "get-slowmo-job": {
@@ -9243,7 +9274,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "none",
-        "hint": "Only the answer of start-slowmo has this id, and the app forgets it when it quits. If the job is gone, look for the file at its outputPath."
+        "next": ["reels get-app-state"],
+        "hint": "Use an id from .data.slowmoJobs. The app forgets a job when it quits, and older ones once 20 have finished; then look for the file at its outputPath."
       },
       "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -9268,7 +9300,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "hint": "Only the answer of start-slowmo has this id, and the app forgets it when it quits. If the job is gone, look for the file at its outputPath."
+        "next": ["reels get-app-state"],
+        "hint": "Use an id from .data.slowmoJobs. The app forgets a job when it quits, and older ones once 20 have finished; then look for the file at its outputPath."
       },
       "unlisted": {
         "code": "TOOL_ERROR",

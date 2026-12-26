@@ -1,15 +1,31 @@
 import { z } from "zod";
-import { slowmoJobInput, slowmoStartInput } from "../../../domain/editing/slowmo";
+import type { RenderJob } from "../../../domain/editing/editor";
+import { slowmoJobInput, slowmoStartInput, type SlowmoJob } from "../../../domain/editing/slowmo";
 import { coverPreferencesSchema } from "../../../domain/publishing/clip-upload";
 import { currentProject } from "../api/current-project";
 import { requirePort } from "../api/ports";
 import { absolutePath, id, revision } from "../model/inputs";
 import { editorProjectWrite } from "../model/reads";
-import { defineTool, toolGroup } from "../model/tool";
+import { defineTool, toolGroup, type ToolWait } from "../model/tool";
 
 const ids = { projectId: "editor-project" } as const;
 const renderJob = { jobId: "render-job" } as const;
 const slowmoJob = { jobId: "slowmo-job" } as const;
+const renderWait: ToolWait<RenderJob> = {
+  name: "render",
+  poll: "get-render-job",
+  idField: "id",
+  states: { running: "running", completed: "done", failed: "failed", cancelled: "cancelled" },
+  progress: ({ phase, progress }) => `${phase ?? ""} ${progress ?? ""}`,
+  errorPrefix: "RENDER",
+};
+const slowmoWait: ToolWait<SlowmoJob> = {
+  name: "slow motion",
+  poll: "get-slowmo-job",
+  idField: "id",
+  states: { queued: "running", running: "running", succeeded: "done", failed: "failed", cancelled: "cancelled" },
+  progress: ({ percent }) => `${percent ?? 0}%`,
+};
 
 export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-motion copies and the cover signature they use.", guide: "editing" }, {
   reels_get_cover_preferences: defineTool({
@@ -32,12 +48,13 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
   reels_start_slowmo: defineTool({
     summary: "Start a slow-motion copy of a video file.",
     description:
-      "Make a smooth slow-motion copy of a video file: GPU optical-flow frame interpolation (Apple Vision flow + Metal warp/blend) draws the in-between frames so a 30 fps clip slowed to 0.5x stays smooth instead of repeating frames. Default speed 0.5, output fps = source rate rounded (at most 60); start/end pick the source range (max 60 s of source, 600 s of result). Hardware encoding only: SDR -> H.264, HDR (HLG/PQ) stays HDR as HEVC Main10 (Dolby Vision metadata is not kept). Display rotation is kept; audio is removed. Returns a job ID at once; poll reels_get_slowmo_job until succeeded/failed/cancelled (result has outputPath, bytes, frames, interpolatedFrames, elapsedMs, warnings). Fast motion across the frame, objects crossing each other and scene cuts can show warping; check the result. Source is never changed; existing outputs need overwrite. Not registered to any project.",
+      "Make a smooth slow-motion copy of a video file: GPU optical-flow frame interpolation (Apple Vision flow + Metal warp/blend) draws the in-between frames so a 30 fps clip slowed to 0.5x stays smooth instead of repeating frames. Default speed 0.5, output fps = source rate rounded (at most 60); start/end pick the source range (max 60 s of source, 600 s of result). Hardware encoding only: SDR -> H.264, HDR (HLG/PQ) stays HDR as HEVC Main10 (Dolby Vision metadata is not kept). Display rotation is kept; audio is removed. Returns a job ID at once; poll reels_get_slowmo_job until succeeded/failed/cancelled (result has outputPath, bytes, frames, interpolatedFrames, elapsedMs, warnings). If the answer was lost, find the job by its outputPath in slowmoJobs of reels_get_app_state. Fast motion across the frame, objects crossing each other and scene cuts can show warping; check the result. Source is never changed; existing outputs need overwrite. Not registered to any project.",
     input: slowmoStartInput,
     readOnly: false,
-    cli: { sample: { outputPath: "/abs/slow.mov", speed: "0.5" } },
+    cli: { wait: slowmoWait, sample: { outputPath: "/abs/slow.mov", speed: "0.5" } },
     failure: {
-      hint: "No command lists slow-motion jobs. The file appears at outputPath only when it is finished, so look for it there.",
+      state: { command: "get-app-state" },
+      hint: "A job that started is in .data.slowmoJobs under this outputPath.",
     },
     run: (ports, input) => {
       ports.session.assertWritable();
@@ -50,7 +67,7 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
       "Read a slow-motion job: state, percent, result or error. A running job is not completion. Jobs are kept in memory until the app quits.",
     input: slowmoJobInput,
     readOnly: true,
-    cli: { ids: slowmoJob, positional: "jobId" },
+    cli: { ids: slowmoJob, wait: slowmoWait, positional: "jobId" },
     run: (ports, input) => requirePort(ports, "slowmo").get(input.jobId),
   }),
   reels_cancel_slowmo: defineTool({
@@ -107,7 +124,7 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
     }),
     readOnly: false,
     lock: "editor",
-    cli: { ids, wait: true, sample: { target: "video", outputPath: "/abs/new.mov" } },
+    cli: { ids, wait: renderWait, sample: { target: "video", outputPath: "/abs/new.mov" } },
     // The project does not say whether its job started; the job list does.
     failure: { ...editorProjectWrite, state: { command: "status" } },
     run: async (ports, input) =>
@@ -119,7 +136,7 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
       "Read actual render progress, terminal state, errors, output paths and style manifest paths. A running job is not completion.",
     input: z.strictObject({ jobId: id }),
     readOnly: true,
-    cli: { ids: renderJob, wait: true, positional: "jobId" },
+    cli: { ids: renderJob, wait: renderWait, positional: "jobId" },
     run: ({ editor }, input) => editor.job(input.jobId),
   }),
   reels_cancel_render: defineTool({

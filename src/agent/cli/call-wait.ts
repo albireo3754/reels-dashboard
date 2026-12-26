@@ -1,33 +1,29 @@
-// Follow a render job to a terminal state for `reels call --wait` / `start-render --wait`.
+// Follow a job to its end for `--wait`. What a job's fields and states mean comes from the tool's record.
 import { setTimeout as delay } from "node:timers/promises";
-import type { RenderJob } from "../../domain/editing/editor";
+import { errorKind, type ToolName, type ToolWait } from "../tools";
 import { callAgent } from "../../middleware/agent/agent-socket";
 import type { CallScope } from "./call";
 import { guidance } from "./call-guidance";
 import { agentFailure, CliError } from "./outcome";
-import type { CliIO } from "./tool-command";
+import { resolveTool, type CliIO } from "./tool-command";
 
 const defaultPollMs = 1000;
 
-/** Exhaustive in both directions, so a state added to `RenderJob` fails the type check here. */
-const renderStates = {
-  running: true,
-  completed: true,
-  cancelled: true,
-  failed: true,
-} satisfies Record<RenderJob["state"], true>;
+type Job = Record<string, unknown> & { state: string };
 
-function asJob(value: unknown): RenderJob {
-  const job = value as Partial<RenderJob> | null;
-  if (
-    typeof job?.id !== "string" ||
-    !Object.hasOwn(renderStates, job.state ?? "")
-  )
-    throw new CliError("RESPONSE_INVALID", "App response is not a render job.");
-  return job as RenderJob;
+/** A state that is not declared may be an end, so it is refused instead of waited on for ever. */
+function asJob(value: unknown, { idField, states, name }: ToolWait) {
+  const job = value as Partial<Job> | null;
+  if (typeof job?.[idField] !== "string" || typeof job.state !== "string" || !Object.hasOwn(states, job.state))
+    throw new CliError("RESPONSE_INVALID", `App response is not a ${name} job.`);
+  return job as Job;
 }
 
 type WaitOptions = {
+  wait: ToolWait;
+  /** The call that answered with the job. Reading it again repeats its input, such as the page asked for. */
+  tool: ToolName;
+  input: Record<string, unknown>;
   root: string;
   io: CliIO;
   scope: CallScope;
@@ -39,15 +35,19 @@ type WaitOptions = {
 
 /** Follows a job to a terminal state. Never cancels it: the app owns the job. */
 export async function waitForJob(value: unknown, options: WaitOptions) {
-  const { root, io, scope, timeoutMs, waitLimitMs, applied } = options;
-  let job = asJob(value);
-  const jobId = job.id;
+  const { wait, tool, input, root, io, scope, timeoutMs, waitLimitMs, applied } = options;
+  const poll = resolveTool(wait.poll)!;
+  let job = asJob(value, wait);
+  const jobId = job[wait.idField] as string;
+  const pollInput = tool === poll ? input : { jobId };
   const context = {
     jobId,
-    next: [`reels get-render-job --job-id ${jobId} --wait`],
+    next: [`reels ${wait.poll} --job-id ${jobId} --wait`],
     ...(applied ? { writeOutcome: "applied" as const } : {}),
   };
-  scope.wait = { ...context, job, retry: "safe" };
+  const stopMessage = `Stopped waiting; the ${wait.name} keeps running in the app.`;
+  const following = { ...context, job, retry: "safe" as const };
+  scope.wait = { stopMessage, details: following };
   const limit = new AbortController();
   const stopped = AbortSignal.any([scope.signal, limit.signal]);
   const timer =
@@ -57,59 +57,57 @@ export async function waitForJob(value: unknown, options: WaitOptions) {
   /** `run` turns a signal into its own report, so only the wait limit is worded here. */
   const stopIfAsked = () => {
     if (limit.signal.aborted)
-      throw new CliError(
-        "WAIT_TIMEOUT",
-        "Stopped waiting; the render keeps running in the app.",
-        { ...context, job },
-      );
+      throw new CliError("WAIT_TIMEOUT", stopMessage, { ...context, job });
     scope.signal.throwIfAborted();
   };
   let last = "";
   try {
-    io.stderr(`reels: waiting for render job ${jobId}\n`);
+    io.stderr(`reels: waiting for ${wait.name} job ${jobId}\n`);
     while (true) {
-      const line =
-        `${job.state} ${job.phase ?? ""} ${job.progress ?? ""}`.trim();
+      const line = `${job.state} ${wait.progress(job)}`.trim();
       if (line !== last) io.stderr(`reels: ${jobId} ${line}\n`);
       last = line;
-      if (job.state !== "running") break;
+      if (wait.states[job.state] !== "running") break;
       await delay(io.pollMs ?? defaultPollMs, undefined, {
         signal: stopped,
       }).catch(() => {});
       stopIfAsked();
       try {
         job = asJob(
-          await callAgent(
-            root,
-            "reels_get_render_job",
-            { jobId },
-            { timeoutMs, signal: stopped },
-          ),
+          await callAgent(root, poll, pollInput, { timeoutMs, signal: stopped }),
+          wait,
         );
-        scope.wait.job = job;
+        following.job = job;
       } catch (error) {
         stopIfAsked();
         const failure =
           error instanceof CliError
             ? error
-            : agentFailure(error, (code) =>
-                guidance(code, {}, "reels_get_render_job"),
-              );
+            : agentFailure(error, (code) => guidance(code, {}, poll));
+        const { next } = failure.details;
         Object.assign(failure.details, context, { job });
         // The id was right when the wait began; no other input brings the job back.
-        if (failure.code === "RENDER_JOB_NOT_FOUND")
-          Object.assign(failure.details, { next: ["reels status"], retry: "no" });
+        if (errorKind(failure.code) === "not_found")
+          Object.assign(failure.details, { next, retry: "no" });
         throw failure;
       }
     }
   } finally {
     clearTimeout(timer);
   }
-  if (job.state === "completed") return job;
-  const failed = job.state === "failed";
+  const outcome = wait.states[job.state];
+  if (outcome === "done") return job;
+  const hint = wait.hints?.[job.state];
   throw new CliError(
-    failed ? "RENDER_FAILED" : "RENDER_CANCELLED",
-    (failed && job.error) || `Render job ${job.state}.`,
-    { jobId, job, ...(applied ? { writeOutcome: "applied" as const } : {}) },
+    `${wait.errorPrefix ?? "JOB"}_${outcome.toUpperCase()}`,
+    (outcome === "failed" && jobError(job)) ||
+      `${wait.name[0].toUpperCase()}${wait.name.slice(1)} job ${job.state}.`,
+    { jobId, job, ...(hint ? { hint } : {}), ...(applied ? { writeOutcome: "applied" as const } : {}) },
   );
+}
+
+/** A job keeps why it failed as text, or as an object with a message. */
+function jobError({ error }: Job) {
+  const text = typeof error === "string" ? error : (error as { message?: unknown } | null | undefined)?.message;
+  return typeof text === "string" ? text : undefined;
 }

@@ -6,7 +6,7 @@ Tools: `reels tools --group editor` and `reels tools --group render`. Project id
 
 ## Before editing
 
-`reels get-app-state` shows the open project, unsaved changes, current time and render jobs. If the user or another agent has unsaved changes open, do not open another project over them; writes are refused with `EDITOR_BUSY` (exit 6) while work is protected.
+`reels get-app-state` shows the open project, unsaved changes, current time, render jobs and slow-motion jobs. If the user or another agent has unsaved changes open, do not open another project over them; writes are refused with `EDITOR_BUSY` (exit 6) while work is protected.
 
 ## Read and patch
 
@@ -32,4 +32,4 @@ reels get-render-job --job-id <id> --wait    # attach later
 
 ## Slow motion and cover signature
 
-`start-slowmo` makes a slow-motion copy of a video file; follow it with `get-slowmo-job --job-id <id>` (the flag is `--job-id`) and stop it with `cancel-slowmo`. `get-cover-preferences` / `set-cover-preferences` read and save the profile's cover signature used by later previews and renders.
+`start-slowmo … --wait` makes a slow-motion copy of a video file and answers when it is finished, with the same exit codes as a render. `get-slowmo-job --job-id <id> --wait` attaches later (the flag is `--job-id`) and `cancel-slowmo` stops it. If the id was lost, `reels get-app-state` lists the jobs in `.data.slowmoJobs` with their `outputPath`; do not start it again before looking there. `get-cover-preferences` / `set-cover-preferences` read and save the profile's cover signature used by later previews and renders.

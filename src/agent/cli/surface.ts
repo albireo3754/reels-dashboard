@@ -80,7 +80,7 @@ const mistakes: readonly (readonly string[])[] = [
   ["set-schedule", "--no-enabled"],
   ["set-schedule", "--id", "sample", "--no-enabled"],
   ["start-icloud-download", "--paths", "/abs/folder"],
-  ["start-slowmo", "--source-path", "/abs/in.mov", "--output-path", "/abs/out.mov", "--wait"],
+  ["convert-gif", "--source-path", "/abs/in.mov", "--output-path", "/abs/out.gif", "--wait"],
   ["preview-frame", "--project-id", "sample", "--expected-updated-at", "sample", "--kind", "cover"],
   // Commands that work without the app
   ["autopilot", "nope"],

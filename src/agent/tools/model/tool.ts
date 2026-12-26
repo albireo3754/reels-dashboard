@@ -49,11 +49,32 @@ export type IdKind =
   | "form"
   | "schedule";
 
+export type JobOutcome = "running" | "done" | "failed" | "cancelled";
+/**
+ * How `--wait` follows the job a tool answers with. Every job names its id and its states its own way, so the tool
+ * says which is which; a state left out here fails the type check, and one the app adds later ends the wait.
+ */
+export type ToolWait<Job extends { state: string } = { state: string }> = {
+  /** Reads as "waiting for <name> job" and "the <name> keeps running". */
+  name: string;
+  /** The `reels` command that reads the job again, by `--job-id`. */
+  poll: string;
+  /** The field of the answer that holds the job's id. */
+  idField: "id" | "jobId";
+  states: Record<Job["state"], JobOutcome>;
+  /** How far it is, for the progress line. */
+  progress(job: Job): string;
+  /** What to do after a job that ended this way, when its own error does not say. */
+  hints?: Partial<Record<Job["state"], string>>;
+  /** Set where callers know the failure as <prefix>_FAILED and <prefix>_CANCELLED instead of JOB_*. */
+  errorPrefix?: string;
+};
+
 type ToolCli<Input> = {
   /** Example values, already quoted for a shell. An optional flag listed here joins the example. */
   sample?: Partial<Record<Extract<keyof Input, string>, string>>;
-  /** Answers with a render job that `--wait` can follow. */
-  wait?: true;
+  /** Answers with a job that `--wait` can follow: both the tool that starts it and the one that reads it. */
+  wait?: ToolWait;
   /** The kind of each id in the input, by field or by path (`reuse.projectId`). A refused id then says where to find one. */
   ids?: Partial<Record<Extract<keyof Input, string> | `${string}.${string}`, IdKind>>;
   /** The required id that may also stand alone, as in `reels get-content <id>`. Only a tool that reads has one. */

@@ -93,6 +93,12 @@ export const ruleOf = (kind: ErrorKind, readOnly?: boolean) =>
   readOnly ? forRead(kindRules[kind]) : kindRules[kind];
 
 const usage = kindRules.invalid;
+/** `--wait` saw the job end this way. */
+const jobEnded = (exitCode: number): Rule => ({
+  exitCode,
+  retry: "no",
+  writeOutcome: "applied",
+});
 /** Codes the CLI produces itself. A same-named code from the app goes through `appRule`. */
 const localRules: Record<string, Rule> = {
   INTERNAL: {
@@ -104,16 +110,11 @@ const localRules: Record<string, Rule> = {
   UNKNOWN_TOOL: usage,
   INVALID_JSON: usage,
   INVALID_INPUT: usage,
-  RENDER_FAILED: {
-    exitCode: exitCodes.jobFailed,
-    retry: "no",
-    writeOutcome: "applied",
-  },
-  RENDER_CANCELLED: {
-    exitCode: exitCodes.jobCancelled,
-    retry: "no",
-    writeOutcome: "applied",
-  },
+  JOB_FAILED: jobEnded(exitCodes.jobFailed),
+  JOB_CANCELLED: jobEnded(exitCodes.jobCancelled),
+  // Renders were first and keep their own names.
+  RENDER_FAILED: jobEnded(exitCodes.jobFailed),
+  RENDER_CANCELLED: jobEnded(exitCodes.jobCancelled),
   WAIT_TIMEOUT: {
     exitCode: exitCodes.waitTimeout,
     retry: "safe",
