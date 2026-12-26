@@ -88,6 +88,8 @@ test("loads built React UI with an isolated, typed preload bridge", async ({}, t
       "autopilot",
       "terminalSetting",
       "youtubeMetrics",
+      "operations",
+      "monitoring",
     ].sort(),
   );
   expect(
