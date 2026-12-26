@@ -14,7 +14,7 @@
 
 - **develop**: 기본 브랜치. 모든 개발(로컬·리모트 세션)은 develop에서 브랜치를 따고 develop으로 PR·머지한다. develop 머지는 Mac·사이트에 아무것도 반영하지 않는다.
 - **main = 라이브**: main 폴더(`~/side/reels-dashboard`)에서 앱·브리지·autopilot이 실행하는 코드다. `develop → main` PR 머지와 설치는 **로컬 Mac 세션만** 한다. 리모트 세션은 main을 대상으로 PR·머지·push하지 않는다. 같은 GitHub 계정을 쓰므로 기술적으로 막히지 않고 지침으로 지킨다.
-- main은 force push·삭제가 막혀 있고 `verify`·`mobile-briefing` 검사를 요구한다. 관리자는 우회할 수 있으니 우회하지 않는다.
+- main은 force push·삭제가 막혀 있고 `mobile-briefing` 검사를 요구한다. 관리자는 우회할 수 있으니 우회하지 않는다.
 
 ## 폴더 역할 — 2026-11-28 사용자 지시
 
@@ -95,7 +95,8 @@ npm run test:blog-outreach   # Bun 이웃 소통 (Bun이 PATH에 있어야 한�
 node scripts/audit-public.mjs --worktree
 ```
 
-- **CI**(`.github/workflows/verify.yml`): `audit-public --history HEAD` → `check:architecture` → `typecheck` → 서명·Swift 테스트 → `verify:spec` → unit → editor-engine → build → CLI → web → workflow UI → Electron → 패키징 → audit. `mobile-briefing` 잡은 사이트 빌드와 built/preview 검사를 따로 돈다. `call-shorts` 워크플로는 그 파이프라인만 검사한다.
+- **앱 검증은 로컬 Mac에서 한다**(2026-12-26 사용자 지시). macOS 러너를 배정받지 못해 릴리스 PR이 반복해서 막혀 클라우드 `verify` 잡을 없앴다. 머지 전에 위 명령 중 변경에 해당하는 것을 로컬에서 돌리고 결과를 PR 본문에 적는다. 공개 감사는 `.githooks`의 pre-commit·pre-push가 돌린다(`git config core.hooksPath`로 연결됐는지 확인).
+- **CI**: `mobile-briefing`(`.github/workflows/mobile-briefing.yml`, Linux)은 `check:architecture`와 사이트 빌드·built/card-draft/preview 검사를 PR에서만 돌린다. `call-shorts`는 그 파이프라인만 PR과 main push에서 검사한다.
 - **Mac 전용 검증**(Photos·Keychain·LaunchAgent·서명·실제 앱·브리지)은 리모트/Linux에서 하지 않고 PR 본문에 "Mac 검증 필요"로 남긴다. 합성 데이터와 fixture 성공을 실제 Photos 접근의 증거로 쓰지 않는다.
 - **버그 수정은 재현부터.** 고치기 전 코드에서 실패하는 회귀 테스트(또는 재현 명령)를 먼저 세운다. 재현이 이미 통과하면 코드를 바꾸지 않고 "이미 해결됨"으로 보고한다. 테스트와 코드를 같은 에이전트가 함께 쓰면 초록불은 둘이 서로 맞다는 말일 뿐이므로, 새 테스트가 고치기 전 커밋에서 실제로 실패하는지 확인한다.
 - 토큰·Keychain 값·개인 경로·운영 데이터는 지시·커밋·PR에 넣지 않는다. 커밋 전 `node scripts/audit-public.mjs --worktree`, PR 전 이력까지 본다.
