@@ -1,9 +1,5 @@
-/* 모니터링: 지표 하나를 한 그래프로. 선은 primary 한 색, 글자는 텍스트 토큰만 쓴다. */
 .mon {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-  border-radius: 14px;
-  padding: 16px 20px 20px;
+  min-width: 0;
   font-size: 13px;
   color: var(--color-text);
 }
@@ -26,44 +22,43 @@
   color: var(--color-primary-text);
   background: var(--color-primary-soft);
 }
-.mon-metrics {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 16px 0 4px;
+.mon-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 410px), 1fr));
+  align-items: start;
+  gap: 12px;
+  margin-top: 14px;
 }
-.mon-metrics button {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 1px;
-  padding: 7px 12px;
+.mon-panel {
+  min-width: 0;
+  container-type: inline-size;
+  padding: 0 14px;
   border: 1px solid var(--color-border-strong);
-  border-radius: 8px;
+  border-radius: 12px;
   background: var(--color-surface);
-  color: var(--color-text);
-  font-size: 13px;
-  font-weight: 600;
+}
+.mon-panel[open] {
+  padding-bottom: 14px;
+}
+.mon-panel > summary {
+  padding: 12px 0;
   cursor: pointer;
+  font-size: 15px;
+  font-weight: 650;
 }
-.mon-metrics button:hover {
-  background: var(--color-hover);
-}
-.mon-metrics button[aria-pressed="true"] {
-  border-color: var(--color-primary);
-  background: var(--color-primary-soft);
-  color: var(--color-primary-text);
-}
-.mon-metrics small {
-  font-size: 11px;
-  font-weight: 500;
+.mon-panel > summary span {
+  margin: 0 4px;
+  font-size: 12px;
   color: var(--color-text-muted);
+}
+.mon-panel > summary:hover {
+  color: var(--color-primary-text);
 }
 .mon-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
-  margin: 16px 0 8px;
+  margin: 0 0 8px;
 }
 .mon-stats div {
   min-width: 0;
@@ -74,12 +69,10 @@
 }
 .mon-stats dd {
   margin: 2px 0 0;
-  font-size: 22px;
+  font-size: 17px;
   font-weight: 650;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .mon-stats dd small {
   margin-left: 4px;
@@ -167,6 +160,8 @@
 }
 .mon-table {
   margin-top: 12px;
+  max-height: 280px;
+  overflow: auto;
 }
 .mon-table summary {
   cursor: pointer;
@@ -176,7 +171,7 @@
 .mon-table table {
   margin-top: 8px;
   border-collapse: collapse;
-  min-width: 280px;
+  width: 100%;
   font-variant-numeric: tabular-nums;
 }
 .mon-table th,
@@ -189,7 +184,7 @@
 .mon-table td {
   text-align: right;
 }
-@media (max-width: 720px) {
+@container (max-width: 460px) {
   .mon-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

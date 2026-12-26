@@ -28,7 +28,7 @@ test('blog request becomes the agent initial prompt with the existing scope and 
   const command = terminalCommand({ kind: 'codex', phase: 'implement', task });
   assert.match(command!, /블로그 화면 맥락/);
   assert.match(command!, /src\/frontend\/features\/blog-workspace\/ui\/BlogWorkspace.tsx/);
-  assert.match(command!, /외부 게시·배포·push, 개인 자료 변경은 이 요청에 포함되지 않습니다/);
+  assert.match(command!, /외부 게시와 개인 자료 변경은 이 요청에 포함되지 않습니다/);
   assert.ok(command!.includes("'\\''폭'\\''"));
   assert.match(command!, /'--approve-for-me'/);
 });

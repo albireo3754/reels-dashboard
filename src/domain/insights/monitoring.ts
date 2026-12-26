@@ -1,4 +1,4 @@
-/** One number a day, read from the private warehouse, for the monitoring screen's single graph. */
+/** One number a day, read from the private warehouse, for the monitoring screen's metric panels. */
 export const monitoringRanges = [14, 30, 90] as const;
 export type MonitoringRange = (typeof monitoringRanges)[number];
 export const monitoringRange = (value: unknown): MonitoringRange =>
