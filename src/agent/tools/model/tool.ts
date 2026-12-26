@@ -60,11 +60,13 @@ type ToolCli<Input> = {
   positional?: string;
   /** Older fields by the field to use instead. They still work; usage and completion leave them out. */
   replacedBy?: Partial<Record<Extract<keyof Input, string>, Extract<keyof Input, string>>>;
+  /** Values that make a long answer shorter, best first. The first one a call does not have yet is what it is told to add. */
+  smaller?: readonly Partial<Input>[];
 };
 
 /** An input field and the other command's flag that takes its value. A field alone goes to the flag of the same name. */
 export type IdSource = string | { from: string; flag: string };
-/** A `reels` command that only reads, with the id from the input if `by` is given. */
+/** A `reels` command that only reads, flags included, with the id from the input if `by` is given. */
 export type ReadCommand = { command: string; by?: IdSource };
 
 /**
@@ -74,7 +76,7 @@ export type ReadCommand = { command: string; by?: IdSource };
 export type ToolFailure = {
   /** Shows what the call left behind. */
   state?: ReadCommand;
-  /** Used instead when the input does not carry the id `state` needs. */
+  /** Used instead when the input does not carry the id `state` needs. A command with its flags, if it takes any. */
   list?: string;
   /** Returns the revision to send next time, at `field` under `.data`. */
   revision?: ReadCommand & { field: string };
@@ -83,7 +85,9 @@ export type ToolFailure = {
 };
 
 export interface ToolSpec<Schema extends z.ZodType> {
-  /** Sent to the model as is; the first sentence is also the summary in `reels tools`. */
+  /** One short line for `reels tools`. MCP clients do not see it. */
+  summary: string;
+  /** Sent to the model as is. */
   description: string;
   input: Schema;
   readOnly: boolean;

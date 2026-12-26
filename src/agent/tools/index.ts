@@ -4,4 +4,5 @@ export type { IdKind, ImageResult, ReadCommand, ToolEffects, ToolFailure, ToolRe
 export { imageResultOf, annotationsOf } from "./model/tool-results";
 export { createAgentDispatch } from "./api/dispatch";
 export { errorCodes, errorKind, type NotFoundCode } from "./model/error-codes";
+export { projectSummary } from "./model/reads";
 export type { AgentPorts, AgentEditorPort } from "./api/ports";

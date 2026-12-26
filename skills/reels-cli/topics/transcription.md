@@ -25,7 +25,7 @@ reels transcribe-audio --file-path /absolute/talk.m4a --output-path /absolute/ta
 reels transcribe-episode --project-id <card>
 ```
 
-`<card>` is the content card of a long YouTube video, from `.data.dashboard.projects[].id` of `reels list-projects`. The footage linked to the card is transcribed on this Mac with word times (`transcript.json`, `words.json`, `transcript.md`); with an OpenAI key its wording is added as `transcript.api.json` and `transcript.api.md`. `.data.api.status` is `added`, `reused` or `skipped` with a `reason`.
+`<card>` is the content card of a long YouTube video, from `.data.dashboard.projects[].id` of `reels list-projects --view summary`. The footage linked to the card is transcribed on this Mac with word times (`transcript.json`, `words.json`, `transcript.md`); with an OpenAI key its wording is added as `transcript.api.json` and `transcript.api.md`. `.data.api.status` is `added`, `reused` or `skipped` with a `reason`.
 
 - Give `--source-path` when the card has no footage or more than one video, and `--work-directory` when the footage is not in an `EPxx/source` folder.
 - The files are linked to the card, so a card revision read before the call is old afterwards. Read `get-content` again before the next write.

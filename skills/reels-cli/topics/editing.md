@@ -2,7 +2,7 @@
 
 Editing projects in the app: read and patch place, caption and cover settings, preview a frame, render video or cover, make slow-motion copies.
 
-Tools: `reels tools --group editor` and `reels tools --group render`. Project ids here are the uuids of `.data.editorProjects[].id` of `reels list-projects`. The revision is `.data.updatedAt` of `get-project`.
+Tools: `reels tools --group editor` and `reels tools --group render`. Project ids here are the uuids of `.data.editorProjects[].id` of `reels list-projects --view summary`, which lists the 10 latest; `--query <part of the name>` finds an older one. The revision is `.data.updatedAt` of `get-project`.
 
 ## Before editing
 

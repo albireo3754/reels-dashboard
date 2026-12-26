@@ -23,6 +23,7 @@ const appState = { command: "get-app-state" };
 
 export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copies, outbound delivery, readiness and clip bundles.", guide: "delivery" }, {
   reels_create_clip_upload_bundle: defineTool({
+    summary: "Temporary upload copies: video, cover, text.",
     description:
       "Create temporary ASCII upload copies: video, JPEG cover, exact UTF-8 description and receipt, all with paths/bytes/SHA-256. Current outbound wins; otherwise latest recorded export or unique registered output. Ambiguity requires explicit videoPath/coverPath. Use get_content revision. No originals, outbound files, or dashboard state are changed; no upload. Remove the temporary folder after use; OS may also clear it.",
     input: clipUploadInput,
@@ -38,6 +39,7 @@ export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copie
     },
   }),
   reels_set_project_outbound: defineTool({
+    summary: "Set a card's one iCloud delivery folder.",
     description:
       "Bind one persistent iCloud outbound directory to a project using get_content's revision. Repeated deliveries reuse this directory. Existing linked files can be adopted; unrelated files are not managed. A different directory is rejected once bound.",
     input: configureOutboundInput,
@@ -50,6 +52,7 @@ export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copie
     },
   }),
   reels_start_icloud_download: defineTool({
+    summary: "Download chosen iCloud Drive items here.",
     description:
       "Download explicitly selected iCloud Drive files or folders on this Mac. Preflights disk space. recursive includes subfolders; localCopy optionally creates a managed analysis copy. Poll get_icloud_download_job.",
     input: downloadStartInput,
@@ -60,6 +63,7 @@ export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copie
     run: (ports, input) => requirePort(ports, "downloads").start(input),
   }),
   reels_get_icloud_download_job: defineTool({
+    summary: "Progress and failures of an iCloud download.",
     description: "Read a paged Drive download job, per-file hydration, copy progress and failures.",
     input: downloadGetInput,
     readOnly: true,
@@ -67,6 +71,7 @@ export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copie
     run: (ports, input) => requirePort(ports, "downloads").get(input),
   }),
   reels_cancel_icloud_download: defineTool({
+    summary: "Stop an iCloud download and its copying.",
     description:
       "Stop the app's download requests, observation and local copying. macOS may finish requests already submitted.",
     input: downloadIdInput,
@@ -76,6 +81,7 @@ export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copie
     run: (ports, input) => requirePort(ports, "downloads").cancel(input.jobId),
   }),
   reels_cleanup_icloud_download_copy: defineTool({
+    summary: "Remove one local copy of a download.",
     description:
       "Remove a registered local analysis copy by copyId after checking ownership. Discover IDs with get_app_state.",
     input: downloadCleanupInput,
@@ -86,6 +92,7 @@ export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copie
     run: (ports, input) => requirePort(ports, "downloads").cleanup(input.copyId),
   }),
   reels_icloud_status: defineTool({
+    summary: "iCloud upload state of delivered files.",
     description:
       "Read native iCloud upload states for explicit files inside the configured delivery root. Reuses PhotosIndex verification; no copies, Photos permission request, deletion, or waiting. completed means every file is uploaded, not uploading and error-free. Local download currency is reported separately.",
     input: icloudStatusInput,
@@ -93,6 +100,7 @@ export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copie
     run: (ports, input) => requirePort(ports, "icloud").status(input.paths),
   }),
   reels_start_icloud_delivery: defineTool({
+    summary: "Copy a card's files to its iCloud folder.",
     description:
       "Publish registered files into the project's saved outbound folder; never choose a version-specific folder. files is the complete current output set with stable names. Replaces managed files and archives prior versions locally; unrelated collisions are rejected. Read get_content for revision, then poll get_icloud_delivery. No Photos deletion or social publishing.",
     input: icloudDeliveryInput,
@@ -107,6 +115,7 @@ export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copie
     },
   }),
   reels_get_publish_readiness: defineTool({
+    summary: "Whether a card can be posted from the phone.",
     description:
       "Check whether a project can be posted to Instagram from the phone now: its saved iCloud outbound folder must hold final video, cover and post text (caption·pinned comment·reply) at the delivered sizes, all uploaded to iCloud. States: published, ready, uploading, upload-failed, changed, incomplete, not-delivered. Read-only; no copies, hashing, waiting or posting.",
     input: publishReadinessInput,
@@ -115,6 +124,7 @@ export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copie
     run: (ports, input) => requirePort(ports, "icloud").readiness(input),
   }),
   reels_get_icloud_delivery: defineTool({
+    summary: "State of a delivery and its iCloud upload.",
     description:
       "Read a delivery job; after copying, refresh its native iCloud upload state once. Jobs last for this app instance; receipt and output files persist. After reconnect use the same job ID, never blindly repeat start. No blocking upload wait.",
     input: z.strictObject({ jobId: z.string().uuid() }),

@@ -48,10 +48,12 @@ Commands that work without the app: `prepare-media`, `work-copy`, `report`, `aut
 
 ## Ids
 
-`reels list-projects` returns two lists; do not guess which:
+`reels list-projects --view summary` returns two lists; do not guess which:
 
 - `.data.editorProjects[].id` (`<uuid>`): editing projects, for `get-project`, `update-project`, `preview-frame`, `start-render`.
 - `.data.dashboard.projects[].id` (`<string>`): content cards, for `get-content`, `upsert-content`, `set-publication` and the other content tools.
+
+Find one with `--query <part of the title or id>`: the summary has 100 cards and the 10 latest editing projects, with `total`, `nextOffset` and `editorProjectsTotal` for the rest. Without `--view summary` the answer is every stored field, over 400,000 characters.
 
 The help of a tool (`reels <command> --help`) says which kind its `--project-id` takes. For a content card, `--content-id` is the same flag.
 
@@ -84,7 +86,7 @@ On exit 5 (`STALE_*`) someone else wrote first: run the `next` read, check that 
 
 stdout is one line of JSON, including errors and help. `reels <command> --help` shows a command, and `reels <command> <action> --help` one action of `autopilot`, `blog-outreach`, `briefing-draft`, `store` or `warehouse`. stderr is for people. No prompts or colors. The exceptions: `blog-outreach` prints its records' own lines (see `reels help agent blog-outreach`), and `reels help --plain`, `reels tools --plain`, `reels warehouse schema --plain` and `reels completion` print text, and `reels warehouse query --plain` prints indented JSON.
 
-- Success: `{"ok":true,"tool":"…","data":…}`.
+- Success: `{"ok":true,"tool":"…","data":…}`. An answer of more than 30,000 characters also has `warnings` before `data`; the `use` of `LARGE_OUTPUT` is the same read with a shorter answer.
 - Failure: `{"ok":false,"error":{"code","message","exitCode","retry","writeOutcome",…}}`, sometimes with `next`, `hint`, `issues`, `usage` or `didYouMean`.
 - `retry`: `safe`, `fix_input`, `refresh_first`, `wait`, `inspect_first` or `no`.
 - `writeOutcome`: `not_applied` (nothing changed, so correct the cause and call again), `applied`, `unknown` or `none` (read-only).

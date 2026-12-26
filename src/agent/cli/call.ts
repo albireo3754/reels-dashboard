@@ -6,10 +6,11 @@ import {
 } from "../tools";
 import type { RenderJob } from "../../domain/editing/editor";
 import { callAgent } from "../../middleware/agent/agent-socket";
-import { guidance, idGuidance, inFlight } from "./call-guidance";
+import { guidance, idGuidance, inFlight, olderApp } from "./call-guidance";
 import { requireTool } from "./call-tools";
 import { waitForJob } from "./call-wait";
 import { checkOutputPath, saveImage } from "./image-output";
+import { smallerCall } from "./large-output";
 import {
   agentFailure,
   CliError,
@@ -57,6 +58,8 @@ export type CallSuccess = {
   data: unknown;
   raw?: string;
   exitCode?: number;
+  /** The command to use instead when this answer turns out too long to read whole. */
+  smaller?: string;
 };
 
 type Input = Record<string, any>;
@@ -119,7 +122,7 @@ export async function runTool(
       signal: scope.signal,
     });
   } catch (error) {
-    throw agentFailure(error, (code) => guidance(code, input, name));
+    throw agentFailure(error, (code) => olderApp(error, input) ?? guidance(code, input, name));
   }
   if (target && imageField) data = await saveImage(data, imageField, target);
   if (parsed.wait)
@@ -131,7 +134,7 @@ export async function runTool(
       waitLimitMs,
       applied: !definition.readOnly,
     });
-  return { tool: name, data: data ?? null };
+  return { tool: name, data: data ?? null, smaller: smallerCall(name, input) };
 }
 
 export function exitCodeHelp(plain: boolean): CallSuccess {

@@ -10,6 +10,7 @@ import {
   type ToolName,
   type ToolRecord,
 } from "../tools";
+import { errorMessage } from "../../shared/lib/errors";
 import type { ErrorDetails, Guidance } from "./outcome";
 import { openApp } from "./status";
 import { propertyFlag, shellArg, toolFlags } from "./tool-command";
@@ -109,6 +110,13 @@ function unclassified(tool: ToolName, input: Input): Guidance {
       ...(hint ? [hint] : []),
     ].join(" "),
   };
+}
+
+/** The input passed this CLI's schema, so an app that does not know one of its fields is an older one. */
+export function olderApp(error: unknown, input: Input): Guidance | undefined {
+  const text = errorMessage(error);
+  if (!/unrecognized[_ ]key/i.test(text) || !Object.keys(input).some((key) => text.includes(`"${key}"`))) return undefined;
+  return { hint: "Rebuild and restart Reels Dashboard; the running app predates one of these options." };
 }
 
 /** What an agent can do next, filled in from the input it just sent. */

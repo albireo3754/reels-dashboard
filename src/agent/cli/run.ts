@@ -10,6 +10,7 @@ import {
   type Scope,
   type Success,
 } from "./builtins";
+import { largeOutput, largeOutputWarning } from "./large-output";
 import {
   CliError,
   exitCodes,
@@ -122,7 +123,7 @@ export async function run(argv: string[], io: CliIO): Promise<number> {
   };
   try {
     // The race ends the command even if what it was doing cannot be aborted.
-    const { tool, data, raw, exitCode } = await Promise.race([
+    const { tool, data, raw, exitCode, smaller } = await Promise.race([
       route(argv, io, scope),
       signals.raised,
     ]);
@@ -130,7 +131,13 @@ export async function run(argv: string[], io: CliIO): Promise<number> {
     if (exitCode !== undefined) return exitCode;
     // Text for people goes through the same writer, so a failed write still exits 11.
     if (raw !== undefined) io.stdout(raw.endsWith("\n") ? raw : raw + "\n");
-    else write({ ok: true, ...(tool ? { tool } : {}), data });
+    else {
+      const answer = { ok: true, ...(tool ? { tool } : {}) };
+      const { length } = serialize({ ...answer, data }).text;
+      // Before the data, so that a cut preview still shows it.
+      const warnings = length > largeOutput ? [largeOutputWarning(length, smaller)] : undefined;
+      write({ ...answer, ...(warnings ? { warnings } : {}), data });
+    }
     return exitCodes.ok;
   } catch (error) {
     signals.stop();

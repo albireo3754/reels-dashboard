@@ -47,20 +47,17 @@ export const toolsHelp = `Usage: ${toolsUsage}
 Lists every tool and built-in command, or prints one tool's input schema and flags.
 needsApp: false works with the app closed; partial does more with it open.
 Marks: readOnly only reads; destructive replaces or removes what was there; openWorld reaches outside this Mac. A mark is not permission to call the tool.
---group <id>  Only the tools in one domain group. Groups: ${toolGroupIds.join(", ")}.
+--group <id>  Only the tools in one domain group, without the rest of the list. Groups: ${toolGroupIds.join(", ")}.
 --plain       Text for people instead of JSON; failures stay JSON. Also: reels help --plain [<name>].
 Example: reels tools start-render
 Example: reels tools --group render`;
-
-const firstSentence = (text: string) =>
-  text.split(/(?<=[.!?])(?<!\b(?:e\.g|i\.e)\.)\s/)[0];
 
 const toolEntry = (name: ToolName) => ({
   name,
   command: `reels ${toolSlug(name)}`,
   readOnly: toolDefinitions[name].readOnly,
   ...annotationsOf(name),
-  summary: firstSentence(toolDefinitions[name].description),
+  summary: toolDefinitions[name].summary,
   group: toolGroupOf[name],
 });
 const groupSummaries = toolGroupIds.map((id) => ({
@@ -138,14 +135,15 @@ export function runToolsCommand(
           group,
         ),
       };
+    const list = { count: names.length, tools: names.map(toolEntry) };
+    // Who asks for one group has the rest already, or can ask for it.
+    if (group) return { data: { group, ...list } };
     return {
       data: {
         guidance: agentGuidance,
         builtins: context.builtinSummaries,
-        count: names.length,
-        tools: names.map(toolEntry),
+        ...list,
         groups: groupSummaries,
-        ...(group ? { group } : {}),
       },
     };
   }

@@ -1,6 +1,7 @@
 import { BriefingDraftFailed, type UploadState } from "../../../backend/briefing/briefing-draft-error";
 import { bridgeAgent } from "../../../backend/briefing/bridge-credential";
 import { PREVIEW_PRESET } from "../../../engine/media/preview-preset.mjs";
+import { projectSummary } from "../../tools";
 import { CliError, exitCodes, type ErrorDetails } from "../outcome";
 import { shellArg } from "../tool-command";
 
@@ -25,7 +26,7 @@ function siteDetails(code: string, status: number | undefined, projectId: string
   switch (code) {
     case "UNKNOWN_CONTENT":
       return {
-        next: ["reels list-projects"],
+        next: [`reels ${projectSummary}`],
         hint: "A card made a moment ago reaches the site with the next sync (about a minute, with the app and the bridge running). Capture groups (capture:...) take no draft.",
       };
     case "SITE_UNREACHABLE":
@@ -66,7 +67,7 @@ function details({ code, failure }: BriefingDraftFailed, projectId: string, usag
     case "local":
       return { exitCode: exitCodes.localIo, ...(localHints[code] ? { hint: localHints[code] } : {}) };
     case "dashboard":
-      return { next: ["reels list-projects"] };
+      return { next: [`reels ${projectSummary}`] };
     case "app":
       return { next: ["reels status"] };
     case "site":

@@ -2,12 +2,14 @@
 
 Content cards on the dashboard: read and register entries, record where each is posted, topic pitches, source boards, merges, weekly goals and the progress report.
 
-Tools: `reels tools --group content` and `reels tools --group planning`. Card ids are `.data.dashboard.projects[].id` of `reels list-projects` (not the editing-project uuids). Every write here takes the dashboard revision: `.data.updatedAt` of `get-content`, or `.data.dashboard.updatedAt` of `list-projects`.
+Tools: `reels tools --group content` and `reels tools --group planning`. Card ids are `.data.dashboard.projects[].id` of `reels list-projects --view summary` (not the editing-project uuids). Every write here takes the dashboard revision: `.data.updatedAt` of `get-content`, or `.data.dashboard.updatedAt` of `list-projects`.
 
 ## Read
 
 - `reels get-content --project-id <card>`: one card, its resources and the current dashboard revision as `.data.updatedAt`.
-- `reels list-projects`: every card under `.data.dashboard.projects`, plus `.data.dashboard.updatedAt`. Editing projects are a separate list, `.data.editorProjects`.
+- `reels list-projects --view summary`: the cards under `.data.dashboard.projects`, unfinished ones first, plus `.data.dashboard.updatedAt`. Each has its `state` (`review`, `channel_pending`, `in_progress`, `scheduled`, `complete`), which already weighs stage and channels, and where they say something `priority`, `needsUserReview`, `channels`, `scheduledPast` and the open run's `progress`. One page has 100; `--offset <nextOffset>` reads on. Editing projects are a separate list, `.data.editorProjects`.
+- `reels list-projects --view summary --query <text>`: whether a card exists already. Ask this before making a card; do not conclude it from one page of the list.
+- `reels list-projects --view full`: every stored field of every card and all cached Reels. Send it to a file or `jq`. For one card use `get-content`.
 - `reels get-weekly-goals`: this and next week's posting goal per channel (published, booked, remaining, candidates in work order).
 - `reels get-topic-board`: pitches for what to make next. `reels get-source-board --project-id <card>`: one card's ranked sources.
 

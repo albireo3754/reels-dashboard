@@ -37,7 +37,7 @@ const ownEvents = `Herdr run decisions belong in decisions.md; do not log the sa
 
 export const warehouse: CommandRecord<WarehouseContext> = {
   name: "warehouse",
-  summary: "Private analytics warehouse: sync, status, schema, bounded query and search, references, and agents' decisions and failures.",
+  summary: "Private analytics warehouse: sync, query, search, and agents' decisions and failures.",
   needsApp: false,
   guide: "warehouse",
   notes: `Works without MCP too. Sources are read-only; warehouse and journal are private.

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { annotationsOf, toolDefinitions, type ToolName, type ToolRecord } from "../../src/agent/tools";
 import { runToolsCommand } from "../../src/agent/cli/call-tools";
 import { guidance, inFlight } from "../../src/agent/cli/call-guidance";
+import { smallerCall } from "../../src/agent/cli/large-output";
+import { builtinCommands, builtinSummaries } from "../../src/agent/cli/builtins";
 import {
   parseToolArgs,
   resolveTool,
@@ -127,6 +129,35 @@ test("reels tools and the help show the same effects as MCP", async () => {
   assert.equal(annotationsOf("reels_merge_projects").destructive, true);
 });
 
+test("the whole tool list is short enough to read, and one group has nothing else in it", () => {
+  const context = { builtinSummaries, builtinCommands, helpUsage: "" };
+  const run = (...args: string[]) => runToolsCommand(args, { signal: new AbortController().signal }, context).data as Record<string, unknown>;
+  // An agent's shell tool cuts at 30,000 characters; the rest is room for new tools.
+  const all = run();
+  const { length } = JSON.stringify({ ok: true, data: all });
+  assert.ok(length < 25_000, `${length} characters: shorten a summary`);
+  assert.deepEqual(Object.keys(all), ["guidance", "builtins", "count", "tools", "groups"]);
+  assert.deepEqual(Object.keys(run("--group", "render")), ["group", "count", "tools"]);
+  for (const name of toolNames) {
+    const { summary } = record(name);
+    assert.ok(summary.length <= 60 && /^\S.*\.$/.test(summary), `${name}: one short sentence`);
+  }
+  assert.equal(new Set(toolNames.map((name) => record(name).summary)).size, toolNames.length, "no two tools read alike");
+});
+
+test("a shorter form of a long answer is a call the tool accepts", () => {
+  for (const name of toolNames) {
+    const { cli, input, readOnly } = record(name);
+    for (const values of cli?.smaller ?? []) {
+      assert.ok(readOnly, name);
+      assert.ok(input.safeParse(values).success, name);
+      assertRead(smallerCall(name, {})!, name);
+      // The last of them has nothing shorter to offer.
+      assert.equal(smallerCall(name, Object.assign({}, ...cli!.smaller!)), undefined, name);
+    }
+  }
+});
+
 test("the read after a failure is the one that holds the answer", () => {
   const next = (name: ToolName, code: string, input: Record<string, unknown>) => guidance(code, input, name).next;
   const afterWrite = (name: ToolName, input: Record<string, unknown> = {}) => inFlight(name, input).next;
@@ -137,7 +168,7 @@ test("the read after a failure is the one that holds the answer", () => {
     assert.deepEqual(next(name, "STALE_SELECTION", card), ["reels get-analysis-selection --project-id content:sample"]);
   assert.deepEqual(next("reels_set_publication", "STALE_DASHBOARD", card), ["reels get-content --project-id content:sample"]);
   assert.deepEqual(next("reels_merge_projects", "STALE_DASHBOARD", { targetId: "a", sourceIds: ["b"] }), ["reels get-content --project-id a"]);
-  assert.deepEqual(next("reels_upsert_content", "STALE_DASHBOARD", { content: { id: "a" } }), ["reels list-projects"]);
+  assert.deepEqual(next("reels_upsert_content", "STALE_DASHBOARD", { content: { id: "a" } }), ["reels list-projects --view summary --query a"]);
   assert.deepEqual(next("reels_start_icloud_delivery", "STALE_DASHBOARD", card), ["reels get-content --project-id content:sample"]);
   // A result that may exist
   assert.deepEqual(afterWrite("reels_cancel_slowmo", { jobId: "j" }), ["reels get-slowmo-job --job-id j"]);
@@ -147,7 +178,7 @@ test("the read after a failure is the one that holds the answer", () => {
   assert.deepEqual(afterWrite("reels_start_icloud_delivery", card), ["reels get-app-state"]);
   assert.deepEqual(afterWrite("reels_publish_instagram", card), ["reels publish-instagram --mode status --project-id content:sample"]);
   // The import makes a new project; the reused one does not say whether it did.
-  assert.deepEqual(afterWrite("reels_import_video", { reuse: { projectId: "p" } }), ["reels list-projects"]);
+  assert.deepEqual(afterWrite("reels_import_video", { reuse: { projectId: "p" } }), ["reels list-projects --view summary"]);
   // Nothing in the app lists these, so there is no command to run.
   for (const name of ["reels_start_slowmo", "reels_convert_gif", "reels_transcribe_audio", "reels_create_clip_upload_bundle"] as const) {
     const { next, hint } = inFlight(name, { outputPath: "/abs/out" });

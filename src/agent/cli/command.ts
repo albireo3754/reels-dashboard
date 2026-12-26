@@ -32,6 +32,8 @@ export type Success = {
   raw?: string;
   /** A child process already wrote this command's stdout (`blog-outreach`): print nothing, exit with this. */
   exitCode?: number;
+  /** The command to use instead when this answer turns out too long to read whole. */
+  smaller?: string;
 };
 /** What a built-in gets from the router besides its arguments. */
 export type CommandContext = {

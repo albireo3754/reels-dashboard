@@ -16,7 +16,7 @@ Opening a video in the editor without a project creates a card named after the f
    - Also use `leave` when two projects claim the footage, or when the only evidence is the shared shoot folder.
    - `suggestedTargetId` is a hint, not approval. Confirm it the same way.
 3. **Merge one at a time.** Merges share one dashboard revision, so never run them in parallel. For each `merge` decision:
-   - Read the current revision from `.data.dashboard.updatedAt` of `reels list-projects`.
+   - Read the current revision from `.data.dashboard.updatedAt` of `reels list-projects --view summary`.
    - Run `reels merge-projects --target-id <target> --source-ids '["<card id>"]' --expected-updated-at <revision>`.
    - If the result is stale, read the revision again and retry. If `writeOutcome` is `unknown`, run the `next` read before doing anything else.
    - Keep each `backupPath`.

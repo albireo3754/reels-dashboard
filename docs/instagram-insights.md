@@ -40,7 +40,7 @@ OAuth 로그인·토큰 발급·갱신은 앱 안에 구현하지 않았다. 발
 
 ## MCP와 CLI
 
-- `reels_get_instagram_insights({snapshotId?})`: 로컬 상태·현재 또는 지정 수집 기록·주제·busy·lastError. 네트워크 요청 없음.
+- `reels_get_instagram_insights({snapshotId?, limit?, offset?})`: 로컬 상태·현재 또는 지정 수집 기록·주제·busy·lastError. 네트워크 요청 없음. `limit`·`offset`을 주면 `snapshot.media`의 그 부분만 오고 `total`·`nextOffset`이 붙는다.
 - `reels_refresh_instagram_insights({})`: 비동기 수집 시작. 곧바로 반환하므로 get으로 `busy=false`까지 확인하고 `lastError`를 검사한다. 시간 초과나 응답 단절 후 자동으로 다시 시작하지 않는다.
 - `reels_set_instagram_topics({topics:{"123":"주제"}})`: 현재 계정 최신 기록에 속한 게시물만 부분 갱신한다. 빈 문자열은 미분류로 되돌린다.
 

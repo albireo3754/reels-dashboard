@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { localPathSchema } from "../../../domain/content/local-resources";
 import type { Dashboard } from "../../../domain/content/project";
-import { projectState } from "../../../domain/content/project-state";
+import { fullProjectList, projectListInput, projectListSummary } from "../../../domain/content/project-list";
 import { patchProject, settingsPatchSchema } from "../../../domain/editing/agent-session";
 import { instagramReelList } from "../../../domain/insights/instagram-insights";
 import type { AgentPorts } from "../api/ports";
 import { currentProject } from "../api/current-project";
 import { progressList } from "../api/run-progress";
 import { absolutePath, id, revision } from "../model/inputs";
-import { editorProjectWrite } from "../model/reads";
+import { editorProjectWrite, projectSummary } from "../model/reads";
 import { defineTool, toolGroup } from "../model/tool";
 
 const ids = { projectId: "editor-project" } as const;
@@ -51,8 +51,10 @@ const templates = {
     "Cover hook/signature, place guide, and body captions are independent. Existing source text/audio is preserved; no automatic color grading or timeline cuts.",
 };
 
+type InstagramReels = ReturnType<typeof instagramReelList>;
 async function listInstagramReels(ports: AgentPorts, dashboard: Dashboard) {
-  const empty = { asOf: null, mayBePartial: true, total: null, unlinked: null, items: [] };
+  const items: InstagramReels["items"] = [];
+  const empty = { asOf: null, mayBePartial: true, total: null, unlinked: null, items };
   if (!ports.latestInstagramSnapshot) return { ...empty, status: "unavailable" };
   try {
     const snapshot = await ports.latestInstagramSnapshot();
@@ -67,6 +69,7 @@ async function listInstagramReels(ports: AgentPorts, dashboard: Dashboard) {
 
 export const editorGroup = toolGroup({ summary: "Editing projects in the app: state, read, open, import and patch.", guide: "editing" }, {
   reels_list_local_media: defineTool({
+    summary: "Media files and subfolders of one folder.",
     description:
       "List one explicitly selected local folder with pagination. Returns media files and subfolders only; no recursion, symlink traversal or content reads. Use returned paths to connect footage and finished materials.",
     input: z.strictObject({
@@ -78,6 +81,7 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
     run: ({ content }, input) => content.listFolder(input.directory, input.offset, input.limit),
   }),
   reels_get_app_state: defineTool({
+    summary: "What is open and unsaved, and running jobs.",
     description:
       "Read live editor selection, unsaved changes, current time, runtime availability and render jobs. Start here; unsaved UI changes must not be overwritten.",
     input: z.strictObject({}),
@@ -92,25 +96,26 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
     }),
   }),
   reels_list_projects: defineTool({
+    summary: "Cards, editing projects and recent Reels.",
     description:
-      "List saved editing projects, production dashboard entries and instagramReels.items (latest cached owner Reels, newest first, including mobile posts without cards). Check status and asOf before inferring publication. projectIds are exact link matches. Editing tools take editorProjects[].id; content tools take dashboard.projects[].id. projectStates[] is the shared reading of each entry (complete, scheduled, channel_pending, review, in_progress; needsUserReview); use it instead of judging stage alone. projects[].priority is the user's working order (1 first); rank by state, then priority. stage done means the work is finished, not that anything was posted. Content prose remains in the content workspace.",
-    input: z.strictObject({}),
+      "List production cards, saved editing projects and the connected owner's Instagram Reels. view:\"summary\" is enough to find a card, judge where it stands and get the revision (dashboard.updatedAt); view:\"full\", the default, has every stored field and can pass 400,000 characters. A card's state is complete, scheduled, channel_pending, review or in_progress, plus needsUserReview: read it from dashboard.projects[].state in a summary and from projectStates[] in full, instead of judging stage alone. stage done means the work is finished, not that anything was posted. priority is the user's working order (1 first); rank by state, then priority. A summary has 100 cards unless limit says otherwise, unfinished ones first, with dashboard.total and nextOffset, and the 10 latest editorProjects and Reels with their totals. To see whether a card already exists use query instead of reading the list: a card missing from one page may be on the next. Resource paths, post URLs and dates of a card are in get_content; the whole Reels list, including mobile posts without cards, is instagramReels.items of view:\"full\". Check status and asOf before inferring publication; projectIds are exact link matches. Editing tools take editorProjects[].id; content tools take dashboard.projects[].id. Content prose remains in the content workspace.",
+    input: projectListInput,
     readOnly: true,
-    run: async (ports) => {
+    cli: { smaller: [{ view: "summary" }, { limit: 50 }] },
+    run: async (ports, input) => {
       const dashboard = await ports.dashboard();
       const now = new Date();
-      return {
+      const lists = {
+        dashboard,
         instagramReels: await listInstagramReels(ports, dashboard),
         editorProjects: await ports.editor.list(),
-        dashboard,
-        projectStates: dashboard.projects.map((p) => projectState(p, now)),
-        projectStatesAt: now.toISOString(),
-        // Derived from workflow runs; never stored on the card.
         projectProgress: await progressList(ports),
       };
+      return input.view === "summary" ? projectListSummary(lists, input, now) : fullProjectList(lists, input, now);
     },
   }),
   reels_get_project: defineTool({
+    summary: "One editing project and its revision.",
     description:
       "Read a saved project and its updatedAt revision before editing or rendering. Does not change the selected UI project.",
     input: z.strictObject({ projectId: id }),
@@ -119,6 +124,7 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
     run: ({ editor }, input) => editor.load(input.projectId),
   }),
   reels_open_project: defineTool({
+    summary: "Open an editing project in the app.",
     description: "Open a saved project in the app. Refuses to replace unsaved UI edits.",
     input: z.strictObject({ projectId: id }),
     readOnly: false,
@@ -136,6 +142,7 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
     },
   }),
   reels_import_video: defineTool({
+    summary: "Make an editing project from a video file.",
     description:
       "Import an explicitly selected local video without changing its source. Optionally reuse settings from a revision-checked project; creates a new project, not an overwrite. The original plays directly; no playback copy is made on import.",
     input: z.strictObject({
@@ -149,7 +156,7 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
     cli: { ids: { "reuse.projectId": "editor-project" } },
     failure: {
       // A new project; the reused one does not change.
-      list: "list-projects",
+      list: projectSummary,
       revision: {
         command: "get-project",
         by: { from: "reuse.projectId", flag: "project-id" },
@@ -162,6 +169,7 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
     },
   }),
   reels_update_project: defineTool({
+    summary: "Change place, caption or cover settings.",
     description:
       "Patch only specified place-guide, body-caption, or cover fields. Coordinates select manual placement unless explicitly overridden. Caption items replace the full list; omitted fields are preserved. hookSize:null restores template sizing; crop:null and adjust:null remove the cover crop and background correction. cover.sourceMode selects the editing source or the attached cover original. Returns a new revision.",
     input: z.strictObject({
@@ -179,6 +187,7 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
     },
   }),
   reels_set_cover_source: defineTool({
+    summary: "Attach or detach a separate cover original.",
     description:
       "Attach a separate cover original (MOV/MP4 video or PNG/JPG/WebP still) to one saved project with sourcePath, or detach it with remove:true. Exactly one is required. The editing source file and settings stay unchanged; only the cover reads the new original, cropped and corrected separately. Returns a new revision. Never copies, moves or edits the original file.",
     input: z
@@ -202,6 +211,7 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
       ),
   }),
   reels_list_templates: defineTool({
+    summary: "Cover and place templates with defaults.",
     description:
       "List templates and their current defaults supported by the bundled engine. Per-content choices do not become global defaults. Output manifests are the evidence of resolved styles.",
     input: z.strictObject({}),

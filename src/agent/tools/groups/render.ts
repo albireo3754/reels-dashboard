@@ -13,6 +13,7 @@ const slowmoJob = { jobId: "slowmo-job" } as const;
 
 export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-motion copies and the cover signature they use.", guide: "editing" }, {
   reels_get_cover_preferences: defineTool({
+    summary: "The saved cover signature.",
     description:
       "Read this app profile's local cover signature. Defaults to the public placeholder; never shared in dashboard snapshots.",
     input: z.strictObject({}),
@@ -20,6 +21,7 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
     run: (ports) => requirePort(ports, "coverPreferences").get(),
   }),
   reels_set_cover_preferences: defineTool({
+    summary: "Save the cover signature.",
     description:
       "Save the local cover signature for subsequent rosy-auto/rosy-large previews and renders. Existing images and explicit rosy-follow signatures are unchanged.",
     input: coverPreferencesSchema,
@@ -28,6 +30,7 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
     run: (ports, input) => requirePort(ports, "coverPreferences").set(input),
   }),
   reels_start_slowmo: defineTool({
+    summary: "Start a slow-motion copy of a video file.",
     description:
       "Make a smooth slow-motion copy of a video file: GPU optical-flow frame interpolation (Apple Vision flow + Metal warp/blend) draws the in-between frames so a 30 fps clip slowed to 0.5x stays smooth instead of repeating frames. Default speed 0.5, output fps = source rate rounded (at most 60); start/end pick the source range (max 60 s of source, 600 s of result). Hardware encoding only: SDR -> H.264, HDR (HLG/PQ) stays HDR as HEVC Main10 (Dolby Vision metadata is not kept). Display rotation is kept; audio is removed. Returns a job ID at once; poll reels_get_slowmo_job until succeeded/failed/cancelled (result has outputPath, bytes, frames, interpolatedFrames, elapsedMs, warnings). Fast motion across the frame, objects crossing each other and scene cuts can show warping; check the result. Source is never changed; existing outputs need overwrite. Not registered to any project.",
     input: slowmoStartInput,
@@ -42,6 +45,7 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
     },
   }),
   reels_get_slowmo_job: defineTool({
+    summary: "State and result of a slow-motion job.",
     description:
       "Read a slow-motion job: state, percent, result or error. A running job is not completion. Jobs are kept in memory until the app quits.",
     input: slowmoJobInput,
@@ -50,6 +54,7 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
     run: (ports, input) => requirePort(ports, "slowmo").get(input.jobId),
   }),
   reels_cancel_slowmo: defineTool({
+    summary: "Cancel a slow-motion job.",
     description:
       "Cancel a slow-motion job and wait for the native process to stop. The partial output is removed; the source is untouched.",
     input: slowmoJobInput,
@@ -62,6 +67,7 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
     },
   }),
   reels_preview_frame: defineTool({
+    summary: "Render one frame or the cover as a PNG.",
     description:
       "Generate a real PNG and resolved style manifest for one saved project revision. Video uses time; cover uses settings.cover.time. Check only the requested visual change rather than extracting every frame.",
     input: z
@@ -90,6 +96,7 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
     },
   }),
   reels_start_render: defineTool({
+    summary: "Render the video, the cover or both.",
     description:
       "Render video, cover, or both to a new absolute output path. Never overwrites files. Returns a job ID immediately; poll get_render_job until terminal. Does not publish or upload. App owns the job after MCP disconnects.",
     input: z.strictObject({
@@ -107,6 +114,7 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
       ports.editor.render(await currentProject(ports, input), input.outputPath, input.target),
   }),
   reels_get_render_job: defineTool({
+    summary: "Progress and result of a render.",
     description:
       "Read actual render progress, terminal state, errors, output paths and style manifest paths. A running job is not completion.",
     input: z.strictObject({ jobId: id }),
@@ -115,6 +123,7 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
     run: ({ editor }, input) => editor.job(input.jobId),
   }),
   reels_cancel_render: defineTool({
+    summary: "Cancel a render.",
     description: "Cancel an existing render and wait for its process cleanup. Original media is preserved.",
     input: z.strictObject({ jobId: id }),
     readOnly: false,

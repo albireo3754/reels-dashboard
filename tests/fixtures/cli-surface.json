@@ -5,7 +5,7 @@
         "reels - Reels Dashboard agent CLI. stdout: one JSON document. Diagnostics: stderr.",
         "Start:   reels status     (setup problems: reels doctor)",
         "Find:    reels tools | reels tools update-project | reels help update-project   (text: --plain)",
-        "List:    reels list-projects     (.data.editorProjects[].id for editing, .data.dashboard.projects[].id for content)",
+        "List:    reels list-projects --view summary [--query <text>]     (.data.editorProjects[].id for editing, .data.dashboard.projects[].id for content)",
         "Read:    reels get-project --project-id <id>     (.data.updatedAt is the revision)",
         "Edit:    reels update-project --project-id <id> --expected-updated-at <rev> --patch '{\"cover\":{\"time\":7.25}}'",
         "Preview: reels preview-frame --project-id <id> --expected-updated-at <rev> --kind cover --out cover.png",
@@ -60,7 +60,7 @@
         "Lists every tool and built-in command, or prints one tool's input schema and flags.",
         "needsApp: false works with the app closed; partial does more with it open.",
         "Marks: readOnly only reads; destructive replaces or removes what was there; openWorld reaches outside this Mac. A mark is not permission to call the tool.",
-        "--group <id>  Only the tools in one domain group. Groups: editor, render, content, photos, delivery, forms, analysis, blog, planning, edits, insights, transcription, scheduler.",
+        "--group <id>  Only the tools in one domain group, without the rest of the list. Groups: editor, render, content, photos, delivery, forms, analysis, blog, planning, edits, insights, transcription, scheduler.",
         "--plain       Text for people instead of JSON; failures stay JSON. Also: reels help --plain [<name>].",
         "Example: reels tools start-render",
         "Example: reels tools --group render"
@@ -463,7 +463,7 @@
     "briefing-draft": {
       "text": [
         "Usage: reels briefing-draft <put|status> [options]",
-        "One card's web draft (video, cover, copy) on the mobile briefing site: upload it so it plays in the card's page, and read it back.",
+        "One card's web draft (video, cover, copy) on the mobile briefing site: upload it, read it back.",
         "Commands, each explained by reels briefing-draft <command> --help:",
         "  put --project-id <id> --video <file> [--cover <file>] [--copy-file <file>] [--document <file>] [--transcode <auto|always|never>] [--no-link] [--dry-run] [--verify-download]",
         "      Upload the draft of one existing content card, check it, and link the files to the card. (destructive, open-world)",
@@ -485,7 +485,7 @@
         "The same files give the same data.revision, so repeating put is safe: it answers unchanged true.",
         "data.link.state is linked, already, skipped (--no-link), offline (app closed: upload done, link not)",
         "or failed (data.link.code says why); the upload result stands in every case.",
-        "  --project-id <id>  The dashboard card id (reels list-projects), e.g. content:sample.",
+        "  --project-id <id>  The dashboard card id (reels list-projects --view summary), e.g. content:sample.",
         "  --video <file>  Local video. Uploaded as H.264 MP4 within 540x960 (h264-540-v1), at most 32 MiB.",
         "  --cover <file>  JPEG, PNG or WebP poster, at most 2 MiB.",
         "  --copy-file <file>  UTF-8 text shown under the video (caption, comment drafts), at most 64 KiB.",
@@ -503,7 +503,7 @@
       "text": [
         "Usage: reels briefing-draft status --project-id <id>",
         "The card's active draft on the site; data.draft is null when there is none. (read-only, open-world)",
-        "  --project-id <id>  The dashboard card id (reels list-projects), e.g. content:sample.",
+        "  --project-id <id>  The dashboard card id (reels list-projects --view summary), e.g. content:sample.",
         "Example: reels briefing-draft status --project-id content:sample",
         "Guide: reels help agent delivery"
       ]
@@ -526,7 +526,7 @@
     "store": {
       "text": [
         "Usage: reels store <migrate|status|link-run> [options]",
-        "Unified store: migrate dashboard.json and workflow records into reels.sqlite, check it, and tie a run to its card.",
+        "Unified store reels.sqlite: move older files into it, check it, tie a run to its card.",
         "Commands, each explained by reels store <command> --help:",
         "  migrate (--dry-run|--apply|--verify) [--link <runId>=<projectId>]... [--accept-missing-run <runId>]... [--workflow-data <dir>]",
         "      Create reels.sqlite from the files used before it, or report or check that.",
@@ -585,7 +585,7 @@
     "warehouse": {
       "text": [
         "Usage: reels warehouse <sync|status|schema|query|search|ingest-ref|log-decision|log-failure|lookup-failure> [options]",
-        "Private analytics warehouse: sync, status, schema, bounded query and search, references, and agents' decisions and failures.",
+        "Private analytics warehouse: sync, query, search, and agents' decisions and failures.",
         "Commands, each explained by reels warehouse <command> --help:",
         "  sync [--db <path>] [--<source> <path>]...",
         "      Rebuild the warehouse from its sources, which are only read.",
@@ -775,7 +775,7 @@
         "reels - Reels Dashboard agent CLI. stdout: one JSON document. Diagnostics: stderr.",
         "Start:   reels status     (setup problems: reels doctor)",
         "Find:    reels tools | reels tools update-project | reels help update-project   (text: --plain)",
-        "List:    reels list-projects     (.data.editorProjects[].id for editing, .data.dashboard.projects[].id for content)",
+        "List:    reels list-projects --view summary [--query <text>]     (.data.editorProjects[].id for editing, .data.dashboard.projects[].id for content)",
         "Read:    reels get-project --project-id <id>     (.data.updatedAt is the revision)",
         "Edit:    reels update-project --project-id <id> --expected-updated-at <rev> --patch '{\"cover\":{\"time\":7.25}}'",
         "Preview: reels preview-frame --project-id <id> --expected-updated-at <rev> --kind cover --out cover.png",
@@ -1193,11 +1193,15 @@
     "get-instagram-insights": {
       "text": [
         "reels get-instagram-insights (read-only)",
-        "Read private Instagram connection status, latest or selected snapshot, history and topic labels. Never returns tokens or credential paths; does not call Instagram. No insights enter shared snapshots.",
-        "Usage: reels get-instagram-insights [--snapshot-id <uuid>]",
+        "Read private Instagram connection status, latest or selected snapshot, history and topic labels. Never returns tokens or credential paths; does not call Instagram. limit and offset return a part of snapshot.media, newest first, and add total and nextOffset. No insights enter shared snapshots.",
+        "Usage: reels get-instagram-insights [--snapshot-id <uuid>] [--limit <integer>] [--offset <integer>]",
         "Example: reels get-instagram-insights",
         "Flags:",
         "  --snapshot-id  (string, uuid, optional)",
+        "  --limit  (integer, optional)",
+        "      At most this many entries.",
+        "  --offset  (integer, optional)",
+        "      Entries to skip; nextOffset of the part before.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1332,7 +1336,7 @@
         "Example: reels create-clip-upload-bundle --project-id <string> --expected-updated-at <iso-datetime> --description <string>",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --expected-updated-at  (string, date-time, required)",
         "      Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected.",
@@ -1457,7 +1461,7 @@
         "Example: reels set-project-outbound --project-id <string> --expected-updated-at <iso-datetime> --directory <abs-path>",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --expected-updated-at  (string, date-time, required)",
         "  --directory  (string, abs-path, required)",
@@ -1567,7 +1571,7 @@
         "Example: reels start-icloud-delivery --project-id <string> --expected-updated-at <iso-datetime> --files '<json>'",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --expected-updated-at  (string, date-time, required)",
         "  --files  (array, required)",
@@ -1587,7 +1591,7 @@
         "Example: reels get-publish-readiness --project-id <string>",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id, or the value alone, as in reels get-publish-readiness <id>.",
         "  --channel  (one of instagram, optional, default \"instagram\")",
         "CLI options:",
@@ -1624,7 +1628,7 @@
         "Example: reels form-wait --form-id <uuid> --after-revision <integer>",
         "Flags:",
         "  --form-id  (string, uuid, required)",
-        "      The id of a form: .data[].formId of reels forms-list.",
+        "      The id of a form: .data.forms[].formId of reels forms-list.",
         "      Also: --id.",
         "  --after-revision  (integer, required)",
         "  --timeout-ms  (integer, optional, default 30000)",
@@ -1644,7 +1648,7 @@
         "Example: reels form-artifact --form-id <uuid> --path <string>",
         "Flags:",
         "  --form-id  (string, uuid, required)",
-        "      The id of a form: .data[].formId of reels forms-list.",
+        "      The id of a form: .data.forms[].formId of reels forms-list.",
         "      Also: --id.",
         "  --path  (string, required)",
         "CLI options:",
@@ -1658,13 +1662,17 @@
     "forms-list": {
       "text": [
         "reels forms-list (read-only)",
-        "List shared input forms, optionally by project. No workflow required.",
-        "Usage: reels forms-list [--project-id <string>]",
+        "List shared input forms with their answers, newest first, optionally by project. limit and offset return a part and add total and nextOffset. No workflow required.",
+        "Usage: reels forms-list [--project-id <string>] [--limit <integer>] [--offset <integer>]",
         "Example: reels forms-list",
         "Flags:",
         "  --project-id  (string, optional)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id.",
+        "  --limit  (integer, optional)",
+        "      At most this many entries.",
+        "  --offset  (integer, optional)",
+        "      Entries to skip; nextOffset of the part before.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1681,10 +1689,10 @@
         "Example: reels form-create --workspace <string> --form '<json>'",
         "Flags:",
         "  --form-id  (string, uuid, optional)",
-        "      The id of a form: .data[].formId of reels forms-list.",
+        "      The id of a form: .data.forms[].formId of reels forms-list.",
         "  --workspace  (string, required)",
         "  --project-id  (string, optional, default \"\")",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id.",
         "  --form  (object, required)",
         "  --source-files  (array, optional, default [])",
@@ -1704,7 +1712,7 @@
         "Example: reels form-get --form-id <uuid>",
         "Flags:",
         "  --form-id  (string, uuid, required)",
-        "      The id of a form: .data[].formId of reels forms-list.",
+        "      The id of a form: .data.forms[].formId of reels forms-list.",
         "      Also: --id, or the value alone, as in reels form-get <id>.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
@@ -1722,7 +1730,7 @@
         "Example: reels form-save --form-id <uuid> --expected-revision <integer> --answers '<json>'",
         "Flags:",
         "  --form-id  (string, uuid, required)",
-        "      The id of a form: .data[].formId of reels forms-list.",
+        "      The id of a form: .data.forms[].formId of reels forms-list.",
         "      Also: --id.",
         "  --expected-revision  (integer, required)",
         "      revision returned by form_get; stale revisions are rejected.",
@@ -1746,7 +1754,7 @@
         "Example: reels form-results --form-id <uuid>",
         "Flags:",
         "  --form-id  (string, uuid, required)",
-        "      The id of a form: .data[].formId of reels forms-list.",
+        "      The id of a form: .data.forms[].formId of reels forms-list.",
         "      Also: --id, or the value alone, as in reels form-results <id>.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
@@ -1764,7 +1772,7 @@
         "Example: reels form-media --form-id <uuid> --question-id <string> --image-index <integer> --out frame.png",
         "Flags:",
         "  --form-id  (string, uuid, required)",
-        "      The id of a form: .data[].formId of reels forms-list.",
+        "      The id of a form: .data.forms[].formId of reels forms-list.",
         "  --question-id  (string, required)",
         "  --image-index  (integer, required)",
         "CLI options:",
@@ -1784,7 +1792,7 @@
         "Example: reels form-apply --form-id <uuid> --expected-revision <integer> --summary <string> --evidence '<json>'",
         "Flags:",
         "  --form-id  (string, uuid, required)",
-        "      The id of a form: .data[].formId of reels forms-list.",
+        "      The id of a form: .data.forms[].formId of reels forms-list.",
         "      Also: --id.",
         "  --expected-revision  (integer, required)",
         "      revision returned by form_get; stale revisions are rejected.",
@@ -1806,7 +1814,7 @@
         "Example: reels form-open --form-id <uuid>",
         "Flags:",
         "  --form-id  (string, uuid, required)",
-        "      The id of a form: .data[].formId of reels forms-list.",
+        "      The id of a form: .data.forms[].formId of reels forms-list.",
         "      Also: --id.",
         "  --surface  (one of link|desktop, optional, default \"link\")",
         "CLI options:",
@@ -1825,7 +1833,7 @@
         "Example: reels form-sync --form-id <uuid>",
         "Flags:",
         "  --form-id  (string, uuid, required)",
-        "      The id of a form: .data[].formId of reels forms-list.",
+        "      The id of a form: .data.forms[].formId of reels forms-list.",
         "      Also: --id.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
@@ -1843,7 +1851,7 @@
         "Example: reels open-input-form --form-id <uuid>",
         "Flags:",
         "  --form-id  (string, uuid, required)",
-        "      The id of a form: .data[].formId of reels forms-list.",
+        "      The id of a form: .data.forms[].formId of reels forms-list.",
         "      Also: --id.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
@@ -1861,7 +1869,7 @@
         "Example: reels get-analysis-selection --project-id <string>",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id, or the value alone, as in reels get-analysis-selection <id>.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
@@ -1879,7 +1887,7 @@
         "Example: reels run-analysis-selection --project-id <string> --expected-revision <integer>",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --expected-revision  (integer, required)",
         "CLI options:",
@@ -1898,7 +1906,7 @@
         "Example: reels update-analysis-selection --project-id <string> --expected-revision <integer> --candidate '{\"sampleId\":\"sample\",\"usable\":true,\"reason\":\"human review\"}'",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --expected-revision  (integer, required)",
         "  --candidate  (object, optional)",
@@ -1920,7 +1928,7 @@
         "Example: reels start-analysis --project-id <string> --folder <abs-path>",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --folder  (string, abs-path, required)",
         "  --provider  (string, optional, default \"codex\")",
@@ -1950,7 +1958,7 @@
         "Example: reels search-analysis --project-id <string>",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id, or the value alone, as in reels search-analysis <id>.",
         "  --query  (string, optional, default \"\")",
         "CLI options:",
@@ -1969,7 +1977,7 @@
         "Example: reels correct-analysis --project-id <string> --sample-id <string> --expected-revision <integer> --fields '<json>'",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id.",
         "  --sample-id  (string, required)",
         "  --expected-revision  (integer, required)",
@@ -1992,7 +2000,7 @@
         "Flags:",
         "  --project-id  (string, required)",
         "      Dashboard content card ID",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --mode  (one of status|check|now, optional, default \"status\")",
         "  --dry-run  (boolean, optional)",
@@ -2023,7 +2031,7 @@
         "Example: reels publish-blog --project-id <string> --mode scheduled --scheduled-at 2026-01-15T20:30:00+09:00",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --mode  (one of now|scheduled, required)",
         "  --scheduled-at  (string, date-time, optional)",
@@ -2288,9 +2296,9 @@
         "Example: reels merge-projects --target-id <string> --source-ids '<json>' --expected-updated-at <iso-datetime>",
         "Flags:",
         "  --target-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "  --source-ids  (array, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "  --expected-updated-at  (string, date-time, required)",
         "      Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected.",
         "CLI options:",
@@ -2309,7 +2317,7 @@
         "Example: reels link-project-edit --project-id <string> --edit '<json>' --expected-updated-at <iso-datetime>",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --edit  (object, required)",
         "  --expected-updated-at  (string, date-time, required)",
@@ -2341,11 +2349,14 @@
     "list-project-edits": {
       "text": [
         "reels list-project-edits (read-only)",
-        "List saved video/card-news edits and their owning dashboard project IDs.",
-        "Usage: reels list-project-edits",
+        "List saved video/card-news edits and their owning dashboard project IDs. With limit or offset the answer is {total, nextOffset, edits} instead of the bare list.",
+        "Usage: reels list-project-edits [--limit <integer>] [--offset <integer>]",
         "Example: reels list-project-edits",
         "Flags:",
-        "  (none)",
+        "  --limit  (integer, optional)",
+        "      At most this many entries.",
+        "  --offset  (integer, optional)",
+        "      Entries to skip; nextOffset of the part before.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2362,7 +2373,7 @@
         "Example: reels get-content --project-id <string>",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id, or the value alone, as in reels get-content <id>.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
@@ -2398,7 +2409,7 @@
         "Example: reels set-publication --project-id <string> --expected-updated-at <iso-datetime> --channel instagram --status planned",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --expected-updated-at  (string, date-time, required)",
         "      Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected.",
@@ -2440,7 +2451,7 @@
         "Example: reels get-source-board --project-id <string>",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id, or the value alone, as in reels get-source-board <id>.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
@@ -2458,7 +2469,7 @@
         "Example: reels set-source-board --project-id <string> --expected-updated-at <iso-datetime> --board '{\"title\":\"Example\",\"basis\":\"Footage quality\",\"updatedAt\":\"2026-01-01T00:00:00Z\",\"units\":[]}'",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --expected-updated-at  (string, date-time, required)",
         "      Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected.",
@@ -2479,7 +2490,7 @@
         "Example: reels set-pitches --project-id <string> --expected-updated-at <iso-datetime> --pitches '<json>'",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --expected-updated-at  (string, date-time, required)",
         "      Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected.",
@@ -2500,7 +2511,7 @@
         "Example: reels decide-pitch --project-id <string> --pitch-id <string> --decision picked --expected-updated-at <iso-datetime>",
         "Flags:",
         "  --project-id  (string, required)",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id.",
         "  --pitch-id  (string, pattern ^[a-z0-9][a-z0-9-]{0,39}$, required)",
         "  --decision  (one of proposed|picked|dropped, required)",
@@ -2551,11 +2562,18 @@
     "list-projects": {
       "text": [
         "reels list-projects (read-only)",
-        "List saved editing projects, production dashboard entries and instagramReels.items (latest cached owner Reels, newest first, including mobile posts without cards). Check status and asOf before inferring publication. projectIds are exact link matches. Editing tools take editorProjects[].id; content tools take dashboard.projects[].id. projectStates[] is the shared reading of each entry (complete, scheduled, channel_pending, review, in_progress; needsUserReview); use it instead of judging stage alone. projects[].priority is the user's working order (1 first); rank by state, then priority. stage done means the work is finished, not that anything was posted. Content prose remains in the content workspace.",
-        "Usage: reels list-projects",
+        "List production cards, saved editing projects and the connected owner's Instagram Reels. view:\"summary\" is enough to find a card, judge where it stands and get the revision (dashboard.updatedAt); view:\"full\", the default, has every stored field and can pass 400,000 characters. A card's state is complete, scheduled, channel_pending, review or in_progress, plus needsUserReview: read it from dashboard.projects[].state in a summary and from projectStates[] in full, instead of judging stage alone. stage done means the work is finished, not that anything was posted. priority is the user's working order (1 first); rank by state, then priority. A summary has 100 cards unless limit says otherwise, unfinished ones first, with dashboard.total and nextOffset, and the 10 latest editorProjects and Reels with their totals. To see whether a card already exists use query instead of reading the list: a card missing from one page may be on the next. Resource paths, post URLs and dates of a card are in get_content; the whole Reels list, including mobile posts without cards, is instagramReels.items of view:\"full\". Check status and asOf before inferring publication; projectIds are exact link matches. Editing tools take editorProjects[].id; content tools take dashboard.projects[].id. Content prose remains in the content workspace.",
+        "Usage: reels list-projects [--view <summary|full>] [--query <string>] [--limit <integer>] [--offset <integer>]",
         "Example: reels list-projects",
         "Flags:",
-        "  (none)",
+        "  --view  (one of summary|full, optional)",
+        "      summary: what tells cards apart and where they stand, for finding and judging. full: every stored field. Omitted means full.",
+        "  --query  (string, optional)",
+        "      Only cards and editing projects whose id or title has this text. Case does not matter.",
+        "  --limit  (integer, optional)",
+        "      At most this many cards. Omitted: 100 in a summary, all in full.",
+        "  --offset  (integer, optional)",
+        "      Cards to skip; dashboard.nextOffset of the summary before.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2572,7 +2590,7 @@
         "Example: reels get-project --project-id <uuid>",
         "Flags:",
         "  --project-id  (string, uuid, required)",
-        "      The id of an editing project: .data.editorProjects[].id of reels list-projects.",
+        "      The id of an editing project: .data.editorProjects[].id of reels list-projects --view summary.",
         "      Also: --id, or the value alone, as in reels get-project <id>.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
@@ -2590,7 +2608,7 @@
         "Example: reels open-project --project-id <uuid>",
         "Flags:",
         "  --project-id  (string, uuid, required)",
-        "      The id of an editing project: .data.editorProjects[].id of reels list-projects.",
+        "      The id of an editing project: .data.editorProjects[].id of reels list-projects --view summary.",
         "      Also: --id.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
@@ -2609,7 +2627,7 @@
         "Flags:",
         "  --source-path  (string, abs-path, required)",
         "  --reuse  (object, optional)",
-        "      projectId: The id of an editing project: .data.editorProjects[].id of reels list-projects.",
+        "      projectId: The id of an editing project: .data.editorProjects[].id of reels list-projects --view summary.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2626,7 +2644,7 @@
         "Example: reels update-project --project-id <uuid> --expected-updated-at <iso-datetime> --patch '{\"cover\":{\"time\":7.25}}'",
         "Flags:",
         "  --project-id  (string, uuid, required)",
-        "      The id of an editing project: .data.editorProjects[].id of reels list-projects.",
+        "      The id of an editing project: .data.editorProjects[].id of reels list-projects --view summary.",
         "      Also: --id.",
         "  --expected-updated-at  (string, date-time, required)",
         "      updatedAt returned by get_project; stale revisions are rejected.",
@@ -2647,7 +2665,7 @@
         "Example: reels set-cover-source --project-id <uuid> --expected-updated-at <iso-datetime> --source-path /abs/cover.png",
         "Flags:",
         "  --project-id  (string, uuid, required)",
-        "      The id of an editing project: .data.editorProjects[].id of reels list-projects.",
+        "      The id of an editing project: .data.editorProjects[].id of reels list-projects --view summary.",
         "      Also: --id.",
         "  --expected-updated-at  (string, date-time, required)",
         "      updatedAt returned by get_project; stale revisions are rejected.",
@@ -2670,7 +2688,7 @@
         "Example: reels preview-frame --project-id <uuid> --expected-updated-at <iso-datetime> --kind cover --out frame.png",
         "Flags:",
         "  --project-id  (string, uuid, required)",
-        "      The id of an editing project: .data.editorProjects[].id of reels list-projects.",
+        "      The id of an editing project: .data.editorProjects[].id of reels list-projects --view summary.",
         "      Also: --id.",
         "  --expected-updated-at  (string, date-time, required)",
         "      updatedAt returned by get_project; stale revisions are rejected.",
@@ -2694,7 +2712,7 @@
         "Example: reels start-render --project-id <uuid> --expected-updated-at <iso-datetime> --target video --output-path /abs/new.mov --wait",
         "Flags:",
         "  --project-id  (string, uuid, required)",
-        "      The id of an editing project: .data.editorProjects[].id of reels list-projects.",
+        "      The id of an editing project: .data.editorProjects[].id of reels list-projects --view summary.",
         "      Also: --id.",
         "  --expected-updated-at  (string, date-time, required)",
         "      updatedAt returned by get_project; stale revisions are rejected.",
@@ -2984,7 +3002,7 @@
         "Flags:",
         "  --project-id  (string, required)",
         "      Existing content card ID, e.g. content:example.",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id.",
         "  --group-id  (string, required)",
         "  --index-run-id  (string, required)",
@@ -3064,7 +3082,7 @@
         "Flags:",
         "  --project-id  (string, required)",
         "      YouTube episode content project ID (e.g. content:firyoon-ep05).",
-        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects.",
+        "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --source-path  (string, abs-path, optional)",
         "      Optional absolute path to the source video (.mov/.mp4/.m4v). Defaults to the single linked video footage on the card.",
@@ -3229,7 +3247,7 @@
       },
       {
         "command": "reels briefing-draft",
-        "summary": "One card's web draft (video, cover, copy) on the mobile briefing site: upload it so it plays in the card's page, and read it back.",
+        "summary": "One card's web draft (video, cover, copy) on the mobile briefing site: upload it, read it back.",
         "needsApp": "partial",
         "actions": [
           {"name":"put","readOnly":false,"destructive":true,"openWorld":true},
@@ -3244,7 +3262,7 @@
       },
       {
         "command": "reels store",
-        "summary": "Unified store: migrate dashboard.json and workflow records into reels.sqlite, check it, and tie a run to its card.",
+        "summary": "Unified store reels.sqlite: move older files into it, check it, tie a run to its card.",
         "needsApp": false,
         "actions": [
           {"name":"migrate","readOnly":false},
@@ -3254,7 +3272,7 @@
       },
       {
         "command": "reels warehouse",
-        "summary": "Private analytics warehouse: sync, status, schema, bounded query and search, references, and agents' decisions and failures.",
+        "summary": "Private analytics warehouse: sync, query, search, and agents' decisions and failures.",
         "needsApp": false,
         "actions": [
           {"name":"sync","readOnly":false},
@@ -3274,7 +3292,7 @@
       "reels_edits_status": {
         "command": "reels edits-status",
         "readOnly": true,
-        "summary": "Read the exact Edits app, Dashboard-spawned helper trust and screenLocked: boolean or unknown without prompts.",
+        "summary": "The Edits app, its helper's trust and the screen lock.",
         "group": "edits",
         "example": "reels edits-status",
         "flags": []
@@ -3282,7 +3300,7 @@
       "reels_edits_ax_tree": {
         "command": "reels edits-ax-tree",
         "readOnly": true,
-        "summary": "Read a bounded Edits accessibility tree.",
+        "summary": "Bounded accessibility tree of Edits.",
         "group": "edits",
         "example": "reels edits-ax-tree",
         "flags": [
@@ -3293,7 +3311,7 @@
       "reels_edits_ax_find": {
         "command": "reels edits-ax-find",
         "readOnly": true,
-        "summary": "Find Edits AX nodes by exact role/identifier/label, returning all matches; never silently choose an ambiguous control.",
+        "summary": "Find Edits controls by role, id or label.",
         "group": "edits",
         "example": "reels edits-ax-find --selector '{\"identifier\":\"editor.timecode\"}'",
         "flags": [
@@ -3305,7 +3323,7 @@
       "reels_edits_ax_press": {
         "command": "reels edits-ax-press",
         "readOnly": false,
-        "summary": "Press a concrete observed Edits AX target in an explicitly allowed intent/context.",
+        "summary": "Press one observed Edits control.",
         "group": "edits",
         "example": "reels edits-ax-press --target '{\"pid\":1,\"root\":\"application\",\"path\":[0],\"fingerprint\":\"observed-target\"}' --intent editor-control",
         "flags": [
@@ -3339,7 +3357,7 @@
       "reels_edits_ax_set_value": {
         "command": "reels edits-ax-set-value",
         "readOnly": false,
-        "summary": "Set an observed, settable Edits AX value in a permitted field/context and read it back.",
+        "summary": "Set one observed Edits value and read it back.",
         "group": "edits",
         "example": "reels edits-ax-set-value --target '{\"pid\":1,\"root\":\"application\",\"path\":[0],\"fingerprint\":\"observed-target\"}' --intent clip-volume --value 0",
         "flags": [
@@ -3365,7 +3383,7 @@
       "reels_edits_menu": {
         "command": "reels edits-menu",
         "readOnly": false,
-        "summary": "Run an allowed Edits menu path: File>Import Media, File>Close or Clip>Duration.",
+        "summary": "Run an allowed Edits menu item.",
         "group": "edits",
         "example": "reels edits-menu --path 'File>Import Media'",
         "flags": [
@@ -3389,7 +3407,7 @@
       "reels_edits_screenshot": {
         "command": "reels edits-screenshot",
         "readOnly": true,
-        "summary": "Capture only an Edits window as a PNG data URL.",
+        "summary": "Capture an Edits window as an image.",
         "group": "edits",
         "example": "reels edits-screenshot --out frame.png",
         "flags": []
@@ -3397,7 +3415,7 @@
       "reels_edits_open_project": {
         "command": "reels edits-open-project",
         "readOnly": false,
-        "summary": "Open an explicitly named/id Edits project through observed AX controls and verify the editor.",
+        "summary": "Open a named Edits project.",
         "group": "edits",
         "example": "reels edits-open-project --name 'Example project'",
         "flags": [
@@ -3423,7 +3441,7 @@
       "reels_edits_import_media": {
         "command": "reels edits-import-media",
         "readOnly": false,
-        "summary": "Import explicit local files into the currently linked Edits project.",
+        "summary": "Import local files into the open Edits project.",
         "group": "edits",
         "example": "reels edits-import-media --paths '<json>'",
         "flags": [
@@ -3441,7 +3459,7 @@
       "reels_edits_clip_list": {
         "command": "reels edits-clip-list",
         "readOnly": true,
-        "summary": "Read the current Edits timeline AX clip IDs and optional read-only project metadata.",
+        "summary": "Clips on the open Edits timeline.",
         "group": "edits",
         "example": "reels edits-clip-list",
         "flags": [
@@ -3458,7 +3476,7 @@
       "reels_edits_clip_trim": {
         "command": "reels edits-clip-trim",
         "readOnly": false,
-        "summary": "Trim inward within an observed video clip using Edits timecode/Trim controls.",
+        "summary": "Trim an Edits clip inward.",
         "group": "edits",
         "example": "reels edits-clip-trim --clip-id <uuid> --in-seconds 0 --out-seconds 1",
         "flags": [
@@ -3478,7 +3496,7 @@
       "reels_edits_clip_mute": {
         "command": "reels edits-clip-mute",
         "readOnly": false,
-        "summary": "Mute/unmute a video through Clip volume (-infinity/0dB), preserving the Sound adjustments toggle.",
+        "summary": "Mute or unmute an Edits clip.",
         "group": "edits",
         "example": "reels edits-clip-mute --clip-id <uuid>",
         "flags": [
@@ -3497,7 +3515,7 @@
       "reels_edits_text_add": {
         "command": "reels edits-text-add",
         "readOnly": false,
-        "summary": "Add text through Edits Text>Styles>None.",
+        "summary": "Add a text to the Edits timeline.",
         "group": "edits",
         "example": "reels edits-text-add --text <string>",
         "flags": [
@@ -3516,7 +3534,7 @@
       "reels_edits_text_set": {
         "command": "reels edits-text-set",
         "readOnly": false,
-        "summary": "Verify the target is text before selection, then verify that exact object's persisted body and any requested duration.",
+        "summary": "Change one Edits text and its duration.",
         "group": "edits",
         "example": "reels edits-text-set --clip-id <uuid> --text <string>",
         "flags": [
@@ -3554,7 +3572,7 @@
       "reels_edits_audio_add": {
         "command": "reels edits-audio-add",
         "readOnly": false,
-        "summary": "Add an exact resultLabel returned by Edits audio search at timeline zero.",
+        "summary": "Add a found audio at the timeline start.",
         "group": "edits",
         "example": "reels edits-audio-add --result-label <string>",
         "flags": [
@@ -3572,7 +3590,7 @@
       "reels_edits_audio_volume": {
         "command": "reels edits-audio-volume",
         "readOnly": false,
-        "summary": "Require a music/audio object before selection or writes, set its Clip volume, and verify its UI dB and persisted gain.",
+        "summary": "Set the volume of one Edits audio clip.",
         "group": "edits",
         "example": "reels edits-audio-volume --track-id <uuid> --decibels <number>",
         "flags": [
@@ -3591,7 +3609,7 @@
       "reels_edits_audio_segment": {
         "command": "reels edits-audio-segment",
         "readOnly": false,
-        "summary": "Adjust a music source in-point through Edits Slip, Trim, Roll; coordinate fallback is explicitly marked and exact source in/start/duration must be re-read before verified=true.",
+        "summary": "Choose which part of an Edits audio plays.",
         "group": "edits",
         "example": "reels edits-audio-segment --track-id <uuid> --in-seconds <number>",
         "flags": [
@@ -3610,7 +3628,7 @@
       "reels_edits_export": {
         "command": "reels edits-export",
         "readOnly": false,
-        "summary": "Start Edits' local Export, observe success and a new stable app output, then copy it to a NEW requested outputPath.",
+        "summary": "Export the Edits project to a new file.",
         "group": "edits",
         "example": "reels edits-export --output-path <abs-path>",
         "flags": [
@@ -3628,7 +3646,7 @@
       "reels_get_youtube_metrics": {
         "command": "reels get-youtube-metrics",
         "readOnly": true,
-        "summary": "Read the stored YouTube record: connected channel, watched episodes, and per video title, privacy, publish time, duration, views, likes and comments as of collectedAt.",
+        "summary": "Stored YouTube video metrics.",
         "group": "insights",
         "example": "reels get-youtube-metrics",
         "flags": [{"flag":"--snapshot-id","property":"snapshotId","type":"string","required":false,"format":"uuid"}]
@@ -3637,7 +3655,7 @@
         "command": "reels refresh-youtube-metrics",
         "readOnly": false,
         "openWorld": true,
-        "summary": "Read the connected channel's newest 50 uploads and watched videos from the YouTube Data API (GET only) and store them.",
+        "summary": "Read new YouTube metrics and store them.",
         "group": "insights",
         "example": "reels refresh-youtube-metrics",
         "flags": []
@@ -3645,7 +3663,7 @@
       "reels_set_youtube_watch": {
         "command": "reels set-youtube-watch",
         "readOnly": false,
-        "summary": "Replace the list of episodes kept on screen, e.g. [{label:\"EP05\",videoId:null}] before upload.",
+        "summary": "Replace the list of watched episodes.",
         "group": "insights",
         "example": "reels set-youtube-watch --videos '[{\"label\":\"EP05\",\"videoId\":null}]'",
         "flags": [{"flag":"--videos","property":"videos","type":"array","required":true}]
@@ -3653,16 +3671,32 @@
       "reels_get_instagram_insights": {
         "command": "reels get-instagram-insights",
         "readOnly": true,
-        "summary": "Read private Instagram connection status, latest or selected snapshot, history and topic labels.",
+        "summary": "Stored Instagram insights and topic labels.",
         "group": "insights",
         "example": "reels get-instagram-insights",
-        "flags": [{"flag":"--snapshot-id","property":"snapshotId","type":"string","required":false,"format":"uuid"}]
+        "flags": [
+          {"flag":"--snapshot-id","property":"snapshotId","type":"string","required":false,"format":"uuid"},
+          {
+            "flag": "--limit",
+            "property": "limit",
+            "type": "integer",
+            "required": false,
+            "description": "At most this many entries."
+          },
+          {
+            "flag": "--offset",
+            "property": "offset",
+            "type": "integer",
+            "required": false,
+            "description": "Entries to skip; nextOffset of the part before."
+          }
+        ]
       },
       "reels_refresh_instagram_insights": {
         "command": "reels refresh-instagram-insights",
         "readOnly": false,
         "openWorld": true,
-        "summary": "Start reading the connected owner's Instagram profile and latest 100 media insights using the desktop's configured token file.",
+        "summary": "Start reading new Instagram insights.",
         "group": "insights",
         "example": "reels refresh-instagram-insights",
         "flags": []
@@ -3670,7 +3704,7 @@
       "reels_set_instagram_topics": {
         "command": "reels set-instagram-topics",
         "readOnly": false,
-        "summary": "Update topic labels for media in the current owner's latest Instagram snapshot.",
+        "summary": "Label Instagram posts with topics.",
         "group": "insights",
         "example": "reels set-instagram-topics --topics '{\"123\":\"Example topic\"}'",
         "flags": [{"flag":"--topics","property":"topics","type":"object","required":true}]
@@ -3678,7 +3712,7 @@
       "reels_get_planning": {
         "command": "reels get-planning",
         "readOnly": true,
-        "summary": "Read the private calendar/Linear import snapshot and revision.",
+        "summary": "Saved calendar and Linear snapshot, revision.",
         "group": "planning",
         "example": "reels get-planning",
         "flags": []
@@ -3686,7 +3720,7 @@
       "reels_get_weekly_goals": {
         "command": "reels get-weekly-goals",
         "readOnly": true,
-        "summary": "Read this week's and next week's posting goal per channel (blog, Naver Clip, Reels, Shorts: published, booked, remaining, candidates in work order) and the two-week posting queue for every goal channel, blog included (booked/cap = 2x weekly target, open slots, suggested days for reviewed blog drafts and finished videos, bookings past 14 days).",
+        "summary": "Weekly posting goals and two-week queue.",
         "group": "planning",
         "example": "reels get-weekly-goals",
         "flags": []
@@ -3695,7 +3729,7 @@
         "command": "reels sync-planning",
         "readOnly": false,
         "openWorld": true,
-        "summary": "Import confirmed Google Calendar events or Linear issues after querying connected providers, or change weekly goal settings: weeklyTargets per channel and weekStartsOn (first day of the goal week, 0 = Sunday … 6 = Saturday; omitted keeps it).",
+        "summary": "Import calendar or Linear items, set goals.",
         "group": "planning",
         "example": "reels sync-planning --expected-updated-at <iso-datetime> --weekly-targets '{\"blog\":2,\"naver-clip\":3,\"instagram\":2,\"youtube\":1}'",
         "flags": [
@@ -3722,7 +3756,7 @@
       "reels_get_cover_preferences": {
         "command": "reels get-cover-preferences",
         "readOnly": true,
-        "summary": "Read this app profile's local cover signature.",
+        "summary": "The saved cover signature.",
         "group": "render",
         "example": "reels get-cover-preferences",
         "flags": []
@@ -3730,7 +3764,7 @@
       "reels_set_cover_preferences": {
         "command": "reels set-cover-preferences",
         "readOnly": false,
-        "summary": "Save the local cover signature for subsequent rosy-auto/rosy-large previews and renders.",
+        "summary": "Save the cover signature.",
         "group": "render",
         "example": "reels set-cover-preferences --signature <string>",
         "flags": [
@@ -3746,7 +3780,7 @@
       "reels_create_clip_upload_bundle": {
         "command": "reels create-clip-upload-bundle",
         "readOnly": false,
-        "summary": "Create temporary ASCII upload copies: video, JPEG cover, exact UTF-8 description and receipt, all with paths/bytes/SHA-256.",
+        "summary": "Temporary upload copies: video, cover, text.",
         "group": "delivery",
         "example": "reels create-clip-upload-bundle --project-id <string> --expected-updated-at <iso-datetime> --description <string>",
         "flags": [
@@ -3774,7 +3808,7 @@
       "reels_convert_gif": {
         "command": "reels convert-gif",
         "readOnly": false,
-        "summary": "Convert a video file into a silent, endlessly looping GIF for blog motion clips.",
+        "summary": "Turn a video file into a silent, looping GIF.",
         "group": "blog",
         "example": "reels convert-gif --source-path <abs-path> --output-path /abs/clip.gif --crop '{\"x\":0,\"y\":0.15,\"width\":1,\"height\":0.85}'",
         "flags": [
@@ -3857,7 +3891,7 @@
       "reels_start_slowmo": {
         "command": "reels start-slowmo",
         "readOnly": false,
-        "summary": "Make a smooth slow-motion copy of a video file: GPU optical-flow frame interpolation (Apple Vision flow + Metal warp/blend) draws the in-between frames so a 30 fps clip slowed to 0.5x stays smooth instead of repeating frames.",
+        "summary": "Start a slow-motion copy of a video file.",
         "group": "render",
         "example": "reels start-slowmo --source-path <abs-path> --output-path /abs/slow.mov --speed 0.5",
         "flags": [
@@ -3918,7 +3952,7 @@
       "reels_get_slowmo_job": {
         "command": "reels get-slowmo-job",
         "readOnly": true,
-        "summary": "Read a slow-motion job: state, percent, result or error.",
+        "summary": "State and result of a slow-motion job.",
         "group": "render",
         "example": "reels get-slowmo-job --job-id <string>",
         "flags": [
@@ -3936,7 +3970,7 @@
       "reels_cancel_slowmo": {
         "command": "reels cancel-slowmo",
         "readOnly": false,
-        "summary": "Cancel a slow-motion job and wait for the native process to stop.",
+        "summary": "Cancel a slow-motion job.",
         "group": "render",
         "example": "reels cancel-slowmo --job-id <string>",
         "flags": [
@@ -3953,7 +3987,7 @@
       "reels_set_project_outbound": {
         "command": "reels set-project-outbound",
         "readOnly": false,
-        "summary": "Bind one persistent iCloud outbound directory to a project using get_content's revision.",
+        "summary": "Set a card's one iCloud delivery folder.",
         "group": "delivery",
         "example": "reels set-project-outbound --project-id <string> --expected-updated-at <iso-datetime> --directory <abs-path>",
         "flags": [
@@ -3979,7 +4013,7 @@
         "command": "reels start-icloud-download",
         "readOnly": false,
         "openWorld": true,
-        "summary": "Download explicitly selected iCloud Drive files or folders on this Mac.",
+        "summary": "Download chosen iCloud Drive items here.",
         "group": "delivery",
         "example": "reels start-icloud-download --paths '[\"/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/clip.mov\"]'",
         "flags": [
@@ -3998,7 +4032,7 @@
       "reels_get_icloud_download_job": {
         "command": "reels get-icloud-download-job",
         "readOnly": true,
-        "summary": "Read a paged Drive download job, per-file hydration, copy progress and failures.",
+        "summary": "Progress and failures of an iCloud download.",
         "group": "delivery",
         "example": "reels get-icloud-download-job --job-id <uuid>",
         "flags": [
@@ -4019,7 +4053,7 @@
       "reels_cancel_icloud_download": {
         "command": "reels cancel-icloud-download",
         "readOnly": false,
-        "summary": "Stop the app's download requests, observation and local copying.",
+        "summary": "Stop an iCloud download and its copying.",
         "group": "delivery",
         "example": "reels cancel-icloud-download --job-id <uuid>",
         "flags": [
@@ -4038,7 +4072,7 @@
         "command": "reels cleanup-icloud-download-copy",
         "readOnly": false,
         "destructive": true,
-        "summary": "Remove a registered local analysis copy by copyId after checking ownership.",
+        "summary": "Remove one local copy of a download.",
         "group": "delivery",
         "example": "reels cleanup-icloud-download-copy --copy-id <uuid>",
         "flags": [
@@ -4056,7 +4090,7 @@
       "reels_icloud_status": {
         "command": "reels icloud-status",
         "readOnly": true,
-        "summary": "Read native iCloud upload states for explicit files inside the configured delivery root.",
+        "summary": "iCloud upload state of delivered files.",
         "group": "delivery",
         "example": "reels icloud-status --paths '<json>'",
         "flags": [{"flag":"--paths","property":"paths","type":"array","required":true}]
@@ -4066,7 +4100,7 @@
         "readOnly": false,
         "destructive": true,
         "openWorld": true,
-        "summary": "Publish registered files into the project's saved outbound folder; never choose a version-specific folder.",
+        "summary": "Copy a card's files to its iCloud folder.",
         "group": "delivery",
         "example": "reels start-icloud-delivery --project-id <string> --expected-updated-at <iso-datetime> --files '<json>'",
         "flags": [
@@ -4091,7 +4125,7 @@
       "reels_get_publish_readiness": {
         "command": "reels get-publish-readiness",
         "readOnly": true,
-        "summary": "Check whether a project can be posted to Instagram from the phone now: its saved iCloud outbound folder must hold final video, cover and post text (caption·pinned comment·reply) at the delivered sizes, all uploaded to iCloud.",
+        "summary": "Whether a card can be posted from the phone.",
         "group": "delivery",
         "example": "reels get-publish-readiness --project-id <string>",
         "flags": [
@@ -4117,7 +4151,7 @@
       "reels_get_icloud_delivery": {
         "command": "reels get-icloud-delivery",
         "readOnly": true,
-        "summary": "Read a delivery job; after copying, refresh its native iCloud upload state once.",
+        "summary": "State of a delivery and its iCloud upload.",
         "group": "delivery",
         "example": "reels get-icloud-delivery --job-id <uuid>",
         "flags": [
@@ -4136,7 +4170,7 @@
       "reels_form_wait": {
         "command": "reels form-wait",
         "readOnly": true,
-        "summary": "Wait up to 60 seconds for this form revision to change.",
+        "summary": "Wait up to 60 s for a form to change.",
         "group": "forms",
         "example": "reels form-wait --form-id <uuid> --after-revision <integer>",
         "flags": [
@@ -4156,7 +4190,7 @@
       "reels_form_artifact": {
         "command": "reels form-artifact",
         "readOnly": true,
-        "summary": "Read a registered text result or answer export within this form workspace.",
+        "summary": "Read one text result of a form.",
         "group": "forms",
         "example": "reels form-artifact --form-id <uuid> --path <string>",
         "flags": [
@@ -4175,7 +4209,7 @@
       "reels_forms_list": {
         "command": "reels forms-list",
         "readOnly": true,
-        "summary": "List shared input forms, optionally by project.",
+        "summary": "Shared input forms with their answers.",
         "group": "forms",
         "example": "reels forms-list",
         "flags": [
@@ -4186,13 +4220,27 @@
             "required": false,
             "idKind": "content-card",
             "aliases": ["--content-id"]
+          },
+          {
+            "flag": "--limit",
+            "property": "limit",
+            "type": "integer",
+            "required": false,
+            "description": "At most this many entries."
+          },
+          {
+            "flag": "--offset",
+            "property": "offset",
+            "type": "integer",
+            "required": false,
+            "description": "Entries to skip; nextOffset of the part before."
           }
         ]
       },
       "reels_form_create": {
         "command": "reels form-create",
         "readOnly": false,
-        "summary": "Create a photo-backed input form without starting a workflow.",
+        "summary": "Create an input form with photos.",
         "group": "forms",
         "example": "reels form-create --workspace <string> --form '<json>'",
         "flags": [
@@ -4214,7 +4262,7 @@
       "reels_form_get": {
         "command": "reels form-get",
         "readOnly": true,
-        "summary": "Read the same versioned form and answers used by the dashboard, including workflow binding and application history.",
+        "summary": "One form with its answers and revision.",
         "group": "forms",
         "example": "reels form-get --form-id <uuid>",
         "flags": [
@@ -4233,7 +4281,7 @@
       "reels_form_save": {
         "command": "reels form-save",
         "readOnly": false,
-        "summary": "Save user-provided answers or submit them together.",
+        "summary": "Save or submit answers the user gave.",
         "group": "forms",
         "example": "reels form-save --form-id <uuid> --expected-revision <integer> --answers '<json>'",
         "flags": [
@@ -4267,7 +4315,7 @@
       "reels_form_results": {
         "command": "reels form-results",
         "readOnly": true,
-        "summary": "Read structured responses in question order with original text, unknown/omit states, sources, exports and application results.",
+        "summary": "Submitted answers in question order.",
         "group": "forms",
         "example": "reels form-results --form-id <uuid>",
         "flags": [
@@ -4286,7 +4334,7 @@
       "reels_form_media": {
         "command": "reels form-media",
         "readOnly": true,
-        "summary": "Read one registered question image; not an arbitrary path reader.",
+        "summary": "Read one question image of a form.",
         "group": "forms",
         "example": "reels form-media --form-id <uuid> --question-id <string> --image-index <integer> --out frame.png",
         "flags": [
@@ -4298,7 +4346,7 @@
       "reels_form_apply": {
         "command": "reels form-apply",
         "readOnly": false,
-        "summary": "Record how submitted answers were applied, with actual workspace evidence files.",
+        "summary": "Record how the answers were used.",
         "group": "forms",
         "example": "reels form-apply --form-id <uuid> --expected-revision <integer> --summary <string> --evidence '<json>'",
         "flags": [
@@ -4325,7 +4373,7 @@
       "reels_form_open": {
         "command": "reels form-open",
         "readOnly": false,
-        "summary": "Return the shared UI URL, or explicitly open/focus a form window in the running Dashboard with surface=desktop.",
+        "summary": "The form's link, or open it in the app.",
         "group": "forms",
         "example": "reels form-open --form-id <uuid>",
         "flags": [
@@ -4351,7 +4399,7 @@
       "reels_form_sync": {
         "command": "reels form-sync",
         "readOnly": false,
-        "summary": "Idempotently connect a saved submission to its bound workflow after a delivery interruption.",
+        "summary": "Send a saved submission to its workflow.",
         "group": "forms",
         "example": "reels form-sync --form-id <uuid>",
         "flags": [
@@ -4369,7 +4417,7 @@
       "reels_open_input_form": {
         "command": "reels open-input-form",
         "readOnly": false,
-        "summary": "Open or focus the shared input form/result window in the Dashboard.",
+        "summary": "Open or focus a form window in the app.",
         "group": "forms",
         "example": "reels open-input-form --form-id <uuid>",
         "flags": [
@@ -4387,7 +4435,7 @@
       "reels_get_analysis_selection": {
         "command": "reels get-analysis-selection",
         "readOnly": true,
-        "summary": "Read independent candidate, group/representative and actual-use records.",
+        "summary": "Usable, representative and used media.",
         "group": "analysis",
         "example": "reels get-analysis-selection --project-id <string>",
         "flags": [
@@ -4405,7 +4453,7 @@
       "reels_run_analysis_selection": {
         "command": "reels run-analysis-selection",
         "readOnly": false,
-        "summary": "Collect conservative usability candidates from analysis, group perceptually similar sample images and select representatives with recorded reasons.",
+        "summary": "Pick usable, representative candidates.",
         "group": "analysis",
         "example": "reels run-analysis-selection --project-id <string> --expected-revision <integer>",
         "flags": [
@@ -4423,7 +4471,7 @@
       "reels_update_analysis_selection": {
         "command": "reels update-analysis-selection",
         "readOnly": false,
-        "summary": "Record human usability, representative choice or actual content/edit usage.",
+        "summary": "Record a person's choice of candidates.",
         "group": "analysis",
         "example": "reels update-analysis-selection --project-id <string> --expected-revision <integer> --candidate '{\"sampleId\":\"sample\",\"usable\":true,\"reason\":\"human review\"}'",
         "flags": [
@@ -4444,7 +4492,7 @@
       "reels_start_analysis": {
         "command": "reels start-analysis",
         "readOnly": false,
-        "summary": "Analyze a linked project folder with the selected image analyzer.",
+        "summary": "Analyze the images of a card's folder.",
         "group": "analysis",
         "example": "reels start-analysis --project-id <string> --folder <abs-path>",
         "flags": [
@@ -4497,7 +4545,7 @@
       "reels_search_analysis": {
         "command": "reels search-analysis",
         "readOnly": true,
-        "summary": "Search project image/frame descriptions, tags, OCR and human corrections; includes run progress/errors and source timestamps.",
+        "summary": "Search image descriptions, tags and OCR.",
         "group": "analysis",
         "example": "reels search-analysis --project-id <string>",
         "flags": [
@@ -4516,7 +4564,7 @@
       "reels_correct_analysis": {
         "command": "reels correct-analysis",
         "readOnly": false,
-        "summary": "Preserve a human correction separately from model results, with revision protection.",
+        "summary": "Save a person's correction of an analysis.",
         "group": "analysis",
         "example": "reels correct-analysis --project-id <string> --sample-id <string> --expected-revision <integer> --fields '<json>'",
         "flags": [
@@ -4543,7 +4591,7 @@
         "command": "reels publish-instagram",
         "readOnly": false,
         "openWorld": true,
-        "summary": "Publish one reviewed Edits project through the local Mac UI.",
+        "summary": "Publish one reviewed Edits project.",
         "group": "edits",
         "example": "reels publish-instagram --project-id <string>",
         "flags": [
@@ -4615,7 +4663,7 @@
         "command": "reels publish-blog",
         "readOnly": false,
         "openWorld": true,
-        "summary": "Start a Herdr task to publish one project's saved manuscript on Naver through Aside.",
+        "summary": "Start a task that posts a blog manuscript.",
         "group": "blog",
         "example": "reels publish-blog --project-id <string> --mode scheduled --scheduled-at 2026-01-15T20:30:00+09:00",
         "flags": [
@@ -4642,7 +4690,7 @@
         "command": "reels extract-blog-reference",
         "readOnly": false,
         "openWorld": true,
-        "summary": "Extract a Naver blog post (SmartEditor ONE) into a local reference folder: DOM block order, nested computed styles, partial text formatting, original text, photo groups/geometry and real anchors.",
+        "summary": "Save a Naver post's structure as a reference.",
         "group": "blog",
         "example": "reels extract-blog-reference --url <uri>",
         "flags": [
@@ -4674,7 +4722,7 @@
       "reels_list_blog_references": {
         "command": "reels list-blog-references",
         "readOnly": true,
-        "summary": "List registered blog reference result folders (authors, block counts, preview availability, read errors such as a moved folder).",
+        "summary": "Registered blog reference folders.",
         "group": "blog",
         "example": "reels list-blog-references",
         "flags": []
@@ -4682,7 +4730,7 @@
       "reels_link_blog_reference": {
         "command": "reels link-blog-reference",
         "readOnly": false,
-        "summary": "Register an existing result folder containing reference-structures.json/.md (e.g. after the folder was moved).",
+        "summary": "Register an existing reference folder.",
         "group": "blog",
         "example": "reels link-blog-reference --directory <abs-path>",
         "flags": [{"flag":"--directory","property":"directory","type":"string","required":true,"format":"abs-path"}]
@@ -4690,7 +4738,7 @@
       "reels_unlink_blog_reference": {
         "command": "reels unlink-blog-reference",
         "readOnly": false,
-        "summary": "Remove a registered result folder from the Blog tab list by id (from reels_list_blog_references).",
+        "summary": "Take a reference folder off the list.",
         "group": "blog",
         "example": "reels unlink-blog-reference --id <hex64>",
         "flags": [
@@ -4700,7 +4748,7 @@
       "reels_list_blog_comments": {
         "command": "reels list-blog-comments",
         "readOnly": true,
-        "summary": "List comments recorded for other Naver blog posts (newest first): post, the blogger's reciprocity promise, status draft/posted/reciprocated/no_reply/neighbor, the comment text and offered drafts.",
+        "summary": "Comments recorded for other blogs.",
         "group": "blog",
         "example": "reels list-blog-comments",
         "flags": [
@@ -4726,7 +4774,7 @@
       "reels_create_blog_comment": {
         "command": "reels create-blog-comment",
         "readOnly": false,
-        "summary": "Record a comment for one Naver blog post (status defaults to draft).",
+        "summary": "Record a comment for one blog post.",
         "group": "blog",
         "example": "reels create-blog-comment --post-url <string>",
         "flags": [
@@ -4781,7 +4829,7 @@
       "reels_update_blog_comment": {
         "command": "reels update-blog-comment",
         "readOnly": false,
-        "summary": "Change a recorded comment (status, posted text, drafts, note, postedAt) with updatedAt revision protection.",
+        "summary": "Change a recorded comment.",
         "group": "blog",
         "example": "reels update-blog-comment --id <uuid> --expected-updated-at <iso-datetime>",
         "flags": [
@@ -4839,7 +4887,7 @@
         "command": "reels remove-blog-comment",
         "readOnly": false,
         "destructive": true,
-        "summary": "Delete one recorded comment by id with updatedAt revision protection.",
+        "summary": "Delete a recorded comment.",
         "group": "blog",
         "example": "reels remove-blog-comment --id <uuid> --expected-updated-at <iso-datetime>",
         "flags": [
@@ -4856,7 +4904,7 @@
       "reels_get_schedules": {
         "command": "reels get-schedules",
         "readOnly": true,
-        "summary": "Read built-in schedules of the desktop app (definition, next run time, catch-up cursor, runs started today, last run and pending/running runs).",
+        "summary": "Built-in schedules, next and last runs.",
         "group": "scheduler",
         "example": "reels get-schedules",
         "flags": [
@@ -4873,7 +4921,7 @@
       "reels_set_schedule": {
         "command": "reels set-schedule",
         "readOnly": false,
-        "summary": "Create or change one built-in schedule by id: name, enabled (false pauses, true resumes and clears pausedReason), cron trigger, catch-up window, limits and the aside action (skill, hostProfile, model, params).",
+        "summary": "Create, change, pause or resume a schedule.",
         "group": "scheduler",
         "example": "reels set-schedule --id <string>",
         "flags": [
@@ -4911,7 +4959,7 @@
         "command": "reels run-schedule-now",
         "readOnly": false,
         "openWorld": true,
-        "summary": "Queue one manual run of a schedule and tick the scheduler now.",
+        "summary": "Run one schedule now.",
         "group": "scheduler",
         "example": "reels run-schedule-now --id <string>",
         "flags": [
@@ -4928,7 +4976,7 @@
       "reels_get_schedule_runs": {
         "command": "reels get-schedule-runs",
         "readOnly": true,
-        "summary": "Read schedule run history, newest first: trigger (cron/catchup/manual), status (pending/running/ok/partial/failed/blocked/missed/skipped/interrupted), reason code, Aside session id, exit code, the parsed result summary and the run folder with handoff.md and stdout.log.",
+        "summary": "Run history of the schedules, with reasons.",
         "group": "scheduler",
         "example": "reels get-schedule-runs",
         "flags": [
@@ -4954,7 +5002,7 @@
         "command": "reels merge-projects",
         "readOnly": false,
         "destructive": true,
-        "summary": "Merge explicit source dashboard cards into one target production project.",
+        "summary": "Merge source cards into one card.",
         "group": "content",
         "example": "reels merge-projects --target-id <string> --source-ids '<json>' --expected-updated-at <iso-datetime>",
         "flags": [
@@ -4973,7 +5021,7 @@
       "reels_link_project_edit": {
         "command": "reels link-project-edit",
         "readOnly": false,
-        "summary": "Attach an existing saved video or card-news edit to a production project so future outputs stay on that card.",
+        "summary": "Attach a saved edit to a card.",
         "group": "content",
         "example": "reels link-project-edit --project-id <string> --edit '<json>' --expected-updated-at <iso-datetime>",
         "flags": [
@@ -4999,7 +5047,7 @@
       "reels_scan_orphan_edits": {
         "command": "reels scan-orphan-edits",
         "readOnly": true,
-        "summary": "Read-only scan for dashboard cards the video editor created on its own (title still the footage file name, not published) with candidate owner projects: folderMatch (same folder or Naver Clip shoot folder) and documentMention (a linked document names the footage).",
+        "summary": "Cards the editor made, with likely owners.",
         "group": "content",
         "example": "reels scan-orphan-edits",
         "flags": []
@@ -5007,15 +5055,30 @@
       "reels_list_project_edits": {
         "command": "reels list-project-edits",
         "readOnly": true,
-        "summary": "List saved video/card-news edits and their owning dashboard project IDs.",
+        "summary": "Saved edits and the cards that own them.",
         "group": "content",
         "example": "reels list-project-edits",
-        "flags": []
+        "flags": [
+          {
+            "flag": "--limit",
+            "property": "limit",
+            "type": "integer",
+            "required": false,
+            "description": "At most this many entries."
+          },
+          {
+            "flag": "--offset",
+            "property": "offset",
+            "type": "integer",
+            "required": false,
+            "description": "Entries to skip; nextOffset of the part before."
+          }
+        ]
       },
       "reels_get_content": {
         "command": "reels get-content",
         "readOnly": true,
-        "summary": "Read a production content entry, current dashboard revision and availability of linked local resources.",
+        "summary": "One card, its files and the revision.",
         "group": "content",
         "example": "reels get-content --project-id <string>",
         "flags": [
@@ -5033,7 +5096,7 @@
       "reels_upsert_content": {
         "command": "reels upsert-content",
         "readOnly": false,
-        "summary": "Register or update one production entry by stable ID and current dashboard updatedAt.",
+        "summary": "Create a card or replace its content.",
         "group": "content",
         "example": "reels upsert-content --content '<json>' --expected-updated-at <iso-datetime>",
         "flags": [
@@ -5051,7 +5114,7 @@
       "reels_set_publication": {
         "command": "reels set-publication",
         "readOnly": false,
-        "summary": "Record where one content entry is posted: set a single channel (instagram, naver-clip, blog or youtube) to planned, draft (saved on the channel but not public, e.g. a Naver blog 임시저장), scheduled (a publish time is booked; pass scheduledAt with its offset — it stays scheduled after that time until the live post is confirmed) or published with its link and the day it went live, or `none` to drop the channel.",
+        "summary": "Record where one card is posted.",
         "group": "content",
         "example": "reels set-publication --project-id <string> --expected-updated-at <iso-datetime> --channel instagram --status planned",
         "flags": [
@@ -5101,7 +5164,7 @@
       "reels_get_topic_board": {
         "command": "reels get-topic-board",
         "readOnly": true,
-        "summary": "Read the topic-selection board: pitches for what to make next (a proven hook crossed with footage we have), picked first, then by readiness (ready, needs_edit, needs_user, hold) and rank, plus how many posts each pitched channel still needs this/next week.",
+        "summary": "Pitches for what to make next.",
         "group": "content",
         "example": "reels get-topic-board",
         "flags": []
@@ -5109,7 +5172,7 @@
       "reels_get_source_board": {
         "command": "reels get-source-board",
         "readOnly": true,
-        "summary": "Read one content card's source board and current dashboard revision.",
+        "summary": "One card's ranked sources, the revision.",
         "group": "content",
         "example": "reels get-source-board --project-id <string>",
         "flags": [
@@ -5128,7 +5191,7 @@
         "command": "reels set-source-board",
         "readOnly": false,
         "destructive": true,
-        "summary": "Replace one card's ranked source board, or pass board: null to remove it.",
+        "summary": "Replace or remove a card's source board.",
         "group": "content",
         "example": "reels set-source-board --project-id <string> --expected-updated-at <iso-datetime> --board '{\"title\":\"Example\",\"basis\":\"Footage quality\",\"updatedAt\":\"2026-01-01T00:00:00Z\",\"units\":[]}'",
         "flags": [
@@ -5155,7 +5218,7 @@
         "command": "reels set-pitches",
         "readOnly": false,
         "destructive": true,
-        "summary": "Replace one content entry's topic pitches (max 8; an empty list removes them).",
+        "summary": "Replace a card's pitches.",
         "group": "content",
         "example": "reels set-pitches --project-id <string> --expected-updated-at <iso-datetime> --pitches '<json>'",
         "flags": [
@@ -5181,7 +5244,7 @@
       "reels_decide_pitch": {
         "command": "reels decide-pitch",
         "readOnly": false,
-        "summary": "Record the user's decision on one pitch: picked (chosen to make), dropped (kept for the record, off the board) or proposed (undo).",
+        "summary": "Record the user's decision on a pitch.",
         "group": "content",
         "example": "reels decide-pitch --project-id <string> --pitch-id <string> --decision picked --expected-updated-at <iso-datetime>",
         "flags": [
@@ -5220,7 +5283,7 @@
       "reels_list_local_media": {
         "command": "reels list-local-media",
         "readOnly": true,
-        "summary": "List one explicitly selected local folder with pagination.",
+        "summary": "Media files and subfolders of one folder.",
         "group": "editor",
         "example": "reels list-local-media --directory <abs-path>",
         "flags": [
@@ -5232,7 +5295,7 @@
       "reels_get_app_state": {
         "command": "reels get-app-state",
         "readOnly": true,
-        "summary": "Read live editor selection, unsaved changes, current time, runtime availability and render jobs.",
+        "summary": "What is open and unsaved, and running jobs.",
         "group": "editor",
         "example": "reels get-app-state",
         "flags": []
@@ -5240,15 +5303,45 @@
       "reels_list_projects": {
         "command": "reels list-projects",
         "readOnly": true,
-        "summary": "List saved editing projects, production dashboard entries and instagramReels.items (latest cached owner Reels, newest first, including mobile posts without cards).",
+        "summary": "Cards, editing projects and recent Reels.",
         "group": "editor",
         "example": "reels list-projects",
-        "flags": []
+        "flags": [
+          {
+            "flag": "--view",
+            "property": "view",
+            "type": "string",
+            "required": false,
+            "enum": ["summary","full"],
+            "description": "summary: what tells cards apart and where they stand, for finding and judging. full: every stored field. Omitted means full."
+          },
+          {
+            "flag": "--query",
+            "property": "query",
+            "type": "string",
+            "required": false,
+            "description": "Only cards and editing projects whose id or title has this text. Case does not matter."
+          },
+          {
+            "flag": "--limit",
+            "property": "limit",
+            "type": "integer",
+            "required": false,
+            "description": "At most this many cards. Omitted: 100 in a summary, all in full."
+          },
+          {
+            "flag": "--offset",
+            "property": "offset",
+            "type": "integer",
+            "required": false,
+            "description": "Cards to skip; dashboard.nextOffset of the summary before."
+          }
+        ]
       },
       "reels_get_project": {
         "command": "reels get-project",
         "readOnly": true,
-        "summary": "Read a saved project and its updatedAt revision before editing or rendering.",
+        "summary": "One editing project and its revision.",
         "group": "editor",
         "example": "reels get-project --project-id <uuid>",
         "flags": [
@@ -5267,7 +5360,7 @@
       "reels_open_project": {
         "command": "reels open-project",
         "readOnly": false,
-        "summary": "Open a saved project in the app.",
+        "summary": "Open an editing project in the app.",
         "group": "editor",
         "example": "reels open-project --project-id <uuid>",
         "flags": [
@@ -5285,7 +5378,7 @@
       "reels_import_video": {
         "command": "reels import-video",
         "readOnly": false,
-        "summary": "Import an explicitly selected local video without changing its source.",
+        "summary": "Make an editing project from a video file.",
         "group": "editor",
         "example": "reels import-video --source-path <abs-path>",
         "flags": [
@@ -5296,7 +5389,7 @@
       "reels_update_project": {
         "command": "reels update-project",
         "readOnly": false,
-        "summary": "Patch only specified place-guide, body-caption, or cover fields.",
+        "summary": "Change place, caption or cover settings.",
         "group": "editor",
         "example": "reels update-project --project-id <uuid> --expected-updated-at <iso-datetime> --patch '{\"cover\":{\"time\":7.25}}'",
         "flags": [
@@ -5323,7 +5416,7 @@
       "reels_set_cover_source": {
         "command": "reels set-cover-source",
         "readOnly": false,
-        "summary": "Attach a separate cover original (MOV/MP4 video or PNG/JPG/WebP still) to one saved project with sourcePath, or detach it with remove:true.",
+        "summary": "Attach or detach a separate cover original.",
         "group": "editor",
         "example": "reels set-cover-source --project-id <uuid> --expected-updated-at <iso-datetime> --source-path /abs/cover.png",
         "flags": [
@@ -5351,7 +5444,7 @@
       "reels_preview_frame": {
         "command": "reels preview-frame",
         "readOnly": true,
-        "summary": "Generate a real PNG and resolved style manifest for one saved project revision.",
+        "summary": "Render one frame or the cover as a PNG.",
         "group": "render",
         "example": "reels preview-frame --project-id <uuid> --expected-updated-at <iso-datetime> --kind cover --out frame.png",
         "flags": [
@@ -5385,7 +5478,7 @@
       "reels_start_render": {
         "command": "reels start-render",
         "readOnly": false,
-        "summary": "Render video, cover, or both to a new absolute output path.",
+        "summary": "Render the video, the cover or both.",
         "group": "render",
         "example": "reels start-render --project-id <uuid> --expected-updated-at <iso-datetime> --target video --output-path /abs/new.mov --wait",
         "flags": [
@@ -5413,7 +5506,7 @@
       "reels_get_render_job": {
         "command": "reels get-render-job",
         "readOnly": true,
-        "summary": "Read actual render progress, terminal state, errors, output paths and style manifest paths.",
+        "summary": "Progress and result of a render.",
         "group": "render",
         "example": "reels get-render-job --job-id <uuid> --wait",
         "flags": [
@@ -5432,7 +5525,7 @@
       "reels_cancel_render": {
         "command": "reels cancel-render",
         "readOnly": false,
-        "summary": "Cancel an existing render and wait for its process cleanup.",
+        "summary": "Cancel a render.",
         "group": "render",
         "example": "reels cancel-render --job-id <uuid>",
         "flags": [
@@ -5450,7 +5543,7 @@
       "reels_list_templates": {
         "command": "reels list-templates",
         "readOnly": true,
-        "summary": "List templates and their current defaults supported by the bundled engine.",
+        "summary": "Cover and place templates with defaults.",
         "group": "editor",
         "example": "reels list-templates",
         "flags": []
@@ -5458,7 +5551,7 @@
       "reels_photos_status": {
         "command": "reels photos-status",
         "readOnly": true,
-        "summary": "Read Photos helper status and existing authorization.",
+        "summary": "Photos helper and permission state.",
         "group": "photos",
         "example": "reels photos-status",
         "flags": []
@@ -5466,7 +5559,7 @@
       "reels_photos_find": {
         "command": "reels photos-find",
         "readOnly": false,
-        "summary": "Find Photos assets on one explicit local capture date by media kind, inclusive duration in seconds and filename substring.",
+        "summary": "Photos items of one date, by kind and name.",
         "group": "photos",
         "example": "reels photos-find --date 2026-01-15 --media-kind video --min-duration 90 --max-duration 150",
         "flags": [
@@ -5487,7 +5580,7 @@
       "reels_photos_search": {
         "command": "reels photos-search",
         "readOnly": true,
-        "summary": "Search Photos without knowing a capture date.",
+        "summary": "Search Photos by place or text in images.",
         "group": "photos",
         "example": "reels photos-search --text cafe",
         "flags": [
@@ -5515,7 +5608,7 @@
       "reels_photos_search_page": {
         "command": "reels photos-search-page",
         "readOnly": true,
-        "summary": "Continue a Photos search snapshot using its searchId and nextOffset.",
+        "summary": "Next page of a Photos search.",
         "group": "photos",
         "example": "reels photos-search-page --search-id <string> --offset <integer>",
         "flags": [
@@ -5527,7 +5620,7 @@
       "reels_photos_index": {
         "command": "reels photos-index",
         "readOnly": false,
-        "summary": "Index an explicitly requested local capture date through the Photos helper.",
+        "summary": "Index one capture date from Photos.",
         "group": "photos",
         "example": "reels photos-index --date <YYYY-MM-DD>",
         "flags": [
@@ -5544,7 +5637,7 @@
       "reels_photos_groups": {
         "command": "reels photos-groups",
         "readOnly": true,
-        "summary": "List groups from the current Photos index.",
+        "summary": "Groups of the indexed date.",
         "group": "photos",
         "example": "reels photos-groups --level coarse",
         "flags": [{"flag":"--level","property":"level","type":"string","required":true,"enum":["coarse","fine"]}]
@@ -5552,7 +5645,7 @@
       "reels_photos_group": {
         "command": "reels photos-group",
         "readOnly": true,
-        "summary": "Read assets and metadata in one current Photos group.",
+        "summary": "Items of one group, with metadata.",
         "group": "photos",
         "example": "reels photos-group --group-id <string> --index-run-id <string>",
         "flags": [
@@ -5563,7 +5656,7 @@
       "reels_photos_inspect": {
         "command": "reels photos-inspect",
         "readOnly": true,
-        "summary": "Generate one bounded evidence page with sample paths, OCR and privacy flags.",
+        "summary": "Sample frames, OCR and privacy flags.",
         "group": "photos",
         "example": "reels photos-inspect --group-id <string> --index-run-id <string> --page <integer> --page-size <integer>",
         "flags": [
@@ -5576,7 +5669,7 @@
       "reels_photos_catalog": {
         "command": "reels photos-catalog",
         "readOnly": true,
-        "summary": "Read the saved Photos capture list: every date indexed through this app, its groups, asset counts, included/excluded choices and linked edit projects.",
+        "summary": "Saved capture dates and review choices.",
         "group": "photos",
         "example": "reels photos-catalog",
         "flags": [
@@ -5601,7 +5694,7 @@
       "reels_photos_catalog_select": {
         "command": "reels photos-catalog-select",
         "readOnly": false,
-        "summary": "Record the review decision (included, excluded or undecided) for assets of one saved capture date, so it is restored after restart and visible to the desktop UI.",
+        "summary": "Include or exclude items of a saved date.",
         "group": "photos",
         "example": "reels photos-catalog-select --local-date <YYYY-MM-DD> --asset-ids '<json>' --state included",
         "flags": [
@@ -5626,7 +5719,7 @@
       "reels_photos_catalog_verify": {
         "command": "reels photos-catalog-verify",
         "readOnly": false,
-        "summary": "Compare a saved Photos capture date with what Photos holds now.",
+        "summary": "Compare a saved date with Photos now.",
         "group": "photos",
         "example": "reels photos-catalog-verify --local-date <YYYY-MM-DD>",
         "flags": [
@@ -5643,7 +5736,7 @@
       "reels_get_photos_sync": {
         "command": "reels get-photos-sync",
         "readOnly": true,
-        "summary": "Read the reports of the daily Photos sync, newest first: status (copied, nothing-new, permission-required, disk-limit, partial, interrupted, failed, running), capture dates read, copied videos/photos and bytes, skipped (known, screenshots, excluded, missingCopy), failures and remaining items that the next run retries, and each visit with its time, counts and the cards that already used it.",
+        "summary": "Reports of the daily Photos sync.",
         "group": "photos",
         "example": "reels get-photos-sync",
         "flags": [
@@ -5660,7 +5753,7 @@
       "reels_import_photos_bundle": {
         "command": "reels import-photos-bundle",
         "readOnly": false,
-        "summary": "Default way to bring one visit's Photos material to the dashboard: copy every photo and video of a current Photos group (or only the listed assetIds) into app storage and attach them all to one existing content card.",
+        "summary": "Copy one visit's Photos items to a card.",
         "group": "photos",
         "example": "reels import-photos-bundle --project-id <string> --group-id <string> --index-run-id <string>",
         "flags": [
@@ -5687,7 +5780,7 @@
       "reels_import_photos_video": {
         "command": "reels import-photos-video",
         "readOnly": false,
-        "summary": "Import a selected video from the current Photos index into a new edit project.",
+        "summary": "Make an editing project from a Photos video.",
         "group": "photos",
         "example": "reels import-photos-video --group-id <string> --index-run-id <string> --asset-id <string>",
         "flags": [
@@ -5699,7 +5792,7 @@
       "reels_get_api_credits": {
         "command": "reels get-api-credits",
         "readOnly": true,
-        "summary": "Check the desktop app's shared OpenAI and Claude API credit status: configured official key readiness, balance observation and exclusiveSpend note (both informational: transcription calls go out whenever the official key is present, with no launch switch and no balance, freshness, expiry or reserve check), reason (blocking: no-key; informational: no-observation, stale-observation, credit-expired), and per-feature state (meeting-notes and episode-transcript transcription are on whenever the key is present; inline-suggest keeps its own REELS_SUGGEST_API provider choice).",
+        "summary": "OpenAI and Claude key and credit status.",
         "group": "transcription",
         "example": "reels get-api-credits",
         "flags": []
@@ -5708,7 +5801,7 @@
         "command": "reels transcribe-audio",
         "readOnly": false,
         "openWorld": true,
-        "summary": "Transcribe a local audio or video file (.wav, .m4a, .mp3, .mp4, .mov, .m4v, .webm, .ogg, .flac, up to 2 hours) using Reels Dashboard's built-in OpenAI gpt-transcribe API pipeline.",
+        "summary": "Transcribe a file with the OpenAI API.",
         "group": "transcription",
         "example": "reels transcribe-audio --file-path <abs-path>",
         "flags": [
@@ -5749,7 +5842,7 @@
         "command": "reels transcribe-episode",
         "readOnly": false,
         "openWorld": true,
-        "summary": "Transcribe a YouTube episode card's source video (.mov, .mp4, .m4v) using local mlx_whisper for word-level timestamps (transcript.json, words.json, transcript.md) plus OpenAI gpt-transcribe aligned onto those word timestamps (transcript.api.json, transcript.api.md) when the official OpenAI API key is present, and attach the generated files to the episode card.",
+        "summary": "Transcribe a YouTube card's source video.",
         "group": "transcription",
         "example": "reels transcribe-episode --project-id <string>",
         "flags": [
@@ -6750,8 +6843,8 @@
         "values": ["--videos","--input","--input-file","--timeout"]
       },
       "get-instagram-insights reels_get_instagram_insights": {
-        "words": ["--snapshot-id","--input","--input-file","--timeout","--help"],
-        "values": ["--snapshot-id","--input","--input-file","--timeout"]
+        "words": ["--snapshot-id","--limit","--offset","--input","--input-file","--timeout","--help"],
+        "values": ["--snapshot-id","--limit","--offset","--input","--input-file","--timeout"]
       },
       "refresh-instagram-insights reels_refresh_instagram_insights": {
         "words": ["--input","--input-file","--timeout","--help"],
@@ -6945,8 +7038,8 @@
         "values": ["--form-id","--path","--input","--input-file","--timeout"]
       },
       "forms-list reels_forms_list": {
-        "words": ["--project-id","--input","--input-file","--timeout","--help"],
-        "values": ["--project-id","--input","--input-file","--timeout"]
+        "words": ["--project-id","--limit","--offset","--input","--input-file","--timeout","--help"],
+        "values": ["--project-id","--limit","--offset","--input","--input-file","--timeout"]
       },
       "form-create reels_form_create": {
         "words": [
@@ -7278,8 +7371,8 @@
         "values": ["--input","--input-file","--timeout"]
       },
       "list-project-edits reels_list_project_edits": {
-        "words": ["--input","--input-file","--timeout","--help"],
-        "values": ["--input","--input-file","--timeout"]
+        "words": ["--limit","--offset","--input","--input-file","--timeout","--help"],
+        "values": ["--limit","--offset","--input","--input-file","--timeout"]
       },
       "get-content reels_get_content": {
         "words": ["--project-id","--input","--input-file","--timeout","--help"],
@@ -7364,8 +7457,8 @@
         "values": ["--input","--input-file","--timeout"]
       },
       "list-projects reels_list_projects": {
-        "words": ["--input","--input-file","--timeout","--help"],
-        "values": ["--input","--input-file","--timeout"]
+        "words": ["--view","--query","--limit","--offset","--input","--input-file","--timeout","--help"],
+        "values": ["--view","--query","--limit","--offset","--input","--input-file","--timeout"]
       },
       "get-project reels_get_project": {
         "words": ["--project-id","--input","--input-file","--timeout","--help"],
@@ -7892,8 +7985,8 @@
         "writeOutcome": "none",
         "issues": [{"path":["projectId"],"message":"Invalid input: expected string, received undefined"}],
         "usage": "reels get-content --project-id <string>",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       }
     },
     "reels get-content sample": {
@@ -8010,8 +8103,8 @@
         "writeOutcome": "none",
         "issues": [{"path":["projectId"],"message":"Invalid UUID"}],
         "usage": "reels get-project --project-id <uuid>",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id. The list has the 10 latest; --query finds an older one by name."
       }
     },
     "reels edits-open-project --project-id content:sample": {
@@ -9097,8 +9190,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -9208,8 +9301,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -9351,8 +9444,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -9371,8 +9464,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "none",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -9413,8 +9506,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "none",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -9439,8 +9532,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -9695,8 +9788,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -9715,8 +9808,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "none",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -9742,8 +9835,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -9775,8 +9868,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -9808,8 +9901,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -10116,8 +10209,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -10180,8 +10273,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "none",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -10191,7 +10284,7 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
+        "next": ["reels list-projects --view summary --query CONTENT_ID"],
         "hint": "Use .data.dashboard.updatedAt as expectedUpdatedAt."
       },
       "timeout": {
@@ -10199,7 +10292,7 @@
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels list-projects"],
+        "next": ["reels list-projects --view summary --query CONTENT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {
@@ -10207,15 +10300,15 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
         "exitCode": 4,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels list-projects"],
+        "next": ["reels list-projects --view summary --query CONTENT_ID"],
         "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
       }
     },
@@ -10241,8 +10334,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -10266,8 +10359,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "none",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -10293,8 +10386,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -10327,8 +10420,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -10396,8 +10489,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "none",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id. The list has the 10 latest; --query finds an older one by name."
       },
       "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -10422,8 +10515,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id. The list has the 10 latest; --query finds an older one by name."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -10448,7 +10541,7 @@
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels list-projects"],
+        "next": ["reels list-projects --view summary"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "unlisted": {
@@ -10456,7 +10549,7 @@
         "exitCode": 4,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels list-projects"],
+        "next": ["reels list-projects --view summary"],
         "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
       }
     },
@@ -10482,8 +10575,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id. The list has the 10 latest; --query finds an older one by name."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -10516,8 +10609,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id. The list has the 10 latest; --query finds an older one by name."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -10543,8 +10636,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "none",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id. The list has the 10 latest; --query finds an older one by name."
       },
       "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -10570,8 +10663,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id. The list has the 10 latest; --query finds an older one by name."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -10809,8 +10902,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {
         "code": "TOOL_ERROR",
@@ -10835,7 +10928,7 @@
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels list-projects"],
+        "next": ["reels list-projects --view summary"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "unlisted": {
@@ -10843,7 +10936,7 @@
         "exitCode": 4,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels list-projects"],
+        "next": ["reels list-projects --view summary"],
         "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
       }
     },
@@ -10890,8 +10983,8 @@
         "exitCode": 4,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+        "next": ["reels list-projects --view summary"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title."
       },
       "unlisted": {
         "code": "TOOL_ERROR",

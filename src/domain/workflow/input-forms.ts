@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pageFields } from "../../shared/lib/page";
 import {
   experienceFormSchema,
   experienceAnswerSchema,
@@ -14,6 +15,7 @@ export const createFormInput = z.strictObject({
 });
 export const listFormsInput = z.strictObject({
   projectId: z.string().max(160).optional(),
+  ...pageFields,
 });
 const formRevision = z
   .number()

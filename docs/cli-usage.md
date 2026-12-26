@@ -26,7 +26,7 @@ The launcher carries the line `# reels-dashboard-managed-cli`. The app writes `~
 | `reels status [--timeout <s>]` | no | Whether the app can be called. Exit 0 even when it cannot, or when it answers with an error. Default limit 5 s. |
 | `reels doctor [--timeout <s>]` | no | Read-only [setup checks](#diagnostics): runtime, profile, app, launcher and `PATH`. Exit 0 whatever it finds. Default limit 5 s for the app check. |
 | `reels tools` | no | Every tool with its command, effects (`readOnly`, and `destructive` or `openWorld` when they apply), summary and `group`, plus the built-in commands that do work (`builtins`, each with `needsApp` and either its effects or its `actions` with theirs) and the domain groups (`groups`: `id`, `summary`, `count`). |
-| `reels tools --group <id>` | no | The same list, only the tools in one [group](#tool-groups); `data.group` names it. |
+| `reels tools --group <id>` | no | Only `group`, `count` and `tools` of one [group](#tool-groups). The guidance, built-in commands and group list are in `reels tools`. |
 | `reels tools <name\|slug>` | no | Input schema, generated flags, CLI options, an example and the tool's `group`. |
 | `reels <slug> [options]` | yes | Any tool. `reels_get_project` is `reels get-project`. |
 | `reels call <name\|slug> [options]` | yes | The same, by full tool name. |
@@ -93,10 +93,34 @@ Every tool belongs to one domain group, so an agent can read a short list instea
 
 Flags come from the tool's input schema: `expectedUpdatedAt` is `--expected-updated-at`. Strings and enums pass through, numbers are converted, and objects and arrays take JSON. A boolean is a flag without a value: `--enabled` is true and `--no-enabled` false. `--enabled=false` and `--enabled false` are refused with those two in the message. A value starting with a dash needs `=`, as in `--after-revision=-1`. Repeating a flag is an error. `--help` and `-h` mean help only as options of their own: as the value of another option they are a usage error, so `--patch --help` exits 2 and never reads as a successful write. Usage lines and `reels tools <name>` show allowed values and formats, as in `--kind <video|cover>`, `--project-id <uuid>`, `--folder <abs-path>` and `--date <YYYY-MM-DD>`. In `flags`, a format that has no name of its own keeps its regular expression in `pattern`. `inputSchema` is the MCP schema unchanged, so it still carries Zod's `starts_with`.
 
-Read `.data.instagramReels` in `reels list-projects` for the connected owner's latest cached Reels, newest first. The MCP equivalent is `reels_list_projects` → `instagramReels`. For a compact view run:
+### Cards and editing projects in one list
+
+`reels list-projects` returns every stored field of every card, which can pass 400,000 characters. Agents read the summary instead:
 
 ```sh
-reels list-projects | jq '.data.instagramReels | {status, asOf, mayBePartial, total, unlinked, items}'
+reels list-projects --view summary                        # 100 cards, unfinished work first
+reels list-projects --view summary --query <text>         # by a part of the title or id
+reels list-projects --view summary --offset 100           # nextOffset of the page before
+```
+
+| Field of `.data` | Summary | `--view full` (the default) |
+| --- | --- | --- |
+| `view` | `"summary"` | not there |
+| `dashboard.updatedAt` | the dashboard revision | the same |
+| `dashboard.projects[]` | `id`, `title`, `stage`, `state`, and where they say something `kind` (`operation`), `priority`, `needsUserReview`, `scheduledPast`, `channels` (`{"blog":"planned"}`) and `progress` (the open workflow run in one line) | every stored field, in the stored order |
+| `dashboard.total`, `dashboard.nextOffset` | how many cards match, and where the next page starts (`null` at the end) | not there |
+| `projectStates[]`, `projectProgress[]` | not there: each card has its own | one entry per card, or per card with a run |
+| `editorProjects[]` | the 10 latest, with `editorProjectsTotal` | all |
+| `instagramReels` | the counts and the 10 latest `items`, without `captionHead` | all `items` |
+
+`--query` ignores case and Unicode form, and narrows the cards and the editing projects, not the Reels. Use it to see whether a card exists: one that is missing from a page may be on the next. `--limit` and `--offset` count cards, in both views. Files, post links and dates of one card are in `reels get-content`. The code is `src/domain/content/project-list.ts`.
+
+Three more reads outgrow a shell tool and take `--limit` and `--offset`: `forms-list`, `list-project-edits` and `get-instagram-insights` (its `snapshot.media`). With either flag the answer gains `total` and `nextOffset`, and `list-project-edits` puts its list under `edits`. Without them the answers are what they were.
+
+Read `.data.instagramReels` in `reels list-projects --view full` for the connected owner's latest cached Reels, newest first. The MCP equivalent is `reels_list_projects` with `{"view":"full"}` → `instagramReels`. For the Reels alone run:
+
+```sh
+reels list-projects --view full | jq '.data.instagramReels | {status, asOf, mayBePartial, total, unlinked, items}'
 ```
 
 Each item has a shortcode, permalink, publication time, caption head, display title and matching production project IDs. An empty `projectIds` array includes mobile posts without a linked card. Multiple IDs indicate duplicate links. Match by shortcode across public URLs and published Instagram links. The list never creates a card. Only `available` has counts. `no_snapshot`, `unavailable` and `read_error` leave the board usable with unknown counts. Check `asOf` and `mayBePartial` before drawing conclusions from missing posts. This read does not refresh Instagram or read a token file.
@@ -109,7 +133,7 @@ A flag has one name, the one in usage, and a few more ways to give an id:
 
 They are the same input field, so two of them together count as a repeated flag. `flags` of `reels tools <name>` lists them for each flag as `aliases`, `off` (the `--no-` form) and `positional`, with `idKind` for what an id names and `replacedBy` on an older form that usage leaves out (`--weekly-target` of `sync-planning`).
 
-`--project-id` covers two kinds of id, and the flag shows which one a tool takes. `<uuid>` is an editing project: `.data.editorProjects[].id` of `reels list-projects`. `<string>` is a dashboard entry: `.data.dashboard.projects[].id` of the same command, or the `id` from `reels prepare-media --list`.
+`--project-id` covers two kinds of id, and the flag shows which one a tool takes. `<uuid>` is an editing project: `.data.editorProjects[].id` of `reels list-projects --view summary`. `<string>` is a dashboard entry: `.data.dashboard.projects[].id` of the same command, or the `id` from `reels prepare-media --list`.
 
 | Option | Applies to | Behavior |
 | --- | --- | --- |
@@ -132,6 +156,12 @@ The only exceptions are opt-in: `reels help --plain ...`, `reels tools --plain .
 {"ok":true,"tool":"reels_get_project","data":{"id":"…","updatedAt":"…"}}
 {"ok":false,"tool":"reels_update_project","error":{"code":"STALE_PROJECT","message":"…","exitCode":5,"retry":"refresh_first","writeOutcome":"not_applied","next":["reels get-project --project-id <id>"]}}
 {"ok":false,"tool":"reels_update_project","error":{"code":"INVALID_INPUT","message":"--project-id (projectId): Invalid UUID","exitCode":2,"retry":"fix_input","writeOutcome":"not_applied","issues":[{"path":["projectId"],"message":"Invalid UUID"}],"usage":"reels update-project --project-id <uuid> …"}}
+```
+
+`warnings` is there only when there is one, and always before `data`, so a cut preview still shows it. The one code so far is `LARGE_OUTPUT`, on an answer of more than 30,000 characters, about where an agent's shell tool cuts. `use` is the same read with a shorter answer; without it, save the output to a file or pick fields with `jq`.
+
+```json
+{"ok":true,"tool":"reels_list_projects","warnings":[{"code":"LARGE_OUTPUT","message":"…","use":"reels list-projects --view summary"}],"data":{…}}
 ```
 
 `data` is the app's result unchanged, or `null` when there is none. Errors may also carry `reason`, `issues`, `usage`, `didYouMean`, `next`, `hint`, `jobId` and `job`. `didYouMean` has up to three near names for an unknown command, tool, group, topic or flag, and is empty when nothing is near. For a command the order of the words does not matter, and a tool also goes by its group: `list-forms` finds `forms-list` and `edits-publish` finds `publish-instagram`. Nothing guessed is ever run. For `INVALID_INPUT` the message names the first failed field and how many more follow; `issues` lists them all.
@@ -202,9 +232,9 @@ Read-only commands report `writeOutcome: "none"` in every row.
 
 `not_applied` is a promise: every place in the app that throws such a code comes before the call's first write. Two calls have done something that leaves no trace to look for: `photos-find` has rebuilt the temporary date index when it answers `stale-index-run`, and `create-clip-upload-bundle` has already removed its unfinished folder. The codes and their kinds are in `src/agent/tools/model/error-codes.ts`; the CLI carries that list and reads the codes of an older app with it. A code that can follow a write stays out of that list and reads as `unknown`; `tests/unit/cli-error-codes.test.ts` names those with the reason and fails on a new code that is in neither. The number for each kind is set only in `src/agent/cli/outcome.ts`.
 
-**Never retry a write while `writeOutcome` is `unknown`.** That covers exit 7, an interrupted call and an app error that is not classified: the app may have applied the write, or part of it, and may still be applying it. Inspect state first: `next` holds the read for that write, filled in from your input. Each tool declares its own: `reels get-project` for an editing write, `reels get-content` for a card write, `reels list-projects` for `import-video` and `upsert-content`, `reels status` for `start-render`, whose running jobs it lists. Four writes leave nothing the app can list: `start-slowmo`, `convert-gif`, `transcribe-audio` and `create-clip-upload-bundle`. They have no `next`; `hint` says which file or folder to look for.
+**Never retry a write while `writeOutcome` is `unknown`.** That covers exit 7, an interrupted call and an app error that is not classified: the app may have applied the write, or part of it, and may still be applying it. Inspect state first: `next` holds the read for that write, filled in from your input. Each tool declares its own: `reels get-project` for an editing write, `reels get-content` for a card write, `reels list-projects --view summary` for `import-video`, and with `--query <card id>` for `upsert-content`, `reels status` for `start-render`, whose running jobs it lists. Four writes leave nothing the app can list: `start-slowmo`, `convert-gif`, `transcribe-audio` and `create-clip-upload-bundle`. They have no `next`; `hint` says which file or folder to look for.
 
-On exit 5, `next` is the read that returns the current revision for that tool, whatever the `STALE_*` code is called, and `hint` names the field to take and the input it goes to. An editing project reads `get-project`, a card `get-content` (`upsert-content` reads `list-projects`, because the card may not exist yet), a form `form-get`, planning `get-planning`, an analysis `search-analysis`, a selection `get-analysis-selection`, a comment `list-blog-comments` and a Photos group `photos-groups`.
+On exit 5, `next` is the read that returns the current revision for that tool, whatever the `STALE_*` code is called, and `hint` names the field to take and the input it goes to. An editing project reads `get-project`, a card `get-content` (`upsert-content` searches `list-projects` for its id, because the card may not exist yet), a form `form-get`, planning `get-planning`, an analysis `search-analysis`, a selection `get-analysis-selection`, a comment `list-blog-comments` and a Photos group `photos-groups`.
 
 When `--wait` fails after a job is known, the error carries the job id and the last known job. `writeOutcome` is `applied` for `start-render --wait` and `none` for `get-render-job --wait`. `next` depends on the failure:
 
@@ -282,8 +312,8 @@ On success, stdout `data` includes `receiptPath` and the fields of `receipt.json
 - A preview also returns `EDITOR_BUSY` while the UI has unsaved changes to that project.
 - Render jobs live in app memory. After an app restart they are gone and `get-render-job` reports `RENDER_JOB_NOT_FOUND`.
 - A `--timeout` shorter than `reels_form_wait`'s `timeoutMs` produces a false timeout. Keep `--timeout` longer.
-- For `upsert-content`, `merge-projects` and `link-project-edit`, `--expected-updated-at` is the dashboard revision, not a project's `updatedAt`, even though `link-project-edit` also takes `--project-id`. Read it from `.data.dashboard.updatedAt` of `reels list-projects`, which also works for an entry that does not exist yet, or from the top-level `.data.updatedAt` of `reels get-content`. `.data.project` has no `updatedAt`.
-- The running app must be at least as new as the CLI. Otherwise a new tool returns the app's `UNKNOWN_TOOL`, and some errors lose their code and fall back to exit 4.
+- For `upsert-content`, `merge-projects` and `link-project-edit`, `--expected-updated-at` is the dashboard revision, not a project's `updatedAt`, even though `link-project-edit` also takes `--project-id`. Read it from `.data.dashboard.updatedAt` of `reels list-projects --view summary`, which also works for an entry that does not exist yet, or from the top-level `.data.updatedAt` of `reels get-content`. `.data.project` has no `updatedAt`.
+- The running app must be at least as new as the CLI. Otherwise a new tool returns the app's `UNKNOWN_TOOL`, and some errors lose their code and fall back to exit 4. A flag the app does not know yet, such as `--view`, is refused with a `hint` to rebuild and restart the app.
 - The packaged app ships the CLI bundle and installs the `~/.local/bin/reels` launcher on launch ([Installed with the app](#installed-with-the-app)). The Dev build and a source checkout do not: there, build `dist-cli/reels.mjs` and run it as in [Setup](#setup).
 
 ## Validation

@@ -365,7 +365,7 @@ test("reels tools lists groups and filters by --group", async () => {
         toolNames.filter((name) => toolGroupOf[name] === "render"),
       );
       assert.equal(data.count, data.tools.length);
-      assert.deepEqual(data.groups, all.groups);
+      assert.deepEqual(Object.keys(data), ["group", "count", "tools"]);
       assert.deepEqual(
         data.tools[0],
         all.tools.find(
@@ -459,8 +459,8 @@ test("help --plain and tools --plain print text for people", async () => {
       assert.match(list, new RegExp(`^${id}: ${toolGroups[id].replace(/[.()]/g, "\\$&")} \\(\\d+\\)$`, "m"));
     for (const slug of toolSlugs)
       assert.match(list, new RegExp(`^  reels ${slug}  `, "m"));
-    assert.match(list, /^  reels get-project +Read .*\(read-only\)$/m);
-    assert.match(list, /^  reels update-project +Patch .*[^)]$/m);
+    assert.match(list, /^  reels get-project +One editing project .*\(read-only\)$/m);
+    assert.match(list, /^  reels update-project +Change .*[^)]$/m);
     assert.match(list, /^Built-in commands:$/m);
 
     const render = await text("tools", "--plain", "--group", "render");
@@ -1098,7 +1098,7 @@ test("errors say what happened to the write and what to do next", async () => {
       ])
     ).document;
     // The entry may not exist yet, so get-content would be a dead end.
-    assert.deepEqual(error.next, ["reels list-projects"]);
+    assert.deepEqual(error.next, ["reels list-projects --view summary --query sample-id"]);
     assert.match(error.hint, /\.data\.dashboard\.updatedAt/);
   });
   await withApp(failWith("STALE_FORM: 다시 조회"), async (root) => {
@@ -2465,7 +2465,7 @@ const failures: [string, string[], string[], RegExp?][] = [
     renderArgs,
     [`reels get-project --project-id ${projectId}`],
   ],
-  ["STALE_PROJECT", importArgs, ["reels list-projects"]],
+  ["STALE_PROJECT", importArgs, ["reels list-projects --view summary"]],
   [
     "STALE_PROJECT",
     ["import-video", "--input", reuseInput],
@@ -2534,12 +2534,12 @@ const failures: [string, string[], string[], RegExp?][] = [
     updateArgs,
     [`reels get-project --project-id ${projectId}`],
   ],
-  ["REQUEST_TIMEOUT", importArgs, ["reels list-projects"]],
+  ["REQUEST_TIMEOUT", importArgs, ["reels list-projects --view summary"]],
   [
     "REQUEST_TIMEOUT",
     ["import-video", "--input", reuseInput],
     // The reused project does not change; the import makes a new one.
-    ["reels list-projects"],
+    ["reels list-projects --view summary"],
   ],
   ["REQUEST_TIMEOUT", renderArgs, ["reels status"]],
   ["CONNECTION_LOST", renderArgs, ["reels status"]],
@@ -2640,7 +2640,7 @@ test("a malformed id points to where ids come from", async () => {
     const project = (await cli(root, ["get-project", "--project-id", "abc"]))
       .document.error;
     assert.equal(project.code, "INVALID_INPUT");
-    assert.deepEqual(project.next, ["reels list-projects"]);
+    assert.deepEqual(project.next, ["reels list-projects --view summary"]);
     assert.match(project.hint, /editorProjects/);
     const job = (await cli(root, ["get-render-job", "--job-id", "abc"]))
       .document.error;
@@ -2655,7 +2655,7 @@ test("a malformed id points to where ids come from", async () => {
     assert.deepEqual(edits.next, ["reels edits-clip-list"]);
     assert.match(edits.hint, /Edits app/);
     const card = (await cli(root, ["get-content"])).document.error;
-    assert.deepEqual(card.next, ["reels list-projects"]);
+    assert.deepEqual(card.next, ["reels list-projects --view summary"]);
     assert.match(card.hint, /dashboard\.projects/);
     const other = (await cli(root, ["photos-index", "--date", "soon"])).document
       .error;

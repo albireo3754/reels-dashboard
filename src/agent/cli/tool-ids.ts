@@ -1,5 +1,5 @@
 // What each kind of id names and where an agent finds one, for the help pages and for a refused or missing id.
-import type { IdKind } from "../tools";
+import { projectSummary, type IdKind } from "../tools";
 import type { Guidance } from "./outcome";
 
 type IdSource = {
@@ -14,15 +14,15 @@ type IdSource = {
 const idSources: Record<IdKind, IdSource> = {
   "editor-project": {
     name: "an editing project",
-    read: "list-projects",
+    read: projectSummary,
     field: ".data.editorProjects[].id",
-    hint: "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id.",
+    hint: "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id. The list has the 10 latest; --query finds an older one by name.",
   },
   "content-card": {
     name: "a content card",
-    read: "list-projects",
+    read: projectSummary,
     field: ".data.dashboard.projects[].id",
-    hint: "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id.",
+    hint: "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id. --query finds a card by a part of its title.",
   },
   "edits-project": {
     name: "a project of the Edits app",
@@ -60,7 +60,7 @@ const idSources: Record<IdKind, IdSource> = {
     field: ".data.deliveries[].id",
     hint: "Use an id from .data.deliveries.",
   },
-  form: { name: "a form", read: "forms-list", field: ".data[].formId" },
+  form: { name: "a form", read: "forms-list", field: ".data.forms[].formId" },
   schedule: { name: "a schedule", read: "get-schedules", field: ".data.schedules[].id" },
 };
 

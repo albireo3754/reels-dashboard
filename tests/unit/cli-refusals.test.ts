@@ -164,7 +164,7 @@ type App = Awaited<ReturnType<typeof openApp>>;
 const invalid = { exitCode: 2, retry: "fix_input" };
 const notFound = { exitCode: 4, retry: "fix_input" };
 const unavailable = { exitCode: 4, retry: "no" };
-const listProjects = ["reels list-projects"];
+const listProjects = ["reels list-projects --view summary"];
 
 /** Runs each call and checks its answer, that it says nothing was applied, and that this is true. */
 async function refused(app: App, calls: [tool: string, input: Json, code: string, kind: { exitCode: number; retry: string }, next?: string[]][]) {

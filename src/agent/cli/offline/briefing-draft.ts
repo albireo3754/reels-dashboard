@@ -76,12 +76,12 @@ const projectId = {
   type: "string",
   value: "id",
   required: true,
-  summary: "The dashboard card id (reels list-projects), e.g. content:sample.",
+  summary: "The dashboard card id (reels list-projects --view summary), e.g. content:sample.",
 } as const;
 
 export const briefingDraft: CommandRecord<BriefingDraftContext> = {
   name: "briefing-draft",
-  summary: "One card's web draft (video, cover, copy) on the mobile briefing site: upload it so it plays in the card's page, and read it back.",
+  summary: "One card's web draft (video, cover, copy) on the mobile briefing site: upload it, read it back.",
   needsApp: "partial",
   guide: "delivery",
   notes: `One active draft per card; put replaces it. Never creates a card, never makes another site, and the site stays

@@ -320,7 +320,7 @@ test("briefing-draft put converts what does not fit, or refuses with --transcode
 test("briefing-draft put never creates a card and stops before the network on bad input", async () => {
   const { agent } = app();
   const unknown = await draft(["put", "--project-id", "content:missing", "--video", files.video], { agent });
-  assert.deepEqual([unknown.error.code, unknown.error.writeOutcome, unknown.error.next], ["UNKNOWN_CONTENT", "not_applied", ["reels list-projects"]]);
+  assert.deepEqual([unknown.error.code, unknown.error.writeOutcome, unknown.error.next], ["UNKNOWN_CONTENT", "not_applied", ["reels list-projects --view summary"]]);
   for (const [args, code, detail] of [
     [putArgs("--cover", files.big), "TOO_LARGE", "cover"],
     [putArgs("--cover", files.gif), "UNSUPPORTED_MEDIA", "cover"],

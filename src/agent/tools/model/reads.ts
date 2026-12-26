@@ -2,6 +2,9 @@ import type { ToolFailure } from "./tool";
 
 /** What to read after a failed call, for the objects that several tool groups write. */
 
+/** Cards and editing projects, short enough to read whole. */
+export const projectSummary = "list-projects --view summary";
+
 /** An editing project; its own `updatedAt` is the revision. */
 export const editorProjectWrite = {
   state: { command: "get-project", by: "projectId" },

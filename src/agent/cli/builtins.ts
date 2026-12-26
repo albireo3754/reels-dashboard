@@ -74,7 +74,7 @@ export type HelpTopic = { name: string; run(plain: boolean, args: string[]): Suc
 const globalHelp = `reels - Reels Dashboard agent CLI. stdout: one JSON document. Diagnostics: stderr.
 Start:   reels status     (setup problems: reels doctor)
 Find:    reels tools | reels tools update-project | reels help update-project   (text: --plain)
-List:    reels list-projects     (.data.editorProjects[].id for editing, .data.dashboard.projects[].id for content)
+List:    reels list-projects --view summary [--query <text>]     (.data.editorProjects[].id for editing, .data.dashboard.projects[].id for content)
 Read:    reels get-project --project-id <id>     (.data.updatedAt is the revision)
 Edit:    reels update-project --project-id <id> --expected-updated-at <rev> --patch '{"cover":{"time":7.25}}'
 Preview: reels preview-frame --project-id <id> --expected-updated-at <rev> --kind cover --out cover.png
@@ -248,7 +248,7 @@ export const builtins: readonly Builtin[] = [
 export const builtinCommands = builtins
   .map(({ name }) => name)
   .filter((name) => !name.startsWith("-"));
-const builtinSummaries = builtins.flatMap(({ name, summary, needsApp, effects, actions }) =>
+export const builtinSummaries = builtins.flatMap(({ name, summary, needsApp, effects, actions }) =>
   summary
     ? [{ command: `reels ${name}`, summary, needsApp, ...effects, ...(actions ? { actions } : {}) }]
     : [],
