@@ -9,6 +9,7 @@ const target =
 
 export default defineConfig({
   testDir: "./tests/electron",
+  globalSetup: "./tests/electron/global-setup.ts",
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
