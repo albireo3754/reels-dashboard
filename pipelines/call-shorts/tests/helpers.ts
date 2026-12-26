@@ -1,5 +1,3 @@
-/** 테스트 공용 헬퍼 — 임시 루트에서 실제 파일을 만듭니다. */
-
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";

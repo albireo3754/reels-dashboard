@@ -1,5 +1,3 @@
-// bun test pipelines/blog-outreach-bun — neighbor_sync.py's paths: file input, status updates (only a
-// complete read lowers a status), dry run, the Aside call and its failures, and the CLI output.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -18,9 +16,8 @@ let root: string;
 let dbFile: string;
 let db: Db;
 let calls: string[][];
-let answer: w.ExecResult;
-/** When set, each exec takes the next answer; the queue empties to `answer`. */
-let answers: w.ExecResult[];
+let answerOnceQueueIsEmpty: w.ExecResult;
+let queuedAnswers: w.ExecResult[];
 
 beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), "outreach-sync-"));
@@ -28,8 +25,8 @@ beforeEach(() => {
   db = openDb(dbFile);
   for (const [blog, status] of [["a_mutual", "mutual"], ["b_req", "requested"], ["c_req", "requested"], ["d_none", "none"]]) outreach.setNeighbor(db, blog, status);
   calls = [];
-  answers = [];
-  answer = { code: 0, stdout: new Uint8Array(), stderr: new Uint8Array() };
+  queuedAnswers = [];
+  answerOnceQueueIsEmpty = { code: 0, stdout: new Uint8Array(), stderr: new Uint8Array() };
 });
 afterEach(() => {
   db.close();
@@ -46,7 +43,7 @@ const deps = (config: Partial<w.WorkflowConfig> = {}): w.Deps => ({
   sleep: async () => {},
   exec: async (argv) => {
     calls.push(argv);
-    return answers.length ? answers.shift()! : answer;
+    return queuedAnswers.length ? queuedAnswers.shift()! : answerOnceQueueIsEmpty;
   },
   httpGet: async () => {
     throw new Error("live HTTP");
@@ -76,8 +73,8 @@ test("the last {\"mutual\" line is read; requested drops mutual ids; a count mis
   ].join("\n");
   const [mutual, requested, complete, note, unverified] = parseSync(output, "me");
   expect([[...mutual], [...requested], complete, note, unverified]).toEqual([["a", "b"], ["c"], true, "메모", []]);
-  // A screenshot printed on the same line as the answer (two parts of one final message).
-  expect([...parseSync("![목록](/tmp/s/.internal/list.jpg)" + line({ mutual: ["a"], requested: [], complete: true }) + "\x1b[0m\n")[0]]).toEqual(["a"]);
+  const screenshotOnTheSameLine = "![목록](/tmp/s/.internal/list.jpg)";
+  expect([...parseSync(screenshotOnTheSameLine + line({ mutual: ["a"], requested: [], complete: true }) + "\x1b[0m\n")[0]]).toEqual(["a"]);
   expect(parseSync(line({ mutual: ["a"], requested: [], complete: "true" }))[2]).toBe(false);
   expect(parseSync(line({ mutual: [], requested: [], complete: true, note: null }))[3]).toBe("None");
   expect(parseSync(line({ mutual: [], requested: [], complete: true, note: "가".repeat(300) }))[3]).toBe("가".repeat(200));
@@ -111,8 +108,8 @@ test("complete needs Aside's flag, the logged-in account and both totals shown",
     [{ ...full, requested_total_shown: 1 }, "me", ["requested_total"]],
   ];
   for (const [data, account, unverified] of cases) expect(parseSync(line(data), account).slice(2, 5)).toEqual([false, "", unverified]);
-  // The total counts the requested list as shown, before ids that are also mutual are dropped.
-  expect(parseSync(line({ ...full, requested: ["a", "b"], requested_total_shown: 2 }), "me")[2]).toBe(true);
+  const shownTotalIncludesMutualId = { ...full, requested: ["a", "b"], requested_total_shown: 2 };
+  expect(parseSync(line(shownTotalIncludesMutualId), "me")[2]).toBe(true);
 });
 
 test("checks tell a value Aside did not give from a different one, without the account id", () => {
@@ -129,20 +126,20 @@ test("checks tell a value Aside did not give from a different one, without the a
 test("with no total shown, a requested list read to its confirmed last page is counted, and checks name the source", () => {
   const full = { mutual: ["a"], requested: ["a", "b"], account: "me", mutual_total_shown: 1, requested_total_shown: null, complete: true };
   const read = (data: Record<string, unknown>) => parseSync(line(data), "me");
-  const end = read({ ...full, requested_list_end: true });
+  const lastPageConfirmed = { ...full, requested_list_end: true };
+  const end = read(lastPageConfirmed);
   expect(end.slice(2, 5)).toEqual([true, "", []]);
   expect(end[5]).toEqual({ account: "ok", mutual_total_shown: 1, mutual_read: 1, requested_total_shown: null, requested_read: 2, requested_total: 2, requested_total_source: "list_end" });
-  // Only a literal true confirms the last page; anything else leaves the total unknown and the read incomplete.
-  for (const listEnd of [false, "true", 1, null, undefined]) {
+  const notLiterallyTrue = [false, "true", 1, null, undefined];
+  for (const listEnd of notLiterallyTrue) {
     const [, , complete, , unverified, checks] = read({ ...full, requested_list_end: listEnd });
     expect([complete, unverified, checks.requested_total, checks.requested_total_source]).toEqual([false, ["requested_total"], null, null]);
   }
-  // A total shown on screen wins: the last page does not hide a short list.
-  const shown = read({ ...full, requested_total_shown: 5, requested_list_end: true });
-  expect([shown[2], shown[4], shown[5].requested_total, shown[5].requested_total_source]).toEqual([false, ["requested_total"], 5, "shown"]);
-  // The last page does not stand in for the account or the mutual total.
-  expect(read({ ...full, account: null, requested_list_end: true }).slice(4, 5)).toEqual([["account"]]);
-  expect(read({ ...full, mutual_total_shown: null, requested_list_end: true }).slice(4, 5)).toEqual([["mutual_total"]]);
+  const shorterThanShownTotal = read({ ...lastPageConfirmed, requested_total_shown: 5 });
+  expect([shorterThanShownTotal[2], shorterThanShownTotal[4], shorterThanShownTotal[5].requested_total, shorterThanShownTotal[5].requested_total_source]).toEqual([false, ["requested_total"], 5, "shown"]);
+  const unverifiedDespiteLastPage = (missing: Record<string, unknown>) => read({ ...lastPageConfirmed, ...missing }).slice(4, 5);
+  expect(unverifiedDespiteLastPage({ account: null })).toEqual([["account"]]);
+  expect(unverifiedDespiteLastPage({ mutual_total_shown: null })).toEqual([["mutual_total"]]);
 });
 
 test("the task reads the logged-in account from the my-blog redirect and asks whether the sent list ended", () => {
@@ -154,15 +151,14 @@ test("the task reads the logged-in account from the my-blog redirect and asks wh
 });
 
 test("--only changes no other blog; a row updated after the read started is not lowered", () => {
-  // The other rows carry the clock's instant from beforeEach, so the read's start comes from them:
-  // a literal date here turns red for good once that instant is in the past.
   const updatedAt = "2026-12-01T00:10:00Z";
   db.run("UPDATE blogs SET updated_at = ? WHERE blog_id = 'c_req'", updatedAt);
   const only = new Set(["b_req", "c_req"]);
   expect(plan(db, new Set(["b_req", "x_new"]), new Set(["y_new"]), true, { only })).toEqual(new Map([["b_req", "mutual"], ["c_req", "none"]]));
   expect(plan(db, new Set(), new Set(), true, { only: new Set(["c_req"]), since: updatedAt })).toEqual(new Map());
   const lastWrite = Math.max(...db.all<{ updated_at: string }>("SELECT updated_at FROM blogs").map((row) => Date.parse(row.updated_at)));
-  expect(plan(db, new Set(), new Set(), true, { since: isoSeconds(lastWrite + 1000) })).toEqual(new Map([["a_mutual", "none"], ["b_req", "none"], ["c_req", "none"]]));
+  const readStartedAfterEveryWrite = isoSeconds(lastWrite + 1000);
+  expect(plan(db, new Set(), new Set(), true, { since: readStartedAfterEveryWrite })).toEqual(new Map([["a_mutual", "none"], ["b_req", "none"], ["c_req", "none"]]));
 });
 
 test("a daily --only read lowers a target missing from both complete lists and touches nothing else", async () => {
@@ -186,7 +182,7 @@ test("the read waits for an outreach run holding the Aside profile, then gives u
   expect(clock >= Date.parse("2026-12-01T00:00:00Z") + LOCK_WAIT_MS).toBe(true);
   expect(calls).toEqual([]);
   held.release();
-  answer = { code: 0, stdout: new TextEncoder().encode(line({ mutual: [], requested: [], complete: false })), stderr: new Uint8Array() };
+  answerOnceQueueIsEmpty = { code: 0, stdout: new TextEncoder().encode(line({ mutual: [], requested: [], complete: false })), stderr: new Uint8Array() };
   expect(await neighborSyncMain({ dryRun: true }, timed(), () => {})).toBe(0);
   expect(calls.length).toBe(1);
   expect(existsSync(lockFile(timed()))).toBe(false);
@@ -257,12 +253,12 @@ test("an incomplete read only raises; a dry run stores nothing", async () => {
 });
 
 test("Aside reads the lists with the configured account, and its failures are reported", async () => {
-  answer = { code: 0, stdout: new TextEncoder().encode(line({ mutual: ["a_mutual"], requested: ["b_req", "c_req"], complete: true })), stderr: new Uint8Array() };
+  answerOnceQueueIsEmpty = { code: 0, stdout: new TextEncoder().encode(line({ mutual: ["a_mutual"], requested: ["b_req", "c_req"], complete: true })), stderr: new Uint8Array() };
   expect((await sync({})).out.changes).toEqual({ mutual: 0, requested: 0, none: 0 });
   expect(calls).toEqual([["/fake/aside", "--permission", "full-access", "exec", "--profile", "profile", "-m", "test-model", neighborTask("example_owner")]]);
   expect(calls[0].includes("--account")).toBe(false);
   expect(neighborTask("example_owner")).toStartWith("읽기 전용. example_owner로 로그인된 네이버 블로그의 내 블로그 바로가기와 이웃관리");
-  answer = { code: 2, stdout: new Uint8Array(), stderr: new Uint8Array() };
+  answerOnceQueueIsEmpty = { code: 2, stdout: new Uint8Array(), stderr: new Uint8Array() };
   expect(await sync({})).toEqual({ code: 1, out: { ok: false, error: "ValueError: Aside 실행 실패" } });
   const missing = await sync({}, { asideProfile: undefined, file: "/cfg.json" });
   expect(missing).toEqual({ code: 1, out: { ok: false, error: "ValueError: 설정 누락: asideProfile (/cfg.json)" } });
@@ -271,7 +267,7 @@ test("Aside reads the lists with the configured account, and its failures are re
 });
 
 test("a 402 on the read-only Aside call is retried once with the fallback model", async () => {
-  answers = [
+  queuedAnswers = [
     { code: 1, stdout: new Uint8Array(), stderr: new TextEncoder().encode("Error: 402 Payment Required") },
     { code: 0, stdout: new TextEncoder().encode(line({ mutual: ["a_mutual"], requested: [], complete: false, note: "" })), stderr: new Uint8Array() },
   ];
@@ -306,8 +302,8 @@ test("the CLI takes neighbor_sync.py's options and prints its JSON line", () => 
   expect([dry.status, dry.stdout, dry.stderr]).toEqual([0, '{"ok": true, "dry_run": true, "complete": false, "seen": {"mutual": 1, "requested": 0}, "changes": {"mutual": 1, "requested": 0, "none": 0}, "to_none": [], "to_requested": [], "note": "", "unverified": ["complete", "account", "mutual_total", "requested_total"], "to_mutual": ["z_new"], "checks": {"account": "missing", "mutual_total_shown": null, "mutual_read": 1, "requested_total_shown": null, "requested_read": 0, "requested_total": null, "requested_total_source": null}}\n', ""]);
   const wrong = run("--from-file");
   expect([wrong.status, wrong.stderr.split("\n")[1]]).toEqual([2, "blog-outreach: error: argument --from-file: expected one argument"]);
-  // --lock-wait-min is an int; with --from-file it is never used.
-  expect(run("--lock-wait-min", "0", "--dry-run", "--from-file", file).status).toBe(0);
+  const lockWaitUnusedWithFile = ["--lock-wait-min", "0"];
+  expect(run(...lockWaitUnusedWithFile, "--dry-run", "--from-file", file).status).toBe(0);
   const notInt = run("--lock-wait-min", "x", "--from-file", file);
   expect([notInt.status, notInt.stderr.split("\n")[1]]).toEqual([2, "blog-outreach: error: argument --lock-wait-min: invalid int value: 'x'"]);
 });

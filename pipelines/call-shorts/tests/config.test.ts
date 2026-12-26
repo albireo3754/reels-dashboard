@@ -9,8 +9,11 @@ function defaults() {
 
 test("the image budget covers one first episode", () => {
   const config = defaults();
-  // 첫 편: 캐릭터 시트 2세트×3역할=6장 + 7컷 = 13장
-  const firstEpisode = 13 * config.imagePriceUsd;
+  const characterSheetSets = 2;
+  const rolesPerSet = 3;
+  const cuts = 7;
+  const firstEpisodeImages = characterSheetSets * rolesPerSet + cuts;
+  const firstEpisode = firstEpisodeImages * config.imagePriceUsd;
   assert.equal(config.maxImageUsd, 2.5);
   assert.ok(config.maxImageUsd > firstEpisode, `max=${config.maxImageUsd} first=${firstEpisode}`);
 });

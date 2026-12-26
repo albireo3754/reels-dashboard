@@ -1,5 +1,3 @@
-// bun test pipelines/blog-outreach-bun — every scenario of pipelines/blog-outreach/test_outreach.py, plus
-// the port's own edges (URL and time parsing, Python-style JSON, argument rules).
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { spawnSync } from "node:child_process";
@@ -54,14 +52,19 @@ test("private file and repeatable migration", () => {
   expect(again.all<{ version: number }>("SELECT version FROM schema_migrations ORDER BY version").map((row) => row.version)).toEqual([1, 2, 3, 4, 5]);
 });
 
+function recordNeighborRequestWithoutPost() {
+  db.run("INSERT INTO actions (action_id, origin, blog_id, selected_at, action_result, request_state) VALUES ('asked', 'incoming_comment', 'example_c', '2026-12-03T00:00:00Z', 'success', 'done')");
+}
+function recordCommentReceivedBeforeOurVisit() {
+  db.run("INSERT INTO incoming_comments (comment_key, post_log_no, blog_id, reg_time, reg_ms, classification, status, scan_id, first_seen_at, updated_at) VALUES ('1', '1', 'example_a', 'x', ?, 'first_visit', 'answered', 's', 'x', 'x')", Date.parse("2026-12-01T00:00:00Z"));
+}
+
 test("one actions table for every route, with the first contact as the origin", () => {
   addTwo();
   db.run("INSERT INTO blogs (blog_id, updated_at) VALUES ('example_c', '2026-12-01T00:00:00Z')");
   db.run("INSERT INTO actions (action_id, post_url, blog_id, selected_at, action_result) VALUES ('sent', ?, 'example_a', '2026-12-02T00:00:00Z', 'success')", CANON);
-  // A neighbor request on its own has no post.
-  db.run("INSERT INTO actions (action_id, origin, blog_id, selected_at, action_result, request_state) VALUES ('asked', 'incoming_comment', 'example_c', '2026-12-03T00:00:00Z', 'success', 'done')");
-  // example_a wrote to us before we visited.
-  db.run("INSERT INTO incoming_comments (comment_key, post_log_no, blog_id, reg_time, reg_ms, classification, status, scan_id, first_seen_at, updated_at) VALUES ('1', '1', 'example_a', 'x', ?, 'first_visit', 'answered', 's', 'x', 'x')", Date.parse("2026-12-01T00:00:00Z"));
+  recordNeighborRequestWithoutPost();
+  recordCommentReceivedBeforeOurVisit();
   expect(db.all("SELECT blog_id, origin, first_at FROM blog_origins ORDER BY blog_id")).toEqual([
     { blog_id: "example_a", origin: "incoming_comment", first_at: "2026-12-01T00:00:00Z" },
     { blog_id: "example_c", origin: "incoming_comment", first_at: "2026-12-03T00:00:00Z" },
@@ -255,8 +258,8 @@ test("start still takes --no-jitter beside the slot (ignored, for older callers)
 
 test("embedded migrations are the Python files byte for byte", () => {
   if (!existsSync(path.join(pythonDir, "migrations"))) return;
-  // The Python pipeline retired at version 3; later versions exist only here.
-  for (const migration of migrations.filter((each) => each.version <= 3))
+  const lastPythonSchemaVersion = 3;
+  for (const migration of migrations.filter((each) => each.version <= lastPythonSchemaVersion))
     expect(migration.sql).toBe(readFileSync(path.join(pythonDir, "migrations", migration.name), "utf8"));
 });
 
