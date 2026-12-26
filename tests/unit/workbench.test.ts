@@ -985,3 +985,15 @@ test("an existing workbench.json keeps working and unknown backend values fall b
   await writeFile(file, "{");
   await assert.rejects(open());
 });
+
+test("development handoffs follow repository delivery rules only in writing phases", () => {
+  for (const phase of ["implement", "fix"] as const) {
+    const prompt = workPrompt(phase, "이번 작업은 push하지 마세요.");
+    assert.match(prompt, /AGENTS.md.*push.*docs\/release.md/);
+    assert.doesNotMatch(prompt, /배포·push, 개인 자료/);
+    assert.ok(prompt.endsWith("이번 작업은 push하지 마세요."));
+  }
+  for (const phase of ["design", "review"] as const) {
+    assert.doesNotMatch(workPrompt(phase, "화면 확인"), /push|배포/);
+  }
+});
