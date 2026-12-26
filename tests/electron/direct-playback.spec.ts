@@ -1,12 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type ElectronApplication, type Page } from "@playwright/test";
 import { readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { cleanProfile, closeApp, launchApp, makeProfile } from "./helpers";
 
-// Opt-in check with one real local video (for example an HEVC 10-bit HLG phone
-// clip). The source is only read; nothing is copied into the repository, and the
-// test profile is removed afterwards.
-const source = process.env.REELS_PLAYBACK_SOURCE;
+const optInSource = process.env.REELS_PLAYBACK_SOURCE;
 
 type Measured = {
   readyState: number;
@@ -20,8 +17,32 @@ type Measured = {
   firstFrameMs: number;
 };
 
+const answerOpenDialogWith = (app: ElectronApplication, file: string) =>
+  app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+  }, file);
+
+async function importThroughEditor(page: Page) {
+  await page.getByRole("button", { name: "영상 편집", exact: true }).click();
+  await page.getByRole("button", { name: "로컬 영상 열기", exact: true }).click();
+  return page.getByLabel("편집 원본 재생", { exact: true });
+}
+
+async function readPlaybackCopyLogs(profile: string) {
+  const logDir = path.join(profile, "execution-logs");
+  const records = await Promise.all(
+    (await readdir(logDir)).map(async (name) =>
+      JSON.parse(await readFile(path.join(logDir, name), "utf8")),
+    ),
+  );
+  return records.filter((r) => String(r.label).includes("재생용 사본 준비"));
+}
+
+const skippedVideoToolbox = (copyLog: { output?: unknown }) =>
+  String(copyLog.output).includes("GPU proxy unavailable");
+
 async function measure(
-  page: import("@playwright/test").Page,
+  page: Page,
   selector: string | null,
   url?: string,
 ): Promise<Measured> {
@@ -81,9 +102,9 @@ async function measure(
 }
 
 test("a real local original plays directly in the editor and the board viewer", async ({}, info) => {
-  test.skip(!source, "Set REELS_PLAYBACK_SOURCE to one local video file.");
+  test.skip(!optInSource, "Set REELS_PLAYBACK_SOURCE to one local video file (for example an HEVC 10-bit HLG phone clip).");
   test.setTimeout(120_000);
-  const original = await realpath(source!);
+  const original = await realpath(optInSource!);
   const before = await stat(original);
   const profile = await makeProfile();
   await writeFile(
@@ -111,21 +132,15 @@ test("a real local original plays directly in the editor and the board viewer", 
     const page = await app.firstWindow();
     await expect.poll(() => page.evaluate(() => window.reels?.mode)).toBe("desktop");
 
-    // Board viewer: the main process grants the original, not a copy.
-    const opened = await page.evaluate(
+    const boardGrant = await page.evaluate(
       (file) => window.reels!.contentMedia!.open("direct-playback", file),
       original,
     );
-    expect(opened.playback).toBe("original");
-    const board = await measure(page, null, opened.url);
+    expect(boardGrant.playback).toBe("original");
+    const board = await measure(page, null, boardGrant.url);
 
-    // Editor: import through the real UI and play the element it renders.
-    await app.evaluate(({ dialog }, file) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
-    }, original);
-    await page.getByRole("button", { name: "영상 편집", exact: true }).click();
-    await page.getByRole("button", { name: "로컬 영상 열기", exact: true }).click();
-    const player = page.getByLabel("편집 원본 재생", { exact: true });
+    await answerOpenDialogWith(app, original);
+    const player = await importThroughEditor(page);
     await expect(player).toBeVisible({ timeout: 60_000 });
     const src = await player.evaluate((v) => (v as HTMLVideoElement).src);
     expect(src).toMatch(/^reels-media:\/\/video\/[a-f0-9-]{36}$/);
@@ -153,14 +168,10 @@ test("a real local original plays directly in the editor and the board viewer", 
   }
 });
 
-// Opt-in fallback check. REELS_FALLBACK_SOURCE must be a local video Chromium
-// cannot decode but the engine can (for example a short ProRes .mov). The board
-// viewer and the editor must start on the original, hit the <video> error, and
-// switch to a playback copy made by `reels-editor proxy` without user action.
 const fallbackSource = process.env.REELS_FALLBACK_SOURCE;
 
 test("an original the renderer cannot decode falls back to a playback copy in the board and the editor", async ({}, info) => {
-  test.skip(!fallbackSource, "Set REELS_FALLBACK_SOURCE to a local video Chromium cannot decode.");
+  test.skip(!fallbackSource, "Set REELS_FALLBACK_SOURCE to a local video Chromium cannot decode but the engine can (for example a short ProRes .mov).");
   test.setTimeout(600_000);
   const original = await realpath(fallbackSource!);
   const before = await stat(original);
@@ -190,14 +201,12 @@ test("an original the renderer cannot decode falls back to a playback copy in th
     const page = await app.firstWindow();
     await expect.poll(() => page.evaluate(() => window.reels?.mode)).toBe("desktop");
 
-    // The grant itself is the original; only the renderer's error asks for a copy.
-    const opened = await page.evaluate(
+    const grantBeforeRendererError = await page.evaluate(
       (file) => window.reels!.contentMedia!.open("fallback-playback", file),
       original,
     );
-    expect(opened.playback).toBe("original");
+    expect(grantBeforeRendererError.playback).toBe("original");
 
-    // Board viewer through the real UI.
     const boardStarted = Date.now();
     await page.getByRole("button", { name: "편집 시안 미리보기", exact: true }).click();
     const dialog = page.getByRole("dialog");
@@ -209,14 +218,9 @@ test("an original the renderer cannot decode falls back to a playback copy in th
     expect(boardCache).toHaveLength(1);
     await page.getByRole("button", { name: "미디어 닫기" }).click();
 
-    // Editor through the real UI.
-    await app.evaluate(({ dialog }, file) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
-    }, original);
+    await answerOpenDialogWith(app, original);
     const editorStarted = Date.now();
-    await page.getByRole("button", { name: "영상 편집", exact: true }).click();
-    await page.getByRole("button", { name: "로컬 영상 열기", exact: true }).click();
-    const player = page.getByLabel("편집 원본 재생", { exact: true });
+    const player = await importThroughEditor(page);
     await expect(page.getByText(/원본을 바로 재생하지 못해 재생용 사본을 준비하고 있어요/)).toBeVisible({ timeout: 60_000 });
     await expect
       .poll(() => player.evaluate((v) => (v as HTMLVideoElement).src).catch(() => ""), { timeout: 300_000 })
@@ -235,20 +239,9 @@ test("an original the renderer cannot decode falls back to a playback copy in th
     }
     const after = await stat(original);
     expect([after.size, after.mtimeMs]).toEqual([before.size, before.mtimeMs]);
-    // Each copy ran `reels-editor proxy` once. Its stderr is kept in the execution
-    // log, so a missing "GPU proxy unavailable" notice means the VideoToolbox route.
-    const logDir = path.join(profile, "execution-logs");
-    const copyLogs = await Promise.all(
-      (await readdir(logDir)).map(async (name) =>
-        JSON.parse(await readFile(path.join(logDir, name), "utf8")),
-      ),
-    ).then((records) =>
-      records.filter((r) => String(r.label).includes("재생용 사본 준비")),
-    );
+    const copyLogs = await readPlaybackCopyLogs(profile);
     expect(copyLogs.map((r) => r.status)).toEqual(["completed", "completed"]);
-    const gpuFallbacks = copyLogs.filter((r) =>
-      String(r.output).includes("GPU proxy unavailable"),
-    ).length;
+    const gpuFallbacks = copyLogs.filter(skippedVideoToolbox).length;
     if (process.env.REELS_FALLBACK_EXPECT_GPU === "1") expect(gpuFallbacks).toBe(0);
     const summary = { board, boardCopyMs, editor, editorCopyMs, editorMeta: meta, gpuFallbacks };
     await writeFile(info.outputPath("fallback-playback.json"), JSON.stringify(summary, null, 2));

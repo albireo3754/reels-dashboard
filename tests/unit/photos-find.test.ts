@@ -43,9 +43,8 @@ test("a changed index or failed group cannot be presented as a successful empty 
 test("CLI flags use the same dispatcher and metadata search as the dashboard", async () => {
   const bridge = createDemoBridge();
   const dispatch = createAgentDispatch({ session: new AgentSession(), photos:(m,a) => bridge.request(m,a) } as AgentPorts);
-  const parsed = parseToolArgs("reels_photos_find", ["--date","2026-01-15","--min-duration","11","--max-duration","17"]);
-  // CLI parser contract is verified independently of the app's native port.
-  assert.ok(parsed);
+  const parsedFlags = parseToolArgs("reels_photos_find", ["--date","2026-01-15","--min-duration","11","--max-duration","17"]);
+  assert.ok(parsedFlags);
   const result = await dispatch("reels_photos_find", {date:"2026-01-15",minDuration:11,maxDuration:17}) as any;
   assert.equal(result.matches.length,3);
   assert.match(toolExample("reels_photos_find"), /--min-duration 90/);

@@ -9,8 +9,6 @@ import { briefingDraft, type BriefingDraftContext as Context } from "../../src/a
 import { draftRevision } from "../../packages/briefing/model";
 import { CliError, failureDocument } from "../../src/agent/cli/outcome";
 
-// What a caller of `reels briefing-draft` sees when the work itself fails: every field of the error, in the
-// order it is printed. `trail` is what an interruption would report at each request to the site.
 const putUsage = commandUsage(briefingDraft, "put");
 
 const cardId = "content:sample card";
@@ -67,15 +65,14 @@ const revisionOf = async (init: RequestInit) => {
   return draftRevision({ video: (await bytes("video"))!, cover: await bytes("cover"), copy: await bytes("copy") });
 };
 const notFound: Answer = { status: 404, body: { error: "NOT_FOUND" } };
-/** Answers the site's requests in order. "stored" is what a working site answers. */
-type Step = Answer | "stored" | "damaged";
+type SiteAnswer = Answer | "stored" | "damaged";
 
-async function draft(args: string[], steps: Step[] = [], context: Partial<Context> = {}, env: NodeJS.ProcessEnv = {}) {
+async function draft(args: string[], siteAnswers: SiteAnswer[] = [], context: Partial<Context> = {}, env: NodeJS.ProcessEnv = {}) {
   const scope: Scope = { signal: new AbortController().signal };
-  const trail: unknown[] = [];
+  const inFlightAtEachRequest: unknown[] = [];
   let revision = await draftRevision({ video: mp4 });
   const answer = async (init: RequestInit): Promise<{ status: number; body?: unknown }> => {
-    const step = steps.shift();
+    const step = siteAnswers.shift();
     assert.ok(step, "the site was asked more often than expected");
     if (step instanceof Error) throw step;
     if (typeof step === "object") return step;
@@ -84,7 +81,7 @@ async function draft(args: string[], steps: Step[] = [], context: Partial<Contex
     return { status: 200, body: { contentId: cardId, revision, unchanged: false, copy: null, hasCover: false, video: { bytes: mp4.length }, updatedAt: "2026-01-01T00:00:00.000Z" } };
   };
   const fetcher: typeof fetch = async (_url, init = {}) => {
-    trail.push(scope.inFlight ?? null);
+    inFlightAtEachRequest.push(scope.inFlight ?? null);
     const { status, body } = await answer(init);
     return new Response(body === undefined ? null : JSON.stringify(body), { status });
   };
@@ -102,19 +99,19 @@ async function draft(args: string[], steps: Step[] = [], context: Partial<Contex
       return { error: failureDocument(error, scope).document.error };
     },
   );
-  assert.equal(steps.length, 0, "the site was asked less often than expected");
+  assert.equal(siteAnswers.length, 0, "the site was asked less often than expected");
   return {
     text: JSON.stringify(result).replaceAll(folder, "<folder>"),
-    trail: [...trail, scope.inFlight ?? null].map((state) => states[JSON.stringify(state)] ?? JSON.stringify(state)),
+    inFlightAtEachRequest: [...inFlightAtEachRequest, scope.inFlight ?? null].map((state) => states[JSON.stringify(state)] ?? JSON.stringify(state)),
   };
 }
 const put = (...more: string[]) => ["put", "--project-id", cardId, "--video", at("draft.mp4"), ...more];
 const video = (name: string, ...more: string[]) => ["put", "--project-id", cardId, "--video", at(name), ...more];
 const app = (code: string, message = code + ": 앱 오류"): Partial<Context> => ({ agent: async () => { throw new Error(message); } });
 const real: Partial<Context> = { credential: undefined };
-const stored = (step: Step, ...rest: Step[]): Step[] => [notFound, "stored", step, ...rest];
+const stored = (step: SiteAnswer, ...rest: SiteAnswer[]): SiteAnswer[] => [notFound, "stored", step, ...rest];
 
-type Case = [name: string, run: () => ReturnType<typeof draft>, expected: unknown, trail: string[]];
+type Case = [name: string, run: () => ReturnType<typeof draft>, expected: unknown, inFlightAtEachRequest: string[]];
 const cases: Case[] = [
   ["video missing", () => draft(video("absent.mp4")),
     { error: { code: "FILE_UNREADABLE", message: "--video: ENOENT: no such file or directory, stat '<folder>/absent.mp4'", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage } },
@@ -289,12 +286,12 @@ const cases: Case[] = [
     ["nothing pending", "nothing pending"]],
 ];
 
-for (const [name, run, expected, trail] of cases)
-  // Root reads a file without permissions, so that case says nothing there.
-  test("briefing-draft reports: " + name, { skip: name === "copy unreadable" && process.getuid?.() === 0 }, async () => {
+const rootIgnoresFilePermissions = process.getuid?.() === 0;
+for (const [name, run, expected, inFlightAtEachRequest] of cases)
+  test("briefing-draft reports: " + name, { skip: name === "copy unreadable" && rootIgnoresFilePermissions }, async () => {
     const seen = await run();
     assert.equal(seen.text, JSON.stringify(expected));
-    assert.deepEqual(seen.trail, trail);
+    assert.deepEqual(seen.inFlightAtEachRequest, inFlightAtEachRequest);
   });
 
 test("briefing-draft put passes an interruption on and has said that the upload may have arrived", async () => {

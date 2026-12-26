@@ -243,29 +243,28 @@ test("unmanaged collisions and externally changed managed outputs are never over
       await readFile(path.join(f.directory, "post.txt"), "utf8"),
       "unmanaged",
     );
-    // Explicitly register and adopt in another fixture for the managed-change case.
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }
-  const g = await fixture();
+  const managed = await fixture();
   try {
-    await g.configure();
-    g.setUploaded();
-    const first = await g.service.start(await g.input());
-    await copied(g.service, first.id);
-    await writeFile(path.join(g.directory, "post.txt"), "external edit");
-    const second = await g.service.start(await g.input());
+    await managed.configure();
+    managed.setUploaded();
+    const first = await managed.service.start(await managed.input());
+    await copied(managed.service, first.id);
+    await writeFile(path.join(managed.directory, "post.txt"), "external edit");
+    const second = await managed.service.start(await managed.input());
     assert.match(
-      (await copied(g.service, second.id)).error!,
+      (await copied(managed.service, second.id)).error!,
       /OUTBOUND_CHANGED/,
     );
     assert.equal(
-      await readFile(path.join(g.directory, "post.txt"), "utf8"),
+      await readFile(path.join(managed.directory, "post.txt"), "utf8"),
       "external edit",
     );
-    assert.equal((await g.library.get("test")).project.outbound?.generation, 1);
+    assert.equal((await managed.library.get("test")).project.outbound?.generation, 1);
   } finally {
-    await rm(g.root, { recursive: true, force: true });
+    await rm(managed.root, { recursive: true, force: true });
   }
 });
 test("same-project deliveries serialize and metadata failure rolls back replaced files", async () => {

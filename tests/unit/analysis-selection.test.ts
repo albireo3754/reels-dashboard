@@ -57,8 +57,8 @@ test("real ffmpeg perceptual selection groups matching synthetic images", async 
     const service = new AnalysisSelection(new LocalStore(root), { search: async () => ({ revision: 1, matches }) as unknown as AnalysisView }, path.resolve("native/editor-engine/.build/runtime/bin/ffmpeg"));
     let d = await service.execute({ projectId: "p", expectedRevision: 0 }); assert.equal(d.groups.length, 1);
     d = await service.update({ projectId: "p", expectedRevision: d.revision, representative: { groupId: d.groups[0].id, sampleId: "b", reason: "human" } });
-    // Replace anchor ID with another member while keeping the human representative.
-    matches[0].sample.id = "c";
-    d = await service.execute({ projectId: "p", expectedRevision: d.revision }); assert.equal(d.groups[0].representative, "b");
+    const groupAnchor = matches[0].sample;
+    groupAnchor.id = "c";
+    d = await service.execute({ projectId: "p", expectedRevision: d.revision }); assert.equal(d.groups[0].representative, "b", "the human choice survives a new anchor");
   } finally { await rm(root, { recursive: true, force: true }); }
 });

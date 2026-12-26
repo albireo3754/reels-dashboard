@@ -47,13 +47,11 @@ const site = {
   known: new Set<string>(),
   drafts: new Map<string, Stored>(),
   seen: [] as Seen[],
-  /** old: a Worker without drafts. race: another upload lands before the PUT. lost: the PUT answers another revision. */
-  mode: "ok" as "ok" | "old" | "race" | "lost" | "corrupt" | "redirect",
+  mode: "ok" as "ok" | "without-drafts" | "another-upload-lands-first" | "put-answers-another-revision" | "corrupt" | "redirect",
 };
 const json = (value: unknown, status = 200) => ({ status, body: Buffer.from(JSON.stringify(value)), type: "application/json" });
 
-/** The contract's Worker half, small enough to read: the real one is apps/mobile-briefing/lib/drafts.ts. */
-async function answer(req: IncomingMessage, body: Buffer) {
+async function answerLikeDraftWorker(req: IncomingMessage, body: Buffer) {
   const url = new URL(req.url ?? "/", site.origin);
   const seen: Seen = { method: req.method ?? "", url: url.pathname + url.search, headers: req.headers };
   site.seen.push(seen);
@@ -61,7 +59,7 @@ async function answer(req: IncomingMessage, body: Buffer) {
   if (req.headers["x-reels-bridge-key"] !== key || req.headers["oai-sites-authorization"] !== "Bearer " + key)
     return json({ error: "UNAUTHORIZED" }, 401);
   const match = /^\/api\/(bridge\/)?drafts\/([^/]+)(?:\/(video|cover))?$/.exec(url.pathname);
-  if (!match || site.mode === "old") return json({ error: "NOT_FOUND" }, 404);
+  if (!match || site.mode === "without-drafts") return json({ error: "NOT_FOUND" }, 404);
   const id = decodeURIComponent(match[2]);
   if (!site.known.has(id)) return json({ error: "UNKNOWN_CONTENT" }, 404);
   const current = site.drafts.get(id) ?? null;
@@ -78,7 +76,7 @@ async function answer(req: IncomingMessage, body: Buffer) {
     };
     const video = (await part("video"))!, cover = await part("cover"), copy = await part("copy");
     const revision = await draftRevision({ video, cover, copy });
-    if (site.mode === "race") {
+    if (site.mode === "another-upload-lands-first") {
       site.drafts.set(id, { revision: "f".repeat(64), video: mp4, cover: null, copy: null, updatedAt: new Date().toISOString() });
       return json({ error: "REVISION_MISMATCH", revision: "f".repeat(64) }, 412);
     }
@@ -88,7 +86,7 @@ async function answer(req: IncomingMessage, body: Buffer) {
     if (!creating && !expected) return json({ error: "PRECONDITION_REQUIRED" }, 428);
     if (creating ? current : expected !== current?.revision) return json({ error: "REVISION_MISMATCH", revision: current?.revision ?? null }, 412);
     site.drafts.set(id, { revision, video, cover, copy, updatedAt: new Date().toISOString() });
-    return json({ contentId: id, revision: site.mode === "lost" ? "0".repeat(64) : revision, unchanged: false });
+    return json({ contentId: id, revision: site.mode === "put-answers-another-revision" ? "0".repeat(64) : revision, unchanged: false });
   }
   if (!current) return json({ error: "NOT_FOUND" }, 404);
   const pinned = url.searchParams.get("v");
@@ -112,7 +110,7 @@ before(async () => {
     req.on("data", (chunk) => chunks.push(chunk));
     req.on("end", async () => {
       try {
-        const { status, body, type } = await answer(req, Buffer.concat(chunks));
+        const { status, body, type } = await answerLikeDraftWorker(req, Buffer.concat(chunks));
         res.writeHead(status, { "content-type": type, "content-length": body.length, ...(status === 302 ? { location: "/signin" } : {}) }).end(body);
       } catch (error) {
         res.writeHead(500).end(String(error));
@@ -154,14 +152,14 @@ const io = (env: NodeJS.ProcessEnv = {}): CliIO => ({
   cwd: () => folder,
 });
 let conversions = 0;
+const uniqueConversion = () => Buffer.concat([mp4, Buffer.from("converted" + String(conversions++ % 10))]);
 const media = (probe: VideoProbe = fits, calls: unknown[] = []): PreviewTools => ({
   async probe() {
     return probe;
   },
   async transcode(source, target, hdr) {
     calls.push({ source, hdr });
-    // Like FFmpeg, never the same bytes twice.
-    await writeFile(target, Buffer.concat([mp4, Buffer.from("converted" + String(conversions++ % 10))]));
+    await writeFile(target, uniqueConversion());
   },
 });
 const card = () => ({
@@ -174,8 +172,7 @@ const card = () => ({
     resources: [{ role: "footage", path: "/gone/clip.mov", label: "clip.mov" }],
   },
 });
-/** The app's two content tools over one in-memory card. */
-function app(state = card(), stale = 0) {
+function appWithCard(state = card(), stale = 0) {
   const calls: { name: string; args: any }[] = [];
   const agent: NonNullable<BriefingDraftContext["agent"]> = async (name, args: any) => {
     calls.push({ name, args });
@@ -212,7 +209,7 @@ const putArgs = (...more: string[]) => ["put", "--project-id", cardId, "--video"
 const puts = () => site.seen.filter(({ method }) => method === "PUT");
 
 test("briefing-draft put uploads the files byte for byte, verifies them and links them to the existing card", async () => {
-  const { agent, calls, state } = app();
+  const { agent, calls, state } = appWithCard();
   const { data, error } = await draft(putArgs("--cover", files.cover, "--copy-file", files.copy, "--document", files.document), { agent });
   assert.equal(error, undefined);
   const revision = await draftRevision({ video: mp4, cover: jpeg, copy: copyText });
@@ -229,11 +226,11 @@ test("briefing-draft put uploads the files byte for byte, verifies them and link
   assert.equal(upload.url, "/api/bridge/drafts/content%3Asample-card");
   assert.equal(upload.headers["if-none-match"], "*");
   assert.equal(upload.headers["if-match"], undefined);
-  // Every part is a file: a text field would reach the Worker with CRLF line breaks and another revision.
+  const filePart = (type: string, name: string) => ({ type, name, text: false });
   assert.deepEqual(upload.parts, {
-    video: { type: "video/mp4", name: "draft.mp4", text: false },
-    cover: { type: "image/jpeg", name: "cover", text: false },
-    copy: { type: draftCopyPart.type, name: draftCopyPart.fileName, text: false },
+    video: filePart("video/mp4", "draft.mp4"),
+    cover: filePart("image/jpeg", "cover"),
+    copy: filePart(draftCopyPart.type, draftCopyPart.fileName),
   });
   const stored = site.drafts.get(cardId)!;
   assert.deepEqual([stored.video, stored.cover, stored.copy?.toString()], [mp4, jpeg, copyText]);
@@ -247,8 +244,8 @@ test("briefing-draft put uploads the files byte for byte, verifies them and link
   assert.deepEqual(Object.keys(upsert.content).sort(), ["date", "dateBasis", "id", "localNotes", "nextAction", "publicURL", "resources", "stage", "title"]);
   assert.deepEqual(upsert.content.resources.map((r: any) => r.role), ["footage", "draft", "cover", "document"]);
   assert.deepEqual(upsert.content.resources[0], { role: "footage", path: "/gone/clip.mov", label: "clip.mov" });
-  // Fields the upsert does not send stay as the app held them.
-  assert.deepEqual([state.project.pitches, state.project.publications.length, state.project.priority, state.project.stage], [[{ id: "kept" }], 1, 3, "review"]);
+  const { pitches, publications, priority, stage } = state.project;
+  assert.deepEqual([pitches, publications.length, priority, stage], [[{ id: "kept" }], 1, 3, "review"], "the link keeps the other fields of the card");
 
   const again = await draft(putArgs("--cover", files.cover, "--copy-file", files.copy, "--document", files.document), { agent });
   assert.deepEqual([again.data.unchanged, again.data.revision, again.data.link, again.data.replaced], [true, revision, { state: "already", added: [] }, null]);
@@ -264,7 +261,7 @@ test("briefing-draft put replaces the active draft with If-Match and reports a l
   assert.equal(puts()[1].headers["if-match"], draftEtag(first.data.revision));
   assert.equal(puts()[1].headers["if-none-match"], undefined);
 
-  site.mode = "race";
+  site.mode = "another-upload-lands-first";
   const raced = await draft(putArgs("--cover", files.cover));
   assert.deepEqual(
     [raced.error.code, raced.error.exitCode, raced.error.retry, raced.error.writeOutcome, raced.error.next],
@@ -279,14 +276,13 @@ test("briefing-draft put converts what does not fit, or refuses with --transcode
   assert.deepEqual(calls, [{ source: files.video, hdr: true }]);
   assert.deepEqual(converted.data.video, { bytes: mp4.length + 10, transcoded: true, checked: true, sourceBytes: mp4.length });
   assert.match(site.drafts.get(cardId)!.video.subarray(-10).toString(), /^converted\d$/);
-  // The same source is converted once: its kept copy gives the same revision, so the second put uploads nothing.
   const repeated = await draft(putArgs(), { media: media(hevc, calls) });
-  assert.deepEqual([repeated.data.unchanged, repeated.data.revision, calls.length, puts().length], [true, converted.data.revision, 1, 1]);
+  assert.deepEqual([repeated.data.unchanged, repeated.data.revision, calls.length, puts().length], [true, converted.data.revision, 1, 1], "the kept conversion is reused");
   assert.deepEqual((await readdir(path.join(folder, "cache"))).length, 1);
   assert.equal((await stat(path.join(folder, "cache"))).mode & 0o777, 0o700);
-  // Another cache (another Mac) converts again and replaces the draft: a new revision, never a silent mismatch.
-  const elsewhere = await draft(putArgs(), { media: media(hevc, calls), cacheDir: path.join(folder, "cache-2") });
-  assert.deepEqual([elsewhere.data.unchanged, elsewhere.data.replaced, calls.length], [false, converted.data.revision, 2]);
+  const cacheOfAnotherMac = path.join(folder, "cache-2");
+  const fromAnotherMac = await draft(putArgs(), { media: media(hevc, calls), cacheDir: cacheOfAnotherMac });
+  assert.deepEqual([fromAnotherMac.data.unchanged, fromAnotherMac.data.replaced, calls.length], [false, converted.data.revision, 2]);
 
   site.drafts.clear();
   const always: any[] = [];
@@ -296,17 +292,16 @@ test("briefing-draft put converts what does not fit, or refuses with --transcode
   const refused = await draft(putArgs("--transcode", "never"), { media: media(hevc) });
   assert.deepEqual([refused.error.code, refused.error.exitCode, refused.error.detail], ["UNSUPPORTED_MEDIA", exitCodes.usage, "video"]);
   assert.match(refused.error.message, /hevc/);
-  // moov at the end plays only after a full download, so it is converted too.
-  const late: any[] = [];
-  await draft(["put", "--project-id", cardId, "--video", files.moovLast], { media: media(fits, late) });
-  assert.equal(late.length, 1);
-  // Only the newest few converted copies stay.
-  for (let index = 0; index < 8; index++) {
+  const moovLastConversions: any[] = [];
+  await draft(["put", "--project-id", cardId, "--video", files.moovLast], { media: media(fits, moovLastConversions) });
+  assert.equal(moovLastConversions.length, 1, "a video that cannot start before a full download is converted");
+  const keptConversionLimit = 6;
+  for (let index = 0; index < keptConversionLimit + 2; index++) {
     const source = path.join(folder, "cut-" + index + ".mp4");
     await writeFile(source, Buffer.concat([moovLast, Buffer.from([index])]));
     await draft(["put", "--project-id", cardId, "--video", source, "--dry-run"], { media: media(fits) });
   }
-  assert.equal((await readdir(path.join(folder, "cache"))).filter((name) => name.endsWith(".mp4")).length, 6);
+  assert.equal((await readdir(path.join(folder, "cache"))).filter((name) => name.endsWith(".mp4")).length, keptConversionLimit);
 
   const missing = await draft(putArgs(), { media: null });
   assert.deepEqual([missing.error.code, missing.error.exitCode, missing.error.writeOutcome], ["MEDIA_TOOLS_MISSING", exitCodes.localIo, "not_applied"]);
@@ -318,7 +313,7 @@ test("briefing-draft put converts what does not fit, or refuses with --transcode
 });
 
 test("briefing-draft put never creates a card and stops before the network on bad input", async () => {
-  const { agent } = app();
+  const { agent } = appWithCard();
   const unknown = await draft(["put", "--project-id", "content:missing", "--video", files.video], { agent });
   assert.deepEqual([unknown.error.code, unknown.error.writeOutcome, unknown.error.next], ["UNKNOWN_CONTENT", "not_applied", ["reels list-projects --view summary"]]);
   for (const [args, code, detail] of [
@@ -337,11 +332,10 @@ test("briefing-draft put never creates a card and stops before the network on ba
   }
   assert.deepEqual(site.seen, [], "nothing reached the site");
 
-  // The app is closed, so the site decides: a card it does not have takes no draft.
   site.known.clear();
-  const absent = await draft(putArgs());
-  assert.equal(absent.error.code, "UNKNOWN_CONTENT");
-  assert.match(absent.error.hint, /next sync/);
+  const unknownToSite = await draft(putArgs(), { agent: offline });
+  assert.equal(unknownToSite.error.code, "UNKNOWN_CONTENT");
+  assert.match(unknownToSite.error.hint, /next sync/);
   assert.equal(puts().length, 0);
 });
 
@@ -362,13 +356,14 @@ test("briefing-draft put keeps a byte order mark in the copy and treats an empty
   assert.equal(blank.data.revision, await draftRevision({ video: mp4 }));
   assert.deepEqual(Object.keys(puts()[1].parts!), ["video"]);
   assert.equal(site.drafts.get(cardId)!.copy, null);
-  // An empty video or cover is still a mistake, not "none".
-  assert.equal((await draft(["put", "--project-id", cardId, "--video", empty])).error.code, "FILE_UNREADABLE");
-  assert.equal((await draft(putArgs("--cover", empty))).error.code, "FILE_UNREADABLE");
+  const emptyVideo = await draft(["put", "--project-id", cardId, "--video", empty]);
+  assert.equal(emptyVideo.error.code, "FILE_UNREADABLE");
+  const emptyCover = await draft(putArgs("--cover", empty));
+  assert.equal(emptyCover.error.code, "FILE_UNREADABLE");
 });
 
 test("briefing-draft put --dry-run and --no-link change nothing they should not", async () => {
-  const { agent, calls } = app();
+  const { agent, calls } = appWithCard();
   const dry = await draft(putArgs("--cover", files.cover, "--dry-run"), { agent });
   assert.deepEqual([dry.data.dryRun, dry.data.unchanged, dry.scope.readOnly], [true, false, true]);
   assert.deepEqual(dry.data.link, { state: "would_link", added: [{ role: "draft", label: "draft.mp4" }, { role: "cover", label: "cover.jpg" }] });
@@ -384,14 +379,14 @@ test("briefing-draft put --dry-run and --no-link change nothing they should not"
 });
 
 test("briefing-draft put keeps the upload when the card link cannot be made", async () => {
-  const stale = app(card(), 1);
+  const stale = appWithCard(card(), 1);
   const retried = await draft(putArgs(), { agent: stale.agent });
   assert.equal(retried.data.link.state, "linked");
   assert.deepEqual(stale.calls.map(({ name }) => name), ["reels_get_content", "reels_upsert_content", "reels_get_content", "reels_upsert_content"]);
   assert.equal(stale.calls[3].args.expectedUpdatedAt, "2026-01-02T00:00:00.000Z");
 
   site.drafts.clear();
-  const twice = app(card(), 2);
+  const twice = appWithCard(card(), 2);
   const failed = await draft(putArgs(), { agent: twice.agent });
   assert.deepEqual([failed.error, failed.data.unchanged, failed.data.verified], [undefined, false, "manifest"]);
   assert.deepEqual(failed.data.link, { state: "failed", code: "STALE_DASHBOARD", message: "다른 변경이 먼저 저장됐어요." });
@@ -399,7 +394,7 @@ test("briefing-draft put keeps the upload when the card link cannot be made", as
 });
 
 test("briefing-draft put tells an old site, a wrong key and a damaged upload apart", async () => {
-  site.mode = "old";
+  site.mode = "without-drafts";
   const old = await draft(putArgs());
   assert.deepEqual([old.error.code, old.error.writeOutcome], ["DRAFTS_UNSUPPORTED", "not_applied"]);
 
@@ -420,7 +415,7 @@ test("briefing-draft put tells an old site, a wrong key and a damaged upload apa
   assert.equal(remote.error.code, "CREDENTIAL_UNAVAILABLE");
   assert.equal(puts().length, 1, "only the old site saw an upload");
 
-  site.mode = "lost";
+  site.mode = "put-answers-another-revision";
   const lost = await draft(putArgs());
   assert.deepEqual([lost.error.code, lost.error.writeOutcome, lost.error.retry], ["REVISION_UNEXPECTED", "applied", "inspect_first"]);
 
@@ -455,33 +450,32 @@ test("briefing-draft status reads the active draft and the command never prints 
 
   assert.deepEqual((await draft(["status", cardId])).data, data, "the id alone is the same call");
 
-  // Through the real router: the built-in is listed, a failure is one JSON document, and no output carries the key.
   let stdout = "", stderr = "";
-  const real: CliIO = { ...io({ REELS_USER_DATA: folder, REELS_PREVIEW_FFMPEG: "/nonexistent/ffmpeg" }), stdout: (text) => (stdout += text), stderr: (text) => (stderr += text) };
-  assert.equal(await run(["briefing-draft", "status", "--project-id", cardId], real), 0);
+  const routerIo: CliIO = { ...io({ REELS_USER_DATA: folder, REELS_PREVIEW_FFMPEG: "/nonexistent/ffmpeg" }), stdout: (text) => (stdout += text), stderr: (text) => (stderr += text) };
+  assert.equal(await run(["briefing-draft", "status", "--project-id", cardId], routerIo), 0);
   assert.equal(JSON.parse(stdout).data.draft.hasCover, false);
   stdout = "";
-  assert.equal(await run(["briefing-draft", ...putArgs("--transcode", "never", "--cover", files.cover)], real), 0);
+  assert.equal(await run(["briefing-draft", ...putArgs("--transcode", "never", "--cover", files.cover)], routerIo), 0);
   const uploaded = JSON.parse(stdout);
   assert.deepEqual([uploaded.ok, uploaded.data.unchanged, uploaded.data.link, uploaded.data.video.checked], [true, false, { state: "offline" }, false]);
   stdout = "";
-  assert.equal(await run(["briefing-draft", "put", "--project-id", cardId], real), exitCodes.usage);
+  assert.equal(await run(["briefing-draft", "put", "--project-id", cardId], routerIo), exitCodes.usage);
   assert.equal(JSON.parse(stdout).error.code, "USAGE");
   stdout = "";
-  assert.equal(await run(["tools"], real), 0);
+  assert.equal(await run(["tools"], routerIo), 0);
   assert.ok(JSON.parse(stdout).data.builtins.some(({ command }: { command: string }) => command === "reels briefing-draft"));
   stdout = "";
-  assert.equal(await run(["briefing-draft", "--help"], real), 0);
+  assert.equal(await run(["briefing-draft", "--help"], routerIo), 0);
   assert.match(JSON.parse(stdout).data.help, /reels briefing-draft put --project-id/);
-  assert.ok(!(stdout + stderr).includes(key));
+  assert.ok(!(stdout + stderr).includes(key), "no output carries the key");
 });
 
 test("uploadBlocker and startsWithMoov decide what goes up unconverted", async () => {
   assert.equal(uploadBlocker(fits, mp4.length, true), null);
   const with_ = (video: Partial<NonNullable<VideoProbe["video"]>>, rest: Partial<VideoProbe> = {}) => ({ ...fits, ...rest, video: { ...fits.video!, ...video } });
   assert.equal(uploadBlocker(with_({ width: 960, height: 540 }), 1, true), null);
-  // 1080x1920 stored sideways is still a portrait frame over the limit; 960x540 turned is 540x960.
-  assert.equal(uploadBlocker(with_({ width: 960, height: 540, rotation: -90 }), 1, true), null);
+  const portraitStoredSideways = with_({ width: 960, height: 540, rotation: -90 });
+  assert.equal(uploadBlocker(portraitStoredSideways, 1, true), null);
   assert.match(uploadBlocker(with_({ width: 1080, height: 1920 }), 1, true)!, /larger than 540x960/);
   assert.match(uploadBlocker(with_({ width: 960, height: 544 }), 1, true)!, /larger/);
   assert.match(uploadBlocker(with_({ codec: "hevc" }), 1, true)!, /hevc/);

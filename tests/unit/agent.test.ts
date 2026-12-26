@@ -277,11 +277,9 @@ test("real HTTP MCP lists typed tools, forwards calls and reports a stopped app"
       assert.match(String(error), /valid|uuid|Invalid/i);
     }
     assert.equal(calls, 1);
-    // An app that is not running shows up as a failed connection, which is intended.
     await server.close();
-    await assert.rejects(
-      client.callTool({ name: "reels_get_app_state", arguments: {} }),
-    );
+    const callWhileAppIsNotRunning = client.callTool({ name: "reels_get_app_state", arguments: {} });
+    await assert.rejects(callWhileAppIsNotRunning);
   } finally {
     await client.close().catch(() => {});
     await server.close().catch(() => {});

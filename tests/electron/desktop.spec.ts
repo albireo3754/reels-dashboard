@@ -17,6 +17,16 @@ test.afterEach(async () => {
   await cleanProfile(profile);
 });
 
+const CANCEL_MOVE = 0;
+const CONFIRM_MOVE = 1;
+const answerFixtureMoveDialog = (response: number) =>
+  app!.evaluate(({ dialog }, response) => {
+    dialog.showMessageBox = async () => ({
+      response,
+      checkboxChecked: false,
+    });
+  }, response);
+
 test("loads built React UI with an isolated, typed preload bridge", async ({}, testInfo) => {
   const page = await app!.firstWindow();
   const errors: string[] = [];
@@ -323,13 +333,7 @@ test("fixture copy and move workflows preserve validation, digest and explicit m
   expect(prepared.badDigestRejected).toBe(true);
   expect(prepared.copied).toBe(prepared.selected);
 
-  // Only the explicit fixture mode is running: these dialog responses cannot delete Photos assets.
-  await app!.evaluate(({ dialog }) => {
-    dialog.showMessageBox = async () => ({
-      response: 0,
-      checkboxChecked: false,
-    });
-  });
+  await answerFixtureMoveDialog(CANCEL_MOVE);
   const cancelled = await page.evaluate(async ({ movePath, moveDigest }) => {
     try {
       await window.reels!.request("move.apply", {
@@ -342,12 +346,7 @@ test("fixture copy and move workflows preserve validation, digest and explicit m
     }
   }, prepared);
   expect(cancelled).toBe(true);
-  await app!.evaluate(({ dialog }) => {
-    dialog.showMessageBox = async () => ({
-      response: 1,
-      checkboxChecked: false,
-    });
-  });
+  await answerFixtureMoveDialog(CONFIRM_MOVE);
   const moved = await page.evaluate(
     ({ movePath, moveDigest }) =>
       window.reels!.request<{ deletedAssetIDs: string[] }>("move.apply", {

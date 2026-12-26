@@ -502,31 +502,25 @@ test("repeating an unconfirmed query cannot promote the same stale list to verif
     },
   };
   const service = new EditsAutomation(native, { timeoutMs: 15, pollMs: 1 });
-  for (let i = 0; i < 2; i++) {
-    const result = (await service.request("reels_edits_audio_search", {
+  const searchNewQuery = async (client: EditsAutomation) =>
+    (await client.request("reels_edits_audio_search", {
       query: "new query",
     })) as any;
+  for (let i = 0; i < 2; i++) {
+    const result = await searchNewQuery(service);
     assert.equal(result.verified, false);
     assert.equal(result.completion, "unconfirmed");
   }
-  // A fresh client has no previous proof either: the query field is insufficient.
-  const fresh = new EditsAutomation(native, { timeoutMs: 15, pollMs: 1 });
+  const clientWithoutEarlierSearch = new EditsAutomation(native, { timeoutMs: 15, pollMs: 1 });
   assert.equal(
-    (
-      (await fresh.request("reels_edits_audio_search", {
-        query: "new query",
-      })) as any
-    ).verified,
+    (await searchNewQuery(clientWithoutEarlierSearch)).verified,
     false,
   );
   assert.equal(typing, 1);
-  // An actual subsequently observed loading/response transition can verify it.
   loading = true;
-  const completed = (await service.request("reels_edits_audio_search", {
-    query: "new query",
-  })) as any;
-  assert.equal(completed.verified, true);
-  assert.equal(completed.completion, "observed-results");
+  const afterObservedLoading = await searchNewQuery(service);
+  assert.equal(afterObservedLoading.verified, true);
+  assert.equal(afterObservedLoading.completion, "observed-results");
 });
 
 test("Media index reads stay read-only and managed-copy identity requires exact bytes", async () => {

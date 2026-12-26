@@ -153,10 +153,10 @@ test("background Electron and CLI share a process lock, refresh the open view, a
     const page = await app.firstWindow();
     await app.evaluate(() => {
       (globalThis as any).instagramTestCalls = 0;
-      // Count Instagram/Graph API requests only; other app reads (the workflow list) are not this test's concern.
+      const isInstagramApi = (url: string) =>
+        /(^|\.)(instagram|facebook)\.com\//.test(new URL(url, "http://local").host + "/");
       globalThis.fetch = async (input: any) => {
-        const url = String(input?.url ?? input);
-        if (/(^|\.)(instagram|facebook)\.com\//.test(new URL(url, "http://local").host + "/"))
+        if (isInstagramApi(String(input?.url ?? input)))
           (globalThis as any).instagramTestCalls++;
         throw new Error("Unexpected app API call");
       };
@@ -196,23 +196,25 @@ test("background Electron and CLI share a process lock, refresh the open view, a
     ).toBeVisible();
     await expect(page.getByText(/에 수집 · KST · 예약/)).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
-    // The app owns the lock next; the separate CLI must fail before any API request.
-    await app.evaluate(() => {
-      globalThis.fetch = async () =>
-        new Promise((resolve) => {
-          (globalThis as any).instagramRelease = () =>
-            resolve(Response.json({ error: { code: 190 } }, { status: 401 }));
-        });
-    });
-    await page.evaluate(() => window.reels!.instagramInsights!.refresh());
-    await expect
-      .poll(() =>
-        app.evaluate(() => typeof (globalThis as any).instagramRelease),
-      )
-      .toBe("function");
-    const busy = await collect(root).done;
-    expect(busy.code).toBe(6);
-    expect(busy.data.error.code).toBe("INSTAGRAM_BUSY");
+    const holdLockWithPendingAppRefresh = async () => {
+      await app.evaluate(() => {
+        globalThis.fetch = async () =>
+          new Promise((resolve) => {
+            (globalThis as any).instagramRelease = () =>
+              resolve(Response.json({ error: { code: 190 } }, { status: 401 }));
+          });
+      });
+      await page.evaluate(() => window.reels!.instagramInsights!.refresh());
+      await expect
+        .poll(() =>
+          app.evaluate(() => typeof (globalThis as any).instagramRelease),
+        )
+        .toBe("function");
+    };
+    await holdLockWithPendingAppRefresh();
+    const cliDuringAppRefresh = await collect(root).done;
+    expect(cliDuringAppRefresh.code).toBe(6);
+    expect(cliDuringAppRefresh.data.error.code).toBe("INSTAGRAM_BUSY");
     await app.evaluate(() => (globalThis as any).instagramRelease());
     await expect
       .poll(() =>

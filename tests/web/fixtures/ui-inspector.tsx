@@ -65,19 +65,20 @@ if (new URLSearchParams(location.search).has("enabled")) {
     }
   });
 }
-// `standalone` mounts only the inspector and keeps it mounted after onClose,
-// so a test can count onClose/onFeedback calls and see whether an Escape
-// still reaches document listeners (App's modal Esc, the blog editor's Esc).
 const counts = { close: 0, feedback: [] as string[], documentEscape: 0, cancel: 0 };
 Object.assign(window, { inspectorCounts: counts });
-const params = new URLSearchParams(location.search);
+const inspectorOnly = new URLSearchParams(location.search).has("standalone");
+const countCloseAndStayMounted = () => counts.close++;
+const countEscapeReachingDocument = (event: KeyboardEvent) => {
+  if (event.key === "Escape") counts.documentEscape++;
+};
 createRoot(document.getElementById("root")!).render(
   <ShortcutsProvider host={bridge.workbench}>
-    {params.has("standalone") ? (
+    {inspectorOnly ? (
       <>
         <button type="button">합성 대상</button>
         <UiInspector
-          onClose={() => counts.close++}
+          onClose={countCloseAndStayMounted}
           onFeedback={(text) => counts.feedback.push(text)}
         />
       </>
@@ -86,9 +87,7 @@ createRoot(document.getElementById("root")!).render(
     )}
   </ShortcutsProvider>,
 );
-if (params.has("standalone")) {
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") counts.documentEscape++;
-  });
+if (inspectorOnly) {
+  document.addEventListener("keydown", countEscapeReachingDocument);
   document.addEventListener("cancel", () => counts.cancel++, true);
 }

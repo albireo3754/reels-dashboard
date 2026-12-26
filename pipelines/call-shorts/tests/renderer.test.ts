@@ -10,8 +10,9 @@ import { writeSilenceWav } from "../src/transcribe.js";
 import type { Episode } from "../src/types.js";
 import { fixtureEpisode, makeConfig } from "./helpers.js";
 
-// Keep full-size frames but encode fewer of them in the integration test.
-const config = makeConfig({ RENDER_WIDTH: "1080", RENDER_HEIGHT: "1920", FPS: "5" });
+const fullSizeFrames = { RENDER_WIDTH: "1080", RENDER_HEIGHT: "1920" };
+const fewFramesToEncode = { FPS: "5" };
+const config = makeConfig({ ...fullSizeFrames, ...fewFramesToEncode });
 const planConfig = { ...config, ffmpegBin: "ffmpeg" };
 const episode = fixtureEpisode();
 
@@ -28,6 +29,11 @@ function projectFor(episode: Episode): string {
     });
   }
   return project;
+}
+
+function blackenFirstCutToMeasureCaptionPixels(ffmpeg: string, project: string): void {
+  const firstImage = path.join(project, "images", `cut_${String(episode.cuts[0].idx).padStart(2, "0")}.png`);
+  run(ffmpeg, ["-y", "-f", "lavfi", "-i", "color=black:s=360x640", "-frames:v", "1", firstImage]);
 }
 
 test("zoom expression reaches 104%", () => {
@@ -92,9 +98,7 @@ test("render burns captions into the video and produces a vertical MP4 with audi
     return;
   }
   const project = projectFor(episode);
-  // A black first cut makes the subtitle pixels measurable without relying on a particular font.
-  const firstImage = path.join(project, "images", `cut_${String(episode.cuts[0].idx).padStart(2, "0")}.png`);
-  run(ffmpeg, ["-y", "-f", "lavfi", "-i", "color=black:s=360x640", "-frames:v", "1", firstImage]);
+  blackenFirstCutToMeasureCaptionPixels(ffmpeg, project);
   const result = render(project, episode, config, { execute: true });
   assert.ok(result.video, `video 경로 없음 (duration=${result.duration})`);
   assert.ok(existsSync(result.video), `파일 없음: ${result.video}`);

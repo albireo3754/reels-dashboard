@@ -4,7 +4,6 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { launchApp, closeApp, makeProfile, cleanProfile, mcpTransport, mcpUrl } from "./helpers";
 
-// No editor runtime or personal media: the app only has to serve its MCP endpoints.
 test("the running app serves Reels and workflow MCP over local HTTP", async () => {
   const profile = await makeProfile();
   const app = await launchApp(profile, false);

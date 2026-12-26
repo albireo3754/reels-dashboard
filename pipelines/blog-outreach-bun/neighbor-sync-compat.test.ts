@@ -1,6 +1,3 @@
-// neighbor-sync through the CLI: saved Aside outputs (--from-file) against fresh databases, with fixed
-// expected stdout, exit code and stored statuses. They were first matched against neighbor_sync.py; the
-// expectations are now this port's own.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -15,11 +12,13 @@ let root: string;
 beforeEach(() => (root = mkdtempSync(path.join(tmpdir(), "outreach-sync-cli-"))));
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
+function configureExpectedAccount(name: string) {
+  writeFileSync(path.join(root, name, "workflow-config.json"), JSON.stringify({ naverBlogId: "example_owner" }));
+}
 function database(name: string) {
   const file = path.join(root, name, "outreach.sqlite");
   const db = openDb(file);
-  // The port also checks the logged-in account against this; neighbor_sync.py ignores it.
-  writeFileSync(path.join(root, name, "workflow-config.json"), JSON.stringify({ naverBlogId: "example_owner" }));
+  configureExpectedAccount(name);
   for (const [blog, status] of [["a_mutual", "mutual"], ["b_req", "requested"], ["c_req", "requested"], ["d_none", "none"], ["f_mutual", "mutual"]]) outreach.setNeighbor(db, blog, status);
   db.close();
   return file;
@@ -50,8 +49,7 @@ const outputs: [string, string][] = [
 ];
 
 type Expected = [status: number, stdout: string, statuses: string];
-// [dry run, stored]
-const expected: Record<string, [Expected, Expected]> = {
+const expected: Record<string, [dryRun: Expected, stored: Expected]> = {
   "complete": [[0, "{\"ok\": true, \"dry_run\": true, \"complete\": true, \"seen\": {\"mutual\": 3, \"requested\": 2}, \"changes\": {\"mutual\": 2, \"requested\": 1, \"none\": 1}, \"to_none\": [\"f_mutual\"], \"to_requested\": [\"h_new\"], \"note\": \"끝까지 읽음 ✅\", \"unverified\": [], \"to_mutual\": [\"b_req\", \"g_new\"], \"checks\": {\"account\": \"ok\", \"mutual_total_shown\": 3, \"mutual_read\": 3, \"requested_total_shown\": 3, \"requested_read\": 3, \"requested_total\": 3, \"requested_total_source\": \"shown\"}}\n", "a_mutual:mutual b_req:requested c_req:requested d_none:none f_mutual:mutual"], [0, "{\"ok\": true, \"dry_run\": false, \"complete\": true, \"seen\": {\"mutual\": 3, \"requested\": 2}, \"changes\": {\"mutual\": 2, \"requested\": 1, \"none\": 1}, \"to_none\": [\"f_mutual\"], \"to_requested\": [\"h_new\"], \"note\": \"끝까지 읽음 ✅\", \"unverified\": [], \"to_mutual\": [\"b_req\", \"g_new\"], \"checks\": {\"account\": \"ok\", \"mutual_total_shown\": 3, \"mutual_read\": 3, \"requested_total_shown\": 3, \"requested_read\": 3, \"requested_total\": 3, \"requested_total_source\": \"shown\"}}\n", "a_mutual:mutual b_req:mutual c_req:requested d_none:none f_mutual:none g_new:mutual h_new:requested"]],
   "incomplete": [[0, "{\"ok\": true, \"dry_run\": true, \"complete\": false, \"seen\": {\"mutual\": 1, \"requested\": 1}, \"changes\": {\"mutual\": 1, \"requested\": 1, \"none\": 0}, \"to_none\": [], \"to_requested\": [\"x_new\"], \"note\": \"None\", \"unverified\": [\"complete\", \"account\", \"mutual_total\", \"requested_total\"], \"to_mutual\": [\"b_req\"], \"checks\": {\"account\": \"missing\", \"mutual_total_shown\": null, \"mutual_read\": 1, \"requested_total_shown\": null, \"requested_read\": 1, \"requested_total\": null, \"requested_total_source\": null}}\n", "a_mutual:mutual b_req:requested c_req:requested d_none:none f_mutual:mutual"], [0, "{\"ok\": true, \"dry_run\": false, \"complete\": false, \"seen\": {\"mutual\": 1, \"requested\": 1}, \"changes\": {\"mutual\": 1, \"requested\": 1, \"none\": 0}, \"to_none\": [], \"to_requested\": [\"x_new\"], \"note\": \"None\", \"unverified\": [\"complete\", \"account\", \"mutual_total\", \"requested_total\"], \"to_mutual\": [\"b_req\"], \"checks\": {\"account\": \"missing\", \"mutual_total_shown\": null, \"mutual_read\": 1, \"requested_total_shown\": null, \"requested_read\": 1, \"requested_total\": null, \"requested_total_source\": null}}\n", "a_mutual:mutual b_req:mutual c_req:requested d_none:none f_mutual:mutual x_new:requested"]],
   "count mismatch": [[0, "{\"ok\": true, \"dry_run\": true, \"complete\": false, \"seen\": {\"mutual\": 1, \"requested\": 0}, \"changes\": {\"mutual\": 0, \"requested\": 0, \"none\": 0}, \"to_none\": [], \"to_requested\": [], \"note\": \"목록 일부\", \"unverified\": [\"account\", \"mutual_total\", \"requested_total\"], \"to_mutual\": [], \"checks\": {\"account\": \"missing\", \"mutual_total_shown\": 40, \"mutual_read\": 1, \"requested_total_shown\": null, \"requested_read\": 0, \"requested_total\": null, \"requested_total_source\": null}}\n", "a_mutual:mutual b_req:requested c_req:requested d_none:none f_mutual:mutual"], [0, "{\"ok\": true, \"dry_run\": false, \"complete\": false, \"seen\": {\"mutual\": 1, \"requested\": 0}, \"changes\": {\"mutual\": 0, \"requested\": 0, \"none\": 0}, \"to_none\": [], \"to_requested\": [], \"note\": \"목록 일부\", \"unverified\": [\"account\", \"mutual_total\", \"requested_total\"], \"to_mutual\": [], \"checks\": {\"account\": \"missing\", \"mutual_total_shown\": 40, \"mutual_read\": 1, \"requested_total_shown\": null, \"requested_read\": 0, \"requested_total\": null, \"requested_total_source\": null}}\n", "a_mutual:mutual b_req:requested c_req:requested d_none:none f_mutual:mutual"]],

@@ -17,10 +17,6 @@ import { closeProfileStores, storeFileOf, UnifiedStore } from "../../src/backend
 import { AgentSession } from "../../src/domain/editing/agent-session";
 import { startAgentSocket } from "../../src/middleware/agent/agent-socket";
 
-// What programs outside this repository read from `reels`: scheduled jobs, sync scripts and workflows that nobody
-// watches. A field, name or flag here is added to, never renamed or removed. Everything runs on a temporary profile
-// against the real stores and dispatch, so a renamed field fails here and not in a night run.
-
 const main = path.resolve("src/agent/cli/main.ts");
 
 async function temporaryRoot(t: TestContext) {
@@ -29,7 +25,6 @@ async function temporaryRoot(t: TestContext) {
   return root;
 }
 
-/** One command, read the way the callers read it: the last line of stdout is the JSON document. */
 async function reels(root: string, args: string[], input?: unknown, env: NodeJS.ProcessEnv = {}) {
   let stdout = "";
   const code = await run(args, {
@@ -42,13 +37,13 @@ async function reels(root: string, args: string[], input?: unknown, env: NodeJS.
   });
   const lines = stdout.trimEnd().split("\n");
   assert.equal(lines.length, 1, "stdout is one line");
-  const document = JSON.parse(lines.at(-1)!);
+  const lastLine = lines.at(-1)!;
+  const document = JSON.parse(lastLine);
   assert.equal(document.ok, code === 0, "ok says what the exit code says");
   return { code, document, stdout };
 }
 
-/** The app's side of the socket with real content and comment stores on `root`. */
-async function openApp(t: TestContext, root: string) {
+async function openAppWithRealStores(t: TestContext, root: string) {
   const store = new LocalStore(root);
   await store.initialize();
   const dispatch = createAgentDispatch({
@@ -76,7 +71,7 @@ const content = (file: string) => ({
 async function cardRoundTrip(t: TestContext, root: string) {
   const footage = path.join(root, "clip.mov");
   await writeFile(footage, "synthetic");
-  const expectedUpdatedAt = await openApp(t, root);
+  const expectedUpdatedAt = await openAppWithRealStores(t, root);
   const saved = await reels(root, ["upsert-content", "--input", "-"], { content: content(footage), expectedUpdatedAt });
   assert.equal(saved.code, 0, saved.stdout);
 
@@ -109,7 +104,7 @@ async function cardRoundTrip(t: TestContext, root: string) {
       expected,
     );
 
-  // The callers look for this word anywhere in `error` before they read again and repeat the write.
+  const wordCallersRetryOn = /STALE_DASHBOARD/;
   const stale = await reels(root, ["set-publication", "--input", "-"], {
     projectId: "content:sample",
     expectedUpdatedAt: first.document.data.updatedAt,
@@ -117,7 +112,7 @@ async function cardRoundTrip(t: TestContext, root: string) {
   });
   assert.notEqual(stale.code, 0);
   assert.equal(stale.document.error.code, "STALE_DASHBOARD");
-  assert.match(JSON.stringify(stale.document.error), /STALE_DASHBOARD/);
+  assert.match(JSON.stringify(stale.document.error), wordCallersRetryOn);
 }
 
 test("a card is written from stdin with camelCase keys and read back by the paths the sync scripts use", async (t) =>
@@ -132,7 +127,7 @@ test("the same card calls answer alike on the unified store", async (t) => {
 
 test("a blog comment is recorded from stdin and found by its post", async (t) => {
   const root = await temporaryRoot(t);
-  await openApp(t, root);
+  await openAppWithRealStores(t, root);
   const postUrl = "https://m.blog.naver.com/demo_blog/123";
   const created = await reels(root, ["create-blog-comment", "--input", "-"], {
     postUrl,
@@ -226,8 +221,7 @@ test("warehouse search and query answer with results and rows", async () => {
   }
 });
 
-/** The real entry as its own process: blog-outreach hands its stdout to bun. */
-function spawnReels(args: string[], env: NodeJS.ProcessEnv) {
+function runReelsInOwnProcess(args: string[], env: NodeJS.ProcessEnv) {
   return new Promise<{ code: number | null; stdout: string }>((resolve) => {
     const child = spawn(process.execPath, ["--import", "tsx", main, ...args], { env, stdio: ["ignore", "pipe", "ignore"] });
     let stdout = "";
@@ -255,7 +249,7 @@ test("blog-outreach passes the scheduler's arguments and the four plain outputs 
   for (const [args, output, exit] of calls) {
     await writeFile(path.join(root, "output"), output);
     const env = { PATH: "/usr/bin:/bin", HOME: root, REELS_USER_DATA: root, REELS_BUN: bun, FAKE_DIR: root };
-    const result = await spawnReels(["blog-outreach", ...args], { ...env, FAKE_EXIT: String(exit) });
+    const result = await runReelsInOwnProcess(["blog-outreach", ...args], { ...env, FAKE_EXIT: String(exit) });
     assert.deepEqual(result, { code: exit, stdout: output }, args.join(" "));
     assert.deepEqual((await readFile(path.join(root, "args"), "utf8")).trimEnd().split("\n"), args);
   }
@@ -265,12 +259,11 @@ const realBun = [process.env.REELS_BUN, path.join(homedir(), ".bun/bin/bun")].fi
 test("the records print the fields the scheduler reads", { skip: !realBun && "bun not installed" }, async (t) => {
   const root = await temporaryRoot(t);
   const env = { PATH: "/usr/bin:/bin", HOME: root, REELS_USER_DATA: root, REELS_BUN: realBun };
-  // start and vote need the chat room; pipelines/blog-outreach-bun tests their ballot and sentences.
-  const grade = JSON.parse((await spawnReels(["blog-outreach", "grade", "nothex"], env)).stdout);
+  const grade = JSON.parse((await runReelsInOwnProcess(["blog-outreach", "grade", "nothex"], env)).stdout);
   assert.equal(grade.ok, false);
   const read = path.join(root, "read.txt");
   await writeFile(read, JSON.stringify({ mutual: ["a_blog"], requested: [], complete: false, note: null }));
-  const sync = await spawnReels(["blog-outreach", "neighbor-sync", "--dry-run", "--from-file", read], env);
+  const sync = await runReelsInOwnProcess(["blog-outreach", "neighbor-sync", "--dry-run", "--from-file", read], env);
   const summary = JSON.parse(sync.stdout);
   assert.equal(summary.ok, true);
   assert.equal(summary.seen.mutual, 1);
@@ -278,7 +271,7 @@ test("the records print the fields the scheduler reads", { skip: !realBun && "bu
   assert.equal(typeof summary.changes.none, "number");
   assert.ok(Array.isArray(summary.to_mutual) && Array.isArray(summary.unverified));
   assert.ok(summary.checks);
-  const failed = JSON.parse((await spawnReels(["blog-outreach", "neighbor-sync", "--from-file", "/nonexistent"], env)).stdout);
+  const failed = JSON.parse((await runReelsInOwnProcess(["blog-outreach", "neighbor-sync", "--from-file", "/nonexistent"], env)).stdout);
   assert.equal(failed.ok, false);
   assert.ok(failed.error);
 });

@@ -1,8 +1,7 @@
-// Test-only process preload. The production CLI has no mock API option.
 import { appendFile, access, writeFile } from "node:fs/promises";
 import path from "node:path";
 const root = process.env.REELS_USER_DATA;
-globalThis.fetch = async (input, init) => {
+globalThis.fetch = async function fakeInstagramApi(input, init) {
   const url = new URL(input);
   await appendFile(path.join(root, "test-api-calls"), url.pathname + "\n");
   const failure = process.env.INSTAGRAM_TEST_FAILURE;

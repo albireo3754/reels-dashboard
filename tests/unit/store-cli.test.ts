@@ -8,8 +8,6 @@ import { Readable } from "node:stream";
 import { run } from "../../src/agent/cli/run";
 import { closeProfileStores, storeFileOf, UnifiedStore } from "../../src/backend/storage/unified-store";
 
-// What `reels store` says when the store is missing, damaged, newer than this CLI, busy, or has no such id.
-
 async function profile(t: TestContext) {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "reels-store-cli-")));
   t.after(async () => {

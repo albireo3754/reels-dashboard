@@ -21,9 +21,9 @@ test("API 문장을 로컬 단어 시각에 맞춰 붙이고 고친 표기를 �
   assert.ok(at("오늘은").start >= 3.6 && at("오늘은").start < 4.1);
   assert.ok(at("하꼬").start >= 7.0 && at("하꼬").end <= 7.4 + 1e-9);
   assert.ok(at("하꼬").match < 1);
-  // API-only filler falls between its neighbours.
-  assert.ok(at("음,").start >= at("나갔거든요.").end - 1e-9 && at("음,").end <= at("하꼬").start + 1e-9);
-  assert.equal(at("음,").match, 0);
+  const apiOnlyFiller = at("음,"), wordBefore = at("나갔거든요."), wordAfter = at("하꼬");
+  assert.ok(apiOnlyFiller.start >= wordBefore.end - 1e-9 && apiOnlyFiller.end <= wordAfter.start + 1e-9);
+  assert.equal(apiOnlyFiller.match, 0);
   for (let i = 1; i < aligned.length; i++) assert.ok(aligned[i].start >= aligned[i - 1].start);
 });
 
@@ -57,7 +57,8 @@ test("결과를 버전 폴더에 쓰고 작업 폴더에 연결하며, 다시 �
     };
     const first = await attachApiTranscript({ source: "/x.mov", cache, work, hint: "후라이윤 EP05", transcribe });
     assert.deepEqual(first, { status: "added", directory: work });
-    const saved = JSON.parse(await readFile(path.join(work, "transcript.api.json"), "utf8"));
+    const readCanonical = async () => JSON.parse(await readFile(path.join(work, "transcript.api.json"), "utf8"));
+    const saved = await readCanonical();
     assert.equal(saved.model, "gpt-transcribe");
     assert.equal(saved.timing, "local-whisper-words");
     assert.equal((await stat(path.join(work, "transcript.api.md"))).ino, (await stat(path.join(cache, "transcript.api.md"))).ino);
@@ -65,13 +66,12 @@ test("결과를 버전 폴더에 쓰고 작업 폴더에 연결하며, 다시 �
     assert.deepEqual(again, { status: "reused", directory: work });
     assert.equal(calls, 1);
 
-    // A human-edited canonical file is kept; the new version stays in its own folder.
-    const cache2 = path.join(work, "원본전사", "key2");
-    await mkdir(cache2);
-    await writeFile(path.join(cache2, "words.json"), JSON.stringify(words));
-    const other = await attachApiTranscript({ source: "/y.mov", cache: cache2, work, hint: "후라이윤", transcribe });
-    assert.deepEqual(other, { status: "added", directory: cache2 });
-    assert.equal(JSON.parse(await readFile(path.join(work, "transcript.api.json"), "utf8")).createdAt, saved.createdAt);
+    const newVersionFolder = path.join(work, "원본전사", "key2");
+    await mkdir(newVersionFolder);
+    await writeFile(path.join(newVersionFolder, "words.json"), JSON.stringify(words));
+    const newVersion = await attachApiTranscript({ source: "/y.mov", cache: newVersionFolder, work, hint: "후라이윤", transcribe });
+    assert.deepEqual(newVersion, { status: "added", directory: newVersionFolder });
+    assert.equal((await readCanonical()).createdAt, saved.createdAt);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -93,13 +93,14 @@ test("한쪽 파일만 남은 저장은 다음 실행에서 나머지를 채우�
     await writeFile(path.join(root, "words.json"), JSON.stringify(words));
     let calls = 0;
     const transcribe = async () => { calls++; return { text: "안녕하세요, 후라이윤입니다." }; };
-    assert.deepEqual(await attachApiTranscript({ source: "/x.mov", cache: root, hint: "", transcribe }), { status: "added", directory: root });
-    // A failed save left the JSON without its markdown. Before the fix the next run wrote the JSON again
-    // (EEXIST) after paying for another API call, and every run after that failed the same way.
-    await rm(path.join(root, "transcript.api.md"));
-    assert.deepEqual(await attachApiTranscript({ source: "/x.mov", cache: root, hint: "", transcribe }), { status: "added", directory: root });
-    assert.match(await readFile(path.join(root, "transcript.api.md"), "utf8"), /사람 확인 전/);
-    assert.deepEqual(await attachApiTranscript({ source: "/x.mov", cache: root, hint: "", transcribe }), { status: "reused", directory: root });
+    const attach = () => attachApiTranscript({ source: "/x.mov", cache: root, hint: "", transcribe });
+    const markdown = path.join(root, "transcript.api.md");
+    const leaveJsonWithoutMarkdown = () => rm(markdown);
+    assert.deepEqual(await attach(), { status: "added", directory: root });
+    await leaveJsonWithoutMarkdown();
+    assert.deepEqual(await attach(), { status: "added", directory: root });
+    assert.match(await readFile(markdown, "utf8"), /사람 확인 전/);
+    assert.deepEqual(await attach(), { status: "reused", directory: root });
     assert.equal(calls, 2);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
@@ -133,8 +134,8 @@ test("저장이 중간에 실패하면 그 실행이 시작한 파일도 남기�
   const root = await mkdtemp(path.join(os.tmpdir(), "episode-api-"));
   try {
     await writeFile(path.join(root, "words.json"), JSON.stringify(words));
-    // The markdown path is occupied, so its write fails after the JSON was written.
-    await mkdir(path.join(root, "transcript.api.md"));
+    const blockMarkdownWrite = () => mkdir(path.join(root, "transcript.api.md"));
+    await blockMarkdownWrite();
     const result = await attachApiTranscript({ source: "/x.mov", cache: root, hint: "", transcribe: async () => ({ text: "안녕하세요, 후라이윤입니다." }) });
     assert.deepEqual(result, { status: "skipped", reason: "OpenAI 전사 결과를 저장하지 못했어요. 기존 파일은 보존했어요." });
     await assert.rejects(stat(path.join(root, "transcript.api.json")));
@@ -166,8 +167,8 @@ test("API에만 있는 문장이 앞에 붙어도 뒤따르는 Whisper 문장의
   assert.ok(at("말0").start <= 0.6 + 1e-9);
   assert.equal(at("말399").start, r3(399 * 0.6));
   assert.equal(aligned.filter(w => w.match === 1).length, 400);
-  // The API-only opening stays inside the timeline instead of piling onto the last word.
-  assert.ok(at("환각119").end <= at("말1").start + 1e-9);
+  const apiOnlyOpeningEnd = at("환각119").end;
+  assert.ok(apiOnlyOpeningEnd <= at("말1").start + 1e-9);
   assert.ok(monotonic(aligned));
 });
 
@@ -180,10 +181,11 @@ test("한쪽이 수십 초를 빠뜨리면 남은 문장의 시각은 그대로 
   assert.ok(at("앞299").end >= r3(299 * 0.2) && at("앞299").end <= r3(299 * 0.2 + 0.18));
   assert.equal(at("뒤0").start, 100);
   assert.equal(at("뒤299").start, r3(100 + 299 * 0.2));
-  // Interpolated words spread across the 40 s the Whisper words skip, not one instant.
-  assert.ok(at("중간0").start >= at("앞299").end - 1e-9);
-  assert.ok(at("중간119").end > 90 && at("중간119").end <= 100);
-  assert.ok(at("중간119").end - at("중간0").start > 30);
+  const firstInterpolated = at("중간0"), lastInterpolated = at("중간119");
+  const interpolatedSpanSeconds = lastInterpolated.end - firstInterpolated.start;
+  assert.ok(firstInterpolated.start >= at("앞299").end - 1e-9);
+  assert.ok(lastInterpolated.end > 90 && lastInterpolated.end <= 100);
+  assert.ok(interpolatedSpanSeconds > 30);
   assert.ok(monotonic(aligned));
 });
 
@@ -211,6 +213,6 @@ test("띠 밖으로 밀리는 큰 누락·추가가 있어도 시각이 뒤집�
   assert.equal(at("말1999").start, r3(45 + 1999 * 0.5));
   assert.equal(aligned.filter(w => w.match === 1).length, 2000);
   assert.ok(monotonic(aligned));
-  // Everything stays inside the Whisper timeline.
-  assert.ok(aligned.every(w => w.start >= 0 && w.end <= 45 + 2000 * 0.5));
+  const whisperTimelineEnd = 45 + 2000 * 0.5;
+  assert.ok(aligned.every(w => w.start >= 0 && w.end <= whisperTimelineEnd));
 });

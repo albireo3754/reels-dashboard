@@ -25,9 +25,11 @@ import { toolDefinitions, type ToolName } from "../../src/agent/tools";
 import { Readable } from "node:stream";
 import type { RunOutput } from "../../src/domain/autopilot/autopilot";
 
-const now = new Date("2026-11-16T05:00:00Z"); // Monday 14:00 KST, inside the active hours
+const mondayTwoPmKst = new Date("2026-11-16T05:00:00Z");
+const now = mondayTwoPmKst;
 const window = { from: "2026-11-09", to: "2026-11-23" };
 const syncedAt = "2026-11-16T04:30:00Z";
+const staleSyncedAt = "2026-11-16T01:00:00Z";
 type Issue = ReturnType<typeof linearImportSchema.parse>["issues"][number];
 const issue = (n: number, extra: Partial<Issue> = {}): Issue => ({
   id: `i${n}`, identifier: `CONTENT-${n}`, title: `Synthetic issue ${n}`, url: `https://linear.app/example/issue/CONTENT-${n}`,
@@ -55,7 +57,6 @@ async function setProjects(root: string, projects: Project[]) {
   await new LocalStore(root).save({ schemaVersion: 1, projects, updatedAt: "2026-11-16T00:00:00.000Z" });
 }
 
-/** Replaces the clock, the processes and the model. The model mock counts every call. */
 function fakeDeps(options: { delayMs?: number; outputs?: (RunOutput | Error)[]; alive?: (pid: number) => boolean; processStart?: (pid: number) => string | undefined } = {}) {
   const launches: { runId: string; logPath: string; token: string }[] = [];
   const models: ModelRun[] = [];
@@ -84,6 +85,10 @@ const states = (root: string) => new AutopilotStore(root).readState();
 async function writeConfig(root: string, config: Record<string, unknown>) {
   await mkdir(path.join(root, "autopilot"), { recursive: true });
   await writeFile(path.join(root, "autopilot", "config.json"), JSON.stringify(config));
+}
+async function writeWorkerReport(reportPath: string) {
+  await mkdir(path.dirname(reportPath), { recursive: true });
+  await writeFile(reportPath, "# report\n");
 }
 const reviewIssues = (count: number) => Array.from({ length: count }, (_, i) => issue(100 + i, { state: "triage" }));
 const candidateIssues = (count: number) => Array.from({ length: count }, (_, i) => issue(i + 1));
@@ -118,11 +123,11 @@ test("1b. running reservations count against automatic slots, awaiting ones coun
   const { deps, launches } = fakeDeps();
   const first = await run(context(root), deps);
   assert.equal(first.admitted, 2);
-  // A second tick on changed input finds the running reservations and starts nothing more.
-  await setLinear(root, [...reviewIssues(1), ...candidateIssues(5), issue(50)]);
-  const second = await run(context(root), deps);
-  assert.equal(second.admitted, 0);
-  assert.equal(second.result, "no_slots");
+  const newCandidate = issue(50);
+  await setLinear(root, [...reviewIssues(1), ...candidateIssues(5), newCandidate]);
+  const whileRunning = await run(context(root), deps);
+  assert.equal(whileRunning.admitted, 0);
+  assert.equal(whileRunning.result, "no_slots");
   assert.equal(launches.length, 1);
 });
 
@@ -140,9 +145,8 @@ test("2. manual runs ignore the limit, but an automated environment cannot pose 
     const [reservation] = (await states(root)).reservations;
     assert.equal(reservation.mode, "manual");
     assert.equal(reservation.status, "running");
-    // The manual run is already running, so the same key is refused instead of started twice.
     await assert.rejects(runManual(context(root), ["linear:i1"], deps), /already_running/);
-    assert.equal(launches.length, 1);
+    assert.equal(launches.length, 1, "the running key is not started twice");
   }
   const root = await makeRoot(t);
   await setLinear(root, candidateIssues(1));
@@ -153,13 +157,11 @@ test("2. manual runs ignore the limit, but an automated environment cannot pose 
   );
   assert.equal(launches.length, 0);
   assert.equal((await states(root)).reservations.length, 0);
-  // Through the command it works, by Linear identifier as well as by key.
-  const viaCommand = await autopilotCommand(["run", "--manual", "CONTENT-1"], context(root), {}, deps);
-  assert.equal((viaCommand.data as { admitted: unknown[] }).admitted.length, 1);
-  // A running manual reservation takes an automatic slot: 3 - 0 occupied - 1 running.
+  const byLinearIdentifier = await autopilotCommand(["run", "--manual", "CONTENT-1"], context(root), {}, deps);
+  assert.equal((byLinearIdentifier.data as { admitted: unknown[] }).admitted.length, 1);
   await setLinear(root, candidateIssues(5));
-  const next = await run(context(root), deps);
-  assert.equal(next.admitted, 2);
+  const automatic = await run(context(root), deps);
+  assert.equal(automatic.admitted, 2, "the running manual reservation takes one of the three slots");
 });
 
 test("3. overlapping ticks never exceed the slots or reserve a key twice", async t => {
@@ -179,29 +181,27 @@ test("3. overlapping ticks never exceed the slots or reserve a key twice", async
 test("3b. a dead holder's lock and orphaned reservations are taken back; failed keys wait for new evidence", async t => {
   const root = await makeRoot(t);
   await setLinear(root, candidateIssues(3));
-  let alive = true;
-  const { deps, launches } = fakeDeps({ alive: pid => (pid === process.pid ? alive : pid === 99_999_999 ? false : false) });
-  // A crashed tick left its lock behind.
-  await mkdir(path.join(root, "autopilot"), { recursive: true });
-  await writeFile(path.join(root, "autopilot", "lock"), JSON.stringify({ pid: 99_999_999, at: now.toISOString(), token: "dead" }));
+  let executorAlive = true;
+  const { deps, launches } = fakeDeps({ alive: pid => pid === process.pid && executorAlive });
+  const crashedTickLock = { pid: 99_999_999, at: now.toISOString(), token: "dead" };
+  await seedLock(root, crashedTickLock);
   const first = await run(context(root), deps);
   assert.equal(first.admitted, 3);
   assert.equal(launches.length, 1);
-  // The executor dies: its pid is gone, so the next tick reclaims instead of leaving ghosts.
-  alive = false;
-  const second = await run(context(root), deps);
-  assert.equal(second.reclaimed, 3);
-  assert.equal(second.result, "no_candidates");
-  assert.deepEqual((second.skippedCandidates as { reason: string }[]).map(s => s.reason), ["failed_unchanged", "failed_unchanged", "failed_unchanged"]);
+  executorAlive = false;
+  const afterExecutorDied = await run(context(root), deps);
+  assert.equal(afterExecutorDied.reclaimed, 3);
+  assert.equal(afterExecutorDied.result, "no_candidates");
+  assert.deepEqual((afterExecutorDied.skippedCandidates as { reason: string }[]).map(s => s.reason), ["failed_unchanged", "failed_unchanged", "failed_unchanged"]);
   const failed = (await states(root)).reservations;
   assert.deepEqual(failed.map(r => [r.status, r.reason]), [["failed", "orphaned"], ["failed", "orphaned"], ["failed", "orphaned"]]);
   assert.equal(launches.length, 1, "no retry on unchanged evidence");
-  // New evidence for one item frees only that item.
-  await setLinear(root, [issue(1, { priority: 1 }), issue(2), issue(3)]);
-  alive = true;
-  const third = await run(context(root), deps);
-  assert.equal(third.admitted, 1);
-  assert.deepEqual(third.admittedKeys, ["linear:i1"]);
+  const firstWithNewEvidence = issue(1, { priority: 1 });
+  await setLinear(root, [firstWithNewEvidence, issue(2), issue(3)]);
+  executorAlive = true;
+  const afterNewEvidence = await run(context(root), deps);
+  assert.equal(afterNewEvidence.admitted, 1);
+  assert.deepEqual(afterNewEvidence.admittedKeys, ["linear:i1"]);
 });
 
 test("3c. only a dead runner gives a slot back: a missing pid or a dead pid, never an expired lease alone", async t => {
@@ -211,20 +211,17 @@ test("3c. only a dead runner gives a slot back: a missing pid or a dead pid, nev
   const mk = (id: string, key: string, extra: Partial<Reservation>): Reservation => ({
     id, key, mode: "auto", status: "running", token: "t", createdAt: "2026-11-16T01:00:00.000Z", leaseUntil: "2026-11-16T09:00:00.000Z", evidenceFingerprint: "old", ...extra,
   });
-  await store.writeState({
-    ...emptyAutopilotState(),
-    reservations: [mk("a", "linear:i1", { pid: process.pid, leaseUntil: "2026-11-16T04:00:00.000Z" }), mk("b", "linear:i2", {})],
-  });
+  const leaseExpiredButAlive = mk("a", "linear:i1", { pid: process.pid, leaseUntil: "2026-11-16T04:00:00.000Z" });
+  const withoutPid = mk("b", "linear:i2", {});
+  await store.writeState({ ...emptyAutopilotState(), reservations: [leaseExpiredButAlive, withoutPid] });
   const { deps } = fakeDeps();
   const result = await run(context(root), deps);
-  // "a" has an expired lease but its process is alive: it stays, and the tick says so. "b" has no pid.
   assert.equal(result.reclaimed, 1);
   const after = (await states(root)).reservations;
   assert.deepEqual(after.slice(0, 2).map(r => [r.status, r.reason ?? null]), [["running", null], ["failed", "orphaned"]]);
   assert.deepEqual(result.leaseExpiredAlive, ["linear:i1"]);
   assert.match((await states(root)).lastTick?.reason ?? "", /lease_expired_alive: linear:i1/);
-  // The old evidence differs from the current one, so "b" is eligible again; "a" is still running and is not started twice.
-  assert.deepEqual(result.admittedKeys, ["linear:i2"]);
+  assert.deepEqual(result.admittedKeys, ["linear:i2"], "the reclaimed key has newer evidence; the running one is not started twice");
 });
 
 test("4. Linear states map to autopilot kinds", () => {
@@ -252,12 +249,11 @@ test("J. Inbox and review state names count as review on every open type, and a 
   assert.equal(kind("backlog", "Backlog"), "candidate");
   assert.equal(kind("started", "In Progress"), "active");
   assert.equal(kind("unstarted", "Inbox Zero plan"), "candidate", "only the Inbox column itself, not any name containing the word");
-  // They occupy the review queue and stay out of the automatic pool, so three of them stop the tick.
   const root = await makeRoot(t);
-  await setLinear(root, [
+  const reviewByStateName = [
     issue(1, { state: "unstarted", stateName: "Inbox" }), issue(2, { state: "backlog", stateName: "검토 대기" }), issue(3, { state: "unstarted", stateName: "In box" }),
-    issue(4), issue(5),
-  ]);
+  ];
+  await setLinear(root, [...reviewByStateName, issue(4), issue(5)]);
   const { deps, launches, models } = fakeDeps();
   const result = await run(context(root), deps);
   assert.equal(result.occupancy, 3);
@@ -284,18 +280,18 @@ test("4b. the same item in Linear and the Dashboard is counted once, review firs
   assert.equal(new Set([...queue.review, ...queue.active].map(i => i.key)).size, 3);
   assert.equal(linearKey(issue(1, { projectId: "p1" })), "p1");
   assert.equal(linearKey(issue(1)), "linear:i1");
-  // A reservation waiting for review on a key already in the queue is not counted twice.
-  const waiting: Reservation = {
+  const waitingOnQueuedKey: Reservation = {
     id: "r", key: "p2", mode: "auto", status: "awaiting_review", token: "t", createdAt: now.toISOString(), leaseUntil: now.toISOString(), evidenceFingerprint: "x",
   };
-  const again = buildQueue({ planning, projects, ledger: [waiting, { ...waiting, id: "r2", key: "other" }], now, config: config() });
-  assert.equal(again.occupancy, 3, "p1, p2 and the ledger-only key");
+  const waitingOnLedgerOnlyKey = { ...waitingOnQueuedKey, id: "r2", key: "other" };
+  const withLedger = buildQueue({ planning, projects, ledger: [waitingOnQueuedKey, waitingOnLedgerOnlyKey], now, config: config() });
+  assert.equal(withLedger.occupancy, 3, "p1, p2 and the ledger-only key");
 });
 
 test("4c. missing, stale or out-of-window Linear data starts nothing and says why", async t => {
   const cases: [string, (root: string) => Promise<void>, string][] = [
     ["linear_missing", async () => {}, "linear_missing"],
-    ["linear_stale", root => setLinear(root, candidateIssues(2), "2026-11-16T01:00:00Z"), "linear_stale"],
+    ["linear_stale", root => setLinear(root, candidateIssues(2), staleSyncedAt), "linear_stale"],
     ["linear_window", root => setLinear(root, candidateIssues(2), syncedAt, { window: { from: "2026-11-01", to: "2026-11-10" } }), "linear_window"],
   ];
   for (const [name, prepare, reason] of cases) {
@@ -342,10 +338,9 @@ test("5. an urgent item falls behind on a blocker, a nearer deadline or a more c
   assert.deepEqual(order([urgent, base("overdue", { dueDate: "2026-11-10" })]), ["overdue", "urgent"]);
   assert.deepEqual(order([urgent, base("nearly", { priority: 2, subIssues: { open: 0, total: 4 } })]), ["nearly", "urgent"]);
   assert.deepEqual(order([urgent, base("farther", { stage: "editing", priority: 1, subIssues: { open: 1, total: 4 } })]), ["farther", "urgent"]);
-  // Waiting counts more in the review queue, and ties break by key.
-  const waiting = rankItems([base("old", { kind: "review", updatedAt: "2026-11-01T00:00:00Z" }), base("new", { kind: "review", updatedAt: "2026-11-16T00:00:00Z" })], now);
-  assert.deepEqual(waiting.map(i => i.key), ["old", "new"]);
-  assert.deepEqual(order([base("b"), base("a")]), ["a", "b"]);
+  const reviews = rankItems([base("old", { kind: "review", updatedAt: "2026-11-01T00:00:00Z" }), base("new", { kind: "review", updatedAt: "2026-11-16T00:00:00Z" })], now);
+  assert.deepEqual(reviews.map(i => i.key), ["old", "new"], "the longest wait comes first");
+  assert.deepEqual(order([base("b"), base("a")]), ["a", "b"], "ties break by key");
 });
 
 test("5b. exactly one item is shown for after work, or none", () => {
@@ -359,14 +354,13 @@ test("5b. exactly one item is shown for after work, or none", () => {
   assert.equal(pick?.target.startsWith("https://linear.app/"), true);
   assert.equal(pick?.userDecisionRequired, true);
   assert.ok(pick?.decision && pick.doneWhen && pick.why.length);
-  // No review: the first unblocked active item, with its stored next action and a Dashboard id as the target.
-  const active = buildQueue({ planning: emptyPlanning(), projects: [project("p1", "editing", { nextAction: "표지 고르기" })], ledger: [], now, config: config() });
-  const next = pickToday(active);
-  assert.equal(next?.kind, "active");
-  assert.equal(next?.target, "project:p1");
-  assert.match(next?.decision ?? "", /표지 고르기/);
-  // Nothing to look at is "none", never an invented task.
-  assert.equal(pickToday(buildQueue({ planning: emptyPlanning(), projects: [], ledger: [], now, config: config() })), null);
+  const activeWithoutReview = buildQueue({ planning: emptyPlanning(), projects: [project("p1", "editing", { nextAction: "표지 고르기" })], ledger: [], now, config: config() });
+  const activePick = pickToday(activeWithoutReview);
+  assert.equal(activePick?.kind, "active");
+  assert.equal(activePick?.target, "project:p1");
+  assert.match(activePick?.decision ?? "", /표지 고르기/);
+  const nothingToLookAt = buildQueue({ planning: emptyPlanning(), projects: [], ledger: [], now, config: config() });
+  assert.equal(pickToday(nothingToLookAt), null);
   const onlyBlocked = planningOf([issue(1, { state: "started", blockedBy: ["CONTENT-2"] })]);
   assert.equal(pickToday(buildQueue({ planning: onlyBlocked, projects: [], ledger: [], now, config: config() })), null);
 });
@@ -407,8 +401,7 @@ test("6b. dry run changes nothing and starts nothing but reports the same decisi
   await assert.rejects(stat(path.join(root, "autopilot", "state.json")), "status is read-only");
 });
 
-/** One tick that admits `count` candidates, returning what the executor would be asked to run. */
-async function admitted(t: test.TestContext, outputs: (RunOutput | Error)[], count = 2) {
+async function admitForExecutor(t: test.TestContext, outputs: (RunOutput | Error)[], count = 2) {
   const root = await makeRoot(t);
   await setLinear(root, candidateIssues(count));
   await writeConfig(root, { execution: { workdir: root } });
@@ -416,8 +409,8 @@ async function admitted(t: test.TestContext, outputs: (RunOutput | Error)[], cou
   const result = await run(context(root), fake.deps);
   assert.equal(result.admitted, count);
   const token = (await states(root)).reservations[0].token;
-  // The executor is started with the run token; `ctx` is what that process sees.
-  return { root, ...fake, runId: result.runId as string, token, ctx: context(root, { REELS_AUTOPILOT_RUN_TOKEN: token }) };
+  const executorContext = context(root, { REELS_AUTOPILOT_RUN_TOKEN: token });
+  return { root, ...fake, runId: result.runId as string, token, ctx: executorContext };
 }
 const verdict = async (root: string) => {
   const state = await states(root);
@@ -437,7 +430,7 @@ test("6c. an executor result that is null, failed, limited, incomplete or thrown
     ["timeout", { code: null, stdout: "", stderr: "", timedOut: true }, /executor_timeout/, false],
   ];
   for (const [name, output, reason, pauses] of cases) {
-    const { root, deps, runId, models, ctx } = await admitted(t, [output]);
+    const { root, deps, runId, models, ctx } = await admitForExecutor(t, [output]);
     const done = (await execute(ctx, runId, deps)) as { passed: boolean };
     assert.equal(models.length, 1, name);
     assert.equal(done.passed, false, name);
@@ -446,18 +439,17 @@ test("6c. an executor result that is null, failed, limited, incomplete or thrown
     assert.match(reasons[0], reason, name);
     assert.equal(Boolean(state.paused), pauses, name);
     if (pauses) {
-      // A paused profile does not restart by itself.
       await setLinear(root, [...candidateIssues(2), issue(77)], "2026-11-16T04:40:00Z");
-      const blocked = await run(context(root), deps);
-      assert.equal(blocked.result, "paused", name);
-      assert.equal(blocked.admitted, 0, name);
+      const tickWhilePaused = await run(context(root), deps);
+      assert.equal(tickWhilePaused.result, "paused", name);
+      assert.equal(tickWhilePaused.admitted, 0, name);
       assert.equal(models.length, 1, name);
     }
   }
 });
 
 test("6d. a passed workflow with report files waits for review; blocked items fail with the reason", async t => {
-  const { root, runId, ctx } = await admitted(t, []);
+  const { root, runId, ctx } = await admitForExecutor(t, []);
   const store = new AutopilotStore(root);
   const dir = store.runDir(runId);
   const out = (items: unknown[]) => ({ code: 0, stdout: JSON.stringify({ type: "result", result: `done\n${JSON.stringify({ passed: true, items })}` }), stderr: "" });
@@ -465,9 +457,7 @@ test("6d. a passed workflow with report files waits for review; blocked items fa
     { key: "linear:i1", status: "prepared", summary: "ready", reportPath: path.join(dir, "linear_i1.md"), decision: "approve?" },
     { key: "linear:i2", status: "blocked", summary: "needs access", reportPath: path.join(dir, "linear_i2.md"), decision: "" },
   ])] });
-  // The worker writes its report into the run folder.
-  await mkdir(dir, { recursive: true });
-  await writeFile(path.join(dir, "linear_i1.md"), "# report\n");
+  await writeWorkerReport(path.join(dir, "linear_i1.md"));
   const done = (await execute(ctx, runId, queued.deps)) as { passed: boolean; modelCalls: number };
   assert.equal(done.passed, true);
   assert.equal(done.modelCalls, 2);
@@ -482,9 +472,8 @@ test("6d. a passed workflow with report files waits for review; blocked items fa
   assert.equal(args.runId, runId);
   assert.deepEqual(args.items.map((i: { key: string }) => i.key), ["linear:i1", "linear:i2"]);
   assert.deepEqual(queued.models[0].args.slice(0, 3), ["-p", "--strict-mcp-config", "--model"]);
-  // The awaiting item now occupies a slot and is today's item; resolving closes it.
   const view = (await status(context(root), queued.deps)) as { occupancy: number; today: { key: string } };
-  assert.equal(view.occupancy, 1);
+  assert.equal(view.occupancy, 1, "the item awaiting review occupies a slot");
   assert.equal(view.today.key, "linear:i1");
   await resolveKey(context(root), "linear:i1", queued.deps);
   assert.equal((await states(root)).reservations.find(r => r.key === "linear:i1")?.status, "done");
@@ -492,7 +481,7 @@ test("6d. a passed workflow with report files waits for review; blocked items fa
 });
 
 test("6i. a passing result whose report the worker never wrote, or that names an executor file, fails", async t => {
-  const { root, runId, ctx } = await admitted(t, []);
+  const { root, runId, ctx } = await admitForExecutor(t, []);
   const dir = new AutopilotStore(root).runDir(runId);
   const out = (items: unknown[]) => ({ code: 0, stdout: JSON.stringify({ passed: true, items }), stderr: "" });
   const queued = fakeDeps({ outputs: [out([
@@ -512,18 +501,17 @@ test("6e. a report path outside the run folder is rejected", () => {
     [{ key: "k" }], "/runs/1",
   );
   assert.deepEqual(result.verdicts, [{ key: "k", status: "failed", reason: "invalid_report_path" }]);
-  // Limit words inside a clean result's summary do not pause automation.
-  const clean = interpretRun(
+  const cleanMentioningRateLimit = interpretRun(
     { code: 0, stdout: JSON.stringify({ passed: true, items: [{ key: "k", status: "prepared", summary: "rate limit notes drafted", reportPath: "/runs/1/k.md", decision: "d" }] }), stderr: "" },
     [{ key: "k" }], "/runs/1",
   );
-  assert.equal(clean.pause, null);
+  assert.equal(cleanMentioningRateLimit.pause, null);
 });
 
 test("6f. the executor rechecks before the model call and removes reservations that no longer fit", async t => {
-  const { root, deps, runId, models, ctx } = await admitted(t, [], 2);
-  // Three reviews appeared by hand after the tick reserved.
-  await setLinear(root, [...candidateIssues(2), ...reviewIssues(3)], "2026-11-16T04:40:00Z");
+  const { root, deps, runId, models, ctx } = await admitForExecutor(t, [], 2);
+  const reviewsAddedAfterReserving = reviewIssues(3);
+  await setLinear(root, [...candidateIssues(2), ...reviewsAddedAfterReserving], "2026-11-16T04:40:00Z");
   const done = (await execute(ctx, runId, deps)) as { started: boolean; removed: { reason: string }[]; modelCalls: number };
   assert.equal(done.started, false);
   assert.equal(done.modelCalls, 0);
@@ -552,21 +540,20 @@ test("6h. the first tick after the off-work time writes today.md once, without t
   const root = await makeRoot(t);
   await setLinear(root, [...reviewIssues(1)], "2026-11-16T09:40:00Z");
   const { deps, models } = fakeDeps();
-  const evening = new Date("2026-11-16T09:45:00Z"); // 18:45 KST
-  const first = await tick(context(root), { dryRun: false, now: evening }, deps);
+  const afterWorkKst = new Date("2026-11-16T09:45:00Z");
+  const first = await tick(context(root), { dryRun: false, now: afterWorkKst }, deps);
   assert.equal(first.result, "outside_hours");
   assert.deepEqual((first.today as { refreshed: boolean }).refreshed, true);
   const text = await readFile(path.join(root, "autopilot", "today.md"), "utf8");
   assert.match(text, /# 오늘 볼 1개 - 2026-11-16/);
   assert.match(text, /linear\.app\/example\/issue\/CONTENT-100/);
-  const second = await tick(context(root), { dryRun: false, now: evening }, deps);
+  const second = await tick(context(root), { dryRun: false, now: afterWorkKst }, deps);
   assert.equal(second.today, undefined);
   assert.equal(models.length, 0);
   assert.equal((await stat(path.join(root, "autopilot", "state.json"))).mode & 0o777, 0o600);
   assert.equal((await stat(path.join(root, "autopilot"))).mode & 0o777, 0o700);
 });
 
-// 7. The native Workflow source, run against a mock runtime.
 const workflowFile = path.join(import.meta.dirname, "../../automation/claude-workflows/afterwork-autopilot.js");
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as new (...names: string[]) => (...values: unknown[]) => Promise<any>;
 async function runWorkflow(args: unknown, agentImpl: (prompt: string, opts: Record<string, any>, index: number) => unknown) {
@@ -635,15 +622,16 @@ test("7d. a null agent result makes the run incomplete instead of dropping the i
   assert.equal(wrong.result.passed, false);
 });
 
+async function setLinearFreshAtWallClockAndFixedNow(root: string, issues: Issue[]) {
+  const wallClock = new Date();
+  const wallClockDay = (offset: number) => new Date(wallClock.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
+  const windowCoveringBoth = { from: [window.from, wallClockDay(-1)].sort()[0], to: [window.to, wallClockDay(2)].sort()[1] };
+  await setLinear(root, issues, wallClock.toISOString(), { window: windowCoveringBoth });
+}
+
 test("8. the CLI builtin works without the app and keeps its exit codes", async t => {
   const root = await makeRoot(t);
-  // `status` has no --now and reads the wall clock. With the fixed `syncedAt`/`window` it goes
-  // stale (staleAfterMinutes) or leaves the window depending on when the suite runs, so this
-  // snapshot is synced just now and its window covers both today and the fixed `now` the tick uses.
-  const wallClock = new Date();
-  const day = (offset: number) => new Date(wallClock.getTime() + offset * 86_400_000).toISOString().slice(0, 10);
-  const span = { from: [window.from, day(-1)].sort()[0], to: [window.to, day(2)].sort()[1] };
-  await setLinear(root, [...reviewIssues(1), ...candidateIssues(2)], wallClock.toISOString(), { window: span });
+  await setLinearFreshAtWallClockAndFixedNow(root, [...reviewIssues(1), ...candidateIssues(2)]);
   const cli = async (args: string[], env: NodeJS.ProcessEnv = {}) => {
     let out = "";
     const code = await runCli(args, { stdin: () => Readable.from([]), stdout: text => { out += text; }, stderr: () => {}, env: { REELS_USER_DATA: root, ...env }, cwd: () => root });
@@ -672,13 +660,10 @@ test("8. the CLI builtin works without the app and keeps its exit codes", async 
   await assert.rejects(stat(path.join(root, "autopilot", "state.json")), "read-only commands wrote nothing");
 });
 
-// ---------------------------------------------------------------------------------------------
-// C2: the fingerprint carries meaning, not read times; leases and pids; the starting state.
-
 const mkRes = (id: string, key: string, extra: Partial<Reservation> = {}): Reservation => ({
   id, key, mode: "auto", status: "running", token: "tok", createdAt: "2026-11-16T04:00:00.000Z", leaseUntil: "2026-11-16T09:00:00.000Z", evidenceFingerprint: "old", ...extra,
 });
-const later = new Date("2026-11-17T05:00:00Z"); // 24 hours on, same clock time
+const nextDaySameTime = new Date("2026-11-17T05:00:00Z");
 
 test("C2a. a new snapshot with the same content is fresh but unchanged; changed content goes on", async t => {
   const root = await makeRoot(t);
@@ -691,8 +676,8 @@ test("C2a. a new snapshot with the same content is fresh but unchanged; changed 
   assert.equal(again.admitted, 0);
   assert.equal(again.modelCalls, 0);
   assert.equal(launches.length + models.length, 1, "only the first tick started an executor");
-  // The meaning changed (a third candidate): the tick reconsiders and starts it.
-  await setLinear(root, [...candidateIssues(2), issue(9)], "2026-11-16T04:55:00Z");
+  const addedCandidate = issue(9);
+  await setLinear(root, [...candidateIssues(2), addedCandidate], "2026-11-16T04:55:00Z");
   const changed = await run(context(root), deps);
   assert.equal(changed.result, "admitted");
   assert.deepEqual(changed.admittedKeys, ["linear:i9"]);
@@ -710,22 +695,20 @@ test("C2b. days passing alone do not regenerate work; a changed order does", asy
   await setLinear(stable, base);
   const { deps } = fakeDeps();
   assert.equal((await run(context(stable), deps)).admitted, 1, "one slot with two reviews waiting");
-  // A day later the days-waited points moved but the order did not.
   await setLinear(stable, base, "2026-11-17T04:30:00Z");
-  const same = await tick(context(stable), { dryRun: false, now: later }, deps);
-  assert.equal(same.result, "unchanged");
-  // Here the deadline crosses a bucket and flips the order: the tick looks again.
+  const dayLaterSameOrder = await tick(context(stable), { dryRun: false, now: nextDaySameTime }, deps);
+  assert.equal(dayLaterSameOrder.result, "unchanged");
   const flipped = await makeRoot(t);
-  const flip = [...reviewIssues(2), issue(1, { dueDate: "2026-11-19" }), issue(2, { priority: 1 })];
-  await setLinear(flipped, flip);
+  const deadlineOvertakesPriorityOvernight = [...reviewIssues(2), issue(1, { dueDate: "2026-11-19" }), issue(2, { priority: 1 })];
+  await setLinear(flipped, deadlineOvertakesPriorityOvernight);
   const first = await run(context(flipped), deps);
   assert.deepEqual(first.admittedKeys, ["linear:i2"]);
-  await setLinear(flipped, flip, "2026-11-17T04:30:00Z");
-  const next = await tick(context(flipped), { dryRun: false, now: later }, deps);
-  assert.notEqual(next.result, "unchanged");
+  await setLinear(flipped, deadlineOvertakesPriorityOvernight, "2026-11-17T04:30:00Z");
+  const dayLaterNewOrder = await tick(context(flipped), { dryRun: false, now: nextDaySameTime }, deps);
+  assert.notEqual(dayLaterNewOrder.result, "unchanged");
   const candidatesOf = (result: Record<string, unknown>) => (result.order as { current: { key: string }[] }).current.map(i => i.key).filter(k => !k.startsWith("linear:i10"));
   assert.deepEqual(candidatesOf(first), ["linear:i2", "linear:i1"]);
-  assert.deepEqual(candidatesOf(next), ["linear:i1", "linear:i2"], "the deadline moved the order and the tick saw it");
+  assert.deepEqual(candidatesOf(dayLaterNewOrder), ["linear:i1", "linear:i2"], "the deadline moved the order and the tick saw it");
 });
 
 test("C2c. a dead or reused pid is reclaimed; an expired lease with a live runner is not", () => {
@@ -744,9 +727,8 @@ test("C2c. a dead or reused pid is reclaimed; an expired lease with a live runne
   assert.deepEqual(result.reclaimed, ["dead", "reused", "nopid"]);
   assert.deepEqual(result.state.reservations.map(r => r.status), ["failed", "failed", "running", "running", "failed"]);
   assert.deepEqual(result.leaseExpiredAlive, ["k3"], "alive past its lease: kept and reported");
-  // A start time that cannot be read is not proof of a different process.
-  const blind = reclaim(state, now, { isAlive: probe.isAlive, startedAt: () => undefined });
-  assert.deepEqual(blind.reclaimed, ["dead", "nopid"]);
+  const withUnreadableStartTimes = reclaim(state, now, { isAlive: probe.isAlive, startedAt: () => undefined });
+  assert.deepEqual(withUnreadableStartTimes.reclaimed, ["dead", "nopid"], "an unreadable start time does not prove the pid was reused");
 });
 
 test("C2d. a starting reservation holds its slot and key until its deadline passes without a pid", async t => {
@@ -762,13 +744,12 @@ test("C2d. a starting reservation holds its slot and key until its deadline pass
   const kept = (await states(root)).reservations;
   assert.equal(kept.filter(r => r.key === "linear:i1").length, 1);
   assert.equal(kept[0].status, "starting");
-  // Past the deadline with no pid: taken back, so the key may run again.
-  const dead = await makeRoot(t);
-  await setLinear(dead, candidateIssues(1));
-  await new AutopilotStore(dead).writeState({ ...emptyAutopilotState(), reservations: [mkRes("s", "linear:i1", { status: "starting", startDeadline: startDeadline(-1000), runId: "other" })] });
-  const taken = await run(context(dead), deps);
+  const pastDeadline = await makeRoot(t);
+  await setLinear(pastDeadline, candidateIssues(1));
+  await new AutopilotStore(pastDeadline).writeState({ ...emptyAutopilotState(), reservations: [mkRes("s", "linear:i1", { status: "starting", startDeadline: startDeadline(-1000), runId: "other" })] });
+  const taken = await run(context(pastDeadline), deps);
   assert.equal(taken.reclaimed, 1);
-  assert.deepEqual((await states(dead)).reservations.slice(0, 1).map(r => [r.status, r.reason]), [["failed", "start_deadline"]]);
+  assert.deepEqual((await states(pastDeadline)).reservations.slice(0, 1).map(r => [r.status, r.reason]), [["failed", "start_deadline"]]);
 });
 
 test("C2e. a tick saves `starting` before the spawn and `running` with pid, start time and token after it", async t => {
@@ -784,12 +765,11 @@ test("C2e. a tick saves `starting` before the spawn and `running` with pid, star
   await run(context(root), fake.deps);
   assert.deepEqual(seen, [[["starting", null, true], ["starting", null, true]]]);
   assert.deepEqual((await states(root)).reservations.map(r => [r.status, r.pid, r.processStartedAt, r.token === fake.launches[0].token]), [["running", process.pid, "T0", true], ["running", process.pid, "T0", true]]);
-  // A failed spawn leaves failed reservations, not ghosts.
   const failing = await makeRoot(t);
   await setLinear(failing, candidateIssues(2));
-  const broken = fakeDeps();
-  broken.deps.launch = async () => { throw new Error("spawn ENOENT"); };
-  const result = await run(context(failing), broken.deps);
+  const failingSpawn = fakeDeps();
+  failingSpawn.deps.launch = async () => { throw new Error("spawn ENOENT"); };
+  const result = await run(context(failing), failingSpawn.deps);
   assert.equal(result.result, "spawn_failed");
   assert.deepEqual((await states(failing)).reservations.map(r => [r.status, (r.reason ?? "").slice(0, 12)]), [["failed", "spawn_failed"], ["failed", "spawn_failed"]]);
 });
@@ -806,16 +786,17 @@ test("C2f. an executor that starts after its reservation was reclaimed, or witho
   const before = JSON.stringify(await states(root));
   const late = (await execute(context(root, { REELS_AUTOPILOT_RUN_TOKEN: "late" }), "run-late", deps)) as { started: boolean; modelCalls: number; reason: string };
   assert.deepEqual([late.started, late.modelCalls, late.reason], [false, 0, "reservation_missing"]);
-  // The other reservations were started by the tick above; a wrong or missing token touches none of them.
-  const live = (await states(root)).reservations.find(r => r.status === "running")!;
-  for (const env of [{ REELS_AUTOPILOT_RUN_TOKEN: "wrong" }, {}]) {
-    const refused = (await execute(context(root, env), live.runId!, deps)) as { started: boolean; modelCalls: number };
+  const startedByTick = (await states(root)).reservations.find(r => r.status === "running")!;
+  const wrongToken = { REELS_AUTOPILOT_RUN_TOKEN: "wrong" };
+  const missingToken = {};
+  for (const env of [wrongToken, missingToken]) {
+    const refused = (await execute(context(root, env), startedByTick.runId!, deps)) as { started: boolean; modelCalls: number };
     assert.deepEqual([refused.started, refused.modelCalls], [false, 0]);
   }
   assert.equal(models.length, 0);
   assert.equal(JSON.stringify(await states(root)).includes('"failed"'), true);
   assert.equal(before.includes("start_deadline"), true);
-  assert.equal((await states(root)).reservations.find(r => r.id === live.id)?.status, "running");
+  assert.equal((await states(root)).reservations.find(r => r.id === startedByTick.id)?.status, "running");
 });
 
 test("C2g. two ticks racing over a reclaim never exceed the slots or reserve a key twice", async t => {
@@ -839,9 +820,6 @@ test("C2g. two ticks racing over a reclaim never exceed the slots or reserve a k
   assert.deepEqual((await states(root)).reservations.slice(0, 2).map(r => r.reason), ["orphaned", "start_deadline"]);
 });
 
-// ---------------------------------------------------------------------------------------------
-// C3: existing active work is part of the automatic pool.
-
 const startedIssue = (n: number, extra: Partial<Issue> = {}) => issue(n, { state: "started", stateName: "In Progress", ...extra });
 
 test("C3a. an existing active item is admitted ahead of new candidates with the same evidence", async t => {
@@ -852,10 +830,9 @@ test("C3a. an existing active item is admitted ahead of new candidates with the 
   assert.equal(result.admitted, 3);
   assert.equal((result.admittedKeys as string[])[0], "linear:i3", "the started item comes first");
   assert.deepEqual((await states(root)).reservations.map(r => r.key), ["linear:i3", "linear:i1", "linear:i2"]);
-  // One slot: the started item takes it over the candidates.
-  const tight = await makeRoot(t);
-  await setLinear(tight, [...reviewIssues(2), issue(1), issue(2), startedIssue(3)]);
-  assert.deepEqual((await run(context(tight), deps)).admittedKeys, ["linear:i3"]);
+  const oneSlotLeft = await makeRoot(t);
+  await setLinear(oneSlotLeft, [...reviewIssues(2), issue(1), issue(2), startedIssue(3)]);
+  assert.deepEqual((await run(context(oneSlotLeft), deps)).admittedKeys, ["linear:i3"]);
 });
 
 test("C3b. an item with a starting or running reservation, or already processed on the same evidence, is not picked again", () => {
@@ -873,12 +850,10 @@ test("C3b. an item with a starting or running reservation, or already processed 
   assert.deepEqual(skipped.map(s => [s.key, s.reason]).sort(), [
     ["linear:i1", "running"], ["linear:i2", "running"], ["linear:i3", "needs_user_unchanged"], ["linear:i4", "failed_unchanged"], ["linear:i5", "blocked"],
   ]);
-  // New evidence frees the failed one again.
-  const changed = buildQueue({ planning: planningOf([issue(4, { priority: 1 })]), projects: [], ledger: [], now, config: config() });
-  assert.deepEqual(selectCandidates(changed, ledger).eligible.map(i => i.key), ["linear:i4"]);
-  // A Linear issue and a Dashboard project with one key are one item.
-  const both = buildQueue({ planning: planningOf([startedIssue(7, { projectId: "p7" })]), projects: [project("p7", "editing")], ledger: [], now, config: config() });
-  assert.deepEqual(selectCandidates(both, []).eligible.map(i => i.key), ["p7"]);
+  const failedWithNewEvidence = buildQueue({ planning: planningOf([issue(4, { priority: 1 })]), projects: [], ledger: [], now, config: config() });
+  assert.deepEqual(selectCandidates(failedWithNewEvidence, ledger).eligible.map(i => i.key), ["linear:i4"]);
+  const issueLinkedToProject = buildQueue({ planning: planningOf([startedIssue(7, { projectId: "p7" })]), projects: [project("p7", "editing")], ledger: [], now, config: config() });
+  assert.deepEqual(selectCandidates(issueLinkedToProject, []).eligible.map(i => i.key), ["p7"]);
 });
 
 test("C3c. review and Inbox items are never in the automatic pool", async t => {
@@ -892,19 +867,20 @@ test("C3c. review and Inbox items are never in the automatic pool", async t => {
   assert.deepEqual(result.admittedKeys, ["linear:i4"]);
 });
 
-test("K. the automatic pool is the Linear team's items and the cards linked to them; Dashboard-only cards are manual only", async t => {
-  // (a) Only Dashboard-only idea/editing cards and no occupancy: nothing is admitted and no model runs.
+async function dashboardOnlyCardsStartNothing(t: test.TestContext) {
   const only = await makeRoot(t);
   await setLinear(only, []);
   await setProjects(only, [project("p-idea", "idea"), project("p-edit", "editing"), project("p-cap", "captured")]);
-  const a = fakeDeps();
-  const none = await run(context(only), a.deps);
+  const fake = fakeDeps();
+  const none = await run(context(only), fake.deps);
   assert.equal(none.admitted, 0);
   assert.equal(none.result, "no_candidates");
-  assert.equal(a.launches.length + a.models.length, 0);
+  assert.equal(fake.launches.length + fake.models.length, 0);
   assert.deepEqual((none.skippedCandidates as { reason: string }[]).map(s => s.reason), ["dashboard_only", "dashboard_only", "dashboard_only"], "the reason is recorded");
   assert.equal((none.queue as { active: number }).active, 3, "they still count as the user's in-progress work in the view");
-  // (b) A started Linear issue and the Dashboard card linked to it are one automatic item.
+}
+
+async function linkedIssueAndCardAreOneAutomaticItem(t: test.TestContext) {
   const linked = planningOf([startedIssue(1, { projectId: "p1" }), issue(2)]);
   const queue = buildQueue({ planning: linked, projects: [project("p1", "editing"), project("p-lone", "editing")], ledger: [], now, config: config() });
   const pool = selectCandidates(queue, []);
@@ -914,27 +890,38 @@ test("K. the automatic pool is the Linear team's items and the cards linked to t
   const root = await makeRoot(t);
   await setLinear(root, [startedIssue(1, { projectId: "p1" })]);
   await setProjects(root, [project("p1", "editing"), project("p-lone", "idea")]);
-  const b = fakeDeps();
-  assert.deepEqual((await run(context(root), b.deps)).admittedKeys, ["p1"]);
-  // (c) Manual runs still take a Dashboard-only card, whatever the occupancy.
+  const fake = fakeDeps();
+  assert.deepEqual((await run(context(root), fake.deps)).admittedKeys, ["p1"]);
+}
+
+async function manualRunTakesDashboardOnlyCardDespiteFullQueue(t: test.TestContext) {
   const manualRoot = await makeRoot(t);
   await setLinear(manualRoot, reviewIssues(3));
   await setProjects(manualRoot, [project("p-lone", "idea")]);
-  const c = fakeDeps();
-  const manual = (await runManual(context(manualRoot), ["p-lone"], c.deps)) as { admitted: { key: string }[] };
+  const fake = fakeDeps();
+  const manual = (await runManual(context(manualRoot), ["p-lone"], fake.deps)) as { admitted: { key: string }[] };
   assert.deepEqual(manual.admitted.map(x => x.key), ["p-lone"]);
-  assert.equal(c.launches.length, 1);
-  // (d) Dashboard-only review cards keep counting toward the occupancy.
+  assert.equal(fake.launches.length, 1);
+}
+
+async function dashboardOnlyReviewCardsCountTowardOccupancy(t: test.TestContext) {
   const full = await makeRoot(t);
   await setLinear(full, [...reviewIssues(1), ...candidateIssues(3)]);
   await setProjects(full, [project("r1", "review"), project("r2", "review")]);
-  const d = fakeDeps();
-  const stopped = await run(context(full), d.deps);
+  const fake = fakeDeps();
+  const stopped = await run(context(full), fake.deps);
   assert.equal(stopped.occupancy, 3);
   assert.equal(stopped.result, "queue_full");
-  assert.equal(d.launches.length, 0);
+  assert.equal(fake.launches.length, 0);
   const view = computeAutopilotView({ planning: planningOf(candidateIssues(2)), projects: [project("r1", "review"), project("p-lone", "idea")], state: emptyAutopilotState(), config: config(), now, probe: () => false });
   assert.deepEqual([view.counts.occupancy, view.counts.autoSlots], [1, 2], "a lone card is not a slot candidate, the two Linear candidates are");
+}
+
+test("K. the automatic pool is the Linear team's items and the cards linked to them; Dashboard-only cards are manual only", async t => {
+  await dashboardOnlyCardsStartNothing(t);
+  await linkedIssueAndCardAreOneAutomaticItem(t);
+  await manualRunTakesDashboardOnlyCardDespiteFullQueue(t);
+  await dashboardOnlyReviewCardsCountTowardOccupancy(t);
 });
 
 test("C3d. the executor hands the worker the source text, not just a title", async t => {
@@ -959,15 +946,11 @@ test("C3d. the executor hands the worker the source text, not just a title", asy
   });
   for (const input of Object.values(byKey)) assert.ok(Object.keys(input).length > 0, "never an empty input");
   assert.equal((await stat(path.join(new AutopilotStore(root).runDir(ticked.runId as string), "args.json"))).mode & 0o777, 0o600);
-  // Long text is cut with a flag and keeps the source link.
-  const long = workflowInput({ key: "k", kind: "candidate", source: "linear", title: "t", url: "https://linear.app/x/issue/A-1", identifier: "A-1", blockedBy: [], score: 0, reasons: [], description: "가".repeat(9000) });
-  assert.equal(long.linear?.description?.length, 8000);
-  assert.equal(long.linear?.descriptionTruncated, true);
-  assert.equal(long.linear?.sourceUrl, "https://linear.app/x/issue/A-1");
+  const longDescription = workflowInput({ key: "k", kind: "candidate", source: "linear", title: "t", url: "https://linear.app/x/issue/A-1", identifier: "A-1", blockedBy: [], score: 0, reasons: [], description: "가".repeat(9000) });
+  assert.equal(longDescription.linear?.description?.length, 8000);
+  assert.equal(longDescription.linear?.descriptionTruncated, true);
+  assert.equal(longDescription.linear?.sourceUrl, "https://linear.app/x/issue/A-1");
 });
-
-// ---------------------------------------------------------------------------------------------
-// C4: the worker really does the next step; results are told apart.
 
 const evidenceOf = { changes: [{ path: "/content/p1/script.md", summary: "훅 3안으로 교체" }], verification: [{ check: "문서 링크 확인", result: "통과" }] };
 
@@ -999,10 +982,9 @@ test("C4b. real changes and a report-only preparation are kept apart through to 
   const out = (items: unknown[]): RunOutput => ({ code: 0, stdout: JSON.stringify({ passed: true, items }), stderr: "" });
   const one = async (status: "progressed" | "prepared" | "needs_user") => {
     const outputs: (RunOutput | Error)[] = [];
-    const a = await admitted(t, outputs, 1);
+    const a = await admitForExecutor(t, outputs, 1);
     const report = path.join(new AutopilotStore(a.root).runDir(a.runId), "linear_i1.md");
-    await mkdir(path.dirname(report), { recursive: true });
-    await writeFile(report, "# report\n");
+    await writeWorkerReport(report);
     outputs.push(out([{ key: "linear:i1", status, summary: "s", reportPath: report, decision: "d", sources: ["/p/AGENTS.md"], changes: status === "progressed" ? evidenceOf.changes : [], verification: status === "progressed" ? evidenceOf.verification : [] }]));
     const done = (await execute(a.ctx, a.runId, a.deps)) as { passed: boolean };
     assert.equal(done.passed, true, status);
@@ -1021,11 +1003,10 @@ test("C4b. real changes and a report-only preparation are kept apart through to 
   const stopped = await one("needs_user");
   assert.equal(stopped.reservation.outcome, "needs_user");
   assert.match(stopped.pick?.decision ?? "", /근거 부족/);
-  // The same result without evidence is a failure even if the workflow check was skipped.
-  const bare = interpretRun(out([{ key: "k", status: "progressed", summary: "s", reportPath: "/runs/1/k.md", decision: "d", changes: [], verification: [] }]), [{ key: "k" }], "/runs/1");
-  assert.deepEqual(bare.verdicts, [{ key: "k", status: "failed", reason: "progressed_without_evidence" }]);
-  const lying = interpretRun(out([{ key: "k", status: "prepared", summary: "s", reportPath: "/runs/1/k.md", decision: "d", changes: evidenceOf.changes, verification: [] }]), [{ key: "k" }], "/runs/1");
-  assert.deepEqual(lying.verdicts, [{ key: "k", status: "failed", reason: "prepared_with_changes" }]);
+  const progressedWithoutEvidence = interpretRun(out([{ key: "k", status: "progressed", summary: "s", reportPath: "/runs/1/k.md", decision: "d", changes: [], verification: [] }]), [{ key: "k" }], "/runs/1");
+  assert.deepEqual(progressedWithoutEvidence.verdicts, [{ key: "k", status: "failed", reason: "progressed_without_evidence" }]);
+  const preparedWithChanges = interpretRun(out([{ key: "k", status: "prepared", summary: "s", reportPath: "/runs/1/k.md", decision: "d", changes: evidenceOf.changes, verification: [] }]), [{ key: "k" }], "/runs/1");
+  assert.deepEqual(preparedWithChanges.verdicts, [{ key: "k", status: "failed", reason: "prepared_with_changes" }]);
 });
 
 test("C4c. the worker prompt carries the forbidden list and the needs_user rule", async () => {
@@ -1041,15 +1022,14 @@ test("C4c. the worker prompt carries the forbidden list and the needs_user rule"
 });
 
 test("C4c-2. every reels command the worker is told to run takes a card id", async () => {
-  // A Dashboard item is a card. Its id is not the uuid of an editing project, which `get-project` wants.
-  const card = "content:sample";
+  const cardId = "content:sample";
   const items = wfItems(1);
   const { calls } = await runWorkflow({ runId: "r1", runDir: "/run", items }, wfOk(items));
-  const { project: handed } = workflowInput({ key: card, projectId: card, kind: "active", source: "dashboard", title: "t", stage: "editing", blockedBy: [], score: 0, reasons: [] });
+  const { project: handed } = workflowInput({ key: cardId, projectId: cardId, kind: "active", source: "dashboard", title: "t", stage: "editing", blockedBy: [], score: 0, reasons: [] });
   const commands = [...calls[0].prompt.matchAll(/`reels ([a-z][^`]*)`/g)].map(([, command]) => command);
   assert.ok(commands.length > 0);
   for (const command of [...commands, handed!.reread.replace(/^reels /, "")]) {
-    const [name, ...args] = command.replaceAll("<id>", card).split(" ");
+    const [name, ...args] = command.replaceAll("<id>", cardId).split(" ");
     const tool = resolveTool(name) as ToolName | undefined;
     assert.ok(tool, command);
     const input = await readToolInput(parseToolArgs(tool, args), {} as CliIO);
@@ -1072,24 +1052,20 @@ test("C4d. without an execution.workdir nothing runs and automatic ticks stop wi
   assert.equal(state.reservations.length, 0, "removed, so a later fix is not blocked by failed evidence");
   assert.match(state.paused?.reason ?? "", /^workdir_missing/);
   assert.equal((await run(context(root), fake.deps)).result, "paused");
-  // A folder that does not exist is the same; a configured one is used as the working directory with edit permissions.
-  const missing = await admitted(t, [], 1);
-  await writeConfig(missing.root, { execution: { workdir: path.join(missing.root, "nope") } });
-  assert.equal(((await execute(missing.ctx, missing.runId, missing.deps)) as { started: boolean }).started, false);
-  const ready = await admitted(t, [{ code: 0, stdout: JSON.stringify({ passed: false, reason: "x" }), stderr: "" }], 1);
-  await execute(ready.ctx, ready.runId, ready.deps);
-  assert.equal(ready.models[0].cwd, ready.root);
-  const argv = ready.models[0].args;
+  const missingFolder = await admitForExecutor(t, [], 1);
+  await writeConfig(missingFolder.root, { execution: { workdir: path.join(missingFolder.root, "nope") } });
+  assert.equal(((await execute(missingFolder.ctx, missingFolder.runId, missingFolder.deps)) as { started: boolean }).started, false);
+  const configured = await admitForExecutor(t, [{ code: 0, stdout: JSON.stringify({ passed: false, reason: "x" }), stderr: "" }], 1);
+  await execute(configured.ctx, configured.runId, configured.deps);
+  assert.equal(configured.models[0].cwd, configured.root);
+  const argv = configured.models[0].args;
   assert.equal(argv[argv.indexOf("--permission-mode") + 1], "acceptEdits");
   assert.match(argv[argv.indexOf("--allowedTools") + 1], /^Workflow,Read,Edit,Write,/);
-  assert.equal(argv[argv.indexOf("--add-dir") + 1], new AutopilotStore(ready.root).runDir(ready.runId));
+  assert.equal(argv[argv.indexOf("--add-dir") + 1], new AutopilotStore(configured.root).runDir(configured.runId));
   assert.ok(!argv.includes("--dangerously-skip-permissions"));
   assert.equal(autopilotConfigSchema.safeParse({ ...config(), execution: { workdir: "relative/path" } }).success, false);
   assert.equal(config().execution.workdir, undefined, "no personal path in the default");
 });
-
-// ---------------------------------------------------------------------------------------------
-// C5: a live holder keeps its lock; reclaiming a dead lock cannot remove another taker's lock.
 
 const lockFile = (root: string) => path.join(root, "autopilot", "lock");
 const lockStore = (root: string, extra: Record<string, unknown> = {}) => new AutopilotStore(root, {
@@ -1111,7 +1087,6 @@ test("C5a. a lock whose owner is alive is never taken back, however old", async 
   assert.ok((result.busy && result.held?.ageMs) as number > 28 * 3_600_000, "the age is reported");
   assert.equal(ran, false);
   assert.equal(await readFile(lockFile(root), "utf8"), JSON.stringify(old));
-  // A tick reports it and does nothing.
   await setLinear(root, candidateIssues(2));
   const { deps, launches } = fakeDeps();
   const ticked = await run(context(root), deps);
@@ -1137,11 +1112,11 @@ test("C5b. a dead owner's lock, or one whose pid was reused, is taken back and n
     assert.equal(ran, true, holder.token);
     assert.deepEqual((await readdir(path.join(root, "autopilot"))).sort(), []);
   }
-  // An unreadable lock is left alone while it may still be being written, and taken back once it is old.
   const root = await makeRoot(t);
   await seedLock(root, {});
-  await writeFile(lockFile(root), "{\"pid\":");
-  assert.equal((await lockStore(root).withLock(async () => 1)).busy, true);
+  const halfWrittenLock = "{\"pid\":";
+  await writeFile(lockFile(root), halfWrittenLock);
+  assert.equal((await lockStore(root).withLock(async () => 1)).busy, true, "a lock still being written is left alone");
 });
 
 test("C5c. a contender that judged the lock dead too late does not delete the winner's fresh lock", async t => {
@@ -1149,11 +1124,11 @@ test("C5c. a contender that judged the lock dead too late does not delete the wi
   await seedLock(root, { pid: 99_999_999, at: now.toISOString(), token: "dead" });
   let openGate!: () => void;
   const gate = new Promise<void>(resolve => { openGate = resolve; });
-  let judged!: () => void;
-  const bJudged = new Promise<void>(resolve => { judged = resolve; });
-  const b = lockStore(root, { beforeReclaim: async () => { judged(); await gate; } });
+  let judgedDead!: () => void;
+  const bJudgedLockDead = new Promise<void>(resolve => { judgedDead = resolve; });
+  const b = lockStore(root, { beforeReclaim: async () => { judgedDead(); await gate; } });
   const loser = b.withLock(async () => "b ran");
-  await bJudged; // b has read the dead lock and is about to take it back
+  await bJudgedLockDead;
   let aIn!: () => void;
   const aStarted = new Promise<void>(resolve => { aIn = resolve; });
   let finishA!: () => void;
@@ -1200,9 +1175,6 @@ test("C5e. release deletes only the lock that carries its own token", async t =>
   await assert.rejects(stat(lockFile(mine)), "its own lock is removed");
 });
 
-// ---------------------------------------------------------------------------------------------
-// G: first-round notes.
-
 test("G1. limit words in a clean run never pause; only a failed run with a clear limit signal does", () => {
   const prepared = (summary: string) => JSON.stringify({ passed: true, items: [{ key: "k", status: "prepared", summary, reportPath: "/runs/1/k.md", decision: "d", changes: [] }] });
   const clean = interpretRun({ code: 0, stdout: prepared("quota notes"), stderr: "warn: quota almost used, retry 429 later" }, [{ key: "k" }], "/runs/1");
@@ -1230,9 +1202,6 @@ test("G2. a dry run says what it could reserve, never that it did", async t => {
   assert.equal(dry.wouldAdmit, 3);
 });
 
-// ---------------------------------------------------------------------------------------------
-// Interfaces for the Linear refresh and the Dashboard card.
-
 test("C6. computeAutopilotView gives one item or none and counts issues without a due date", () => {
   const planning = planningOf([issue(1, { state: "triage" }), startedIssue(2), issue(3), issue(4)]);
   const state = { ...emptyAutopilotState(), reservations: [mkRes("r", "linear:i3", { pid: process.pid })] };
@@ -1245,14 +1214,13 @@ test("C6. computeAutopilotView gives one item or none and counts issues without 
   assert.equal(empty.today, null);
   assert.equal(empty.freshness.ok, false);
   assert.equal(empty.counts.autoSlots, 0, "no automatic slots without a fresh copy");
-  // A dead runner is previewed as reclaimed, not counted.
-  const dead = computeAutopilotView({ planning, projects: [], state, config: config(), now, probe: () => false });
-  assert.equal(dead.counts.runningReservations, 0);
+  const withDeadRunner = computeAutopilotView({ planning, projects: [], state, config: config(), now, probe: () => false });
+  assert.equal(withDeadRunner.counts.runningReservations, 0);
 });
 
 test("C7. a refresh hook before the gate: a failure means zero automatic runs and a kept reason, a success goes on", async t => {
   const root = await makeRoot(t);
-  await setLinear(root, candidateIssues(2), "2026-11-16T01:00:00Z"); // stale
+  await setLinear(root, candidateIssues(2), staleSyncedAt);
   const calls: string[] = [];
   const failing = fakeDeps();
   failing.deps.refreshPlanning = async () => { calls.push("fail"); return { ok: false, reason: "linear_auth_missing" }; };
@@ -1269,15 +1237,11 @@ test("C7. a refresh hook before the gate: a failure means zero automatic runs an
   working.deps.refreshPlanning = async () => { calls.push("ok"); await setLinear(root, candidateIssues(2), "2026-11-16T04:50:00Z"); return { ok: true, refreshed: true }; };
   const done = await run(context(root), working.deps);
   assert.equal(done.admitted, 2);
-  // A dry run does not refresh.
   const dryDeps = fakeDeps();
   dryDeps.deps.refreshPlanning = async () => { calls.push("dry"); return { ok: true, refreshed: false }; };
   await run(context(root), dryDeps.deps, true);
-  assert.deepEqual(calls, ["fail", "ok"]);
+  assert.deepEqual(calls, ["fail", "ok"], "the dry run did not refresh");
 });
-
-// ---------------------------------------------------------------------------------------------
-// H: manual batches over three items, and the outer prompt.
 
 const argsLine = (prompt: string) => {
   const lines = prompt.split("\n");
@@ -1301,13 +1265,12 @@ test("H1. a manual batch of five becomes runs of 3 and 2, each reserved and star
   assert.ok(reservations.every(r => r.mode === "manual" && r.status === "running"));
   assert.equal(new Set(reservations.map(r => r.token)).size, 2, "a token per run");
   assert.deepEqual(fake.launches.map(l => l.runId), result.runs.map(r => r.runId));
-  // Each executor takes only its own run and hands the Workflow at most three items.
   for (const run of result.runs) {
     const token = reservations.find(r => r.runId === run.runId)!.token;
     const done = (await execute(context(root, { REELS_AUTOPILOT_RUN_TOKEN: token }), run.runId, fake.deps)) as { started: boolean; modelCalls: number };
     assert.deepEqual([done.started, done.modelCalls], [true, run.keys.length]);
     const args = JSON.parse(await readFile(path.join(new AutopilotStore(root).runDir(run.runId), "args.json"), "utf8")) as { runId: string; runDir: string; items: { key: string; kind: string; reasons: string[] }[] };
-    assert.deepEqual(args.items.map(i => i.key), run.keys);
+    assert.deepEqual(args.items.map(i => i.key), run.keys, "each executor takes only its own run");
     const safe = (key: string) => key.replace(/[^A-Za-z0-9_-]/g, "_");
     const flow = await runWorkflow(args, (_p, _o, index) => ({
       key: args.items[index].key, status: "prepared", summary: "s", reportPath: `${args.runDir}/${safe(args.items[index].key)}.md`, decision: "d", sources: [], changes: [], verification: [],
@@ -1315,22 +1278,19 @@ test("H1. a manual batch of five becomes runs of 3 and 2, each reserved and star
     assert.equal(flow.result.passed, true, "no MAX_ITEMS error");
   }
   assert.equal(fake.models.length, 2);
-  // Four and one: also split; one run for three or fewer is unchanged.
-  const small = await makeRoot(t);
-  await setLinear(small, candidateIssues(4));
-  const s = fakeDeps();
-  const four = (await runManual(context(small), ["linear:i1", "linear:i2", "linear:i3", "linear:i4"], s.deps)) as { runs: unknown[] };
-  assert.equal(four.runs.length, 2);
-  const three = await makeRoot(t);
-  await setLinear(three, candidateIssues(3));
-  const th = fakeDeps();
-  assert.equal(((await runManual(context(three), ["linear:i1", "linear:i2", "linear:i3"], th.deps)) as { runs: unknown[] }).runs.length, 1);
-  // Automatic admission is untouched: three slots, one run.
-  const auto = await makeRoot(t);
-  await setLinear(auto, candidateIssues(5));
-  const a = fakeDeps();
-  assert.equal((await run(context(auto), a.deps)).admitted, 3);
-  assert.equal(a.launches.length, 1);
+  const manualRunCount = async (itemCount: number) => {
+    const batchRoot = await makeRoot(t);
+    await setLinear(batchRoot, candidateIssues(itemCount));
+    const { runs } = (await runManual(context(batchRoot), refs.slice(0, itemCount), fakeDeps().deps)) as { runs: unknown[] };
+    return runs.length;
+  };
+  assert.equal(await manualRunCount(4), 2);
+  assert.equal(await manualRunCount(3), 1);
+  const automaticRoot = await makeRoot(t);
+  await setLinear(automaticRoot, candidateIssues(5));
+  const automatic = fakeDeps();
+  assert.equal((await run(context(automaticRoot), automatic.deps)).admitted, 3);
+  assert.equal(automatic.launches.length, 1, "automatic admission stays one run");
 });
 
 test("H1b. a failed spawn of one run fails only its reservations; the other run still starts", async t => {
@@ -1364,13 +1324,12 @@ test("H2. the outer prompt carries the Workflow args as JSON itself and allows n
   assert.match(inPrompt.items[0].input.linear.description ?? inPrompt.items[1].input.linear.description, /원문 설명 하나/);
   assert.match(prompt, /name: afterwork-autopilot/);
   assert.match(prompt, /Workflow 도구 한 번 외에는 어떤 도구도 쓰지 않고/);
-  // Nothing tells the model to open a file it is not allowed to read.
   assert.doesNotMatch(prompt, /args\.json/);
   assert.doesNotMatch(prompt, /파일의 JSON 내용|파일을 읽어|Read 도구로/);
   assert.match(prompt, /파일을 읽을 필요가 없다/);
-  // A description with quotes, newlines and a code fence still round-trips.
-  const tricky = outerPrompt({ runId: "r", runDir: "/x", items: [{ key: "k", input: { linear: { description: 'a "b"\n```\n</args-json>' } } }] });
-  assert.equal(JSON.parse(argsLine(tricky)).items[0].input.linear.description, 'a "b"\n```\n</args-json>');
+  const descriptionWithDelimiters = 'a "b"\n```\n</args-json>';
+  const promptWithDelimiters = outerPrompt({ runId: "r", runDir: "/x", items: [{ key: "k", input: { linear: { description: descriptionWithDelimiters } } }] });
+  assert.equal(JSON.parse(argsLine(promptWithDelimiters)).items[0].input.linear.description, descriptionWithDelimiters);
 });
 
 test("H2b. past the size limit, long descriptions go to run files the worker reads, and the prompt says where", async t => {
@@ -1393,14 +1352,12 @@ test("H2b. past the size limit, long descriptions go to run files the worker rea
     assert.ok(full.length > 5000 && full.includes("끝"), "the whole text is in the file");
     assert.equal((await stat(descriptionPath)).mode & 0o777, 0o600);
   }
-  // The registered worker prompt allows exactly that Read.
-  const items = wfItems(1).map(item => ({ ...item, input: { linear: { identifier: "A-1", description: "preview", descriptionPath: `${dir}/input-x.md` } } }));
-  const { calls } = await runWorkflow({ runId: "r1", runDir: dir, items }, wfOk(items));
+  const itemsWithDescriptionFile = wfItems(1).map(item => ({ ...item, input: { linear: { identifier: "A-1", description: "preview", descriptionPath: `${dir}/input-x.md` } } }));
+  const { calls } = await runWorkflow({ runId: "r1", runDir: dir, items: itemsWithDescriptionFile }, wfOk(itemsWithDescriptionFile));
   assert.match(calls[0].prompt, /descriptionPath가 있으면[\s\S]*Read 도구로[\s\S]*이 Read는 허용된다/);
   assert.ok(calls[0].prompt.includes(`${dir}/input-x.md`));
-  // Short inputs are left alone.
-  const short = await spillLongInput([{ key: "k", input: { linear: { description: "x".repeat(2000) } } }], dir, { runId: "r" });
-  assert.equal((short[0].input.linear as { descriptionPath?: string }).descriptionPath, undefined);
+  const shortInput = await spillLongInput([{ key: "k", input: { linear: { description: "x".repeat(2000) } } }], dir, { runId: "r" });
+  assert.equal((shortInput[0].input.linear as { descriptionPath?: string }).descriptionPath, undefined);
 });
 
 test("open Linear issues do not bring back a Dashboard project that is done, complete or only scheduled", () => {

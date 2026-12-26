@@ -37,6 +37,11 @@ test.describe("real MCP to Electron editor", () => {
     transport = mcpTransport(profile);
     await client.connect(transport);
   }
+  async function reconnectWithoutStoppingApp() {
+    await client.close();
+    await transport.close();
+    await connect();
+  }
   async function call(name: string, args: Record<string, unknown> = {}) {
     const result = await client.callTool(
       { name, arguments: args },
@@ -221,10 +226,7 @@ test.describe("real MCP to Electron editor", () => {
       target: "both",
       outputPath: output,
     });
-    // Disconnecting the MCP process must not stop an app-owned job.
-    await client.close();
-    await transport.close();
-    await connect();
+    await reconnectWithoutStoppingApp();
     let final: any;
     await expect
       .poll(
@@ -266,10 +268,8 @@ test.describe("real MCP to Electron editor", () => {
     expect(overwrite.isError).toBe(true);
     await closeApp(app);
     app = undefined;
-    // A stopped app is a refused connection, which MCP clients show as "not connected".
-    await expect(
-      client.callTool({ name: "reels_get_app_state", arguments: {} }),
-    ).rejects.toThrow();
+    const callToStoppedApp = client.callTool({ name: "reels_get_app_state", arguments: {} });
+    await expect(callToStoppedApp).rejects.toThrow();
     app = await launchApp(profile, false);
     await app.firstWindow();
     await expect

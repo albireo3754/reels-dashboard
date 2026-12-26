@@ -106,8 +106,7 @@ async function temporaryRoot(prefix = "reels-cli-") {
 
 const terminate = () => process.emit("SIGTERM");
 
-/** Every stdout must be exactly one JSON line and no output may leak the socket secrets. */
-const secrets: string[] = [];
+const socketSecrets: string[] = [];
 async function cli(
   root: string,
   args: string[],
@@ -117,14 +116,11 @@ async function cli(
     cwd?: string;
     cwdGone?: boolean;
     stdinFails?: boolean;
-    /** Sends SIGTERM to this process while the CLI is blocked reading stdin. */
-    interruptStdin?: boolean;
-    /** Sends SIGTERM right after stdin ends, once the command has started its work. */
-    interruptAfterStdin?: boolean;
+    sigtermWhileReadingStdin?: boolean;
+    sigtermAfterStdinEnds?: boolean;
     onStderr?: (text: string) => void;
     env?: NodeJS.ProcessEnv;
-    /** Extra CliIO fields, such as `script` and `versions` for `reels doctor`. */
-    io?: Partial<CliIO>;
+    ioOverrides?: Partial<CliIO>;
   } = {},
 ) {
   let stdout = "",
@@ -134,7 +130,7 @@ async function cli(
     stdin() {
       stdinReads++;
       if (options.stdinFails) throw new Error("stdin exploded");
-      if (options.interruptStdin) {
+      if (options.sigtermWhileReadingStdin) {
         setImmediate(terminate);
         return new Readable({ read() {} });
       }
@@ -142,7 +138,7 @@ async function cli(
         options.stdin === undefined ? [] : [Buffer.from(options.stdin)],
       ) as Readable & { isTTY?: boolean };
       stream.isTTY = options.tty;
-      if (options.interruptAfterStdin)
+      if (options.sigtermAfterStdinEnds)
         stream.once("end", () => setImmediate(terminate));
       return stream;
     },
@@ -157,14 +153,14 @@ async function cli(
       return options.cwd ?? root;
     },
     pollMs: 5,
-    ...options.io,
+    ...options.ioOverrides,
   };
   const code = await run(args, io);
   assert.equal(stdout.split("\n").length, 2, "stdout is one line");
   const document = JSON.parse(stdout);
   assert.equal(document.ok, code === 0);
   if (!document.ok) assert.equal(document.error.exitCode, code);
-  for (const secret of secrets) {
+  for (const secret of socketSecrets) {
     assert.ok(!stdout.includes(secret));
     assert.ok(!stderr.includes(secret));
   }
@@ -188,7 +184,7 @@ async function withApp(
   const connection = JSON.parse(
     await readFile(path.join(root, "agent/connection.json"), "utf8"),
   );
-  secrets.push(connection.token, connection.socket);
+  socketSecrets.push(connection.token, connection.socket);
   try {
     await body(root, calls, close);
   } finally {
@@ -249,19 +245,18 @@ test("the built-in table keeps names unique and help reachable", () => {
     ...(aliases ?? []),
   ]);
   assert.equal(new Set(names).size, names.length);
-  // A topic is matched before routing, so it would hide a command or tool of the same name.
-  const topics = helpTopics.map(({ name }) => name);
-  assert.equal(new Set(topics).size, topics.length);
-  assert.deepEqual(topics, ["exit-codes", "agent"]);
-  for (const topic of topics) {
+  const topicsMatchedBeforeRouting = helpTopics.map(({ name }) => name);
+  assert.equal(new Set(topicsMatchedBeforeRouting).size, topicsMatchedBeforeRouting.length);
+  assert.deepEqual(topicsMatchedBeforeRouting, ["exit-codes", "agent"]);
+  for (const topic of topicsMatchedBeforeRouting) {
     assert.ok(!names.includes(topic), topic);
     assert.ok(!toolSlugs.includes(topic), topic);
   }
   for (const entry of builtins) {
     const flag = entry.name.startsWith("-");
     assert.equal(builtinCommands.includes(entry.name), !flag, entry.name);
-    // data.builtins lists commands an agent runs, never a flag.
-    if (entry.summary) assert.ok(!flag, entry.name);
+    const listedInBuiltinsData = Boolean(entry.summary);
+    if (listedInBuiltinsData) assert.ok(!flag, entry.name);
     if (entry.help) assert.match(entry.help, /Example: reels |\nStart: /);
     if (entry.usage) assert.match(entry.usage, /^reels /);
   }
@@ -276,7 +271,6 @@ test("generated names never collide with built-ins or CLI options", async () => 
     assert.equal(new Set(flags).size, flags.length);
     for (const flag of flags) assert.ok(!Object.hasOwn(reservedOptions, flag));
   }
-  // What a record declares for a failure is checked in cli-rules.test.ts.
   for (const name of toolNames) {
     const { cli }: ToolRecord = toolDefinitions[name];
     const properties = toolFlags(name).map(({ property }) => property);
@@ -302,7 +296,6 @@ test("every tool sits in exactly one group, and group ids name nothing else", ()
       id,
     );
     assert.ok(toolGroups[id].length <= 80, id);
-    // A group is a filter value, never a command word or a tool.
     assert.ok(!builtinCommands.includes(id), id);
     assert.ok(!toolSlugs.includes(id), id);
     assert.ok(!helpTopics.some(({ name }) => name === id), id);
@@ -394,8 +387,7 @@ test("reels tools --group rejects unknown ids, tool names and other flags", asyn
   });
 });
 
-/** For the opt-in text forms: stdout is text, never JSON, and exactly what `run` wrote. */
-async function cliText(root: string, args: string[]) {
+async function cliRawStdout(root: string, args: string[]) {
   let stdout = "";
   const code = await run(args, {
     stdin: () => Readable.from([]),
@@ -418,7 +410,7 @@ const isJson = (text: string) => {
 test("help --plain and tools --plain print text for people", async () => {
   await offlineRoot(async (root) => {
     const text = async (...args: string[]) => {
-      const result = await cliText(root, args);
+      const result = await cliRawStdout(root, args);
       assert.equal(result.code, 0, args.join(" "));
       assert.ok(!isJson(result.stdout), args.join(" "));
       assert.ok(result.stdout.endsWith("\n"), args.join(" "));
@@ -497,18 +489,18 @@ test("--plain stays opt-in: failures are JSON and other commands are unchanged",
     const group = (await cli(root, ["tools", "--plain", "--group", "rendr"]))
       .document.error;
     assert.deepEqual(group.didYouMean, ["render"]);
-    // A schema flag named like a text option is still a schema flag.
+    const schemaFlagNamedLikeATextOption = ["--text", "cafe"];
     assert.deepEqual(
-      parseToolArgs("reels_photos_search", ["--text", "cafe"]).given.map(
+      parseToolArgs("reels_photos_search", schemaFlagNamedLikeATextOption).given.map(
         ([flag, value]) => [flag.flag, value],
       ),
-      [["--text", "cafe"]],
+      [schemaFlagNamedLikeATextOption],
     );
-    const help = await cli(root, ["photos-search", "--text", "cafe", "--help"]);
+    const help = await cli(root, ["photos-search", ...schemaFlagNamedLikeATextOption, "--help"]);
     assert.equal(help.code, 0);
     assert.match(help.document.data.help, /--text/);
-    // Without --plain every form is JSON as before.
-    for (const args of [["tools"], ["help", "get-project"], ["help", "agent"]])
+    const jsonFormsWithoutPlain = [["tools"], ["help", "get-project"], ["help", "agent"]];
+    for (const args of jsonFormsWithoutPlain)
       assert.equal((await cli(root, args)).code, 0, args.join(" "));
   });
 });
@@ -520,7 +512,7 @@ test("reels completion prints a script built from this version's commands and fl
   await offlineRoot(async (root) => {
     const version = JSON.parse(await readFile("package.json", "utf8")).version;
     for (const shell of ["bash", "zsh", "fish"]) {
-      const { code, stdout } = await cliText(root, ["completion", shell]);
+      const { code, stdout } = await cliRawStdout(root, ["completion", shell]);
       assert.equal(code, 0, shell);
       assert.ok(!isJson(stdout), shell);
       assert.match(stdout, new RegExp(`generated by reels ${version.replaceAll(".", "\\.")}`));
@@ -540,12 +532,13 @@ test("reels completion prints a script built from this version's commands and fl
         ...toolGroupIds,
       ])
         assert.match(stdout, new RegExp(`[ '"=(]${word}[ '")|]`), `${shell}: ${word}`);
-      // Every tool, and each of its generated flags, is offered, but no older form of one.
       for (const name of toolNames) {
         assert.ok(stdout.includes(toolSlug(name)), `${shell}: ${name}`);
-        for (const { flag, off, replacedBy } of toolFlags(name))
+        for (const { flag, off, replacedBy } of toolFlags(name)) {
+          const isCurrentForm = !replacedBy;
           for (const word of [flag, ...(off ? [off] : [])])
-            assert.equal(new RegExp(`[ '"(]${word}[ '")]`).test(stdout), !replacedBy, `${shell}: ${name} ${word}`);
+            assert.equal(new RegExp(`[ '"(]${word}[ '")]`).test(stdout), isCurrentForm, `${shell}: ${name} ${word}`);
+        }
       }
     }
   });
@@ -556,7 +549,7 @@ test("completion scripts parse in their shells and complete as listed", async (t
   try {
     const script = async (shell: string) => {
       const file = path.join(root, `reels.${shell}`);
-      await writeFile(file, (await cliText(root, ["completion", shell])).stdout);
+      await writeFile(file, (await cliRawStdout(root, ["completion", shell])).stdout);
       return file;
     };
     const bash = await script("bash");
@@ -578,33 +571,34 @@ test("completion scripts parse in their shells and complete as listed", async (t
     assert.deepEqual(complete("reels", "call", "reels_get_project", "--pro"), ["--project-id"]);
     assert.deepEqual(complete("reels", "photos-search", "--te"), ["--text"]);
     assert.deepEqual(complete("reels", "help", "--pl"), ["--plain"]);
-    // Past the command, only a word starting with - gets flags. A path, or the value of a
-    // flag that takes one, gets an empty reply, so `complete -o default` offers file names.
-    const empty = [""];
-    assert.deepEqual(complete("reels", "preview-frame", "--out", ""), empty);
-    assert.deepEqual(complete("reels", "preview-frame", "--out", "-"), empty);
-    assert.deepEqual(complete("reels", "call", "preview-frame", "--out", ""), empty);
-    assert.deepEqual(complete("reels", "prepare-media", "--selection", "./"), empty);
-    assert.deepEqual(complete("reels", "prepare-media", "--list", ""), empty);
-    assert.deepEqual(complete("reels", "status", "--timeout", ""), empty);
+    const fallsBackToFileNames = [""];
+    assert.deepEqual(complete("reels", "preview-frame", "--out", ""), fallsBackToFileNames);
+    assert.deepEqual(complete("reels", "preview-frame", "--out", "-"), fallsBackToFileNames);
+    assert.deepEqual(complete("reels", "call", "preview-frame", "--out", ""), fallsBackToFileNames);
+    assert.deepEqual(complete("reels", "prepare-media", "--selection", "./"), fallsBackToFileNames);
+    assert.deepEqual(complete("reels", "prepare-media", "--list", ""), fallsBackToFileNames);
+    assert.deepEqual(complete("reels", "status", "--timeout", ""), fallsBackToFileNames);
     assert.deepEqual(complete("reels", "status", "--t"), ["--timeout"]);
     assert.deepEqual(complete("reels", "prepare-media", "--li"), ["--list"]);
-    // A command's own words still come before files.
-    assert.ok(complete("reels", "tools", "").includes("get-project"));
-    assert.ok(!complete("reels", "tools", "").includes("--group"));
+    const ownWordsBeforeFiles = complete("reels", "tools", "");
+    assert.ok(ownWordsBeforeFiles.includes("get-project"));
+    assert.ok(!ownWordsBeforeFiles.includes("--group"));
     assert.ok(complete("reels", "help", "").includes("exit-codes"));
     assert.match(await readFile(bash, "utf8"), /^complete -o default -F _reels reels$/m);
     assert.match(await readFile(bash, "utf8"), /^# Load it with: eval "\$\(reels completion bash\)"$/m);
 
-    // zsh falls back to _files in the same cases; fish keeps -f for the command position only.
     const zshScript = await readFile(await script("zsh"), "utf8");
-    assert.match(zshScript, /if \(\( \$\{values\[\(Ie\)\$prev\]\} \)\); then\n\s+_files\n\s+return/);
-    assert.match(zshScript, /elif \[\[ \$PREFIX == -\* \]\]; then\n\s+candidates=\(\$flags\)/);
-    assert.match(zshScript, /else\n\s+_files\n\s+return/);
+    const flagValueOffersFiles = /if \(\( \$\{values\[\(Ie\)\$prev\]\} \)\); then\n\s+_files\n\s+return/;
+    const dashOffersFlags = /elif \[\[ \$PREFIX == -\* \]\]; then\n\s+candidates=\(\$flags\)/;
+    const otherWordOffersFiles = /else\n\s+_files\n\s+return/;
+    assert.match(zshScript, flagValueOffersFiles);
+    assert.match(zshScript, dashOffersFlags);
+    assert.match(zshScript, otherWordOffersFiles);
     assert.match(zshScript, /preview-frame\|reels_preview_frame\) flags=\([^)]*--out[^)]*\) args=\(\) values=\([^)]*--out[^)]*\)/);
     const fishScript = await readFile(await script("fish"), "utf8");
     assert.doesNotMatch(fishScript, /^complete -c reels -f$/m);
-    for (const line of fishScript.split("\n").filter((text) => text.startsWith("complete") && / -f /.test(text)))
+    const linesWithoutFileNames = fishScript.split("\n").filter((text) => text.startsWith("complete") && / -f /.test(text));
+    for (const line of linesWithoutFileNames)
       assert.match(line, /-n (__fish_use_subcommand|__reels_after_group) /, line);
     assert.match(fishScript, /^complete -c reels -f -n __fish_use_subcommand -a /m);
 
@@ -638,10 +632,10 @@ test("reels completion needs one known shell and installs nothing", async () => 
     assert.match(help, /^Example: reels completion zsh > /m);
     assert.match(help, /installs nothing/);
     assert.equal((await cli(root, ["help", "completion"])).document.data.help, help);
-    // It does no work against the app, so data.builtins leaves it out, as it does help and tools.
     assert.ok(builtinCommands.includes("completion"));
+    const notListedAsAppWork = (await cli(root, ["tools", "completion"])).document.error;
     assert.equal(
-      (await cli(root, ["tools", "completion"])).document.error.next[0],
+      notListedAsAppWork.next[0],
       "reels help completion",
     );
     assert.deepEqual(await readdir(root), []);
@@ -840,8 +834,8 @@ test("input mistakes are usage errors that never reach the app or stdin", async 
     assert.match(negative.document.error.message, /--after-revision=-1/);
     await expectCode(["get-project", "--unknown", "x"], "USAGE");
     await expectCode(["open-project", "stray"], "USAGE");
-    // Read as the project's id, which it is not.
-    await expectCode(["get-project", "stray"], "INVALID_INPUT");
+    const strayWordTakenAsProjectId = "stray";
+    await expectCode(["get-project", strayWordTakenAsProjectId], "INVALID_INPUT");
     await expectCode(["get-app-state", "--timeout", "0"], "USAGE");
     await expectCode(["get-app-state", "--timeout", "181"], "USAGE");
     await expectCode(["get-app-state", "--out", "x.png"], "USAGE");
@@ -988,7 +982,11 @@ test("status reports a live app and an unresponsive one", async () => {
 });
 
 test("app errors map to the documented exit codes", async () => {
-  const cases: [string, string | undefined, number, string][] = [
+  const localOnlyCodesSentByTheApp: [string, string | undefined, number, string][] = [
+    ["RENDER_FAILED: remote", undefined, 4, "RENDER_FAILED"],
+    ["USAGE: remote", undefined, 4, "USAGE"],
+  ];
+  const cases: typeof localOnlyCodesSentByTheApp = [
     ["STALE_PROJECT: 다시 조회", undefined, 5, "STALE_PROJECT"],
     ["STALE_DASHBOARD: 다시 조회", undefined, 5, "STALE_DASHBOARD"],
     ["STALE_ANALYSIS: 다시 조회", undefined, 5, "STALE_ANALYSIS"],
@@ -1023,9 +1021,7 @@ test("app errors map to the documented exit codes", async () => {
     ["UNKNOWN_TOOL: 지원하지 않는 도구예요.", undefined, 4, "UNKNOWN_TOOL"],
     ["ENOENT: no such file", "ENOENT", 4, "ENOENT"],
     ["코드 없는 앱 오류", undefined, 4, "TOOL_ERROR"],
-    // Local-only codes must not gain their local meaning when the app sends them.
-    ["RENDER_FAILED: remote", undefined, 4, "RENDER_FAILED"],
-    ["USAGE: remote", undefined, 4, "USAGE"],
+    ...localOnlyCodesSentByTheApp,
   ];
   for (const [message, code, exitCode, expected] of cases)
     await withApp(failWith(message, code), async (root) => {
@@ -1071,8 +1067,8 @@ test("errors say what happened to the write and what to do next", async () => {
         revision,
       ])
     ).document;
-    // The entry may not exist yet, so get-content would be a dead end.
-    assert.deepEqual(error.next, ["reels list-projects --view summary --query sample-id"]);
+    const readThatWorksBeforeTheEntryExists = "reels list-projects --view summary --query sample-id";
+    assert.deepEqual(error.next, [readThatWorksBeforeTheEntryExists]);
     assert.match(error.hint, /\.data\.dashboard\.updatedAt/);
   });
   await withApp(failWith("STALE_FORM: 다시 조회"), async (root) => {
@@ -1288,18 +1284,17 @@ test("--wait follows a render to its terminal state", async () => {
       assert.equal(failed.document.error.writeOutcome, "applied");
       assert.equal(failed.document.error.job.state, "failed");
       assert.equal(failed.document.error.jobId, jobId);
-      // Reading a failed job is not itself a failure unless --wait asks for the verdict.
-      const read = await cli(root, ["get-render-job", "--job-id", jobId]);
-      assert.equal(read.code, 0);
-      assert.equal(read.document.data.state, "failed");
-      const reattached = await cli(root, [
+      const readWithoutWait = await cli(root, ["get-render-job", "--job-id", jobId]);
+      assert.equal(readWithoutWait.code, 0);
+      assert.equal(readWithoutWait.document.data.state, "failed");
+      const readWithWait = await cli(root, [
         "get-render-job",
         "--job-id",
         jobId,
         "--wait",
       ]);
-      assert.equal(reattached.code, 8);
-      assert.equal(reattached.document.error.writeOutcome, "none");
+      assert.equal(readWithWait.code, 8);
+      assert.equal(readWithWait.document.error.writeOutcome, "none");
     },
   );
   await withApp(renderApp([job("cancelled")]), async (root) => {
@@ -1781,13 +1776,12 @@ test("a folder resource is refused as a folder, and the files inside it copy", a
   }
 });
 
-// Exercise the shipped entry point in fresh processes, building current source once per suite.
-let cliBundle: Promise<string> | undefined;
+let bundleSharedBySuite: Promise<string> | undefined;
 let cliBuildDir: string | undefined;
 test.after(async () => {
   if (cliBuildDir) await rm(cliBuildDir, { recursive: true, force: true });
 });
-async function testCliBundle() {
+async function bundleCurrentSource() {
   cliBuildDir = await temporaryRoot("reels-cli-build-");
   const file = path.join(cliBuildDir, "reels.mjs");
   // @ts-expect-error Shared with the plain Node desktop build.
@@ -1803,7 +1797,7 @@ async function spawnCli(
 ) {
   const child = spawn(
     process.execPath,
-    [await (cliBundle ??= testCliBundle()), ...args],
+    [await (bundleSharedBySuite ??= bundleCurrentSource()), ...args],
     {
       cwd: process.cwd(),
       env: { ...process.env, REELS_USER_DATA: root },
@@ -1950,7 +1944,7 @@ test("a signal while reading stdin sends nothing", async () => {
     const { code, document } = await cli(
       root,
       ["update-project", "--input", "-"],
-      { interruptStdin: true },
+      { sigtermWhileReadingStdin: true },
     );
     assert.equal(code, 143);
     assert.equal(document.error.code, "INTERRUPTED");
@@ -1974,15 +1968,15 @@ test("a signal during prepare-media leaves the copy to be inspected", async () =
         "--destination",
         destination,
       ],
-      { stdin: JSON.stringify([source]), interruptAfterStdin: true },
+      { stdin: JSON.stringify([source]), sigtermAfterStdinEnds: true },
     );
     assert.equal(code, 143);
     assert.equal(document.error.code, "INTERRUPTED");
     assert.equal(document.error.writeOutcome, "unknown");
     assert.equal(document.error.retry, "inspect_first");
     assert.ok(document.error.hint.includes(destination));
-    // In a real process exit stops the copy; here it runs on until the fixture cleans up.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    const letTheInProcessCopyFinish = () => new Promise((resolve) => setTimeout(resolve, 100));
+    await letTheInProcessCopyFinish();
   });
 });
 
@@ -2028,11 +2022,10 @@ test("an empty error message is still a failure", async () => {
     assert.equal(result.document.error.writeOutcome, "unknown");
     assert.ok(result.document.error.message);
   });
-  // A server that sends the empty string itself must not read as success either.
   const folder = await temporaryRoot("reels-cli-raw-");
   const socketPath = path.join(folder, "s.sock");
-  const raw = createServer((socket) => socket.end('{"error":""}\n'));
-  await new Promise<void>((resolve) => raw.listen(socketPath, resolve));
+  const serverSendingEmptyError = createServer((socket) => socket.end('{"error":""}\n'));
+  await new Promise<void>((resolve) => serverSendingEmptyError.listen(socketPath, resolve));
   try {
     await mkdir(path.join(folder, "agent"), { mode: 0o700 });
     await writeFile(
@@ -2047,7 +2040,7 @@ test("an empty error message is still a failure", async () => {
     );
     assert.equal((await cli(folder, updateArgs)).code, 4);
   } finally {
-    raw.close();
+    serverSendingEmptyError.close();
     await rm(folder, { recursive: true, force: true });
   }
 });
@@ -2152,11 +2145,10 @@ test("a failed image write leaves nothing behind, so the safe retry works", asyn
     "cover",
   ];
   let folder = "";
-  let locked = true;
+  let lockFolderAfterOutCheck = true;
   await withApp(
     async () => {
-      // Writable at the --out check, not when the image is saved.
-      await chmod(folder, locked ? 0o500 : 0o700);
+      await chmod(folder, lockFolderAfterOutCheck ? 0o500 : 0o700);
       return { image: `data:image/png;base64,${png.toString("base64")}` };
     },
     async (root) => {
@@ -2172,7 +2164,7 @@ test("a failed image write leaves nothing behind, so the safe retry works", asyn
       await assert.rejects(stat(target));
       assert.deepEqual(await hiddenFiles(folder), []);
 
-      locked = false;
+      lockFolderAfterOutCheck = false;
       const retried = await cli(root, [...previewArgs, "--out", target]);
       assert.equal(retried.code, 0);
       assert.deepEqual(await readFile(target), png);
@@ -2215,10 +2207,10 @@ test("the remaining exit code rows hold", async () => {
     "cover",
   ];
   let target = "";
+  const anotherWriterCreatesTarget = () => writeFile(target, "someone else");
   await withApp(
     async () => {
-      // Appears between the --out check and the write, as another writer's file would.
-      await writeFile(target, "someone else");
+      await anotherWriterCreatesTarget();
       return { image: `data:image/png;base64,${png.toString("base64")}` };
     },
     async (root) => {
@@ -2428,6 +2420,7 @@ const reuseInput = JSON.stringify({
   sourcePath: "/absolute/in.mov",
   reuse: { projectId, expectedUpdatedAt: revision },
 });
+const listShowingTheNewProject = "reels list-projects --view summary";
 const failures: [string, string[], string[], RegExp?][] = [
   [
     "STALE_PROJECT",
@@ -2512,8 +2505,7 @@ const failures: [string, string[], string[], RegExp?][] = [
   [
     "REQUEST_TIMEOUT",
     ["import-video", "--input", reuseInput],
-    // The reused project does not change; the import makes a new one.
-    ["reels list-projects --view summary"],
+    [listShowingTheNewProject],
   ],
   ["REQUEST_TIMEOUT", renderArgs, ["reels status"]],
   ["CONNECTION_LOST", renderArgs, ["reels status"]],
@@ -2577,9 +2569,9 @@ test("every next entry names the right read and is a command the CLI accepts", a
         entry,
       );
       assert.doesNotMatch(entry, /<\w+>/, entry);
-      // Run for real: with the app closed, only argument errors exit 2.
+      const argumentErrorExitCode = 2;
       const { code } = await cli(root, [command, ...rest]);
-      assert.notEqual(code, 2, entry);
+      assert.notEqual(code, argumentErrorExitCode, entry);
     }
   });
 });
@@ -2597,9 +2589,9 @@ test("a write cut off without an answer says what to inspect, and a read does no
     assert.ok(!Object.hasOwn(read, "next"));
     assert.ok(!Object.hasOwn(read, "hint"));
   });
-  // An answer that is not a job leaves the same doubt as no answer.
+  const answerThatIsNoJob = { nope: true };
   await withApp(
-    async () => ({ nope: true }),
+    async () => answerThatIsNoJob,
     async (root) => {
       const { error } = (await cli(root, [...renderArgs, "--wait"])).document;
       assert.equal(error.code, "RESPONSE_INVALID");
@@ -2622,12 +2614,11 @@ test("a malformed id points to where ids come from", async () => {
     const form = (await cli(root, ["form-get", "--form-id", "abc"])).document
       .error;
     assert.deepEqual(form.next, ["reels forms-list"]);
-    // The same flag name on another app's project.
-    const edits = (
+    const editsAppProject = (
       await cli(root, ["edits-open-project", "--project-id", "content:sample"])
     ).document.error;
-    assert.deepEqual(edits.next, ["reels edits-clip-list"]);
-    assert.match(edits.hint, /Edits app/);
+    assert.deepEqual(editsAppProject.next, ["reels edits-clip-list"]);
+    assert.match(editsAppProject.hint, /Edits app/);
     const card = (await cli(root, ["get-content"])).document.error;
     assert.deepEqual(card.next, ["reels list-projects --view summary"]);
     assert.match(card.hint, /dashboard\.projects/);
@@ -2652,9 +2643,8 @@ test("--help as an option's value is a usage error, never a quiet success", asyn
     const timeout = await cli(root, ["status", "--timeout", "--help"]);
     assert.equal(timeout.code, 2);
     assert.equal(calls.length, 0);
-    // `=` makes it plainly a value, so it reaches the schema as one.
-    const value = await cli(root, [...write.slice(0, 5), "--patch=--help"]);
-    assert.equal(value.document.error.code, "INVALID_JSON");
+    const helpJoinedAsValue = await cli(root, [...write.slice(0, 5), "--patch=--help"]);
+    assert.equal(helpJoinedAsValue.document.error.code, "INVALID_JSON");
     assert.equal(calls.length, 0);
 
     for (const args of [
@@ -2696,7 +2686,6 @@ test("usage and flags describe values without zod's internal names", async () =>
   );
 });
 
-/** Values for what an example leaves as a placeholder. */
 const placeholderValues: Record<string, string> = {
   "<uuid>": projectId,
   "<iso-datetime>": revision,
@@ -2826,7 +2815,7 @@ test("reels help agent <topic> prints that job's guide; an unknown topic is a us
     assert.equal(data.topic, "blog-outreach");
     assert.equal(data.guide, await readFile("skills/reels-cli/topics/blog-outreach.md", "utf8"));
 
-    const text = await cliText(root, ["help", "--plain", "agent", "photos"]);
+    const text = await cliRawStdout(root, ["help", "--plain", "agent", "photos"]);
     assert.equal(text.stdout, await readFile("skills/reels-cli/topics/photos.md", "utf8"));
 
     for (const args of [["help", "agent", "blgo-outreach"], ["help", "agent", "photos", "extra"]]) {
@@ -2944,8 +2933,7 @@ test("merge, link and upsert all describe the dashboard revision", async () => {
   });
 });
 
-/** The real dispatch and session, so a change to the app's job or error shape breaks this test. */
-function realDispatch(session: AgentSession) {
+function realAppDispatch(session: AgentSession) {
   const project = {
     id: projectId,
     updatedAt: revision,
@@ -2986,7 +2974,7 @@ function realDispatch(session: AgentSession) {
 
 test("the CLI agrees with the real dispatch on jobs, revisions and busy edits", async () => {
   const session = new AgentSession();
-  await withApp(realDispatch(session), async (root) => {
+  await withApp(realAppDispatch(session), async (root) => {
     const done = await cli(root, [...renderArgs, "--wait"]);
     assert.equal(done.code, 0);
     assert.equal(done.document.data.state, "completed");
@@ -3019,17 +3007,15 @@ test("the CLI agrees with the real dispatch on jobs, revisions and busy edits", 
   });
 });
 
-/** A temp HOME, PATH and bundle for `reels doctor`; nothing outside the temp folder is read. */
-async function doctorSetup(root: string) {
+async function temporaryDoctorSetup(root: string) {
   const home = path.join(root, "home");
   const binDir = path.join(home, ".local", "bin");
   const launcher = path.join(binDir, "reels");
   const bundle = path.join(root, "app", "reels.mjs");
   const other = path.join(root, "other-bin");
-  // The runtime a managed launcher execs; it stands in for the app's Electron binary.
-  const runtime = path.join(root, "app", "Reels Dashboard's", "Electron");
+  const electronStandIn = path.join(root, "app", "Reels Dashboard's", "Electron");
   await mkdir(binDir, { recursive: true });
-  await mkdir(path.dirname(runtime), { recursive: true });
+  await mkdir(path.dirname(electronStandIn), { recursive: true });
   await mkdir(path.dirname(bundle), { recursive: true });
   await mkdir(other, { recursive: true });
   await writeFile(bundle, "// bundle\n");
@@ -3037,8 +3023,8 @@ async function doctorSetup(root: string) {
     await writeFile(file, text);
     await chmod(file, 0o755);
   };
-  await executable(runtime, "#!/bin/sh\n");
-  const managed = (target = bundle, runs = runtime) =>
+  await executable(electronStandIn, "#!/bin/sh\n");
+  const managed = (target = bundle, runs = electronStandIn) =>
     executable(launcher, cliLauncher(runs, target));
   const doctor = async (
     options: { pathEnv?: string; script?: string; extra?: string[] } = {},
@@ -3049,7 +3035,7 @@ async function doctorSetup(root: string) {
         HOME: home,
         PATH: options.pathEnv ?? binDir,
       },
-      io: {
+      ioOverrides: {
         script: options.script ?? bundle,
         versions: { node: "22.12.0" },
       },
@@ -3063,7 +3049,7 @@ async function doctorSetup(root: string) {
     );
     return { ...result, data: result.document.data, checks };
   };
-  return { home, binDir, launcher, bundle, other, runtime, executable, managed, doctor };
+  return { home, binDir, launcher, bundle, other, runtime: electronStandIn, executable, managed, doctor };
 }
 
 const listTree = async (dir: string): Promise<string[]> =>
@@ -3071,7 +3057,7 @@ const listTree = async (dir: string): Promise<string[]> =>
 
 test("doctor reports a managed setup with the app closed, and writes nothing", async () => {
   await offlineRoot(async (root) => {
-    const { managed, doctor, launcher, bundle, runtime } = await doctorSetup(root);
+    const { managed, doctor, launcher, bundle, runtime } = await temporaryDoctorSetup(root);
     await managed();
     const before = await listTree(root);
     const { data, checks, document } = await doctor();
@@ -3106,7 +3092,6 @@ test("doctor reports a managed setup with the app closed, and writes nothing", a
       executable: runtime,
     });
     assert.deepEqual(data.cli, { version: data.cli.version, bundle, node: "22.12.0" });
-    // The app verdict is the one `reels status` prints.
     const status = await cli(root, ["status"]);
     assert.deepEqual(status.document.data.app, data.app);
   });
@@ -3114,7 +3099,7 @@ test("doctor reports a managed setup with the app closed, and writes nothing", a
 
 test("doctor is healthy when the app answers and the launcher is on PATH", async () => {
   await withApp(echo, async (root) => {
-    const { managed, doctor } = await doctorSetup(root);
+    const { managed, doctor } = await temporaryDoctorSetup(root);
     await managed();
     const { data, checks } = await doctor();
     assert.equal(checks.app.ok, true);
@@ -3128,7 +3113,7 @@ test("doctor explains an unresolved profile without calling the app", async () =
     const result = await cli(root, ["doctor"], {
       cwdGone: true,
       env: { REELS_USER_DATA: "relative", HOME: root, PATH: "" },
-      io: { versions: { node: "22.12.0" } },
+      ioOverrides: { versions: { node: "22.12.0" } },
     });
     assert.equal(result.code, 0);
     const { data } = result.document;
@@ -3148,32 +3133,27 @@ test("doctor explains an unresolved profile without calling the app", async () =
 test("doctor tells a missing, foreign and symlinked launcher apart", async () => {
   await offlineRoot(async (root) => {
     const { doctor, executable, launcher, binDir, bundle, other } =
-      await doctorSetup(root);
+      await temporaryDoctorSetup(root);
 
     const missing = await doctor();
     assert.equal(missing.data.launcher.state, "missing");
     assert.equal(missing.checks.launcher.ok, false);
     assert.match(missing.checks.launcher.fix, /never launches/);
     assert.equal(missing.checks.path_command.ok, false);
-    // Another reels on PATH (say, npm link) still works, so the launcher is not a failure.
     await executable(path.join(other, "reels"), "#!/bin/sh\n");
-    const elsewhere = await doctor({ pathEnv: `${binDir}:${other}` });
-    assert.equal(elsewhere.checks.launcher.ok, null);
-    assert.equal(elsewhere.checks.path_command.ok, true);
-    // ~/.local/bin off PATH is not a failure then either: the npm-link setup is healthy.
-    const linkedOnly = await doctor({ pathEnv: other });
-    assert.equal(linkedOnly.checks.launcher.ok, null);
-    assert.equal(linkedOnly.checks.path_dir.ok, null);
-    assert.match(linkedOnly.checks.path_dir.detail, /instead/);
-    assert.equal(linkedOnly.checks.path_command.ok, true);
-    // Only the closed app is a failure, so healthy follows the app alone.
-    assert.deepEqual(
-      linkedOnly.data.checks
-        .filter(({ ok }: { ok: boolean | null }) => ok === false)
-        .map(({ id }: { id: string }) => id),
-      ["app"],
-    );
-    assert.equal(elsewhere.data.command.onPath, path.join(other, "reels"));
+    const withAnotherReelsOnPath = await doctor({ pathEnv: `${binDir}:${other}` });
+    assert.equal(withAnotherReelsOnPath.checks.launcher.ok, null);
+    assert.equal(withAnotherReelsOnPath.checks.path_command.ok, true);
+    const withOnlyNpmLinkedReels = await doctor({ pathEnv: other });
+    assert.equal(withOnlyNpmLinkedReels.checks.launcher.ok, null);
+    assert.equal(withOnlyNpmLinkedReels.checks.path_dir.ok, null);
+    assert.match(withOnlyNpmLinkedReels.checks.path_dir.detail, /instead/);
+    assert.equal(withOnlyNpmLinkedReels.checks.path_command.ok, true);
+    const failedChecks = withOnlyNpmLinkedReels.data.checks
+      .filter(({ ok }: { ok: boolean | null }) => ok === false)
+      .map(({ id }: { id: string }) => id);
+    assert.deepEqual(failedChecks, ["app"]);
+    assert.equal(withAnotherReelsOnPath.data.command.onPath, path.join(other, "reels"));
 
     await executable(launcher, "#!/bin/sh\necho mine\n");
     const foreign = await doctor();
@@ -3208,7 +3188,7 @@ test("doctor tells a missing, foreign and symlinked launcher apart", async () =>
 test("doctor flags PATH without ~/.local/bin and a reels that shadows the launcher", async () => {
   await offlineRoot(async (root) => {
     const { doctor, managed, executable, other, binDir } =
-      await doctorSetup(root);
+      await temporaryDoctorSetup(root);
     await managed();
     const off = await doctor({ pathEnv: `${other}::relative` });
     assert.equal(off.checks.path_dir.ok, false);
@@ -3227,7 +3207,7 @@ test("doctor flags PATH without ~/.local/bin and a reels that shadows the launch
 
 test("doctor compares the launcher's bundle with the running one", async () => {
   await offlineRoot(async (root) => {
-    const { doctor, managed, bundle } = await doctorSetup(root);
+    const { doctor, managed, bundle } = await temporaryDoctorSetup(root);
     await managed();
     const elsewhere = path.join(root, "checkout", "reels.mjs");
     const mismatch = await doctor({ script: elsewhere });
@@ -3246,7 +3226,7 @@ test("doctor compares the launcher's bundle with the running one", async () => {
 
 test("doctor checks that the launcher's runtime exists and is executable", async () => {
   await offlineRoot(async (root) => {
-    const { doctor, managed, runtime, bundle } = await doctorSetup(root);
+    const { doctor, managed, runtime, bundle } = await temporaryDoctorSetup(root);
     await managed(bundle, path.join(root, "gone", "Electron"));
     const gone = await doctor();
     assert.equal(gone.checks.launcher.ok, false);
@@ -3271,7 +3251,7 @@ test("doctor checks the runtime against package.json engines", async () => {
     const run = (versions: { node: string; electron?: string }) =>
       cli(root, ["doctor"], {
         env: { REELS_USER_DATA: root, HOME: root, PATH: "" },
-        io: { versions },
+        ioOverrides: { versions },
       }).then(({ document }) => document.data);
     const old = await run({ node: "22.11.9" });
     assert.equal(old.checks[0].id, "runtime");

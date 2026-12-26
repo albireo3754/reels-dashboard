@@ -41,14 +41,14 @@ test("MCP Photos search reaches the native helper without changing the date inde
     const first = await call("reels_photos_search",{location,pageSize:10});
     console.log("Location candidates:", first.candidateCount);
     const pages = [first];
-    // Bound live QA; never exhaust an entire library automatically.
-    while (pages.at(-1).nextOffset !== null && pages.length < 10) {
+    const maxPagesPerLiveSearch = 10;
+    while (pages.at(-1).nextOffset !== null && pages.length < maxPagesPerLiveSearch) {
       pages.push(await call("reels_photos_search_page",{searchId:first.searchId,offset:pages.at(-1).nextOffset,pageSize:10}));
     }
     if (process.env.REELS_PHOTOS_SEARCH_REPORT) await writeFile(process.env.REELS_PHOTOS_SEARCH_REPORT,JSON.stringify({status,pages,ocrPages:[]},null,2),{mode:0o600});
     const ocr = await call("reels_photos_search",{location,text:process.env.REELS_PHOTOS_SEARCH_TEXT ?? "TEST",pageSize:10});
     const ocrPages = [ocr];
-    while (ocrPages.at(-1).nextOffset !== null && ocrPages.length < 10) {
+    while (ocrPages.at(-1).nextOffset !== null && ocrPages.length < maxPagesPerLiveSearch) {
       ocrPages.push(await call("reels_photos_search_page",{searchId:ocr.searchId,offset:ocrPages.at(-1).nextOffset,pageSize:10}));
     }
     const after = await call("reels_photos_groups", {level:"coarse"});

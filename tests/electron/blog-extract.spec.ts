@@ -1,15 +1,13 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type ElectronApplication } from "@playwright/test";
 import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { launchApp, makeProfile, closeApp, cleanProfile, mcpTransport } from "./helpers";
 
-// Synthetic SmartEditor ONE post. All https traffic of the extractor/verify sessions is answered
-// in-process; nothing reaches Naver. Set REELS_BLOG_LIVE_URL to additionally run a real post.
-const POST = "https://blog.naver.com/fixture/1234567";
+const SYNTHETIC_POST_URL = "https://blog.naver.com/fixture/1234567";
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-const post = `<!doctype html><meta charset="utf-8"><style>
+const SYNTHETIC_POST_HTML = `<!doctype html><meta charset="utf-8"><style>
 body{margin:0;font:16px/1.8 sans-serif}.se-main-container{width:600px;margin:0 auto}
 .se-text-paragraph{margin:0;text-align:center}.se-quotation-container{border-left:4px solid #555;padding:8px 16px}
 .se-imageGroup-container{display:flex;gap:4px}.se-imageGroup-item img{display:block;width:298px;height:200px;object-fit:cover}
@@ -29,8 +27,24 @@ body{margin:0;font:16px/1.8 sans-serif}.se-main-container{width:600px;margin:0 a
 <div class="se-component se-image se-l-default" id="SE-image"><img src="https://postfiles.pstatic.net/fixture/c.png?type=w966"></div>
 <div class="se-component se-placesMap se-l-default" id="SE-map"><div class="map"><p class="se-text-paragraph">달맞이광장</p></div></div>
 </div>`;
-const outer = `<!doctype html><meta charset="utf-8"><title>fixture</title><iframe id="mainFrame" src="/PostView.naver?blogId=fixture&logNo=1234567&redirect=Dlog"></iframe>`;
-const mobile = ["se-documentTitle", "se-text se-l-default", "se-quotation se-l-quotation_line", "se-imageGroup se-l-collage", "se-image se-l-default", "se-placesMap se-l-default"].map((c) => `<div class="se-component ${c}"></div>`).join("");
+const SYNTHETIC_OUTER_HTML = `<!doctype html><meta charset="utf-8"><title>fixture</title><iframe id="mainFrame" src="/PostView.naver?blogId=fixture&logNo=1234567&redirect=Dlog"></iframe>`;
+const SYNTHETIC_MOBILE_HTML = ["se-documentTitle", "se-text se-l-default", "se-quotation se-l-quotation_line", "se-imageGroup se-l-collage", "se-image se-l-default", "se-placesMap se-l-default"].map((c) => `<div class="se-component ${c}"></div>`).join("");
+
+async function answerNaverRequestsInProcess(app: ElectronApplication) {
+  await app.evaluate(({ session }, fixture) => {
+    for (const partition of ["blog-extract", "blog-restore-verify"]) {
+      session.fromPartition(partition).protocol.handle("https", async (request) => {
+        const u = new URL(request.url);
+        const html = (body: string) => new Response(body, { headers: { "content-type": "text/html; charset=utf-8" } });
+        if (u.hostname === "blog.naver.com" && u.pathname === "/fixture/1234567") return html(fixture.outer);
+        if (u.hostname === "blog.naver.com" && u.pathname === "/PostView.naver") return html(fixture.post);
+        if (u.hostname === "m.blog.naver.com") return html(fixture.mobile);
+        if (u.hostname === "postfiles.pstatic.net") return new Response(Buffer.from(fixture.png, "base64"), { headers: { "content-type": "image/png" } });
+        return new Response("", { status: 404 });
+      });
+    }
+  }, { outer: SYNTHETIC_OUTER_HTML, post: SYNTHETIC_POST_HTML, mobile: SYNTHETIC_MOBILE_HTML, png: PNG });
+}
 
 test("URL extraction in the Blog tab writes, registers, renders and verifies a restoration", async ({}, testInfo) => {
   test.setTimeout(120_000);
@@ -40,26 +54,15 @@ test("URL extraction in the Blog tab writes, registers, renders and verifies a r
   try {
     await writeFile(join(profile, "blog-extract.json"), JSON.stringify({ parent }));
     app = await launchApp(profile);
-    await app.evaluate(({ session }, fixture) => {
-      for (const partition of ["blog-extract", "blog-restore-verify"]) {
-        session.fromPartition(partition).protocol.handle("https", async (request) => {
-          const u = new URL(request.url);
-          const html = (body: string) => new Response(body, { headers: { "content-type": "text/html; charset=utf-8" } });
-          if (u.hostname === "blog.naver.com" && u.pathname === "/fixture/1234567") return html(fixture.outer);
-          if (u.hostname === "blog.naver.com" && u.pathname === "/PostView.naver") return html(fixture.post);
-          if (u.hostname === "m.blog.naver.com") return html(fixture.mobile);
-          if (u.hostname === "postfiles.pstatic.net") return new Response(Buffer.from(fixture.png, "base64"), { headers: { "content-type": "image/png" } });
-          return new Response("", { status: 404 });
-        });
-      }
-    }, { outer, post, mobile, png: PNG });
+    await answerNaverRequestsInProcess(app);
     const page = await app.firstWindow();
     await page.getByRole("button", { name: "블로그", exact: true }).click();
     await page.getByRole("tab", { name: "레퍼런스 추출·탐색", exact: true }).click();
     await expect(page.getByText(`저장 위치: ${parent}`)).toBeVisible();
-    await page.getByLabel("글 주소").fill(POST);
+    await page.getByLabel("글 주소").fill(SYNTHETIC_POST_URL);
     await page.getByLabel("표시 이름").fill("합성 글");
-    await page.getByRole("button", { name: "추출", exact: true }).click();
+    const extractFilledUrl = () => page.getByRole("button", { name: "추출", exact: true }).click();
+    await extractFilledUrl();
     const result = page.locator(".blog-extract-result");
     await expect(result).toContainText("6개 블록 저장", { timeout: 60_000 });
     await expect(result).toContainText("모바일 교차검증 일치");
@@ -81,13 +84,14 @@ test("URL extraction in the Blog tab writes, registers, renders and verifies a r
     expect(report.fidelity.images).toEqual({ total: 3, loaded: 3 });
     expect(report.fidelity.summary.excluded.map((x: any) => x.kind)).toEqual(["Ad", "Map"]);
 
-    // Registered in the saved results list and opened in the structure explorer.
-    await expect(page.getByRole("button", { name: /합성 글 · 6개 블록/ })).toBeVisible();
-    await expect(page.getByRole("button", { name: /#4 이미지 그룹/ })).toBeVisible();
-    // Structure explorer shows the extracted original text with its measured run color.
-    await expect(page.locator(".blog-reference-run-text", { hasText: "판교 야장 후기!" })).toBeVisible();
-    await page.getByRole("button", { name: /#1 텍스트/ }).click();
-    await expect(page.locator(".blog-reference-run-text", { hasText: "2시간 정도" })).toHaveCSS("color", "rgb(166, 65, 50)");
+    const savedResultEntry = page.getByRole("button", { name: /합성 글 · 6개 블록/ });
+    const explorerBlock = (name: RegExp) => page.getByRole("button", { name });
+    const explorerText = (text: string) => page.locator(".blog-reference-run-text", { hasText: text });
+    await expect(savedResultEntry).toBeVisible();
+    await expect(explorerBlock(/#4 이미지 그룹/)).toBeVisible();
+    await expect(explorerText("판교 야장 후기!")).toBeVisible();
+    await explorerBlock(/#1 텍스트/).click();
+    await expect(explorerText("2시간 정도")).toHaveCSS("color", "rgb(166, 65, 50)");
     await page.getByRole("button", { name: "템플릿 미리보기 열기" }).click();
     const viewer = page.frameLocator("iframe.blog-result-preview");
     await expect(viewer.getByText("판교 야장 후기!")).toBeVisible();
@@ -111,10 +115,10 @@ test("URL extraction in the Blog tab writes, registers, renders and verifies a r
     await page.locator('iframe.blog-result-preview').evaluate(el => { el.style.width = '100%'; });
     await page.locator(".blog-references").screenshot({ path: testInfo.outputPath("blog-extract.png") });
 
-    // Same URL again replaces the entry instead of appending.
-    await page.getByRole("button", { name: "추출", exact: true }).click();
+    await extractFilledUrl();
     await expect(result).toContainText("6개 블록 저장", { timeout: 60_000 });
-    expect(JSON.parse(await readFile(join(dir, "reference-templates.json"), "utf8"))).toHaveLength(1);
+    const templatesAfterRepeatedExtraction = JSON.parse(await readFile(join(dir, "reference-templates.json"), "utf8"));
+    expect(templatesAfterRepeatedExtraction).toHaveLength(1);
   } finally {
     if (app) await closeApp(app);
     await cleanProfile(profile);
@@ -159,50 +163,37 @@ test("agents run the same extraction through the Dashboard MCP", async () => {
   try {
     app = await launchApp(profile, false);
     const page = await app.firstWindow();
-    // Keep the Blog tab open: MCP changes must appear without pressing refresh.
     await page.getByRole("button", { name: "블로그", exact: true }).click();
     await page.getByRole("tab", { name: "레퍼런스 추출·탐색", exact: true }).click();
-    await app.evaluate(({ session }, fixture) => {
-      for (const partition of ["blog-extract", "blog-restore-verify"]) {
-        session.fromPartition(partition).protocol.handle("https", async (request) => {
-          const u = new URL(request.url);
-          const html = (body: string) => new Response(body, { headers: { "content-type": "text/html; charset=utf-8" } });
-          if (u.hostname === "blog.naver.com" && u.pathname === "/fixture/1234567") return html(fixture.outer);
-          if (u.hostname === "blog.naver.com" && u.pathname === "/PostView.naver") return html(fixture.post);
-          if (u.hostname === "m.blog.naver.com") return html(fixture.mobile);
-          if (u.hostname === "postfiles.pstatic.net") return new Response(Buffer.from(fixture.png, "base64"), { headers: { "content-type": "image/png" } });
-          return new Response("", { status: 404 });
-        });
-      }
-    }, { outer, post, mobile, png: PNG });
+    await answerNaverRequestsInProcess(app);
     client = new Client({ name: "reels-blog-extract-qa", version: "1" });
     await client.connect(mcpTransport(profile));
     const tools = (await client.listTools()).tools.map((t) => t.name);
     expect(tools).toEqual(expect.arrayContaining(["reels_extract_blog_reference", "reels_list_blog_references", "reels_link_blog_reference", "reels_unlink_blog_reference"]));
-    const missing = await client.callTool({ name: "reels_extract_blog_reference", arguments: { url: POST } }, { timeout: 60_000 });
+    const missing = await client.callTool({ name: "reels_extract_blog_reference", arguments: { url: SYNTHETIC_POST_URL } }, { timeout: 60_000 });
     expect(missing.isError).toBe(true);
     expect(JSON.stringify(missing.content)).toContain("outputDirectory");
-    const done = await client.callTool({ name: "reels_extract_blog_reference", arguments: { url: POST, outputDirectory: parent, name: "MCP 합성 글" } }, { timeout: 90_000 });
+    const done = await client.callTool({ name: "reels_extract_blog_reference", arguments: { url: SYNTHETIC_POST_URL, outputDirectory: parent, name: "MCP 합성 글" } }, { timeout: 90_000 });
     expect(done.isError, JSON.stringify(done.content)).not.toBe(true);
     const result = done.structuredContent as any;
     expect(result).toMatchObject({ directory: join(await realpath(parent), "fixture-1234567"), blocks: 6, name: "MCP 합성 글" });
     expect(result.fidelity.within5pct).toBe(4);
     const listed = await client.callTool({ name: "reels_list_blog_references", arguments: {} });
     expect(JSON.stringify(listed.structuredContent)).toContain("MCP 합성 글");
-    const entry = page.getByRole("button", { name: /MCP 합성 글 · 6개 블록/ });
-    await expect(entry).toBeVisible();
+    const entryWithoutRefresh = page.getByRole("button", { name: /MCP 합성 글 · 6개 블록/ });
+    await expect(entryWithoutRefresh).toBeVisible();
     const unlinked = await client.callTool({ name: "reels_unlink_blog_reference", arguments: { id: result.resultId } });
     expect(unlinked.isError, JSON.stringify(unlinked.content)).not.toBe(true);
-    await expect(entry).toHaveCount(0);
+    await expect(entryWithoutRefresh).toHaveCount(0);
     const linked = await client.callTool({ name: "reels_link_blog_reference", arguments: { directory: result.directory } });
     expect(linked.isError, JSON.stringify(linked.content)).not.toBe(true);
-    await expect(entry).toBeVisible();
-    // A moved folder shows an actionable error and can be unlinked from the UI.
+    await expect(entryWithoutRefresh).toBeVisible();
+    const missingFolderHelp = page.getByText("폴더를 옮겼다면 연결을 해제하고");
     await rm(result.directory, { recursive: true, force: true });
     await page.getByRole("button", { name: "결과 목록 새로고침" }).click();
-    await expect(page.getByText("폴더를 옮겼다면 연결을 해제하고")).toBeVisible();
+    await expect(missingFolderHelp).toBeVisible();
     await page.getByRole("button", { name: "연결 해제" }).click();
-    await expect(page.getByText("폴더를 옮겼다면 연결을 해제하고")).toHaveCount(0);
+    await expect(missingFolderHelp).toHaveCount(0);
   } finally {
     await client?.close();
     if (app) await closeApp(app);

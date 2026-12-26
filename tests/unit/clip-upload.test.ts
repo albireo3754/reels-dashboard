@@ -27,7 +27,7 @@ import {
 import { AgentSession } from "../../src/domain/editing/agent-session";
 const digest = (data: Uint8Array) =>
   createHash("sha256").update(data).digest("hex");
-const jpeg = Buffer.from([255, 216, 1, 2, 255, 217]); // Service-port fixture; real decoding is checked in Electron.
+const undecodableJpegStub = Buffer.from([255, 216, 1, 2, 255, 217]);
 async function fixture(t: any) {
   const root = await realpath(
     await mkdtemp(path.join(os.tmpdir(), "clip-unit-")),
@@ -61,7 +61,7 @@ async function fixture(t: any) {
     },
     (await store.load()).updatedAt,
   );
-  const service = new ClipUpload(library, async () => jpeg, outputs);
+  const service = new ClipUpload(library, async () => undecodableJpegStub, outputs);
   const input = {
     projectId: "clip",
     expectedUpdatedAt: content.updatedAt,
@@ -96,7 +96,7 @@ test("bundle preserves sources/dashboard and exact UTF-8 prose, returns verified
     await readFile(result.files.video.path),
     await readFile(f.video),
   );
-  assert.deepEqual(await readFile(result.files.cover.path), jpeg);
+  assert.deepEqual(await readFile(result.files.cover.path), undecodableJpegStub);
   assert.equal(
     await readFile(result.files.description.path, "utf8"),
     f.input.description,
@@ -170,13 +170,12 @@ test("current outbound overrides old resources and detects external edits withou
     };
     return d;
   });
-  // Use the actual byte counts in the persisted receipt.
-  const dashboard = await f.store.update(async (d) => {
+  const dashboardWithActualByteCounts = await f.store.update(async (d) => {
     for (const file of d.projects[0].outbound!.files)
       file.bytes = (await stat(path.join(f.inputs, file.name))).size;
     return d;
   });
-  f.input.expectedUpdatedAt = dashboard.updatedAt;
+  f.input.expectedUpdatedAt = dashboardWithActualByteCounts.updatedAt;
   const before = await f.store.load();
   await f.service.create(f.input);
   await writeFile(f.video, "external edit");
@@ -204,7 +203,7 @@ test("failed JPEG conversion and revision races remove only the incomplete bundl
         d.projects[0].title = "changed";
         return d;
       });
-      return jpeg;
+      return undecodableJpegStub;
     },
     f.outputs,
   );

@@ -9,8 +9,8 @@ test("drawer closed: Cmd 1-9 navigates screens and Cmd W hides the window", () =
   assert.deepEqual(workbenchShortcutTarget(drawer, "goToTab1"), { kind: "screen", index: 0 });
   assert.deepEqual(workbenchShortcutTarget(drawer, "goToTab7"), { kind: "screen", index: 6 });
   assert.deepEqual(workbenchShortcutTarget(drawer, "closeTab"), { kind: "hideWindow" });
-  // App does not see the sessions; screen targets must not depend on them.
-  assert.deepEqual(workbenchShortcutTarget({ mode: "closed", screens: 7 }, "goToTab2"), { kind: "screen", index: 1 });
+  const drawerWithUnknownSessions = { mode: "closed" as const, screens: 7 };
+  assert.deepEqual(workbenchShortcutTarget(drawerWithUnknownSessions, "goToTab2"), { kind: "screen", index: 1 });
 });
 
 test("drawer open: Cmd 1-9 selects a session tab and Cmd W closes the selected one", () => {

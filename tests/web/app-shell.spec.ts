@@ -3,7 +3,6 @@ import type { Dashboard } from "../../src/domain/content/project";
 import type { EditorProject } from "../../src/domain/editing/editor";
 import type { DashboardBridge } from "../../src/middleware/ipc/contract";
 
-/** What the shell itself promises, whichever file draws a screen: menu, order, lifetime and its own bridge calls. */
 type Shell = { calls: string[]; changeDashboard(value: Dashboard): void; openProject(project: EditorProject): void; bridge: DashboardBridge };
 const open = async (page: Page, mode: "demo" | "desktop" | "web") => {
   await page.clock.install({ time: new Date("2026-11-16T01:00:00Z") });
@@ -14,8 +13,7 @@ const calls = (page: Page) => page.evaluate(() => [...(window as unknown as { ap
 const menu = (page: Page, name: string) => page.locator(".sidebar").getByRole("button", { name, exact: true });
 const go = (page: Page, name: string) =>
   (name === "설정" ? page.getByRole("button", { name, exact: true }).first() : menu(page, name)).click();
-/** The direct children of the page column, without the banner and the heading. */
-const outline = (page: Page) =>
+const sectionsBelowHeading = (page: Page) =>
   page.locator("main").evaluate((main) =>
     [...main.children]
       .filter((el) => !el.matches(".demo-banner, .page-heading"))
@@ -54,13 +52,12 @@ test("every screen keeps its place around the terminal and the hidden editors", 
     ["설정", `settings-section, ${drawer}, ${hidden}, settings-section, settings-section`],
   ]) {
     await go(page, name);
-    await expect.poll(() => outline(page), { message: name }).toBe(expected);
+    await expect.poll(() => sectionsBelowHeading(page), { message: name }).toBe(expected);
   }
 });
 
 test("editor, card news and blog stay mounted; the other screens start over", async ({ page }) => {
   await open(page, "desktop");
-  /** The page column holds the three kept screens in the only boxes without a class. */
   const keptScreens = page.locator("main > div:not([class]) > *:first-child");
   await expect(keptScreens).toHaveCount(3);
   type Marked = Element & { marked?: boolean };

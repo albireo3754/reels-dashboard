@@ -19,7 +19,7 @@ test("durable journal idempotence, partial update, conflict and replay after fai
   try {
     const first = await ingestReference(f.dbPath, reference());
     assert.equal(first.durable, true);
-    const old = fs.readFileSync(f.dbPath);
+    const dbBeforeDuplicate = fs.readFileSync(f.dbPath);
     const size = fs.statSync(f.dbPath + ".sources/references.jsonl").size;
     assert.equal(
       (await ingestReference(f.dbPath, reference())).duplicate,
@@ -46,7 +46,7 @@ test("durable journal idempotence, partial update, conflict and replay after fai
       (e) => (e as any).details.durable && !(e as any).details.warehouseApplied,
     );
     assert.ok(statusWarehouse(f.dbPath).journalLagBytes! > 0);
-    assert.notDeepEqual(fs.readFileSync(f.dbPath), old); // the idempotent retry produced another complete build
+    assert.notDeepEqual(fs.readFileSync(f.dbPath), dbBeforeDuplicate, "a duplicate still rebuilds the whole warehouse");
     await ingestReference(f.dbPath, changed);
     assert.equal(statusWarehouse(f.dbPath).journalLagBytes, 0);
     const db = readOnly(f.dbPath, true);

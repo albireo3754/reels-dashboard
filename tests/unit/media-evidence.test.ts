@@ -362,8 +362,8 @@ test("metadata table preserves all IDs, failures, fields, sources and timestamps
     "source",
   ])
     assert.ok(rows[0].includes(`${label} a&#124;b<br>&lt;c&gt;&amp;`));
-  // Thirteen cells plus opening/closing delimiters: embedded pipes did not create extra columns.
-  for (const row of rows) assert.equal(row.split("|").length, 15);
+  const cells = 13, outerEdges = 2;
+  for (const row of rows) assert.equal(row.split("|").length, cells + outerEdges);
   assert.ok(!table.includes("<c>"));
 });
 
@@ -438,8 +438,8 @@ test("a batch that fails all retries stops the loop before later batches", async
       concurrency: 1,
       retryDelaysMs: [0, 0, 0],
     });
-    // Batch 1 is tried four times; batch 2 is never sent to the provider.
-    assert.deepEqual(received, [["image-0"], ["image-0"], ["image-0"], ["image-0"]]);
+    const onlyFirstBatchTriedFourTimes = [["image-0"], ["image-0"], ["image-0"], ["image-0"]];
+    assert.deepEqual(received, onlyFirstBatchTriedFourTimes);
     assert.equal(result.status, "failed");
     assert.equal(result.resolved, 0);
     assert.deepEqual(result.missing, []);
@@ -469,14 +469,14 @@ test("with two workers a stop keeps the batch already running and never starts a
       ],
     };
     const received: string[] = [];
+    const outlastFirstBatchRetries = () => new Promise((resolve) => setTimeout(resolve, 30));
     const failing: ImageAnalyzer = {
       id: "fake",
       label: "fake",
       async analyze(samples) {
         received.push(samples[0].id);
         if (samples[0].id === "image-0") throw new Error("provider down");
-        // Batch 2 is still running when batch 1 gives up.
-        await new Promise((resolve) => setTimeout(resolve, 30));
+        await outlastFirstBatchRetries();
         return samples.map(() => fields);
       },
     };
@@ -493,17 +493,16 @@ test("with two workers a stop keeps the batch already running and never starts a
       { id: "image-2", message: "Not analyzed: loop stopped after batch 1 failed" },
     ]);
 
-    // A later stopped run still reads the saved batch 2 instead of reporting it as not analyzed.
     received.length = 0;
-    const second = await analyzeEvidence(manifest, f.output, failing, {
+    const rerunWithSavedSecondBatch = await analyzeEvidence(manifest, f.output, failing, {
       batchSize: 1,
       concurrency: 1,
       retryDelaysMs: [0, 0, 0],
     });
     assert.deepEqual(received, ["image-0", "image-0", "image-0", "image-0"]);
-    assert.equal(second.resolved, 1);
+    assert.equal(rerunWithSavedSecondBatch.resolved, 1);
     assert.deepEqual(
-      second.failed.map((item) => item.id),
+      rerunWithSavedSecondBatch.failed.map((item) => item.id),
       ["image-0", "image-2"],
     );
   } finally {

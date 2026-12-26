@@ -29,12 +29,14 @@ test('linked layout CSS fits photos and collages without nested scroll or duplic
         return [...d.images].every(i=>i.complete&&i.naturalWidth>0)&&html.scrollWidth<=html.clientWidth+1&&html.scrollHeight<=html.clientHeight+1;
       })).toBe(true);
       await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
-      // Mixed-ratio rows: cells in a row share one height, fill the figure width and keep their own ratio.
       expect(await page.locator('iframe').evaluate((el:HTMLIFrameElement)=>{
         const figure=el.contentDocument!.querySelector('.photo-collage-rows')!,full=figure.getBoundingClientRect().width;
         return [...figure.querySelectorAll('.collage-row')].map(row=>{
           const cells=[...row.children].map(c=>c.getBoundingClientRect());
-          return Math.abs(cells[0].height-cells[1].height)<1.5&&Math.abs(cells[1].right-cells[0].left-full)<1.5&&cells.every((c,i)=>Math.abs(c.width/c.height-Number((row.children[i] as HTMLElement).style.getPropertyValue('--r')))<0.03);
+          const sharesOneHeight=Math.abs(cells[0].height-cells[1].height)<1.5;
+          const fillsFigureWidth=Math.abs(cells[1].right-cells[0].left-full)<1.5;
+          const keepsOwnRatios=cells.every((c,i)=>Math.abs(c.width/c.height-Number((row.children[i] as HTMLElement).style.getPropertyValue('--r')))<0.03);
+          return sharesOneHeight&&fillsFigureWidth&&keepsOwnRatios;
         });
       })).toEqual([true,true]);
     }

@@ -10,7 +10,6 @@ import {WorkflowRuntime} from "../../src/backend/workflow/runtime";
 import {ApiCreditGuard} from "../../src/backend/credit/api-credit";
 import {createSuggestApi} from "../../src/backend/blog/suggest-api";
 
-// Synthetic text, fake keys and a fake provider only: nothing leaves the machine.
 const input=(id=randomUUID())=>({
  id,paragraphId:"P3",title:"합성 산책 기록",before:"벤치에서 잠시 쉬었어요.",after:"",
  context:"¶ P3\n벤치에서 잠시 쉬었어요.",rules:"존댓말 유지",guidance:"사실만 쓴다",
@@ -176,9 +175,8 @@ test("a provider slower than its own limit falls back while the suggestion is st
  const hang=(_url:string,init:RequestInit)=>new Promise<Response>((_ok,fail)=>init.signal!.addEventListener("abort",()=>fail(init.signal!.reason),{once:true}));
  const f=await credit({env:{REELS_SUGGEST_API_TIMEOUT_MS:"1000"}}),c=codex(),a=api(f,hang),x=await executor(c.factory,a.run);
  try{
-  // The provider timer is unreferenced; keep the loop alive as the server does.
-  const keep=setInterval(()=>{},100);
-  try{await x.value.suggestInline(input());}finally{clearInterval(keep);}
+  const eventLoopKeepAlive=setInterval(()=>{},100);
+  try{await x.value.suggestInline(input());}finally{clearInterval(eventLoopKeepAlive);}
   assert.equal(c.turns(),1);
  }finally{await x.close();await f.close();}
 });

@@ -25,17 +25,22 @@ const cover = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
 const copy = "캡션\n#초안";
 const sha = (value: Uint8Array | string) => createHash("sha256").update(value).digest("hex");
 
-// The Worker and the CLI both check these fixed values: a change here is a contract change.
+const contractVectors = {
+  videoDigest: "c43403fe022af967a0b859d3e14ea12d6633f4c8ad475816b0c55d85896e8e35",
+  videoOnlyRevision: "3ad7a5eb590a7d8e95bb9b3bc477d410349c93b3057d19a6625373ceed831554",
+  allPartsRevision: "09595aa56ec05ea3c8ae0a0a13660e1a8839e235d04c6e6638bc12620be8418f",
+};
+
 test("draft revision matches the fixed vectors and node:crypto", async () => {
-  assert.equal(await sha256Hex(video), "c43403fe022af967a0b859d3e14ea12d6633f4c8ad475816b0c55d85896e8e35");
+  assert.equal(await sha256Hex(video), contractVectors.videoDigest);
   assert.equal(await sha256Hex(video.buffer), sha(video));
   assert.equal(
     await draftRevision({ video }),
-    "3ad7a5eb590a7d8e95bb9b3bc477d410349c93b3057d19a6625373ceed831554",
+    contractVectors.videoOnlyRevision,
   );
   assert.equal(
     await draftRevision({ video, cover, copy }),
-    "09595aa56ec05ea3c8ae0a0a13660e1a8839e235d04c6e6638bc12620be8418f",
+    contractVectors.allPartsRevision,
   );
   assert.equal(
     await draftRevision({ video, cover, copy }),
@@ -55,17 +60,15 @@ test("draft revision: blank copy is no copy, every part and its slot count", asy
   assert.equal(draftCopyBytes(""), null);
   assert.equal(draftCopyBytes(new ArrayBuffer(0)), null);
   assert.notEqual(await draftRevision({ video, copy: " " }), base);
-  // Text and its UTF-8 bytes are the same copy; CRLF is another one (why copy travels as a file part).
-  assert.equal(await draftRevision({ video, copy: new TextEncoder().encode(copy) }), await draftRevision({ video, copy }));
-  assert.notEqual(await draftRevision({ video, copy: copy.replace("\n", "\r\n") }), await draftRevision({ video, copy }));
+  const copyAsUtf8 = new TextEncoder().encode(copy);
+  const copyWithCrlf = copy.replace("\n", "\r\n");
+  assert.equal(await draftRevision({ video, copy: copyAsUtf8 }), await draftRevision({ video, copy }));
+  assert.notEqual(await draftRevision({ video, copy: copyWithCrlf }), await draftRevision({ video, copy }));
   assert.deepEqual(draftCopyPart, { type: "text/plain;charset=utf-8", fileName: "copy.md" });
   assert.notEqual(await draftRevision({ video, copy }), await draftRevision({ video, copy: copy + "\n" }));
-  // The same bytes as cover or as copy are different drafts.
-  const text = new TextEncoder().encode(copy);
-  assert.notEqual(await draftRevision({ video, cover: text }), await draftRevision({ video, copy }));
-  // A view into a larger buffer hashes only its own bytes.
-  const padded = new Uint8Array([9, ...video, 9]).subarray(1, 1 + video.length);
-  assert.equal(await draftRevision({ video: padded }), base);
+  assert.notEqual(await draftRevision({ video, cover: copyAsUtf8 }), await draftRevision({ video, copy }));
+  const viewIntoLargerBuffer = new Uint8Array([9, ...video, 9]).subarray(1, 1 + video.length);
+  assert.equal(await draftRevision({ video: viewIntoLargerBuffer }), base);
   await assert.rejects(draftRevisionFromDigests({ video: "abc" }), /INVALID_DIGEST/);
   await assert.rejects(draftRevisionFromDigests({ video: sha(video), cover: "-" }), /INVALID_DIGEST/);
 });

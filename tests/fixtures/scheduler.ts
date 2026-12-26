@@ -4,7 +4,6 @@ import type { ActionHandle, ActionOutcome, ActionRunner } from "../../src/backen
 import type { RunRow } from "../../src/backend/scheduler/scheduler-store";
 import type { Schedule } from "../../src/backend/scheduler/rules";
 
-/** A schedule with public example values only. */
 export function exampleSchedule(overrides: Partial<Schedule> = {}): Schedule {
   return {
     id: "example-loop",
@@ -24,17 +23,15 @@ export interface FakeHandle {
   run: RunRow;
   finish(outcome: ActionOutcome): void;
   stopped: boolean;
-  /** finish (or stop) was called; a later finish is a no-op. */
   finished: boolean;
 }
 
-/** In-process runner: each start returns a handle the test finishes (or `auto` finishes at once). */
 export class FakeRunner implements ActionRunner {
   starts: RunRow[] = [];
   stoppedSessions: string[] = [];
   orphans: { pid: number; sessionId: string | null }[] = [];
   handles: FakeHandle[] = [];
-  constructor(public auto?: (run: RunRow) => ActionOutcome) {}
+  constructor(public finishAtOnceWith?: (run: RunRow) => ActionOutcome) {}
   async start(context: { run: RunRow; onSession(id: string): void }): Promise<ActionHandle> {
     this.starts.push(context.run);
     let resolve!: (outcome: ActionOutcome) => void;
@@ -50,7 +47,7 @@ export class FakeRunner implements ActionRunner {
     };
     this.handles.push(entry);
     context.onSession(`Sess${this.starts.length}`);
-    if (this.auto) entry.finish(this.auto(context.run));
+    if (this.finishAtOnceWith) entry.finish(this.finishAtOnceWith(context.run));
     return {
       done,
       stop: async () => {
@@ -67,9 +64,5 @@ export class FakeRunner implements ActionRunner {
   }
 }
 
-/**
- * A fake `aside` executable (a node script) for the real AsideRunner. FAKE_ASIDE_MODE picks the
- * answer; every call's argv is appended to calls.jsonl in FAKE_ASIDE_DIR.
- */
 export const writeFakeAside = (dir: string) =>
   installExecutable("fake-aside", path.join(dir, "aside"));

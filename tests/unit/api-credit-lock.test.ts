@@ -7,8 +7,7 @@ import {tmpdir} from "node:os";
 import path from "node:path";
 import {ApiCreditGuard} from "../../src/backend/credit/api-credit";
 
-// Fake key and balance. Separate guard instances and processes stand for the app and the blog CLI.
-async function ledger(spareUsd:number){
+async function fakeLedger(spareUsd:number){
  const root=await mkdtemp(path.join(tmpdir(),"credit-lock-"));
  const now=Date.now();
  await writeFile(path.join(root,"meeting-credit-observations.json"),JSON.stringify({openai:{observedAt:new Date(now-1000).toISOString(),expiresAt:new Date(now+86_400_000).toISOString(),totalUsd:100,remainingUsd:10+spareUsd,exclusiveSpend:true}}),{mode:0o600});
@@ -18,14 +17,17 @@ async function ledger(spareUsd:number){
 }
 
 test("racing guards all get the key, and a held lock leaves the call unrecorded instead of blocking it",{skip:process.platform!=="darwin"},async()=>{
- const f=await ledger(0);
+ const f=await fakeLedger(0);
+ const guardOfAnotherProcess=()=>new ApiCreditGuard(f.root,f.env);
+ const lockPath=path.join(f.root,"meeting-credit.lock");
+ const leaveLockOfGoneProcess=()=>writeFile(lockPath,"");
  try{
-  await writeFile(path.join(f.root,"meeting-credit.lock"),""); // left by a process that is gone
-  const results=await Promise.all([1,2,3,4].map(()=>new ApiCreditGuard(f.root,f.env).reserveLease("openai",0.6,"blog-outreach")));
+  await leaveLockOfGoneProcess();
+  const results=await Promise.all([1,2,3,4].map(()=>guardOfAnotherProcess().reserveLease("openai",0.6,"blog-outreach")));
   assert.equal(results.filter(Boolean).length,4);
   assert.equal((await f.entries()).length,4);
-  const holder=await open(path.join(f.root,"meeting-credit.lock"),constants.O_CREAT|constants.O_RDWR|constants.O_NONBLOCK|0x20,0o600);
-  try{assert.ok(await new ApiCreditGuard(f.root,f.env).reserveLease("openai",0.1,"blog-outreach"));}finally{await holder.close();}
+  const holder=await open(lockPath,constants.O_CREAT|constants.O_RDWR|constants.O_NONBLOCK|0x20,0o600);
+  try{assert.ok(await guardOfAnotherProcess().reserveLease("openai",0.1,"blog-outreach"));}finally{await holder.close();}
   assert.equal((await f.entries()).length,4);
  }finally{await f.close();}
 });

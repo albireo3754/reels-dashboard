@@ -17,11 +17,10 @@ test("weeks use Seoul Sunday boundaries, including year rollover", () => {
   assert.equal(weekStart(new Date("2027-01-01T00:00:00Z")), "2026-12-27");
 });
 test("the goal week can start on any weekday", () => {
-  // Thursday 2026-12-03 19:00 KST.
-  const thu = new Date("2026-12-03T10:00:00Z");
-  assert.equal(weekStart(thu, 2), "2026-12-01", "Tuesday start: Dec 1-7");
-  assert.equal(weekStart(thu, 1), "2026-11-30", "Monday start");
-  assert.equal(weekStart(thu, 4), "2026-12-03", "the start day itself opens the week");
+  const thursdayEveningKst = new Date("2026-12-03T10:00:00Z");
+  assert.equal(weekStart(thursdayEveningKst, 2), "2026-12-01", "Tuesday start: Dec 1-7");
+  assert.equal(weekStart(thursdayEveningKst, 1), "2026-11-30", "Monday start");
+  assert.equal(weekStart(thursdayEveningKst, 4), "2026-12-03", "the start day itself opens the week");
   assert.equal(weekStart(new Date("2026-11-30T14:59:00Z"), 2), "2026-11-24", "Monday 23:59 KST is still the previous Tuesday week");
   assert.equal(weekStartsOnOf(emptyPlanning()), 0, "files saved before the setting keep Sunday");
 });

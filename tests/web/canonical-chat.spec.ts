@@ -7,13 +7,11 @@ import {startCanonicalEditor} from "../../src/middleware/blog-http/server";
 import type {ChatCall} from "../../src/middleware/blog-http/blog-chat";
 import type {BlogChatInput} from "../../src/domain/blog/blog-chat";
 
-// Synthetic manuscript only; the chat engine is a fake passed to the editor server.
 const P3="벤치에서 잠시 쉬었어요. 바람이 좋았어요.";
 const SOURCE='---\ntitle: "Example article"\nmarkup: 1\nmedia: ./media/\nnotes: article.notes.md\nstyle: {bodyPx: 16, mobileBodyPx: 17}\n---\n\n<Bundle id="B1" name="First" question="why">\n<Photo file="photo.png" alt="Example photo"/>\n\n¶ P1\n⟦First⟧¹ line\n  ¹ 적갈 up19 · main\n\n¶ P2\nSecond line\n\n¶ P3\n'+P3+'\n</Bundle>\n';
 const frameOf=(page:Page)=>page.frameLocator('iframe[title="정본 본문 편집"]');
 
-/** Select a phrase inside a paragraph the way a drag would (selectionchange fires in the frame). */
-async function selectPhrase(page:Page,tid:string,phrase:string){
+async function dragOverPhrase(page:Page,tid:string,phrase:string){
  await frameOf(page).locator(`[data-tid="${tid}"]`).evaluate((el,phrase)=>{
   (el as HTMLElement).focus();
   const w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
@@ -34,7 +32,7 @@ test("drag → 채팅에 추가 → ask → 본문에 반영 → save, and keep 
  test.setTimeout(60_000);
  const root=await mkdtemp(path.join(os.tmpdir(),"canonical-chat-"));
  const received:BlogChatInput[]=[];
- const chat:ChatCall=async(input)=>{
+ const fakeChatEngine:ChatCall=async(input)=>{
   received.push(input);
   if(received.length>1)return {reply:"지금 문장도 자연스러워요.",rewrites:[],elapsedMs:5};
   return {reply:"‘잠시’를 ‘한참’으로 바꾸면 쉬는 시간이 더 느껴져요.",rewrites:[{paragraphId:"P3",quote:"잠시 쉬었어요",replacement:"한참 쉬었어요"},{paragraphId:"P3",quote:"잠시",replacement:"오래"}],elapsedMs:5};
@@ -44,75 +42,74 @@ test("drag → 채팅에 추가 → ask → 본문에 반영 → save, and keep 
  try{
   const config=await markupFixture(root);
   await writeFile(config.canon,SOURCE);
-  server=await startCanonicalEditor(config,undefined,undefined,undefined,{chat});
+  server=await startCanonicalEditor(config,undefined,undefined,undefined,{chat:fakeChatEngine});
   await page.setViewportSize({width:1440,height:1000});
   await page.goto(server.url+"/?blogEditor=1");
   const frame=frameOf(page);
   await expect(frame.locator('[data-tid="P3"]')).toContainText("잠시");
 
-  await selectPhrase(page,"P3","잠시 쉬었어요");
+  await dragOverPhrase(page,"P3","잠시 쉬었어요");
   const attach=frame.getByRole("toolbar",{name:"구절 바로 편집"}).getByRole("button",{name:"채팅에 추가"});
   await expect(attach).toBeVisible();
   await attach.click();
 
   const panel=page.getByRole("region",{name:"구절 채팅"});
-  await expect(panel.getByRole("list",{name:"첨부한 구절"})).toContainText("P3 · 잠시 쉬었어요");
+  const attachedPhrases=panel.getByRole("list",{name:"첨부한 구절"});
+  const answers=panel.locator(".ce-chat-turn.is-assistant:not(.is-pending)");
+  const keepAsMemo=(answer:typeof answers)=>answer.getByRole("button",{name:"답변을 메모로 남기기"}).click();
+  await expect(attachedPhrases).toContainText("P3 · 잠시 쉬었어요");
   const box=panel.getByLabel("채팅 질문");
   await expect(box).toBeFocused();
-  // The same phrase is attached once.
-  await selectPhrase(page,"P3","잠시 쉬었어요");
+  await dragOverPhrase(page,"P3","잠시 쉬었어요");
   await attach.click();
-  await expect(panel.getByRole("list",{name:"첨부한 구절"}).locator("li")).toHaveCount(1);
+  await expect(attachedPhrases.locator("li")).toHaveCount(1);
 
   await box.fill("더 자연스럽게 바꿔줄래요?");
   await box.press("Enter");
-  await expect(panel.locator(".ce-chat-turn.is-assistant:not(.is-pending)")).toContainText("한참");
+  await expect(answers).toContainText("한참");
   expect(received).toHaveLength(1);
   expect(received[0].question).toBe("더 자연스럽게 바꿔줄래요?");
   expect(received[0].attachments).toEqual([{paragraphId:"P3",quote:"잠시 쉬었어요",paragraph:P3}]);
-  // Sent attachments leave the composer; the question shows them.
-  await expect(panel.getByRole("list",{name:"첨부한 구절"})).toHaveCount(0);
-  await expect(panel.locator(".ce-chat-turn.is-user blockquote")).toContainText("잠시 쉬었어요");
+  const sentQuestionQuote=panel.locator(".ce-chat-turn.is-user blockquote");
+  await expect(attachedPhrases).toHaveCount(0);
+  await expect(sentQuestionQuote).toContainText("잠시 쉬었어요");
 
-  // The answer changes nothing until 본문에 반영.
   expect(await plain(page,"P3")).toBe(P3);
   const save=page.getByRole("button",{name:"정본 저장",exact:true});
   await expect(save).toBeDisabled();
   const rewrites=panel.locator(".ce-chat-rewrite");
+  const applicableRewrite=rewrites.nth(0),rewriteOfReplacedText=rewrites.nth(1);
   await expect(rewrites).toHaveCount(2);
-  await rewrites.nth(0).getByRole("button",{name:"본문에 반영"}).click();
-  await expect(rewrites.nth(0).getByRole("button",{name:"반영됨"})).toBeDisabled();
+  await applicableRewrite.getByRole("button",{name:"본문에 반영"}).click();
+  await expect(applicableRewrite.getByRole("button",{name:"반영됨"})).toBeDisabled();
   await expect.poll(()=>plain(page,"P3")).toBe("벤치에서 한참 쉬었어요. 바람이 좋았어요.");
   await page.keyboard.press("ControlOrMeta+s");
   await expect.poll(async()=>(await readFile(config.canon,"utf8")).includes("벤치에서 한참 쉬었어요.")).toBe(true);
   const saved=await readFile(config.canon,"utf8");
   expect(saved).not.toMatch(/채팅|본문에 반영|data-review-ui/);
 
-  // The other rewrite targeted text that is gone now: refused without touching the body.
-  await rewrites.nth(1).getByRole("button",{name:"본문에 반영"}).click();
-  await expect(rewrites.nth(1).getByRole("alert")).toContainText("구절이 본문에서 바뀌었어요");
+  await rewriteOfReplacedText.getByRole("button",{name:"본문에 반영"}).click();
+  await expect(rewriteOfReplacedText.getByRole("alert")).toContainText("구절이 본문에서 바뀌었어요");
   expect(await plain(page,"P3")).toBe("벤치에서 한참 쉬었어요. 바람이 좋았어요.");
 
-  // A follow-up carries the history.
   await box.fill("다른 표현도 있어요?");
   await box.press("Enter");
-  await expect(panel.locator(".ce-chat-turn.is-assistant:not(.is-pending)")).toHaveCount(2);
+  await expect(answers).toHaveCount(2);
   expect(received[1].history.map(t=>t.role)).toEqual(["user","assistant"]);
   expect(received[1].attachments).toEqual([]);
 
-  // Keep the first answer as a private memo on the attached phrase... but the phrase changed,
-  // so the editor says so instead of saving a memo on text that no longer exists.
-  await panel.locator(".ce-chat-turn.is-assistant:not(.is-pending)").first().getByRole("button",{name:"답변을 메모로 남기기"}).click();
+  const answerAboutReplacedPhrase=answers.first();
+  await keepAsMemo(answerAboutReplacedPhrase);
   await expect(panel.locator(".ce-chat-error")).toContainText("메모로 남기지 못했어요");
 
-  // A fresh question on the current text can be kept as a memo.
-  await selectPhrase(page,"P3","바람이 좋았어요");
+  await dragOverPhrase(page,"P3","바람이 좋았어요");
   await attach.click();
-  await expect(panel.getByRole("list",{name:"첨부한 구절"})).toContainText("바람이 좋았어요");
+  await expect(attachedPhrases).toContainText("바람이 좋았어요");
   await box.fill("이 문장 괜찮아요?");
   await box.press("Enter");
-  await expect(panel.locator(".ce-chat-turn.is-assistant:not(.is-pending)")).toHaveCount(3);
-  await panel.locator(".ce-chat-turn.is-assistant:not(.is-pending)").nth(2).getByRole("button",{name:"답변을 메모로 남기기"}).click();
+  await expect(answers).toHaveCount(3);
+  const answerAboutCurrentPhrase=answers.nth(2);
+  await keepAsMemo(answerAboutCurrentPhrase);
   await expect(panel.getByRole("button",{name:"메모로 남김"})).toBeDisabled();
   await expect(frame.locator("[data-annotation-badge]")).toContainText("메모 1");
   const notes=JSON.parse(await readFile(config.canon+".annotations.json","utf8"));
@@ -135,7 +132,7 @@ test("390px: attaching opens the panel without horizontal overflow; engine error
   await page.goto(server.url+"/?blogEditor=1");
   const frame=frameOf(page);
   await expect(frame.locator('[data-tid="P3"]')).toContainText("잠시");
-  await selectPhrase(page,"P3","바람이 좋았어요");
+  await dragOverPhrase(page,"P3","바람이 좋았어요");
   await frame.getByRole("button",{name:"채팅에 추가"}).click();
   const panel=page.getByRole("region",{name:"구절 채팅"});
   await expect(panel).toBeVisible();

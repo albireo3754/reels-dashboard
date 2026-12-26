@@ -8,18 +8,15 @@ import { run } from "../../src/agent/cli/run";
 import { toolNames, toolSlug } from "../../src/agent/cli/tool-command";
 import { toolGroupIds, toolGroupOf } from "../../src/agent/cli/tool-groups";
 
-// Help is where an agent that guessed wrong ends up, so every page has the promised shape and every
-// near miss leads somewhere. No profile exists here: none of these calls may need one.
-
-const nowhere = "/nonexistent/reels";
+const missingProfile = "/nonexistent/reels";
 async function text(...argv: string[]) {
   let stdout = "";
   const code = await run(argv, {
     stdin: () => Object.assign(Readable.from([]), { isTTY: true }),
     stdout: (chunk) => (stdout += chunk),
     stderr: () => {},
-    env: { REELS_USER_DATA: nowhere, HOME: nowhere, PATH: "", REELS_WORKFLOW_URL: "http://127.0.0.1:2" },
-    cwd: () => nowhere,
+    env: { REELS_USER_DATA: missingProfile, HOME: missingProfile, PATH: "", REELS_WORKFLOW_URL: "http://127.0.0.1:2" },
+    cwd: () => missingProfile,
   });
   return { code, stdout };
 }
@@ -30,6 +27,7 @@ async function json(...argv: string[]) {
 }
 
 test("every command prints its help as JSON, and as text only under help --plain", async () => {
+  const completesArgumentValues = ["tools", "help", "call", "completion"];
   for (const name of [...builtinCommands, ...toolNames.map(toolSlug)]) {
     const { code, document } = await json(name, "--help");
     assert.equal(code, 0, name);
@@ -39,9 +37,9 @@ test("every command prints its help as JSON, and as text only under help --plain
     const plain = await text("help", "--plain", name);
     assert.equal(plain.code, 0, `help --plain ${name}`);
     assert.equal(plain.stdout, `${help}\n`, name);
-    // Words such as `tick` or `migrate`; a value like `posts` in that place still asks for help.
-    for (const word of ["tools", "help", "call", "completion"].includes(name) ? [] : (builtinFor(name)?.completions?.() ?? []))
-      if (!word.startsWith("-")) assert.equal(typeof (await json(name, word, "--help")).document.data?.help, "string", `${name} ${word}`);
+    const completions = completesArgumentValues.includes(name) ? [] : (builtinFor(name)?.completions?.() ?? []);
+    for (const action of completions.filter((word) => !word.startsWith("-")))
+      assert.equal(typeof (await json(name, action, "--help")).document.data?.help, "string", `${name} ${action}`);
   }
 });
 
@@ -71,13 +69,12 @@ test("a command with actions explains itself, each action, and what was wrong wi
     assert.deepEqual(document.error.didYouMean, [action]);
     assert.ok(document.error.message.startsWith(`Unknown ${name} command: ${near}. Commands: `), document.error.message);
   }
-  // The internal executor is in neither the list nor the suggestions.
-  assert.doesNotMatch((await json("autopilot")).document.data.help, /execute/);
-  assert.deepEqual((await json("autopilot", "exeute")).document.error.didYouMean, []);
-  // The message names the wrong option, and usage is that of the action.
-  const wrong = await json("warehouse", "search", "x", "--chanel", "blog");
-  assert.match(wrong.document.error.message, /--chanel/);
-  assert.match(wrong.document.error.usage, /^reels warehouse search <text> /);
+  const internalAction = /execute/, misspelledInternalAction = "exeute";
+  assert.doesNotMatch((await json("autopilot")).document.data.help, internalAction);
+  assert.deepEqual((await json("autopilot", misspelledInternalAction)).document.error.didYouMean, []);
+  const misspelledOption = await json("warehouse", "search", "x", "--chanel", "blog");
+  assert.match(misspelledOption.document.error.message, /--chanel/);
+  assert.match(misspelledOption.document.error.usage, /^reels warehouse search <text> /);
 });
 
 test("reels tools says which commands need the app and what their actions change", async () => {
@@ -103,15 +100,14 @@ test("a tool group's name opens the agent guide that covers its tools", async ()
     assert.equal(code, 0, group);
     const topic = topics.find(({ id }) => id === document.data.topic);
     assert.ok(topic, group);
-    // The right guide names at least one tool of the group.
-    const slugs = toolNames.filter((name) => toolGroupOf[name] === group).map(toolSlug);
-    assert.ok(slugs.some((slug) => topic.guide.includes(slug)), `${group}: ${topic.id}`);
+    const groupToolSlugs = toolNames.filter((name) => toolGroupOf[name] === group).map(toolSlug);
+    assert.ok(groupToolSlugs.some((slug) => topic.guide.includes(slug)), `${group}: ${topic.id}`);
   }
   for (const [group, topic] of [["editor", "editing"], ["render", "editing"], ["planning", "content"], ["transcription", "transcription"]])
     assert.equal((await json("help", "agent", group)).document.data.topic, topic);
   assert.equal((await text("help", "--plain", "agent", "render")).stdout, topics.find(({ id }) => id === "editing")!.guide);
-  // A mistyped group is offered too: `editro` is not the Edits app.
-  assert.ok((await json("help", "agent", "rendr")).document.error.didYouMean.includes("render"));
+  const mistypedRender = "rendr";
+  assert.ok((await json("help", "agent", mistypedRender)).document.error.didYouMean.includes("render"));
 });
 
 test("a tool group's name used as a command leads to the group's tools", async () => {
@@ -131,8 +127,8 @@ test("the help of a workflow action lists the fields of its JSON input", async (
   const { help } = (await json("workflow", "submit", "--help")).document.data;
   assert.match(help, /^ {2}outcome {2}\(done\|pass\|revise\|blocked\|cancel, required\)$/m);
   assert.match(help, /^ {2}evidence {2}\(list of string, optional\)$/m);
-  // A chat with an older installed CLI reads the repository's skill first, so the way without this command stays there.
   const skill = await readFile("skills/reels-workflow/SKILL.md", "utf8");
-  assert.match(skill, /npm run --silent workflow -- /);
+  const fallbackForOlderInstalledCli = /npm run --silent workflow -- /;
+  assert.match(skill, fallbackForOlderInstalledCli);
   assert.ok(JSON.parse(await readFile("package.json", "utf8")).scripts.workflow);
 });

@@ -1,4 +1,4 @@
-import { test, expect, type ElectronApplication } from "@playwright/test";
+import { test, expect, type ElectronApplication, type Frame, type Page } from "@playwright/test";
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { markupFixture } from "../fixtures/markup-editor";
@@ -20,20 +20,28 @@ async function writeProjects(profile: string, ids: string[]) {
   return projects;
 }
 
-/**
- * Calls the real registered `reels:<channel>` handler with a given sender frame of the
- * dashboard window, as Electron would for an IPC that reached the main process.
- * The embedded editor has no ipcRenderer at all; this checks the main-process rule
- * that would still refuse a subframe sender.
- */
-function invokeAs(app: ElectronApplication, channel: string, frame: "editor" | "main") {
-  return app.evaluate(async ({ BrowserWindow, ipcMain }, { channel, frame }) => {
+const serverOrigin = (editor: Frame) => new URL(editor.url()).origin;
+const leaveReloadMarker = (editor: Frame) => editor.evaluate(() => { (window as any).qaMarker = "kept"; });
+const reloadMarker = (editor: Frame) => editor.evaluate(() => (window as any).qaMarker);
+
+const failSavesIn = (folder: string) => chmod(folder, 0o555);
+const allowSavesIn = (folder: string) => chmod(folder, 0o755);
+const askToClose = (main: Page, projectId: string) =>
+  main.evaluate((id) => window.reels!.blog!.closeCanonical!(id), projectId);
+
+const launchHiddenWithDialogBranches = (profile: string) =>
+  launchApp(profile, true, { REELS_QA_STUBBED_DIALOGS: "1" });
+
+const UNTRUSTED_SENDER_REFUSED = { ok: false, value: "Untrusted IPC sender" };
+
+function invokeMainHandlerAsSender(app: ElectronApplication, channel: string, senderFrameName: "editor" | "main") {
+  return app.evaluate(async ({ BrowserWindow, ipcMain }, { channel, senderFrameName }) => {
     const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith("/dist/index.html"))!;
     const handlers = (ipcMain as unknown as { _invokeHandlers?: Map<string, (event: unknown) => Promise<unknown>> })._invokeHandlers;
     const handler = handlers?.get(`reels:${channel}`);
     if (!handler) throw new Error("ipcMain invoke handler map unavailable");
     const senderFrame =
-      frame === "main"
+      senderFrameName === "main"
         ? win.webContents.mainFrame
         : win.webContents.mainFrame.framesInSubtree.find((f) => f.url.includes("/?blogEditor=1"));
     if (!senderFrame) throw new Error("editor frame missing");
@@ -42,7 +50,14 @@ function invokeAs(app: ElectronApplication, channel: string, frame: "editor" | "
     } catch (error) {
       return { ok: false, value: String((error as Error).message) };
     }
-  }, { channel, frame });
+  }, { channel, senderFrameName });
+}
+
+async function expectIsolatedFromDashboard(editor: Frame) {
+  expect(
+    await editor.evaluate(() => [typeof (window as any).reels, typeof (window as any).require, typeof (window as any).process, window.top === window]),
+  ).toEqual(["undefined", "undefined", "undefined", false]);
+  expect(await editor.evaluate(() => { try { return String(window.top!.location.href); } catch { return "blocked"; } })).toBe("blocked");
 }
 
 test("blog projects open as tabs inside the blog workspace, keep edits across menus and close", async ({}, testInfo) => {
@@ -62,44 +77,39 @@ test("blog projects open as tabs inside the blog workspace, keep edits across me
     await expect(editorIframe(main, "first")).toHaveAttribute("sandbox", "allow-scripts allow-same-origin allow-forms allow-modals allow-popups");
     expect(new URL(first.url()).pathname + new URL(first.url()).search).toBe("/?blogEditor=1");
 
-    // No preload, no bridge, no Node in the embedded page; the dashboard is cross-origin to it.
-    expect(
-      await first.evaluate(() => [typeof (window as any).reels, typeof (window as any).require, typeof (window as any).process, window.top === window]),
-    ).toEqual(["undefined", "undefined", "undefined", false]);
-    expect(await first.evaluate(() => { try { return String(window.top!.location.href); } catch { return "blocked"; } })).toBe("blocked");
+    await expectIsolatedFromDashboard(first);
     expect(await main.evaluate(() => typeof window.reels!.blog!.closeCanonical)).toBe("function");
-    // The main process accepts the dashboard main frame and refuses the editor subframe.
-    expect(await invokeAs(app, "blog:canonicalProjects", "main")).toEqual({ ok: true, value: JSON.stringify(projects.map(({ id, title }) => ({ id, title, published: false }))) });
-    expect(await invokeAs(app, "blog:canonicalProjects", "editor")).toEqual({ ok: false, value: "Untrusted IPC sender" });
-    expect(await invokeAs(app, "loadDashboard", "editor")).toEqual({ ok: false, value: "Untrusted IPC sender" });
+    expect(await invokeMainHandlerAsSender(app, "blog:canonicalProjects", "main")).toEqual({ ok: true, value: JSON.stringify(projects.map(({ id, title }) => ({ id, title, published: false }))) });
+    expect(await invokeMainHandlerAsSender(app, "blog:canonicalProjects", "editor")).toEqual(UNTRUSTED_SENDER_REFUSED);
+    expect(await invokeMainHandlerAsSender(app, "loadDashboard", "editor")).toEqual(UNTRUSTED_SENDER_REFUSED);
 
-    // An unsaved edit and the page itself survive switching menus (the iframe is never reloaded).
-    await first.evaluate(() => { (window as any).qaMarker = "kept"; });
+    await leaveReloadMarker(first);
     const manuscript = first.frameLocator('iframe[title="정본 본문 편집"]');
     await manuscript.locator('[data-tid="P2"]').fill("Edited inside the tab");
     await main.getByRole("button", { name: "대시보드", exact: true }).click();
     await expect(editorIframe(main, "first")).toBeHidden();
     await main.getByRole("button", { name: "블로그", exact: true }).click();
     await expect(editorIframe(main, "first")).toBeVisible();
-    expect(await first.evaluate(() => (window as any).qaMarker)).toBe("kept");
+    expect(await reloadMarker(first)).toBe("kept");
     await expect(manuscript.locator('[data-tid="P2"]')).toHaveText("Edited inside the tab");
     await expect(first.locator("#ce-save-status")).toContainText("✓ 저장 완료", { timeout: 15000 });
     await expect.poll(() => readFile(projects[0].config.canon, "utf8")).toContain("Edited inside the tab");
 
-    // A second project gets its own tab and server; the first stays mounted but hidden.
     const second = await openBlogEditor(app, main, "second", card("second"));
-    expect(new URL(second.url()).origin).not.toBe(new URL(first.url()).origin);
+    expect(serverOrigin(second)).not.toBe(serverOrigin(first));
     await expect(editorIframe(main, "first")).toBeHidden();
     await expect(second.frameLocator('iframe[title="정본 본문 편집"]').locator('[data-tid="P2"]')).toHaveText("Second line");
     await main.getByRole("tab", { name: "first project", exact: true }).click();
     await expect(editorIframe(main, "first")).toBeVisible();
     await expect(editorIframe(main, "second")).toBeHidden();
-    // Reopening an open project selects its tab instead of reloading it.
-    await main.getByRole("tab", { name: "프로젝트", exact: true }).click();
-    await card("first").getByRole("button", { name: "프로젝트 열기", exact: true }).click();
+    const reopenFromProjectList = async (id: string) => {
+      await main.getByRole("tab", { name: "프로젝트", exact: true }).click();
+      await card(id).getByRole("button", { name: "프로젝트 열기", exact: true }).click();
+    };
+    await reopenFromProjectList("first");
     await expect(editorIframe(main, "first")).toBeVisible();
     await expect(main.locator("iframe.blog-editor-frame")).toHaveCount(2);
-    expect(await first.evaluate(() => (window as any).qaMarker)).toBe("kept");
+    expect(await reloadMarker(first)).toBe("kept");
     await main.screenshot({ path: testInfo.outputPath("blog-editor-tab.png") });
 
     await closeEditorTab(main, "second project");
@@ -125,35 +135,38 @@ test("embedded editor keeps its navigation, popup and permission limits", async 
       (globalThis as any).qaOpened = [];
       shell.openExternal = async (url: string) => { (globalThis as any).qaOpened.push(url); };
     });
-    const opened = () => app!.evaluate(() => (globalThis as any).qaOpened as string[]);
+    const externallyOpenedUrls = () => app!.evaluate(() => (globalThis as any).qaOpened as string[]);
     const main = await app.firstWindow();
     await main.getByRole("button", { name: "블로그", exact: true }).click();
     const windows = await windowCount(app);
     const editor = await openBlogEditor(app, main, "only");
-    await editor.evaluate(() => { (window as any).qaMarker = "kept"; });
+    await leaveReloadMarker(editor);
 
-    // Scripted popups (with or without the editor focused) never open anything.
-    expect(await editor.evaluate(() => window.open("https://example.com/from-script"))).toBeNull();
+    const scriptedPopup = await editor.evaluate(() => window.open("https://example.com/from-script"));
+    expect(scriptedPopup).toBeNull();
     await editor.locator("#ce-save-status").click();
-    expect(await editor.evaluate(() => window.open("https://example.com/focused", "_blank", "noreferrer"))).toBeNull();
-    // The help link is the one page that goes to the external browser.
+    const scriptedPopupWhileFocused = await editor.evaluate(() => window.open("https://example.com/focused", "_blank", "noreferrer"));
+    expect(scriptedPopupWhileFocused).toBeNull();
     await chooseEditorMenu(editor, "스티커 (0)");
     await editor.getByText("네이버에서 기본 스티커 넣는 방법", { exact: true }).click();
     await editor.getByRole("link", { name: "네이버 공식 스티커 첨부 안내 ↗" }).click();
-    await expect.poll(opened).toEqual([HELP_URL]);
+    await expect.poll(externallyOpenedUrls).toEqual([HELP_URL]);
     expect(await windowCount(app)).toBe(windows);
 
-    // The frame cannot leave its server or move the dashboard.
-    await editor.evaluate(() => { location.href = "https://example.com/away"; });
+    const tryToLeaveEditorServer = () => editor.evaluate(() => { location.href = "https://example.com/away"; });
+    const tryToMoveDashboard = () =>
+      editor.evaluate(() => { try { window.top!.location.href = "https://example.com/top"; return "moved"; } catch { return "blocked"; } });
+    await tryToLeaveEditorServer();
     await main.waitForTimeout(500);
     expect(new URL(editor.url()).pathname).toBe("/");
-    expect(await editor.evaluate(() => (window as any).qaMarker)).toBe("kept");
-    expect(await editor.evaluate(() => { try { window.top!.location.href = "https://example.com/top"; return "moved"; } catch { return "blocked"; } })).toBe("blocked");
+    expect(await reloadMarker(editor)).toBe("kept");
+    expect(await tryToMoveDashboard()).toBe("blocked");
     expect(main.url()).toMatch(/\/dist\/index\.html/);
 
-    // Permissions stay refused.
-    expect(await editor.evaluate(async () => (await navigator.permissions.query({ name: "notifications" as PermissionName })).state)).toBe("denied");
-    expect(await editor.evaluate(() => navigator.clipboard.readText().then(() => "read", () => "refused"))).toBe("refused");
+    const notificationPermission = await editor.evaluate(async () => (await navigator.permissions.query({ name: "notifications" as PermissionName })).state);
+    expect(notificationPermission).toBe("denied");
+    const clipboardRead = await editor.evaluate(() => navigator.clipboard.readText().then(() => "read", () => "refused"));
+    expect(clipboardRead).toBe("refused");
   } finally {
     await closeApp(app);
     await cleanProfile(profile);
@@ -175,26 +188,23 @@ test("closing a tab with changes not in the file reports them; background QA pro
     const main = await app.firstWindow();
     await main.getByRole("button", { name: "블로그", exact: true }).click();
     const editor = await openBlogEditor(app, main, "only");
-    const close = () => main.evaluate(() => window.reels!.blog!.closeCanonical!("only"));
-    expect(await close()).toEqual({ close: true, unsaved: false });
+    expect(await askToClose(main, "only")).toEqual({ close: true, unsaved: false });
 
-    // A save that cannot reach the file keeps the page's beforeunload warning armed.
-    await chmod(root, 0o555);
+    await failSavesIn(root);
     await editor.frameLocator('iframe[title="정본 본문 편집"]').locator('[data-tid="P2"]').fill("Not in the file yet");
     await expect(editor.locator("#ce-save-status")).toContainText("저장 실패", { timeout: 15000 });
-    expect(await close()).toEqual({ close: true, unsaved: true });
+    expect(await askToClose(main, "only")).toEqual({ close: true, unsaved: true });
     expect(await app.evaluate(() => (globalThis as any).qaDialogs)).toBe(0);
-    // The renderer only asked; the tab is still there with the edit.
     await expect(editorIframe(main, "only")).toBeVisible();
 
-    await chmod(root, 0o755);
+    await allowSavesIn(root);
     await editor.getByRole("button", { name: "정본 저장", exact: true }).click();
     await expect(editor.locator("#ce-save-status")).toContainText("✓ 저장 완료", { timeout: 15000 });
     expect(await readFile(project.config.canon, "utf8")).toContain("Not in the file yet");
-    expect(await close()).toEqual({ close: true, unsaved: false });
+    expect(await askToClose(main, "only")).toEqual({ close: true, unsaved: false });
     await closeEditorTab(main, "only project");
   } finally {
-    await chmod(root, 0o755).catch(() => {});
+    await allowSavesIn(root).catch(() => {});
     await closeApp(app);
     await cleanProfile(profile);
   }
@@ -214,30 +224,31 @@ test("dev mode: the terminal panel opens over the blog tab and the editor shrink
     await expect(drawer).toBeHidden();
     const closedHeight = (await iframe.boundingBox())!.height;
 
-    // ⌘N while the keyboard is inside the embedded editor still reaches the host shortcut.
-    await editor.frameLocator('iframe[title="정본 본문 편집"]').locator('[data-tid="P2"]').click();
-    await pressWorkbenchKey(app, "n");
+    const manuscriptLine = editor.frameLocator('iframe[title="정본 본문 편집"]').locator('[data-tid="P2"]');
+    const toggleTerminalWithCmdN = (electronApp: ElectronApplication) => pressWorkbenchKey(electronApp, "n");
+    const editorAboveTerminal = async () => {
+      const frame = (await iframe.boundingBox())!, panel = (await drawer.boundingBox())!;
+      return { fits: frame.y + frame.height <= panel.y + 1, height: frame.height };
+    };
+
+    await manuscriptLine.click();
+    await toggleTerminalWithCmdN(app);
     await expect(drawer).toBeVisible();
     await expect(iframe).toBeVisible();
-    await expect.poll(async () => {
-      const frame = (await iframe.boundingBox())!, panel = (await drawer.boundingBox())!;
-      return frame.y + frame.height <= panel.y + 1;
-    }).toBe(true);
+    await expect.poll(async () => (await editorAboveTerminal()).fits).toBe(true);
     expect((await iframe.boundingBox())!.height).toBeLessThan(closedHeight);
     await main.screenshot({ path: testInfo.outputPath("blog-editor-terminal.png") });
 
-    // The editor's own ⌘S still saves from inside the frame.
-    await editor.frameLocator('iframe[title="정본 본문 편집"]').locator('[data-tid="P2"]').fill("Saved with Cmd+S");
-    await editor.frameLocator('iframe[title="정본 본문 편집"]').locator('[data-tid="P2"]').press("Meta+s");
+    await manuscriptLine.fill("Saved with Cmd+S");
+    await manuscriptLine.press("Meta+s");
     await expect(editor.locator("#ce-save-status")).toContainText("✓ 저장 완료", { timeout: 15000 });
 
-    // ⌘N again folds the panel to its bar; the editor grows back but stays above it.
-    const openHeight = (await iframe.boundingBox())!.height;
-    await pressWorkbenchKey(app, "n");
+    const heightWithTerminalOpen = (await iframe.boundingBox())!.height;
+    await toggleTerminalWithCmdN(app);
     await expect(drawer).toHaveAttribute("data-drawer-state", "folded");
     await expect.poll(async () => {
-      const frame = (await iframe.boundingBox())!, panel = (await drawer.boundingBox())!;
-      return frame.y + frame.height <= panel.y + 1 && frame.height > openHeight;
+      const { fits, height } = await editorAboveTerminal();
+      return fits && height > heightWithTerminalOpen;
     }).toBe(true);
   } finally {
     await closeApp(app);
@@ -251,19 +262,20 @@ test("stubbed real dialogs: 계속 편집 keeps the tab and the window, and the 
   const root = path.join(profile, "only");
   try {
     await writeProjects(profile, ["only"]);
-    // Background QA stays on (no visible window); this switch only lets the dialog branches run against the stub below.
-    app = await launchApp(profile, true, { REELS_QA_STUBBED_DIALOGS: "1" });
+    const CLOSE_ANYWAY = 0;
+    const KEEP_EDITING = 1;
+    app = await launchHiddenWithDialogBranches(profile);
     const qaApp: ElectronApplication = app;
-    await app.evaluate(({ dialog }) => {
+    await app.evaluate(({ dialog }, initialChoice) => {
       const qa = globalThis as any;
-      qa.qaChoice = 1;
+      qa.qaChoice = initialChoice;
       qa.qaDialogs = [];
       dialog.showMessageBoxSync = ((...args: any[]) => {
         const options = args.length > 1 ? args[1] : args[0];
         qa.qaDialogs.push(`${options.message}|${options.buttons.join("/")}`);
         return qa.qaChoice;
       }) as typeof dialog.showMessageBoxSync;
-    });
+    }, KEEP_EDITING);
     const dialogs = () => qaApp.evaluate(() => (globalThis as any).qaDialogs as string[]);
     const choose = (choice: number) => qaApp.evaluate((_e, choice) => { (globalThis as any).qaChoice = choice; }, choice);
     const EDITOR_DIALOG = "아직 파일에 저장되지 않은 변경이 있어요.|그래도 닫기/계속 편집";
@@ -271,44 +283,42 @@ test("stubbed real dialogs: 계속 편집 keeps the tab and the window, and the 
     await main.getByRole("button", { name: "블로그", exact: true }).click();
     const editor = await openBlogEditor(app, main, "only");
 
-    // Clean editor: closing the window region / tab asks nothing.
-    expect(await main.evaluate(() => window.reels!.blog!.closeCanonical!("only"))).toEqual({ close: true, unsaved: false });
+    const clickTabClose = () => main.getByRole("button", { name: "only project 탭 닫기", exact: true }).click();
+
+    expect(await askToClose(main, "only")).toEqual({ close: true, unsaved: false });
     expect(await dialogs()).toEqual([]);
 
-    await chmod(root, 0o555);
+    await failSavesIn(root);
     await editor.frameLocator('iframe[title="정본 본문 편집"]').locator('[data-tid="P2"]').fill("Still unsaved");
     await expect(editor.locator("#ce-save-status")).toContainText("저장 실패", { timeout: 15000 });
 
-    // Tab ×, 계속 편집: the tab stays.
-    await main.getByRole("button", { name: "only project 탭 닫기", exact: true }).click();
+    await clickTabClose();
     await expect.poll(dialogs).toEqual([EDITOR_DIALOG]);
     await expect(editorIframe(main, "only")).toBeVisible();
 
-    // Window close, 계속 편집 twice: the window stays and the second attempt asks again.
     const closeWindow = () => qaApp.evaluate(({ BrowserWindow }) => {
       BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith("/dist/index.html"))!.close();
     });
-    for (const expected of [2, 3]) {
+    for (const dialogsAskedSoFar of [2, 3]) {
       await closeWindow();
-      await expect.poll(async () => (await dialogs()).length).toBe(expected);
+      await expect.poll(async () => (await dialogs()).length).toBe(dialogsAskedSoFar);
       expect((await dialogs()).at(-1)).toBe(EDITOR_DIALOG);
       await main.waitForTimeout(300);
       expect(await windowCount(app)).toBe(1);
       await expect(editorIframe(main, "only")).toBeVisible();
     }
 
-    // Tab ×, 그래도 닫기: the tab goes.
-    await choose(0);
-    await main.getByRole("button", { name: "only project 탭 닫기", exact: true }).click();
+    await choose(CLOSE_ANYWAY);
+    await clickTabClose();
     await expect(main.getByRole("tab", { name: "only project", exact: true })).toHaveCount(0);
     expect(await dialogs()).toEqual([EDITOR_DIALOG, EDITOR_DIALOG, EDITOR_DIALOG, EDITOR_DIALOG]);
 
-    // Another screen's guard (as the 원고·배치 draft or the experience form register) gets the general wording,
-    // whether the editor probe finds it (editor tab open) or Electron's own beforeunload does (no editor).
-    await chmod(root, 0o755);
+    await allowSavesIn(root);
     const GENERAL_DIALOG = "저장하지 않은 변경이 있어요.|그래도 닫기/계속 편집";
-    await main.evaluate(() => addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }));
-    await choose(1);
+    const registerUnsavedChangesOfAnotherScreen = () =>
+      main.evaluate(() => addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = ""; }));
+    await registerUnsavedChangesOfAnotherScreen();
+    await choose(KEEP_EDITING);
     await openBlogEditor(app, main, "only");
     await closeWindow();
     await expect.poll(async () => (await dialogs()).at(-1)).toBe(GENERAL_DIALOG);
@@ -321,7 +331,7 @@ test("stubbed real dialogs: 계속 편집 keeps the tab and the window, and the 
     await main.waitForTimeout(300);
     expect(await windowCount(app)).toBe(1);
   } finally {
-    await chmod(root, 0o755).catch(() => {});
+    await allowSavesIn(root).catch(() => {});
     await closeApp(app);
     await cleanProfile(profile);
   }
@@ -336,14 +346,16 @@ test("a changed connection opens with the new config once its tabs are closed (o
     const main = await app.firstWindow();
     await main.getByRole("button", { name: "블로그", exact: true }).click();
     const old = await openBlogEditor(app, main, "only");
-    const oldOrigin = new URL(old.url()).origin;
+    const oldOrigin = serverOrigin(old);
 
-    // Point the project at another manuscript while its tab is open.
-    const moved = path.join(profile, "moved");
-    await mkdir(moved);
-    const config = await markupFixture(moved);
-    await writeFile(config.canon, (await readFile(config.canon, "utf8")).replace("Second line", "New connection line"));
-    await writeBlogCards(profile, [{ ...project, config }]);
+    const connectProjectToAnotherManuscript = async () => {
+      const moved = path.join(profile, "moved");
+      await mkdir(moved);
+      const config = await markupFixture(moved);
+      await writeFile(config.canon, (await readFile(config.canon, "utf8")).replace("Second line", "New connection line"));
+      await writeBlogCards(profile, [{ ...project, config }]);
+    };
+    await connectProjectToAnotherManuscript();
 
     await main.getByRole("tab", { name: "프로젝트", exact: true }).click();
     await main.getByRole("button", { name: "프로젝트 열기", exact: true }).click();
@@ -351,11 +363,12 @@ test("a changed connection opens with the new config once its tabs are closed (o
     await expect(main.locator("iframe.blog-editor-frame")).toHaveCount(1);
 
     await closeEditorTab(main, "only project");
-    // The pagehide grace passes, then the old server is gone.
-    await expect.poll(() => fetch(oldOrigin + "/api/blog/document").then(() => "up", () => "down"), { timeout: 15000 }).toBe("down");
+    const oldServerState = () => fetch(oldOrigin + "/api/blog/document").then(() => "up", () => "down");
+    const pagehideGraceTimeout = 15000;
+    await expect.poll(oldServerState, { timeout: pagehideGraceTimeout }).toBe("down");
 
     const fresh = await openBlogEditor(app, main, "only");
-    expect(new URL(fresh.url()).origin).not.toBe(oldOrigin);
+    expect(serverOrigin(fresh)).not.toBe(oldOrigin);
     await expect(fresh.frameLocator('iframe[title="정본 본문 편집"]').locator('[data-tid="P2"]')).toHaveText("New connection line");
   } finally {
     await closeApp(app);

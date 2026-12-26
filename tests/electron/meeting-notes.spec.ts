@@ -37,9 +37,9 @@ test("desktop shows private credit rings and blocks unchecked submissions", asyn
     await page.getByRole("checkbox", { name: /AI 제공자에게 보내는/ }).check();
     await expect(page.getByRole("button", { name: "회의록 만들기" })).toBeEnabled();
 
-    // The sidebar credit belongs to the app, not the meeting panel: a ring opens the console-balance entry.
     await expect(page.getByText(/잔액 확인 안 됨 · API 키 없음/)).toBeVisible();
-    await page.getByRole("button", { name: "Claude 잔액 입력" }).click();
+    const sidebarCreditRing = page.getByRole("button", { name: "Claude 잔액 입력" });
+    await sidebarCreditRing.click();
     const dialog = page.getByRole("dialog", { name: "Claude API 크레딧" });
     await expect(dialog.getByRole("table")).toContainText("전사·회의록");
     await expect(dialog.getByRole("table")).toContainText("✦ 추천 받기");

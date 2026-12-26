@@ -36,8 +36,7 @@ async function connect(url: string) {
   await client.connect(new StreamableHTTPClientTransport(new URL(url)));
   return client;
 }
-/** A raw request, because fetch cannot send a forged Host header. */
-function raw(
+function postWithForgeableHost(
   port: number,
   headers: Record<string, string>,
   pathname = "/mcp",
@@ -194,30 +193,30 @@ test("two concurrent clients never see each other's results", async () => {
 
 test("a foreign Host or a browser Origin is refused, loopback names and no Origin pass", async () => {
   await withServer(async () => ({}), async (server) => {
-    const ok = await raw(server.port, {});
+    const ok = await postWithForgeableHost(server.port, {});
     assert.equal(ok.status, 200);
-    assert.equal((await raw(server.port, { host: `localhost:${server.port}` })).status, 200);
+    assert.equal((await postWithForgeableHost(server.port, { host: `localhost:${server.port}` })).status, 200);
     for (const host of ["evil.example", `evil.example:${server.port}`, "192.168.0.10"]) {
-      const response = await raw(server.port, { host });
+      const response = await postWithForgeableHost(server.port, { host });
       assert.equal(response.status, 403, host);
     }
     for (const origin of ["https://evil.example", "http://localhost:9999", "http://127.0.0.1:1", "null"]) {
-      const response = await raw(server.port, { origin });
+      const response = await postWithForgeableHost(server.port, { origin });
       assert.equal(response.status, 403, origin);
     }
-    assert.equal((await raw(server.port, { origin: `http://127.0.0.1:${server.port}` })).status, 200);
-    // The workflow endpoint is protected the same way.
-    assert.equal((await raw(server.port, { origin: "https://evil.example" }, "/workflow/mcp")).status, 403);
-    assert.equal((await raw(server.port, { host: "evil.example" }, "/workflow/mcp")).status, 403);
+    assert.equal((await postWithForgeableHost(server.port, { origin: `http://127.0.0.1:${server.port}` })).status, 200);
+    const workflowEndpoint = "/workflow/mcp";
+    assert.equal((await postWithForgeableHost(server.port, { origin: "https://evil.example" }, workflowEndpoint)).status, 403);
+    assert.equal((await postWithForgeableHost(server.port, { host: "evil.example" }, workflowEndpoint)).status, 403);
   });
 });
 
 test("other paths, non-JSON bodies and oversized bodies are refused", async () => {
   await withServer(async () => ({}), async (server) => {
-    assert.equal((await raw(server.port, {}, "/")).status, 404);
-    assert.equal((await raw(server.port, {}, "/api/workflows")).status, 404);
-    assert.equal((await raw(server.port, { "content-type": "text/plain" })).status, 415);
-    assert.equal((await raw(server.port, {}, "/mcp", "x".repeat(2 * 1024 * 1024 + 1))).status, 413);
+    assert.equal((await postWithForgeableHost(server.port, {}, "/")).status, 404);
+    assert.equal((await postWithForgeableHost(server.port, {}, "/api/workflows")).status, 404);
+    assert.equal((await postWithForgeableHost(server.port, { "content-type": "text/plain" })).status, 415);
+    assert.equal((await postWithForgeableHost(server.port, {}, "/mcp", "x".repeat(2 * 1024 * 1024 + 1))).status, 413);
   });
 });
 
@@ -297,9 +296,9 @@ test("guardedDispatch queues per lock key, releases after a failure and times ou
   ]);
   assert.equal(peak, 1, "all editor tools share one lock");
   assert.deepEqual(results.map((r) => r.status), ["rejected", "fulfilled", "fulfilled"]);
-  // Different keys do not block each other.
+  const toolsWithDifferentLocks = ["reels_photos_index", "reels_start_analysis", "reels_import_video"] as const;
   peak = 0;
-  await Promise.all([call("reels_photos_index", {}), call("reels_start_analysis", {}), call("reels_import_video", {})]);
+  await Promise.all(toolsWithDifferentLocks.map((name) => call(name, {})));
   assert.equal(peak, 3);
 
   const slow = guardedDispatch(async () => sleep(200), { timeoutMs: 20 });

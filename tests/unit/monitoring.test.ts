@@ -19,24 +19,23 @@ test("a day without a reading is empty, not zero", () => {
   assert.deepEqual(summarizeSeries(points), { total: 7, average: 7, latest: { day: "2026-01-02", value: 7 }, measured: 1 });
 });
 test("lifetime counters become daily gains without dumping an old item's history on its first day", () => {
-  const points = dailyGains(
-    [
-      // Seen before the range: only the growth counts.
-      { key: "old", day: "2025-12-31", value: 100, publishedDay: "2025-11-01" },
-      { key: "old", day: "2026-01-02", value: 130, publishedDay: "2025-11-01" },
-      { key: "old", day: "2026-01-02", value: 120, publishedDay: "2025-11-01" },
-      { key: "old", day: "2026-01-04", value: 125, publishedDay: "2025-11-01" },
-      // Published the day before its first reading: the first value is that day's gain.
-      { key: "new", day: "2026-01-03", value: 40, publishedDay: "2026-01-02" },
-      { key: "new", day: "2026-01-04", value: 55, publishedDay: "2026-01-02" },
-      // 2026-01-02 follows a day nothing was read on: its difference is two days' growth, so it is left out.
-      // First read long after publishing: its history is not a gain.
-      { key: "late", day: "2026-01-04", value: 9000, publishedDay: "2025-06-01" },
-      { key: "late", day: "2026-01-05", value: 9010, publishedDay: "2025-06-01" },
-    ],
-    days,
-  );
-  assert.deepEqual(points.map((p) => p.value), [null, null, 40, 15, 10]);
+  const seenBeforeRange = [
+    { key: "old", day: "2025-12-31", value: 100, publishedDay: "2025-11-01" },
+    { key: "old", day: "2026-01-02", value: 130, publishedDay: "2025-11-01" },
+    { key: "old", day: "2026-01-02", value: 120, publishedDay: "2025-11-01" },
+    { key: "old", day: "2026-01-04", value: 125, publishedDay: "2025-11-01" },
+  ];
+  const publishedDayBeforeFirstReading = [
+    { key: "new", day: "2026-01-03", value: 40, publishedDay: "2026-01-02" },
+    { key: "new", day: "2026-01-04", value: 55, publishedDay: "2026-01-02" },
+  ];
+  const firstReadLongAfterPublishing = [
+    { key: "late", day: "2026-01-04", value: 9000, publishedDay: "2025-06-01" },
+    { key: "late", day: "2026-01-05", value: 9010, publishedDay: "2025-06-01" },
+  ];
+  const points = dailyGains([...seenBeforeRange, ...publishedDayBeforeFirstReading, ...firstReadLongAfterPublishing], days);
+  const gainSpanningUnreadDay = null;
+  assert.deepEqual(points.map((p) => p.value), [null, gainSpanningUnreadDay, 40, 15, 10]);
 });
 test("axis values are round, cover the data and include zero", () => {
   assert.deepEqual(axisTicks(0, 87), [0, 25, 50, 75, 100]);
@@ -77,8 +76,8 @@ test("the warehouse is read per day in Korea, a partial day is left out and noth
     const last = (id: string, n: number) => data.series.find((s) => s.id === id)!.points.slice(-n).map((p) => p.value);
     assert.equal(data.issue, undefined);
     assert.deepEqual(last("blog-views", 3), [15, null, null]);
-    // 16:00Z is the next day in Korea.
-    assert.deepEqual(last("reels-views", 3), [null, 20, 60]);
+    const gainsDatedTheKstDayAfter1600Utc = [null, 20, 60];
+    assert.deepEqual(last("reels-views", 3), gainsDatedTheKstDayAfter1600Utc);
     assert.deepEqual(last("instagram-profile", 2), [21, null]);
     assert.deepEqual(last("instagram-follows", 2), [-2, null]);
     assert.deepEqual(last("ai-tokens", 2), [null, 1234]);

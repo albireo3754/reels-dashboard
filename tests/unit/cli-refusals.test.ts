@@ -30,10 +30,6 @@ import { GifConverter } from "../../src/engine/gif";
 import { SlowmoService, type SlowmoRunner } from "../../src/engine/slowmo";
 import { startAgentSocket } from "../../src/middleware/agent/agent-socket";
 
-// A write the app refused before it changed anything has to say so. An agent told "unknown" instead stops, or
-// repeats a write it was told never to repeat. Each call below goes through the real socket, dispatch and service on
-// a temporary profile, and the bytes on disk are compared: "not_applied" is only true when they are the same.
-
 type Json = Record<string, any>;
 
 async function reels(root: string, tool: string, input: Json) {
@@ -50,13 +46,14 @@ async function reels(root: string, tool: string, input: Json) {
   return { code, error, data } as { code: number; error: Json; data: any };
 }
 
-/** The content of every file below `root`, without the socket record and the read-side files of SQLite. */
-async function bytes(root: string, at = root): Promise<Record<string, string>> {
+const socketRecordFolder = "agent";
+const sqliteReadSideFile = /-(wal|shm)$/;
+async function storedFileHashes(root: string, at = root): Promise<Record<string, string>> {
   const files: Record<string, string> = {};
   for (const entry of await readdir(at, { withFileTypes: true })) {
     const file = path.join(at, entry.name);
-    if (entry.isDirectory()) Object.assign(files, entry.name === "agent" ? {} : await bytes(root, file));
-    else if (!/-(wal|shm)$/.test(entry.name))
+    if (entry.isDirectory()) Object.assign(files, entry.name === socketRecordFolder ? {} : await storedFileHashes(root, file));
+    else if (!sqliteReadSideFile.test(entry.name))
       files[path.relative(root, file)] = createHash("sha256").update(await readFile(file)).digest("hex");
   }
   return files;
@@ -72,8 +69,7 @@ const pitch = {
 };
 const day = "2026-01-15";
 
-/** A profile with one of each record, and the app side of the socket over the real services. */
-async function openApp(t: TestContext, { unified = false } = {}) {
+async function openAppWithOneOfEachRecord(t: TestContext, { unified = false } = {}) {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "reels-refusals-")));
   t.after(() => rm(root, { recursive: true, force: true }));
   if (unified) {
@@ -108,12 +104,11 @@ async function openApp(t: TestContext, { unified = false } = {}) {
   const catalog = new PhotosCatalogStore(root);
   await catalog.recordGroups({ localDate: day, indexRunId: "run-1", permission: "authorized", level: "coarse", groups: [{ id: "g", level: "coarse", assetIDs: ["p1"], warnings: [] }] });
 
-  // Probes answer; an encoder that starts would be a call that got past its checks.
-  const probe: SlowmoRunner = (command) => {
+  const probeButNeverEncode: SlowmoRunner = (command) => {
     assert.equal(command, "probe");
     return { done: Promise.resolve({ width: 1080, height: 1920, duration: 120, fps: 30, hdr: false, hasAudio: false }), cancel() {} };
   };
-  const slowmo = new SlowmoService("unused", undefined, probe);
+  const slowmo = new SlowmoService("unused", undefined, probeButNeverEncode);
   const gif = new GifConverter("unused", undefined, async (executable) => {
     assert.match(executable, /ffprobe$/);
     return { stdout: JSON.stringify({ streams: [{ width: 1080, height: 1920, avg_frame_rate: "30/1" }], format: { duration: "120" } }), stderr: "" };
@@ -159,22 +154,21 @@ async function openApp(t: TestContext, { unified = false } = {}) {
   t.after(await startAgentSocket(root, dispatch));
   return { root, at, store, comment, edit, video, cover, taken, takenGif, formId, form, revision: async () => (await store.load()).updatedAt };
 }
-type App = Awaited<ReturnType<typeof openApp>>;
+type App = Awaited<ReturnType<typeof openAppWithOneOfEachRecord>>;
 
 const invalid = { exitCode: 2, retry: "fix_input" };
 const notFound = { exitCode: 4, retry: "fix_input" };
 const unavailable = { exitCode: 4, retry: "no" };
 const listProjects = ["reels list-projects --view summary"];
 
-/** Runs each call and checks its answer, that it says nothing was applied, and that this is true. */
-async function refused(app: App, calls: [tool: string, input: Json, code: string, kind: { exitCode: number; retry: string }, next?: string[]][]) {
-  const before = await bytes(app.root);
+async function assertRefusedAndUnchanged(app: App, calls: [tool: string, input: Json, code: string, kind: { exitCode: number; retry: string }, next?: string[]][]) {
+  const before = await storedFileHashes(app.root);
   for (const [tool, input, code, kind, next] of calls) {
     const { error } = await reels(app.root, tool, input);
     const at = `${tool} ${code}: ${JSON.stringify(error)}`;    assert.ok(error, `${tool} was refused`);
     assert.partialDeepStrictEqual(error, { code, writeOutcome: "not_applied", ...kind }, at);
     if (next) assert.deepEqual(error.next, next, at);
-    assert.deepEqual(await bytes(app.root), before, at);
+    assert.deepEqual(await storedFileHashes(app.root), before, at);
   }
 }
 
@@ -185,7 +179,7 @@ async function contentRefusals(app: App) {
   const planned = { channel: "blog", status: "planned" };
   const content = (resources: Json[], id = "content:a") => ({ content: card(id, resources), expectedUpdatedAt });
   const merge = (targetId: string, ...sourceIds: string[]) => ({ targetId, sourceIds, expectedUpdatedAt });
-  await refused(app, [
+  await assertRefusedAndUnchanged(app, [
     ["set-publication", { ...missing, ...planned }, "CONTENT_NOT_FOUND", notFound, listProjects],
     ["set-publication", { ...merged, ...planned }, "PROJECT_MERGED", notFound, listProjects],
     ["set-pitches", { ...missing, pitches: [] }, "CONTENT_NOT_FOUND", notFound, listProjects],
@@ -203,14 +197,14 @@ async function contentRefusals(app: App) {
 }
 
 test("a refused card write says it was not applied, and the store holds the same bytes", async (t) =>
-  contentRefusals(await openApp(t)));
+  contentRefusals(await openAppWithOneOfEachRecord(t)));
 test("the unified store refuses the same card writes the same way", async (t) =>
-  contentRefusals(await openApp(t, { unified: true })));
+  contentRefusals(await openAppWithOneOfEachRecord(t, { unified: true })));
 
 test("a refused comment, schedule, photo choice or form save leaves its store as it was", async (t) => {
-  const app = await openApp(t);
+  const app = await openAppWithOneOfEachRecord(t);
   const stamp = "2026-11-02T00:00:00.000Z";
-  await refused(app, [
+  await assertRefusedAndUnchanged(app, [
     ["create-blog-comment", { postUrl: "https://example.com/1" }, "INVALID_POST_URL", invalid],
     ["create-blog-comment", { postUrl: "https://blog.naver.com/demo_blog/123" }, "DUPLICATE", invalid],
     ["update-blog-comment", { id: randomUUID(), expectedUpdatedAt: stamp, note: "x" }, "NOT_FOUND", notFound, ["reels list-blog-comments"]],
@@ -231,9 +225,9 @@ test("a refused comment, schedule, photo choice or form save leaves its store as
 });
 
 test("an output that is there, or a range outside the clip, is an input to change whatever tool refused it", async (t) => {
-  const app = await openApp(t);
+  const app = await openAppWithOneOfEachRecord(t);
   const { video: sourcePath, at } = app;
-  await refused(app, [
+  await assertRefusedAndUnchanged(app, [
     ["start-slowmo", { sourcePath, outputPath: app.taken }, "SLOWMO_OUTPUT_EXISTS", invalid],
     ["start-slowmo", { sourcePath, outputPath: at("none/new.mov") }, "SLOWMO_OUTPUT", invalid],
     ["start-slowmo", { sourcePath: at("none.mov"), outputPath: at("media/new.mov") }, "SLOWMO_SOURCE", invalid],
@@ -252,12 +246,12 @@ test("an output that is there, or a range outside the clip, is an input to chang
 });
 
 test("a delivery, an upload copy or a download that cannot start leaves nothing behind", async (t) => {
-  const app = await openApp(t);
+  const app = await openAppWithOneOfEachRecord(t);
   const expectedUpdatedAt = await app.revision();
   const projectId = "content:a";
   const files = [{ sourcePath: app.video, name: "clip.mov", role: "final" }];
   const file = app.at("drive/a.mov");
-  await refused(app, [
+  await assertRefusedAndUnchanged(app, [
     ["set-project-outbound", { projectId, expectedUpdatedAt, directory: app.at("elsewhere") }, "ICLOUD_DESTINATION", invalid],
     ["set-project-outbound", { projectId: "content:none", expectedUpdatedAt, directory: app.at("cloud/x") }, "CONTENT_NOT_FOUND", notFound, listProjects],
     ["start-icloud-delivery", { projectId, expectedUpdatedAt, files }, "OUTBOUND_NOT_CONFIGURED", unavailable],
@@ -272,8 +266,7 @@ test("a delivery, an upload copy or a download that cannot start leaves nothing 
   ]);
 });
 
-/** An app that answers every call with one error. */
-async function failing(t: TestContext, message: string, code?: string) {
+async function openAppFailingEveryCall(t: TestContext, message: string, code?: string) {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "reels-refusals-")));
   t.after(() => rm(root, { recursive: true, force: true }));
   t.after(await startAgentSocket(root, async () => { throw Object.assign(new Error(message), code ? { code } : {}); }));
@@ -283,16 +276,15 @@ const publication = { projectId: "content:a", expectedUpdatedAt: "2026-11-02T00:
 
 test("an error nobody classified stays unknown and names the read that shows the state", async (t) => {
   for (const [message, code] of [["코드 없는 앱 오류", "TOOL_ERROR"], ["NEVER_SEEN: x", "NEVER_SEEN"]] as const) {
-    const root = await failing(t, message);
+    const root = await openAppFailingEveryCall(t, message);
     const { error } = await reels(root, "set-publication", publication);
     assert.partialDeepStrictEqual(error, {
       code, exitCode: 4, retry: "inspect_first", writeOutcome: "unknown", next: ["reels get-content --project-id content:a"],
     });
     assert.match(error.hint, /does not say/);
-    // Four writes leave nothing to read; the declared hint says where to look.
-    const gif = await reels(root, "convert-gif", { sourcePath: "/abs/in.mov", outputPath: "/abs/out.gif" });
-    assert.equal(gif.error.next, undefined);
-    assert.match(gif.error.hint, /outputPath/);
+    const writeWithNothingToRead = await reels(root, "convert-gif", { sourcePath: "/abs/in.mov", outputPath: "/abs/out.gif" });
+    assert.equal(writeWithNothingToRead.error.next, undefined);
+    assert.match(writeWithNothingToRead.error.hint, /outputPath/);
     const read = await reels(root, "get-content", { projectId: "content:a" });
     assert.partialDeepStrictEqual(read.error, { code, exitCode: 4, retry: "no", writeOutcome: "none" });
     assert.equal(read.error.next, undefined);
@@ -301,17 +293,17 @@ test("an error nobody classified stays unknown and names the read that shows the
 
 test("the Photos helper's lower-case stale code is a stale revision", async (t) => {
   const input = { groupId: "g", indexRunId: "r", assetId: "a" };
-  // From the helper the code has its own field; from the app it leads the message.
-  for (const code of [undefined, "stale-index-run"]) {
-    const { error } = await reels(await failing(t, "stale-index-run: 다시 색인해주세요.", code), "import-photos-video", input);
+  const codeOnlyInMessage = undefined, codeInItsOwnField = "stale-index-run";
+  for (const code of [codeOnlyInMessage, codeInItsOwnField]) {
+    const { error } = await reels(await openAppFailingEveryCall(t, "stale-index-run: 다시 색인해주세요.", code), "import-photos-video", input);
     assert.partialDeepStrictEqual(error, {
       code: "stale-index-run", message: "다시 색인해주세요.", exitCode: 5, retry: "refresh_first", writeOutcome: "not_applied",
       next: ["reels photos-groups --level coarse"],
     });
   }
-  // Other words before a colon are text, not a code.
-  const { error } = await reels(await failing(t, "ffmpeg-error: x"), "import-photos-video", input);
-  assert.partialDeepStrictEqual(error, { code: "TOOL_ERROR", message: "ffmpeg-error: x" });
+  const messageWithoutCode = "ffmpeg-error: x";
+  const { error } = await reels(await openAppFailingEveryCall(t, messageWithoutCode), "import-photos-video", input);
+  assert.partialDeepStrictEqual(error, { code: "TOOL_ERROR", message: messageWithoutCode });
 });
 
 test("the app names the field it refused on one line", async () => {

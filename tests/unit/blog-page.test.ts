@@ -40,8 +40,9 @@ test("the editor frame and the published page share one page", async () => {
     assert.doesNotMatch(page.html, /옛 제목|편집용 이름|walk\.gif/);
     const frame = await new MarkupStore({ format: "markup", canon, layout, media: path.join(root, "media") } as ConstructorParameters<typeof MarkupStore>[0]).frame();
     assert.match(frame, /<header class="post-title"><h1 contenteditable/);
-    // Everything before the editing CSS is the page itself; only the font addresses differ.
-    const shell = (html: string) => html.slice(html.indexOf("<style>"), html.indexOf("header{margin-bottom:20px}")).replace(/url\([^)]*\)/g, "url()");
+    const beforeEditingCss = (html: string) => html.slice(html.indexOf("<style>"), html.indexOf("header{margin-bottom:20px}"));
+    const withoutFontAddresses = (css: string) => css.replace(/url\([^)]*\)/g, "url()");
+    const shell = (html: string) => withoutFontAddresses(beforeEditingCss(html));
     assert.ok(shell(page.html).length > 100);
     assert.equal(shell(frame), shell(page.html));
     assert.equal(await documentBlogStyles(canon, source), styles);

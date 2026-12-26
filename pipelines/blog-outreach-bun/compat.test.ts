@@ -1,6 +1,3 @@
-// Cross-runtime compatibility: a database written by pipelines/blog-outreach/outreach.py is read and
-// continued by this port, and the other way round, with byte-identical command output.
-// Skipped when the Python pipeline or interpreter is missing (REELS_TEST_PYTHON overrides the path).
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -10,7 +7,7 @@ import path from "node:path";
 const here = import.meta.dir;
 const pythonDir = path.resolve(here, "../blog-outreach");
 const python = process.env.REELS_TEST_PYTHON || path.join(homedir(), ".local/share/automation-python/runtime/bin/python3");
-const available = existsSync(python) && existsSync(path.join(pythonDir, "outreach.py")) && existsSync(path.join(pythonDir, "export.py"));
+const pythonPipelineAvailable = existsSync(python) && existsSync(path.join(pythonDir, "outreach.py")) && existsSync(path.join(pythonDir, "export.py"));
 
 const POST_A = "https://blog.naver.com/example_a/223000000001";
 const POST_B = "https://m.blog.naver.com/example_b/223000000002";
@@ -48,13 +45,13 @@ const spawn = (command: string, args: string[], input?: unknown) => {
   const result = spawnSync(command, args, { input: input === undefined ? "" : JSON.stringify(input), env: env(), encoding: "utf8" });
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 };
-// Global options go before the command: the only form outreach.py accepts.
+const globalOptionsThenCommand = (command: string, rest: string[]) => ["--db", db, "--comments", comments, command, ...rest];
 const py: Run = ([command, ...rest], input) =>
   command === "export"
     ? spawn(python, ["-B", path.join(pythonDir, "export.py"), "--db", db, ...rest])
-    : spawn(python, ["-B", path.join(pythonDir, "outreach.py"), "--db", db, "--comments", comments, command, ...rest], input);
+    : spawn(python, ["-B", path.join(pythonDir, "outreach.py"), ...globalOptionsThenCommand(command, rest)], input);
 const bun: Run = ([command, ...rest], input) =>
-  spawn(process.execPath, [path.join(here, "cli.ts"), "--db", db, "--comments", comments, command, ...rest], input);
+  spawn(process.execPath, [path.join(here, "cli.ts"), ...globalOptionsThenCommand(command, rest)], input);
 
 function ok(run: Run, args: string[], input?: unknown) {
   const result = run(args, input);
@@ -63,53 +60,51 @@ function ok(run: Run, args: string[], input?: unknown) {
 }
 const data = (run: Run, args: string[], input?: unknown) => JSON.parse(ok(run, args, input)).data;
 
-/** Both runtimes print the same bytes for every read, against the same file. */
-function same(args: string[]) {
+function printSameBytesInBoth(args: string[]) {
   const fromPython = ok(py, args);
   expect(ok(bun, args)).toBe(fromPython);
   return fromPython;
 }
 
 function continueIn(writer: Run, reader: Run) {
-  same(["init"]);
-  // The message key hashes match: the reader finds every message and post already stored.
-  expect(data(reader, ["ingest"], messages)).toEqual({ messages_new: 0, posts_new: 0, without_post: 1, short_links: ["https://naver.me/short1", "https://naver.me/short2"] });
-  same(["candidates"]);
-  same(["candidates", "--unscored"]);
+  printSameBytesInBoth(["init"]);
+  const everythingAlreadyStored = { messages_new: 0, posts_new: 0, without_post: 1, short_links: ["https://naver.me/short1", "https://naver.me/short2"] };
+  expect(data(reader, ["ingest"], messages)).toEqual(everythingAlreadyStored);
+  printSameBytesInBoth(["candidates"]);
+  printSameBytesInBoth(["candidates", "--unscored"]);
   const picked = data(reader, ["select", "--post-url", POST_A]);
   expect(picked.blog_id).toBe("example_a");
-  same(["candidates"]);
-  // The writer may not pick the reader's pending action again.
-  const refused = writer(["select", "--post-url", POST_A]);
-  expect(refused.status).toBe(1);
-  expect(refused.stdout).toBe(reader(["select", "--post-url", POST_A]).stdout);
+  printSameBytesInBoth(["candidates"]);
+  const writerRepickOfPendingPost = writer(["select", "--post-url", POST_A]);
+  expect(writerRepickOfPendingPost.status).toBe(1);
+  expect(writerRepickOfPendingPost.stdout).toBe(reader(["select", "--post-url", POST_A]).stdout);
   writeFileSync(path.join(root, "comment.txt"), "잘 봤어요\n");
   expect(data(writer, ["result", "--action-id", picked.action_id, "--result", "success", "--comment-file", path.join(root, "comment.txt"), "--neighbor-status", "requested"]))
     .toEqual({ action_id: picked.action_id, action_result: "success" });
-  same(["candidates"]);
+  printSameBytesInBoth(["candidates"]);
   data(reader, ["neighbor", "--blog-id", "example_b", "--status", "mutual"]);
-  expect(JSON.parse(same(["candidates"])).data).toEqual({ total: 1, candidates: [expect.objectContaining({ blog_id: "example_c" })] });
+  expect(JSON.parse(printSameBytesInBoth(["candidates"])).data).toEqual({ total: 1, candidates: [expect.objectContaining({ blog_id: "example_c" })] });
   writeFileSync(comments, JSON.stringify({ comments: [{ blogId: "example_c", status: "posted" }] }));
-  expect(JSON.parse(same(["candidates"])).data.total).toBe(0);
-  same(["export", "posts"]);
-  same(["export", "actions"]);
+  expect(JSON.parse(printSameBytesInBoth(["candidates"])).data.total).toBe(0);
+  printSameBytesInBoth(["export", "posts"]);
+  printSameBytesInBoth(["export", "actions"]);
 }
 
-test.skipIf(!available)("a database Python wrote continues in Bun", () => {
+test.skipIf(!pythonPipelineAvailable)("a database Python wrote continues in Bun", () => {
   data(py, ["init"]);
   data(py, ["ingest"], messages);
   data(py, ["score"], scores);
   continueIn(py, bun);
 });
 
-test.skipIf(!available)("a database Bun wrote continues in Python", () => {
+test.skipIf(!pythonPipelineAvailable)("a database Bun wrote continues in Python", () => {
   data(bun, ["init"]);
   data(bun, ["ingest"], messages);
   data(bun, ["score"], scores);
   continueIn(bun, py);
 });
 
-test.skipIf(!available)("rejections print the same line in both runtimes", () => {
+test.skipIf(!pythonPipelineAvailable)("rejections print the same line in both runtimes", () => {
   data(py, ["init"]);
   data(py, ["ingest"], messages);
   for (const [args, input] of [

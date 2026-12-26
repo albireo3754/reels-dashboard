@@ -42,7 +42,7 @@ test('blog projects separate in-progress from published rows, refresh when shown
     await writeBlogCards(profile,projects);
     const file=path.join(profile,'dashboard.json');
     const dashboard=JSON.parse(await readFile(file,'utf8'));
-    const late=dashboard.projects.pop();
+    const cardLinkedOutsideApp=dashboard.projects.pop();
     dashboard.projects[1].publications=[{channel:'blog',status:'published',url:'',publishedAt:'2026-11-10'},{channel:'naver-clip',status:'planned',url:''}];
     dashboard.projects[2].stage='published';
     dashboard.projects[2].publications=[{channel:'naver-clip',status:'published',url:''},{channel:'blog',status:'planned',url:''}];
@@ -60,21 +60,23 @@ test('blog projects separate in-progress from published rows, refresh when shown
     await expect(option('게시 완료')).toHaveText('게시 완료 1');
     await expect(card('draft')).toBeVisible();await expect(card('other-live')).toBeVisible();
     await expect(card('blog-live')).toHaveCount(0);
-    // Each in-progress row says what the card records for the blog channel.
-    await expect(card('draft').getByText('진행 중',{exact:true})).toBeVisible();
-    await expect(card('draft').getByText('블로그 게시 기록 없음',{exact:true})).toBeVisible();
-    await expect(card('other-live').getByText('블로그 게시 예정',{exact:true})).toBeVisible();
+    const blogStatus=(id:string,text:string)=>card(id).getByText(text,{exact:true});
+    await expect(blogStatus('draft','진행 중')).toBeVisible();
+    await expect(blogStatus('draft','블로그 게시 기록 없음')).toBeVisible();
+    await expect(blogStatus('other-live','블로그 게시 예정')).toBeVisible();
 
-    // A card linked outside the app (MCP, CLI, another session) appears when the list is shown again.
-    dashboard.projects.push({...late,stage:'published'});
-    // A Naver draft saved for the blog keeps the row in progress and says so.
-    dashboard.projects[0].publications=[{channel:'blog',status:'draft',url:''}];
+    const leaveAndShowProjectList=async()=>{
+      await main.getByRole('tab',{name:'원고·배치',exact:true}).click();
+      await main.getByRole('tab',{name:'프로젝트',exact:true}).click();
+    };
+    const savedNaverDraft={channel:'blog',status:'draft',url:''};
+    dashboard.projects.push({...cardLinkedOutsideApp,stage:'published'});
+    dashboard.projects[0].publications=[savedNaverDraft];
     await writeFile(file,JSON.stringify(dashboard));
-    await main.getByRole('tab',{name:'원고·배치',exact:true}).click();
-    await main.getByRole('tab',{name:'프로젝트',exact:true}).click();
+    await leaveAndShowProjectList();
     await expect(option('게시 완료')).toHaveText('게시 완료 2');
     await expect(option('진행 중')).toHaveText('진행 중 2');
-    await expect(card('draft').getByText('블로그 임시저장',{exact:true})).toBeVisible();
+    await expect(blogStatus('draft','블로그 임시저장')).toBeVisible();
     await main.screenshot({path:testInfo.outputPath('blog-active.png')});
 
     await option('게시 완료').click();
@@ -124,15 +126,13 @@ test('dashboard opens the linked manuscript in the blog tab and reuses the same 
     await writeBlogCards(profile,[{id:'board-blog',title:'Board manuscript',config}]);
     app=await launchApp(profile);const main=await app.firstWindow();
     const card=main.getByRole('article').filter({has:main.getByRole('heading',{name:'Board manuscript',exact:true})});
+    const retryWhenClickIsDropped=(clickAndCheck:()=>Promise<void>)=>expect(clickAndCheck).toPass({timeout:25_000});
     for(let visit=0;visit<2;visit++){
-      // On a GitHub macOS runner this click was sometimes delivered with no click event on the button
-      // (same as 프로젝트 열기 in openBlogEditor; PR #196 verify 2026-12-16), so retry until the tab shows.
-      // Opening an open manuscript reuses it.
-      await expect(async()=>{
+      await retryWhenClickIsDropped(async()=>{
         await main.getByRole('button',{name:'대시보드',exact:true}).click();
         await card.getByRole('button',{name:'블로그 원고 열기',exact:true}).click();
         await expect(main.getByRole('tab',{name:'Board manuscript',exact:true})).toHaveAttribute('aria-selected','true',{timeout:10_000});
-      }).toPass({timeout:25_000});
+      });
       await expect(editorIframe(main,'board-blog')).toBeVisible();
       await expect(main.locator('iframe.blog-editor-frame')).toHaveCount(1);
     }
@@ -169,7 +169,6 @@ test('blog projects open isolated editors, reuse tabs and retain connections aft
     await expect(second.getByText('✓ 저장 완료',{exact:true})).toBeVisible();
     expect(await windowCount(app)).toBe(windows);
     expect(new URL(second.url()).origin).not.toBe(new URL(first.url()).origin);
-    // Tabs: the first project's editor is hidden behind the second until its tab is selected.
     await expect(editorIframe(main,'first')).toBeHidden();
     await main.getByRole('tab',{name:'first project',exact:true}).click();
     await first.frameLocator('iframe[title="정본 본문 편집"]').locator('[data-tid="P2"]').fill('Only first project changed');
@@ -195,9 +194,8 @@ test('unconfigured blog shows an empty project list without opening a default ma
     await main.getByRole('button',{name:'블로그',exact:true}).click();
     await expect(main.getByText('아직 연결된 블로그 프로젝트가 없어요.',{exact:true})).toBeVisible();
     await expect(main.getByRole('button',{name:'프로젝트 열기',exact:true})).toHaveCount(0);
-    // A card whose manuscript cannot open is reported in the list, with its reason.
-    const manuscript=path.join(profile,'no-media.md');await writeFile(manuscript,'---\nmarkup: 1\ntitle: x\n---\n');
-    await writeFile(path.join(profile,'dashboard.json'),JSON.stringify({schemaVersion:1,updatedAt:new Date().toISOString(),projects:[{id:'broken',title:'Broken card',date:'2026-11-12',stage:'editing',nextAction:'',publicURL:'',shared:false,resources:[{role:'document',path:manuscript,label:'원고'}]}]}));
+    const manuscriptWithoutMedia=path.join(profile,'no-media.md');await writeFile(manuscriptWithoutMedia,'---\nmarkup: 1\ntitle: x\n---\n');
+    await writeFile(path.join(profile,'dashboard.json'),JSON.stringify({schemaVersion:1,updatedAt:new Date().toISOString(),projects:[{id:'broken',title:'Broken card',date:'2026-11-12',stage:'editing',nextAction:'',publicURL:'',shared:false,resources:[{role:'document',path:manuscriptWithoutMedia,label:'원고'}]}]}));
     await main.getByRole('button',{name:'프로젝트 새로고침',exact:true}).click();
     await expect(main.getByText('원고가 연결됐지만 목록에 넣지 못한 콘텐츠 1개')).toBeVisible();
     await expect(main.getByText(/Broken card/)).toBeVisible();

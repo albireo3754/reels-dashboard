@@ -46,8 +46,9 @@ test("stores own videos, keeps zero apart from missing, and hides values until p
   assert.deepEqual(rows.map((r) => [r.label, r.status]), [["EP02", "public"], ["EP05", "pending_upload"], ["EP06", "pending_check"], [null, "not_public"]]);
   assert.deepEqual([rows[0].video?.viewCount, rows[0].video?.likeCount, rows[0].video?.commentCount, rows[0].video?.durationSeconds], [0, null, 3, 667]);
   assert.deepEqual([rows[3].video?.viewCount, rows[3].video?.publishedAt], [null, null]);
-  // Only the token refresh is a POST.
-  assert.ok(state.calls.every((c) => c.startsWith("GET ") || c === "POST /token"));
+  const isRead = (call: string) => call.startsWith("GET ");
+  const isTokenRefresh = (call: string) => call === "POST /token";
+  assert.ok(state.calls.every((call) => isRead(call) || isTokenRefresh(call)));
   const stored = await readFile(path.join(dir, "app", "youtube-snapshots", `${result.snapshot!.id}.json`), "utf8");
   assert.doesNotMatch(stored, /secret-value|refresh-value|access/);
 });

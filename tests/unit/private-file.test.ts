@@ -25,8 +25,8 @@ test("a regular file only the owner can read or write is private", async () => {
     assert.equal(ownedByCurrentUser(info), true);
     assert.equal(isPrivateFile(info), true);
     assert.equal(isPrivateFile(info, 1024), true);
-    // The size cap is part of the check: a larger file could be someone else's content.
-    assert.equal(isPrivateFile(info, 4), false);
+    const capBelowFileSize = 4;
+    assert.equal(isPrivateFile(info, capBelowFileSize), false);
     assert.equal(isPrivateDirectory(info), false);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -55,8 +55,8 @@ test("readPrivateFile returns the text and refuses a link, loose mode or an over
   try {
     assert.equal(await readPrivateFile(file, 4096), "OPENAI_API_KEY=sk-test\n");
     await symlink(file, link);
-    // `stat` would follow the link to the private file; the reader must not.
-    assert.equal(isPrivateFile(await stat(link)), true);
+    const linkTargetInfo = await stat(link);
+    assert.equal(isPrivateFile(linkTargetInfo), true);
     await assert.rejects(readPrivateFile(link, 4096));
     await chmod(file, 0o644);
     await assert.rejects(readPrivateFile(file, 4096));
