@@ -15,6 +15,7 @@ import {
   socketTimeoutMs,
 } from "../../middleware/agent/agent-socket";
 import { createWorkflowMcpServer, type WorkflowCall } from "../workflow/mcp";
+import { toolLocks } from "../tools";
 import { createMcpServer } from "./server";
 import { KeyedLock, toolLockKey } from "../../middleware/agent/locks";
 
@@ -48,7 +49,7 @@ export function guardedDispatch(
   const locks = options.locks ?? new KeyedLock();
   const timeoutMs = options.timeoutMs ?? socketTimeoutMs;
   return async (name: string, args: unknown): Promise<any> => {
-    const key = toolLockKey(name);
+    const key = toolLockKey(toolLocks, name);
     const run = () => dispatch(name, args);
     let timer: NodeJS.Timeout | undefined;
     const deadline = new Promise<never>((_, reject) => {

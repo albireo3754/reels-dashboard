@@ -94,7 +94,7 @@ export const outsideCallers = {
 
 /** Everything src/desktop may hold directly. A service belongs in backend, so a new name here is a decision. */
 export const desktopEntries = [
-  "main.ts", "preload.ts", "build-identity.ts", "analysis-context-mcp.ts", "analysis-context-server.ts",
+  "main.ts", "preload.ts", "build-identity.ts", "runtime-paths.ts", "services.ts", "analysis-context-mcp.ts", "analysis-context-server.ts",
   "windows", "lifecycle", "ipc",
 ];
 
@@ -108,7 +108,7 @@ export const sealExceptions = [
 ];
 
 /** ipcMain is reached from one place, so no channel skips the sender check. */
-export const ipcMainFiles = ["desktop/main.ts"];
+export const ipcMainFiles = ["desktop/ipc/register.ts"];
 
 /** Files that may load a module by a path the check cannot read. */
 export const loadExceptions = [

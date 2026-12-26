@@ -9,7 +9,7 @@ import { spawn as spawnProcess, type ChildProcess, type SpawnOptions } from "nod
 import { statSync } from "node:fs";
 import { constants as osConstants } from "node:os";
 import path from "node:path";
-import { resolveBun } from "../../../../scripts/find-bun.mjs";
+import { resolveBun } from "../../../shared/node/find-bun.mjs";
 import { CliError, type ErrorDetails } from "../outcome";
 
 export const blogOutreachCommands = ["init", "ingest", "candidates", "score", "select", "result", "finish", "neighbor", "export", "start", "grade", "vote", "neighbor-sync"] as const;

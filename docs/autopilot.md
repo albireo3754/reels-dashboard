@@ -110,7 +110,7 @@ Workflow 소스는 `automation/claude-workflows/afterwork-autopilot.js`다. 항�
 
 ## Linear 자동 갱신 (모델 호출 0)
 
-구현은 `src/backend/planning/linear-source.ts`(조회·저장)와 `src/agent/cli/offline/autopilot.ts`(명령·tick 연결)다. 쓰기 mutation은 보내지 않는다.
+구현은 `src/backend/planning/linear-source.ts`(조회·저장), `src/backend/autopilot/autopilot-linear.ts`(tick 갱신·실행 직전 재확인·수동 갱신), `src/agent/cli/offline/autopilot-linear-key.ts`(터미널에서 키 등록·해제)다. 쓰기 mutation은 보내지 않는다.
 
 ### 두 인증을 구분한다
 
@@ -157,7 +157,7 @@ tick의 Linear 조회는 모델 호출 없이 동작하므로 **자동 작업의
 - 내용: 항목 제목 링크(Linear URL은 새 창 외부 링크, Dashboard project는 기존 콘텐츠 기록 대화상자 열기), **왜 지금**, **필요한 한 가지**, **완료 기준**, 자동 작업 결과가 있으면 수행한 변경과 준비 보고의 구분. 없으면 `오늘 볼 항목 없음`. 항목은 정확히 1개이거나 없다.
 - 한 줄 상태: `리뷰 대기 n · 진행 중 n · 점유 n/3 · 자동 슬롯 n`. 개수는 `dueDate` 없는 이슈를 포함한다(캘린더의 주간 목록과 다르다).
 - 멈춤 표시: 마지막 tick이 `linear_auth_missing`/`linear_auth_invalid`로 실패했으면 `Linear 인증 필요 — 자동 실행 멈춤`, 사본이 없거나 오래됐거나 조회 구간 밖이면 `… — 자동 실행 멈춤`, 일시정지면 `자동 실행 일시정지 중`. 자동 실행이 꺼져 있으면 상태 줄에 `자동 실행 꺼짐`.
-- 데이터: 읽기 전용 IPC `autopilot:get`(`src/desktop/main.ts`, preload `autopilot.get`, `DashboardBridge.autopilot?`)가 CLI와 같은 `computeAutopilotView`로 planning·Dashboard projects·`autopilot/state.json`·config를 읽어 계산한다. 쓰기 IPC는 없다(수동 실행은 CLI). 브리지에 `autopilot`이 없으면(공유 읽기 전용 화면) 카드를 그리지 않는다. 웹 데모 브리지는 자신의 `reels-planning-demo-v1`·`reels-autopilot-demo-v1`(선택, `lastTick`/`paused`) localStorage로 같은 함수를 계산한다.
+- 데이터: 읽기 전용 IPC `autopilot:get`(`src/desktop/ipc/autopilot.ts`, preload `autopilot.get`, `DashboardBridge.autopilot?`)가 CLI와 같은 `computeAutopilotView`로 planning·Dashboard projects·`autopilot/state.json`·config를 읽어 계산한다. 쓰기 IPC는 없다(수동 실행은 CLI). 브리지에 `autopilot`이 없으면(공유 읽기 전용 화면) 카드를 그리지 않는다. 웹 데모 브리지는 자신의 `reels-planning-demo-v1`·`reels-autopilot-demo-v1`(선택, `lastTick`/`paused`) localStorage로 같은 함수를 계산한다.
 - 갱신: 마운트, Dashboard 변경, 창 포커스 때 다시 읽는다.
 
 ## 스케줄

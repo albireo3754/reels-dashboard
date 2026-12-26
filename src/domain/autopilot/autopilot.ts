@@ -338,6 +338,9 @@ export function buildQueue({ planning, projects, ledger, now, config }: QueueInp
 }
 
 export const queueItems = (queue: Queue): QueueItem[] => [...queue.review, ...queue.active, ...queue.candidates];
+export const queueSummary = (queue: Queue) => ({
+  review: queue.review.length, active: queue.active.length, candidates: queue.candidates.length, occupancy: queue.occupancy,
+});
 /** Finds an item by its key or, when unambiguous, its Linear identifier. */
 export function findItem(queue: Queue, ref: string): QueueItem | undefined {
   const all = queueItems(queue);

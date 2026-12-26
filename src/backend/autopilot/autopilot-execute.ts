@@ -5,8 +5,8 @@ import {
   type AutopilotConfig, type AutopilotState, type QueueItem, type Reservation, type RunOutput,
 } from "../../domain/autopilot/autopilot";
 import { errorMessage } from "../../shared/lib/errors";
-import type { AutopilotStore } from "../../backend/autopilot/autopilot-store";
-import { CliError } from "./outcome";
+import type { AutopilotStore } from "./autopilot-store";
+import { AutopilotRefused } from "./autopilot-error";
 import { strictRecheck, type Recheck } from "./autopilot-linear";
 import { loadSources, lockWaitMs, runTokenEnv, storeOf, type AutopilotContext, type AutopilotDeps } from "./autopilot-shared";
 
@@ -182,7 +182,7 @@ export async function execute(ctx: AutopilotContext, runId: string, deps: Autopi
     });
     return { items: keep.map(r => findItem(queue, r.key)!), mine: keep, removed, notMine: undefined, occupancy: queue.occupancy };
   }, lockWaitMs);
-  if (prepared.busy) throw new CliError("AUTOPILOT_BUSY", "상태 잠금을 얻지 못해 실행하지 않았어요.");
+  if (prepared.busy) throw new AutopilotRefused("STATE_LOCKED", "상태 잠금을 얻지 못해 실행하지 않았어요.");
   const { items, mine, removed, notMine, occupancy } = prepared.value;
   const dir = store.runDir(runId);
   if (runMode) {
@@ -227,7 +227,7 @@ export async function execute(ctx: AutopilotContext, runId: string, deps: Autopi
     // A limit or incomplete run stops automatic restarts until `reels autopilot resume`.
     await store.writeState({ ...state, reservations, paused: verdict.pause ? { at, reason: verdict.pause } : state.paused });
   }, lockWaitMs);
-  if (settled.busy) throw new CliError("AUTOPILOT_BUSY", "결과를 기록하지 못했어요. 실행기가 끝났으므로 다음 tick이 pid 사망을 확인하고 회수해요.", { retry: "no" });
+  if (settled.busy) throw new AutopilotRefused("RESULT_NOT_RECORDED", "결과를 기록하지 못했어요. 실행기가 끝났으므로 다음 tick이 pid 사망을 확인하고 회수해요.");
   return {
     runId, started: true, modelCalls: items.length, removed, passed: verdict.detail === "passed",
     ...(recheck ? { recheck } : {}),

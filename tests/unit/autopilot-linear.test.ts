@@ -14,7 +14,12 @@ import { AutopilotStore } from "../../src/backend/autopilot/autopilot-store";
 import { PlanningStore } from "../../src/backend/planning/planning-store";
 import { LocalStore } from "../../src/backend/storage/local-store";
 import { linearImportSchema } from "../../src/domain/planning/planning";
-import { autopilotCommand, execute, runManual, tick, type AutopilotContext, type AutopilotDeps, type ModelRun } from "../../src/agent/cli/offline/autopilot";
+import { execute } from "../../src/backend/autopilot/autopilot-execute";
+import type { AutopilotDeps, ModelRun } from "../../src/backend/autopilot/autopilot-shared";
+import { tick } from "../../src/backend/autopilot/autopilot-tick";
+import { autopilotCommand } from "../../src/agent/cli/offline/autopilot";
+import { runManual } from "../../src/agent/cli/offline/autopilot-commands";
+import type { AutopilotCommandContext } from "../../src/agent/cli/offline/autopilot-linear-key";
 import { CliError } from "../../src/agent/cli/outcome";
 import { run as runCli } from "../../src/agent/cli/run";
 import { Readable } from "node:stream";
@@ -364,7 +369,7 @@ function fakeDeps(api: { fetch: FetchLike }, keychain = fakeKeychain(), clock: {
   };
   return { deps: out, launches, models, keychain };
 }
-const context = (root: string, extra: Partial<AutopilotContext> = {}): AutopilotContext => ({ root, env: { REELS_USER_DATA: root }, script: "/unused/reels.mjs", ...extra });
+const context = (root: string, extra: Partial<AutopilotCommandContext> = {}): AutopilotCommandContext => ({ root, env: { REELS_USER_DATA: root }, script: "/unused/reels.mjs", ...extra });
 async function writeConfig(root: string, value: Json) {
   await mkdir(path.join(root, "autopilot"), { recursive: true });
   await writeFile(path.join(root, "autopilot", "config.json"), JSON.stringify(value));

@@ -10,7 +10,9 @@ import {
 import { emptyPlanning, linearImportSchema, type Planning } from "../../src/domain/planning/planning";
 import type { Project, Stage } from "../../src/domain/content/project";
 import { AutopilotStore } from "../../src/backend/autopilot/autopilot-store";
-import { autopilotCommand, resolveKey, type AutopilotContext, type AutopilotDeps, type CommandScope } from "../../src/agent/cli/offline/autopilot";
+import type { AutopilotContext, AutopilotDeps } from "../../src/backend/autopilot/autopilot-shared";
+import { autopilotCommand, type CommandScope } from "../../src/agent/cli/offline/autopilot";
+import { resolveKey } from "../../src/agent/cli/offline/autopilot-commands";
 import { run as runCli } from "../../src/agent/cli/run";
 
 // Synthetic fixtures only: no production profile, no copy of real items.

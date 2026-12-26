@@ -1,13 +1,12 @@
 import {
   afterOffWork, buildQueue, freshnessOf, inActiveHours, pickToday,
-  planTick, reclaim, renderToday,
+  planTick, queueSummary, reclaim, renderToday,
   type AutopilotConfig, type AutopilotState, type TickResult,
 } from "../../domain/autopilot/autopilot";
 import type { Project } from "../../domain/content/project";
 import { errorMessage } from "../../shared/lib/errors";
 import type { Planning } from "../../domain/planning/planning";
 import { seoulDate } from "../../domain/planning/planning";
-import { summary } from "./offline/autopilot-commands";
 import { startExecutor } from "./autopilot-execute";
 import { linearRefreshHook, strictRecheck, type Recheck } from "./autopilot-linear";
 import {
@@ -116,14 +115,14 @@ export async function tick(ctx: AutopilotContext, options: TickOptions, deps: Au
   const freshness = freshnessOf(sources.planning, now, config);
   const preview = () => {
     const queue = buildQueue({ ...sources, ledger: reclaim(state, now, probeOf(deps)).state.reservations, now, config });
-    return { queue: summary(queue), today: pickToday(queue) };
+    return { queue: queueSummary(queue), today: pickToday(queue) };
   };
   if (!freshness.ok)
     return skip("freshness", freshness.detail, { freshness, ...(dryRun ? { ...preview(), ...(gate ? { gate: gate[0] } : {}) } : {}) });
 
   const plan = (current: AutopilotState, from = sources) => planTick({ state: current, ...from, config, now, probe: probeOf(deps), newId: deps.newId });
   const report = (p: ReturnType<typeof plan>, extra: Record<string, unknown> = {}) => ({
-    freshness, occupancy: p.queue.occupancy, autoSlots: p.autoSlots, queue: summary(p.queue), today: pickToday(p.queue),
+    freshness, occupancy: p.queue.occupancy, autoSlots: p.autoSlots, queue: queueSummary(p.queue), today: pickToday(p.queue),
     ...(p.skipped.length ? { skippedCandidates: p.skipped } : {}), ...(p.reclaimed.length ? { reclaimed: p.reclaimed.length } : {}),
     ...(p.leaseExpiredAlive.length ? { leaseExpiredAlive: p.leaseExpiredAlive } : {}),
     order: { previous: p.state.previousOrder?.items.map(({ key, score }) => ({ key, score })) ?? null, current: p.state.order?.items.map(({ key, score }) => ({ key, score })) ?? null },

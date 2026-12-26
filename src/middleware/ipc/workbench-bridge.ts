@@ -1,5 +1,6 @@
 import type { KeyAction } from "../../shared/lib/keymap";
 import type { WorkbenchBridge } from "../../domain/workbench/workbench";
+import { channels, events, ipcName, type Channel, type EventName } from "./channels";
 
 /** The slice of Electron's ipcRenderer the bridge uses, so tests can pass a fake. */
 export interface WorkbenchIpc {
@@ -13,9 +14,9 @@ export interface WorkbenchIpc {
 
 /** The WorkbenchBridge of the dashboard preload (window.reels.workbench), kept apart so tests can pass a fake ipc. */
 export function createWorkbenchBridge(ipc: WorkbenchIpc): WorkbenchBridge {
-  const invoke = (name: string, ...args: unknown[]) =>
-    ipc.invoke(`reels:${name}`, ...args);
-  const subscribe = (name: string, callback: (value: any) => void) => {
+  const invoke = (channel: Channel, ...args: unknown[]) =>
+    ipc.invoke(ipcName(channel), ...args);
+  const subscribe = (name: EventName, callback: (value: any) => void) => {
     const listener = (_event: unknown, value: unknown) => callback(value);
     ipc.on(name, listener);
     return () => {
@@ -23,23 +24,23 @@ export function createWorkbenchBridge(ipc: WorkbenchIpc): WorkbenchBridge {
     };
   };
   return {
-    state: () => invoke("workbench:state"),
-    chooseWorkspace: () => invoke("workbench:chooseWorkspace"),
-    start: (input) => invoke("workbench:start", input),
-    snapshot: (id) => invoke("workbench:snapshot", id),
-    write: (id, data) => invoke("workbench:write", id, data),
-    resize: (id, cols, rows) => invoke("workbench:resize", id, cols, rows),
-    stop: (id) => invoke("workbench:stop", id),
-    remove: (id) => invoke("workbench:remove", id),
-    close: (id) => invoke("workbench:close", id),
-    setTerminalBackend: (id) => invoke("workbench:setTerminalBackend", id),
-    reattach: (id) => invoke("workbench:reattach", id),
-    hideWindow: () => invoke("workbench:hideWindow"),
-    openPreview: () => invoke("workbench:openPreview"),
-    onEvent: (callback) => subscribe("workbench:event", callback),
+    state: () => invoke(channels.workbench.state),
+    chooseWorkspace: () => invoke(channels.workbench.chooseWorkspace),
+    start: (input) => invoke(channels.workbench.start, input),
+    snapshot: (id) => invoke(channels.workbench.snapshot, id),
+    write: (id, data) => invoke(channels.workbench.write, id, data),
+    resize: (id, cols, rows) => invoke(channels.workbench.resize, id, cols, rows),
+    stop: (id) => invoke(channels.workbench.stop, id),
+    remove: (id) => invoke(channels.workbench.remove, id),
+    close: (id) => invoke(channels.workbench.close, id),
+    setTerminalBackend: (id) => invoke(channels.workbench.setTerminalBackend, id),
+    reattach: (id) => invoke(channels.workbench.reattach, id),
+    hideWindow: () => invoke(channels.workbench.hideWindow),
+    openPreview: () => invoke(channels.workbench.openPreview),
+    onEvent: (callback) => subscribe(events.workbenchEvent, callback),
     // The payload is a KeyAction name (src/shared/lib/keymap.ts HOST_ACTIONS).
     onShortcut: (callback) =>
-      subscribe("workbench:shortcut", (action) => {
+      subscribe(events.workbenchShortcut, (action) => {
         if (typeof action === "string") callback(action as KeyAction);
       }),
   };

@@ -1,34 +1,15 @@
 import { sha256Hex } from "../../shared/node/hash";
 import type { ThreadEvent } from "@openai/codex-sdk";
-import type { AiObservation } from "../../shared/lib/ai-observation";
-import { ObservationRecorder, type AttemptMetadata } from "./observation";
+import type {
+  CodexObservationInput,
+  CodexObservationPort,
+} from "../../backend/workflow/codex-observation";
+import { ObservationRecorder } from "./observation";
 import {
   openCodexProbe,
   type CodexProbeFactory,
   type CodexProbe,
 } from "./codex-probe";
-
-export type CodexObservationInput = Omit<
-  AttemptMetadata,
-  "instructionHash" | "provider" | "agent"
-> & {
-  jobId: string;
-  runId?: string;
-  taskId?: string;
-  prompt: string;
-  observation: AiObservation;
-  changed(): void;
-};
-export interface CodexObservationPort {
-  begin(input: CodexObservationInput): Promise<{
-    configOverrides: string[];
-    event(event: ThreadEvent): void;
-    finish(
-      status: "completed" | "failed" | "cancelled",
-      failureType?: string,
-    ): Promise<void>;
-  }>;
-}
 
 /** All Codex-specific events and runtime telemetry are translated here, outside workflow execution. */
 export class CodexObserver implements CodexObservationPort {

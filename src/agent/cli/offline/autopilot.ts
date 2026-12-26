@@ -1,23 +1,16 @@
 import { parseArgs } from "node:util";
 import { errorMessage } from "../../../shared/lib/errors";
-import { CliError } from "../outcome";
+import { execute } from "../../../backend/autopilot/autopilot-execute";
+import { refreshLinearCopy } from "../../../backend/autopilot/autopilot-linear";
+import { defaultDeps, type AutopilotDeps } from "../../../backend/autopilot/autopilot-shared";
+import { tick } from "../../../backend/autopilot/autopilot-tick";
+import { CliError, type ErrorDetails } from "../outcome";
 import { inbox, pause, resolveKey, resume, runManual, status, today } from "./autopilot-commands";
-import { execute, outerPrompt, spillLongInput, workflowInput } from "../autopilot-execute";
-import { connectLinear, disconnectLinear, linearRefreshHook, refreshLinearCommand, type Recheck } from "../autopilot-linear";
-import {
-  defaultDeps, runTokenEnv,
-  type AutopilotContext, type AutopilotDeps, type CommandResult, type CommandScope, type ModelRun, type PlanningRefresh,
-} from "../autopilot-shared";
-import { tick, type TickOptions } from "../autopilot-tick";
+import { autopilotFailure } from "./autopilot-errors";
+import { connectLinear, disconnectLinear, type AutopilotCommandContext } from "./autopilot-linear-key";
 
-export {
-  connectLinear, defaultDeps, disconnectLinear, execute, inbox, linearRefreshHook, outerPrompt,
-  pause, refreshLinearCommand, resolveKey, resume, runManual, runTokenEnv, spillLongInput, status,
-  tick, today, workflowInput,
-};
-export type {
-  AutopilotContext, AutopilotDeps, CommandResult, CommandScope, ModelRun, PlanningRefresh, Recheck, TickOptions,
-};
+export type CommandScope = { readOnly?: boolean; inFlight?: ErrorDetails };
+export type CommandResult = { data: unknown };
 
 export const autopilotUsage = "reels autopilot <status|inbox|tick|run|today|resolve|pause|resume|refresh-linear|connect-linear|disconnect-linear|execute> [options]";
 export const autopilotHelp = `Usage: ${autopilotUsage}
@@ -59,7 +52,15 @@ function parse<T extends keyof typeof optionsFor>(name: T, args: string[]) {
   }
 }
 
-export async function autopilotCommand(args: string[], ctx: AutopilotContext, scope: CommandScope, deps: AutopilotDeps = defaultDeps(ctx)): Promise<CommandResult> {
+export async function autopilotCommand(args: string[], ctx: AutopilotCommandContext, scope: CommandScope, deps: AutopilotDeps = defaultDeps(ctx)): Promise<CommandResult> {
+  try {
+    return await runCommand(args, ctx, scope, deps);
+  } catch (error) {
+    throw autopilotFailure(error);
+  }
+}
+
+async function runCommand(args: string[], ctx: AutopilotCommandContext, scope: CommandScope, deps: AutopilotDeps): Promise<CommandResult> {
   const [name, ...rest] = args;
   if (name === undefined || name === "--help" || name === "-h" || rest.includes("--help")) return { data: { help: autopilotHelp } };
   if (!(subcommands as readonly string[]).includes(name))
@@ -95,7 +96,7 @@ export async function autopilotCommand(args: string[], ctx: AutopilotContext, sc
     case "refresh-linear":
       none();
       scope.inFlight = { retry: "safe", writeOutcome: "unknown", next: ["reels autopilot status"] };
-      return { data: await refreshLinearCommand(ctx, { dryRun: values["dry-run"] === true }, deps) };
+      return { data: await refreshLinearCopy(ctx, { dryRun: values["dry-run"] === true }, deps) };
     case "connect-linear": none(); return { data: await connectLinear(ctx, deps) };
     case "disconnect-linear": none(); return { data: await disconnectLinear(deps) };
     case "execute": {

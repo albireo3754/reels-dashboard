@@ -19,7 +19,6 @@ import {
 } from "./tool-input";
 
 export {
-  cliOptions,
   closest,
   didYouMean,
   issueSummary,
