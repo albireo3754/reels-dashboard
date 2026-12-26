@@ -10,6 +10,7 @@ type Entry = {
   published: boolean;
 };
 import { BlogBody, type BlogBlock as Block } from "@briefing/ui";
+import { recallHref, useRecallItems } from "./recall";
 type Index = { items: Entry[]; updated: string };
 const route = "/api/blog-reader";
 async function get<T>(url: string) {
@@ -53,8 +54,10 @@ export default function Reader() {
     };
   }, []);
   const item = index?.items.find((i) => i.id === id);
+  const recalls = useRecallItems();
+  const recallOf = (i: Entry) => recalls?.find((r) => r.projectId === i.id);
   const status = (i: Entry) =>
-    i.published ? "게시 완료" : i.key ? "검토 가능" : "원고 대기";
+    i.published ? "게시 완료" : recallOf(i) ? "경험 쓰기" : i.key ? "검토 가능" : "원고 대기";
   const visible = index?.items.filter(
     (i) =>
       (filter === "전체" || status(i) === filter) &&
@@ -66,6 +69,7 @@ export default function Reader() {
     <main className={blocks ? "blog-library blog-publication" : "blog-library"}>
       <div className="blog-nav">
         <a href={id ? "/blog" : "/"}>← {id ? "블로그 목록" : "제작 현황"}</a>
+        {item && recallOf(item) && <a href={recallHref(recallOf(item)!.id)}>경험 쓰기</a>}
         {id && <a href={"/blog/edit?content=" + encodeURIComponent(id)}>수정</a>}
         {id && <a href={"/?content=" + encodeURIComponent(id)}>카드 열기 ↗</a>}
       </div>
@@ -111,7 +115,7 @@ export default function Reader() {
             onChange={(e) => setQuery(e.target.value)}
           />
           <div className="blog-filters">
-            {["전체", "검토 가능", "원고 대기", "게시 완료"].map((f) => (
+            {["전체", "경험 쓰기", "검토 가능", "원고 대기", "게시 완료"].map((f) => (
               <button
                 key={f}
                 aria-pressed={f === filter}
@@ -130,7 +134,9 @@ export default function Reader() {
               className="blog-entry"
               key={i.id}
               href={
-                (i.key ? "/blog" : "/") + "?content=" + encodeURIComponent(i.id)
+                recallOf(i)
+                  ? recallHref(recallOf(i)!.id)
+                  : (i.key ? "/blog" : "/") + "?content=" + encodeURIComponent(i.id)
               }
             >
               <small>
