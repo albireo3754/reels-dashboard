@@ -93,15 +93,26 @@ export const parseOptions = <T extends ParseArgsOptionsConfig>(
 export const onOrOff = (flag: string) =>
   `${flag} takes no value. Write ${flag} to turn it on or ${flag.replace("--", "--no-")} to turn it off.`;
 
+/** The same for a switch without an off form. */
+const onOrLeave = (flag: string) =>
+  `${flag} takes no value and has no --no- form. Write ${flag} to turn it on, or leave it out.`;
+
 function usageMessage(
   error: unknown,
   args: string[],
   options: ParseArgsOptionsConfig,
 ) {
   const text = errorMessage(error);
-  const valued = /^Option '--(?:no-)?([\w-]+)' does not take an argument/.exec(text)?.[1];
-  if (valued && Object.hasOwn(options, `no-${valued}`) && Object.hasOwn(options, valued))
-    return onOrOff(`--${valued}`);
+  const isSwitch = (name = "") => Object.hasOwn(options, name) && options[name].type === "boolean";
+  const valued = /^Option '--([\w-]+)' does not take an argument/.exec(text)?.[1];
+  const on = valued?.replace(/^no-/, "");
+  if (isSwitch(on) && isSwitch(`no-${on}`)) return onOrOff(`--${on}`);
+  const word = /^Unexpected argument '(true|false)'/.exec(text)?.[1];
+  const alone =
+    valued ??
+    /^Unknown option '--no-([\w-]+)'/.exec(text)?.[1] ??
+    (word && args[args.indexOf(word) - 1]?.replace(/^--/, ""));
+  if (isSwitch(alone)) return onOrLeave(`--${alone}`);
   const flag = /^Option '(?:-\w, )?(--[\w-]+)[^']*' argument is ambiguous/.exec(
     text,
   )?.[1];

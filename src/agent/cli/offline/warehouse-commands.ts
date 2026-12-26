@@ -16,6 +16,8 @@ import {
 } from "../../../backend/warehouse";
 import { CliError } from "../outcome";
 import { localPath, readStdin, type CliIO } from "../tool-input";
+import { shellArg } from "../tool-command";
+import { eventField } from "./warehouse-options";
 import type {
   IngestReferenceValues,
   LogDecisionValues,
@@ -95,6 +97,14 @@ export function schemaWarehouseCommand(o: SchemaValues, dbPath: string) {
     return {
       data,
       ...(o.plain ? { raw: plainCatalog(data) } : {}),
+      ...(o.table
+        ? {}
+        : {
+            smaller: [
+              "reels warehouse schema --plain",
+              ...(o.db ? [`--db ${shellArg(o.db)}`] : []),
+            ].join(" "),
+          }),
     };
   } finally {
     db.close();
@@ -204,15 +214,8 @@ export async function logWarehouseEventCommand(
     if (!input || typeof input !== "object" || Array.isArray(input))
       throw new CliError("INVALID_JSON", "Pass one JSON object.");
   } else {
-    const aliases: Record<string, string> = {
-      rollback: "rollback_plan",
-      tool: "tool_or_component",
-      repo: "repo_key",
-      provider: "recorded_by_provider",
-      "session-id": "source_session_id",
-    };
     for (const [k, v] of Object.entries(o))
-      if (k !== "db") input[aliases[k] ?? k.replaceAll("-", "_")] = v;
+      if (k !== "db") input[eventField(k)] = v;
   }
   if (input.run_dir !== undefined) {
     if (

@@ -46,6 +46,16 @@ const sample: CommandRecord<Context> = {
         return { data: calls.push(["save", { file, tags, mode }, positionals]) };
       },
     }),
+    show: action({
+      summary: "Print one.",
+      options: {
+        "sample-id": { type: "string", value: "id", required: true, positional: true, summary: "Which one." },
+        long: { type: "boolean", summary: "All of it." },
+      },
+      readOnly: true,
+      examples: ["reels sample show --sample-id a"],
+      run: ({ calls }, values) => ({ data: calls.push(["show", values["sample-id"], values.long]) }),
+    }),
     internal: action({ summary: "For the program.", options: {}, readOnly: false, hidden: true, examples: [], run: () => ({ data: "ran" }) }),
   },
   failure: (error, call) => new CliError("SAMPLE_FAILED", `${(error as Error).message} in ${call.action}`),
@@ -95,13 +105,25 @@ test("a call is refused before anything runs, with the usage of its action", asy
   assert.equal((await call("save", "--dry-run", "--nope")).scope.readOnly, true);
 });
 
+test("the id of a read may stand alone", async () => {
+  for (const args of [["a", "--long"], ["--long", "a"], ["--sample-id", "a", "--long"]])
+    assert.deepEqual((await call("show", ...args)).calls, [["show", "a", true]], args.join(" "));
+  const refusals: [string[], RegExp][] = [
+    [[], /^show needs --sample-id\.$/],
+    [["a", "b"], /^Unexpected argument 'b'\. show reads one id per call\.$/],
+    [["a", "--sample-id", "a"], /^--sample-id was given more than once: 'a' and --sample-id mean the same\.$/],
+  ];
+  for (const [args, message] of refusals) assert.match((await call("show", ...args)).error!.message, message);
+  assert.match((await call("show", "--help")).help!, /^ {2}--sample-id <id> {2}Which one\. Also the value alone: reels sample show <id>\.$/m);
+});
+
 test("an unknown action names the near ones, and a missing one is asked for", async () => {
   const { error } = await call("lits");
-  assert.equal(error!.message, "Unknown sample command: lits. Commands: list, save.");
+  assert.equal(error!.message, "Unknown sample command: lits. Commands: list, save, show.");
   assert.deepEqual(error!.details.didYouMean, ["list"]);
-  assert.equal(error!.details.usage, "reels sample <list|save> [options]");
+  assert.equal(error!.details.usage, "reels sample <list|save|show> [options]");
   assert.deepEqual((await call("internl")).error!.details.didYouMean, [], "a hidden action is not suggested");
-  assert.match((await call("--limit", "3", "list")).error!.message, /needs a command first: list or save/);
+  assert.match((await call("--limit", "3", "list")).error!.message, /needs a command first: list, save or show/);
   // It still runs.
   assert.equal((await runCommand(sample, ["internal"], {}, () => ({ calls: [] }))).data, "ran");
 });
@@ -111,7 +133,7 @@ test("help needs no arguments and no context", async () => {
   const page = async (...args: string[]) => ((await runCommand(sample, args, {}, nothing)).data as { help: string }).help;
   const whole = await page();
   for (const args of [["--help"], ["-h"], ["nope", "--help"]]) assert.equal(await page(...args), whole);
-  assert.match(whole, /^Usage: reels sample <list\|save> \[options\]\n/);
+  assert.match(whole, /^Usage: reels sample <list\|save\|show> \[options\]\n/);
   assert.match(whole, /^ {2}save --file <path> <key> <part>\.\.\. .*\n {6}Store one\. \(destructive\)$/m);
   assert.doesNotMatch(whole, /internal/);
   const save = await page("save", "a", "--help");
@@ -130,10 +152,13 @@ test("an error of a service is translated once, and a refusal of the CLI is left
 test("the built-in lists its words, values and effects from the record", () => {
   const builtin = defineCommand(sample);
   assert.equal(builtin.usage, commandUsage(sample));
-  assert.deepEqual(builtin.completions!(), ["list", "save", "keep", "--limit", "--file", "--mode", "--tag", "--dry-run", "--help"]);
-  assert.deepEqual(builtin.completionValues!(), ["--limit", "--file", "--mode", "--tag"]);
+  assert.deepEqual(builtin.completions!(), [
+    "list", "save", "keep", "show", "--limit", "--file", "--mode", "--tag", "--dry-run", "--sample-id", "--long", "--help",
+  ]);
+  assert.deepEqual(builtin.completionValues!(), ["--limit", "--file", "--mode", "--tag", "--sample-id"]);
   assert.deepEqual(builtin.actions, [
     { name: "list", readOnly: true },
     { name: "save", readOnly: false, destructive: true },
+    { name: "show", readOnly: true },
   ]);
 });

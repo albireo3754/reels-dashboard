@@ -146,7 +146,7 @@ or failed (data.link.code says why); the upload result stands in every case.`,
     }),
     status: action({
       summary: "The card's active draft on the site; data.draft is null when there is none.",
-      options: { "project-id": projectId },
+      options: { "project-id": { ...projectId, positional: true } },
       readOnly: true,
       effects: { openWorld: true },
       examples: ["reels briefing-draft status --project-id content:sample"],

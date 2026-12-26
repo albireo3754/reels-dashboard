@@ -36,7 +36,7 @@ Check `reels tools set-publication` for the exact flags. Channels are `instagram
 
 ## Progress report
 
-`reels report` writes the current progress (today's pick, counts by state, weekly goals, the work order, what waits for review, recent posts) to one HTML file and prints its path as `data.path`. Use it to show the user where things stand or to hand another agent the same picture; the report is also embedded as JSON in `<script id="reels-status-report">`. It reads only, works without the app and replaces only its own file.
+`reels report` writes the current progress (today's pick, counts by state, weekly goals, the work order, what waits for review, recent posts) to one HTML file and prints its path as `data.path`. Use it to show the user where things stand or to hand another agent the same picture; the report is also embedded as JSON in `<script id="reels-status-report">`. It changes nothing in the app, works without it and replaces only its own file.
 
 ## Planning snapshot
 

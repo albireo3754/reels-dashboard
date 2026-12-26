@@ -6,7 +6,7 @@ import { hash } from "./identity";
 import { appendJournalEvent, readAppendJournal } from "./journal";
 import { agentEventsJournalPath } from "./paths";
 import { redact, safeText } from "./redact";
-import { fail, type DB, type Row } from "./types";
+import { fail, refuseInput, type DB, type Row } from "./types";
 import { insert, meta, setMeta } from "./sqlite";
 import { basicRun, decisionRecord, runKey } from "./agent-records";
 import { normalizeFailure, dateKst } from "./agent-normalize";
@@ -25,9 +25,10 @@ export function parseAgentEvent(
     fail("INPUT_TOO_LARGE", "Agent input exceeds 2 MiB.");
   const parsed = agentEventSchema.safeParse(input);
   if (!parsed.success)
-    fail(
+    refuseInput(
       "INVALID_AGENT_EVENT",
       "Agent event does not satisfy the input contract.",
+      parsed.error,
     );
   if (validateRunLocation && parsed.data.run_dir !== undefined) {
     const directory = parsed.data.run_dir;

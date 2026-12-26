@@ -76,7 +76,7 @@ test("the LaunchAgent templates call actions that exist", async () => {
 
 test("every other option arrives as it was given", async () => {
   await expect([
-    [["report", "--out", "./x.html", "--now=2026-11-17T09:00:00+09:00"], "", { out: "./x.html", now: "2026-11-17T09:00:00+09:00" }, [], true],
+    [["report", "--out", "./x.html", "--now=2026-11-17T09:00:00+09:00"], "", { out: "./x.html", now: "2026-11-17T09:00:00+09:00" }],
     [["prepare-media", "--list"], "", { list: true }, [], true],
     [["prepare-media", "--project-id", "a", "--selection", "-", "--destination", "/abs/new"], "", { "project-id": "a", selection: "-", destination: "/abs/new" }],
     [["work-copy", "--file", "/abs/a.jpg", "--file", "/abs/b.mov", "--destination", "/abs/new"], "", { file: ["/abs/a.jpg", "/abs/b.mov"], destination: "/abs/new" }],

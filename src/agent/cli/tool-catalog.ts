@@ -266,25 +266,27 @@ export function toolUsage(name: ToolName) {
   ].join(" ");
 }
 
-/** The first schema issue with its flag, so one stderr line says what to fix. */
-export function issueSummary(
-  name: ToolName,
-  issues: readonly { path: PropertyKey[]; message: string }[],
-) {
+type Issue = { path: PropertyKey[]; message: string };
+const fieldPath = (path: PropertyKey[]) => path.map(String).join(".");
+/** The first schema issue and how many more there are, so one stderr line says what to fix. */
+export function firstIssue(issues: readonly Issue[], nameOf = fieldPath) {
   const [first] = issues;
   if (!first) return "Invalid input.";
-  const flag = toolFlags(name).find(
-    ({ property }) => first.path.length === 1 && property === first.path[0],
-  );
-  const where = flag
-    ? `${flag.flag} (${flag.property})`
-    : first.path.map(String).join(".");
+  const where = nameOf(first.path);
   const what = /received undefined$/.test(first.message)
     ? "required"
     : first.message;
   const more = issues.length > 1 ? ` (+${issues.length - 1} more)` : "";
   return `${where ? `${where}: ` : ""}${what}${more}`;
 }
+/** The same for a tool, with the flag of the field. */
+export const issueSummary = (name: ToolName, issues: readonly Issue[]) =>
+  firstIssue(issues, (path) => {
+    const flag = toolFlags(name).find(
+      ({ property }) => path.length === 1 && property === path[0],
+    );
+    return flag ? `${flag.flag} (${flag.property})` : fieldPath(path);
+  });
 export function toolOptionDocs(name: ToolName) {
   const { imageField, wait } = toolCliOption(name);
   return [

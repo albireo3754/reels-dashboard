@@ -71,6 +71,7 @@ const mistakes: readonly (readonly string[])[] = [
   ["get-project", "--project-id", "content:sample"],
   ["edits-open-project", "--project-id", "content:sample"],
   ["get-render-job", "--job-id", "sample"],
+  ["get-render-job", "sample", "--wait=false"],
   ["get-schedule-runs", "--limt", "3"],
   ["set-schedule", "--id", "sample", "--enabled=false"],
   ["set-schedule", "--id", "sample", "--enabled", "false"],
@@ -82,6 +83,8 @@ const mistakes: readonly (readonly string[])[] = [
   // Commands that work without the app
   ["autopilot", "nope"],
   ["autopilot", "tick", "--limit", "3"],
+  ["autopilot", "tick", "--dry-run=true"],
+  ["autopilot", "tick", "--no-dry-run"],
   ["autopilot", "run", "sample"],
   ["autopilot", "execute"],
   ["blog-outreach", "nope"],
@@ -103,6 +106,8 @@ const mistakes: readonly (readonly string[])[] = [
   ["warehouse", "query", "SELECT 1", "--json"],
   ["warehouse", "search", "sample", "--chanel", "blog"],
   ["warehouse", "ingest-ref"],
+  ["warehouse", "log-failure"],
+  ["warehouse", "log-decision", "--reverts"],
   ["warehouse", "ingest-ref", "--file", "-"],
   ["work-copy"],
   // The workflow server, which is not there either

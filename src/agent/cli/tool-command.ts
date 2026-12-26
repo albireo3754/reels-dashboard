@@ -28,6 +28,7 @@ export {
   currentFlags,
   didYouMean,
   effectMarks,
+  firstIssue,
   issueSummary,
   maxWaitSeconds,
   propertyFlag,

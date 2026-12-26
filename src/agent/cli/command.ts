@@ -50,6 +50,8 @@ export type OptionRecord = {
   /** The only values it takes. */
   choices?: readonly string[];
   required?: true;
+  /** The id of a read of one thing, which may also stand alone. Its action has no positionals of its own. */
+  positional?: true;
   /** May be repeated; the values arrive as a list. */
   multiple?: true;
   /** Taken for callers that add it by habit, and dropped: no page lists it and the action never sees it. */
@@ -208,6 +210,8 @@ const closing = (record: AnyRecord, examples: readonly string[]) => [
 
 /** Everything about one action: its arguments, every option, notes and examples. */
 function actionPage(record: AnyRecord, name: string) {
+  const alone = (option: OptionRecord) =>
+    option.positional ? ` Also the value alone: ${["reels", record.name, name, `<${option.value}>`].filter(Boolean).join(" ")}.` : "";
   const action = record.actions[name];
   const { summary, notes, options, positionals = [], aliases = [], examples } = action;
   const single = name === "";
@@ -218,7 +222,7 @@ function actionPage(record: AnyRecord, name: string) {
     ...(single && record.notes ? [record.notes] : []),
     ...positionals.flatMap((positional) => (positional.summary ? [`  ${positionalText(positional)}  ${positional.summary}`] : [])),
     ...listedOptions({ ...options, ...record.globalOptions }).map(
-      ([flag, option]) => `  ${flagText(flag, option)}  ${option.summary}${option.multiple ? " Repeatable." : ""}`,
+      ([flag, option]) => `  ${flagText(flag, option)}  ${option.summary}${option.multiple ? " Repeatable." : ""}${alone(option)}`,
     ),
     ...aliases.map((alias) => `Alias: reels ${record.name} ${alias}`),
     ...closing(record, examples),
@@ -269,11 +273,18 @@ function parseAction(record: AnyRecord, name: string, args: string[]) {
   const usage = commandUsage(record, name);
   const label = name || record.name;
   const refuse = (message: string) => new CliError("USAGE", message, { usage });
+  const alone = Object.keys(options).find((flag) => options[flag].positional);
   const { values, positionals } = parseArguments(args, parseConfig(options), usage, {
-    allowPositionals: places.length > 0,
+    allowPositionals: places.length > 0 || alone !== undefined,
     suggest: listedOptions(options).map(([flag]) => flag),
   });
   for (const [flag, { ignored }] of Object.entries(options)) if (ignored) delete values[flag];
+  if (alone && positionals.length) {
+    const [id, ...more] = positionals.splice(0);
+    if (more.length) throw refuse(`Unexpected argument '${more[0]}'. ${label} reads one id per call.`);
+    if (values[alone] !== undefined) throw refuse(`--${alone} was given more than once: '${id}' and --${alone} mean the same.`);
+    values[alone] = id;
+  }
   const extra = positionals[places.length];
   if (extra !== undefined && !places.at(-1)?.rest)
     throw refuse(`Unexpected argument '${extra}': ${label} takes ${places.map(positionalText).join(" ")}. Quote a value that has spaces.`);

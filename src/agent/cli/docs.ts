@@ -2,10 +2,11 @@
 // `<!-- cli:groups -->` and `<!-- /cli -->`, and is written by `npm run cli:docs`, never by hand.
 // tests/unit/cli-docs.test.ts fails when a document is behind. The CLI itself never imports this file.
 import type { ErrorKind } from "../../shared/lib/error-kind";
-import { errorCodes } from "../tools";
+import { errorCodes, type ToolName } from "../tools";
 import { agentGuidePath, agentTopics } from "./agent-guide";
 import { builtins, offlineCommands } from "./builtins";
 import { exitCodeMeanings, exitCodes, localRules, ruleOf } from "./outcome";
+import { toolCliOption, toolFlags, toolNames, toolSlug } from "./tool-command";
 import { toolGroupGuide, toolGroupIds, toolGroups } from "./tool-groups";
 
 const code = (word: string) => `\`${word}\``;
@@ -89,8 +90,14 @@ function localErrorTable() {
   );
 }
 
+/** The tools a sentence or a table cell is about. */
+const toolList = (included: (name: ToolName) => unknown) => () => list(toolNames.filter(included).map(toolSlug));
+
 const parts = {
   commands: commandTable,
+  positional: toolList((name) => toolFlags(name).some(({ positional }) => positional)),
+  wait: toolList((name) => toolCliOption(name).wait),
+  images: toolList((name) => toolCliOption(name).imageField),
   offline: () => list(offlineCommands),
   groups: () => list(toolGroupIds),
   "group-table": groupTable,
@@ -104,7 +111,17 @@ type Part = keyof typeof parts;
 /** Each document with the parts it has to hold, from the repository root. */
 export const documents: Readonly<Record<string, readonly Part[]>> = {
   [agentGuidePath]: ["offline", "groups"],
-  "docs/cli-usage.md": ["commands", "topics", "group-table", "exit-codes", "errors", "cli-errors"],
+  "docs/cli-usage.md": [
+    "commands",
+    "topics",
+    "group-table",
+    "positional",
+    "wait",
+    "images",
+    "exit-codes",
+    "errors",
+    "cli-errors",
+  ],
   "docs/agent-workflow.md": ["groups", "offline", "topics"],
   "docs/agent-roles.md": ["topics"],
   "docs/agent-interface.md": ["groups"],

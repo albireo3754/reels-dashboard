@@ -55,6 +55,16 @@ export class WarehouseError extends Error {
 export function fail(code: string, message: string, kind?: ErrorKind): never {
   throw new WarehouseError(code, message, kind);
 }
+/** Refuses input that does not fit its schema: which fields and why, without what they held. */
+export function refuseInput(
+  code: string,
+  message: string,
+  { issues }: { issues: readonly { path: PropertyKey[]; message: string }[] },
+): never {
+  throw new WarehouseError(code, message, "invalid", {
+    issues: issues.map(({ path, message }) => ({ path, message })),
+  });
+}
 export const hashable = (value: unknown): string =>
   JSON.stringify(value, (_key, v) =>
     v && typeof v === "object" && !Array.isArray(v)

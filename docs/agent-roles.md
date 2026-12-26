@@ -40,7 +40,7 @@ If an older app answers `reels help agent <topic>` with exit 2, read the full `r
 | Workflow and schedule management | `workflow`, `forms`, `scheduler`, `autopilot` |
 | Dashboard development | all topics, plus [CLI usage](cli-usage.md) and [MCP usage](mcp-usage.md) |
 
-An analysis or reporting role should call only tools whose `readOnly` is `true` in `reels tools`, plus `reels report`. The CLI does not enforce roles yet: the boundary is the guide and the agent's instructions.
+An analysis or reporting role should call only tools whose `readOnly` is `true` in `reels tools`, plus `reels report`, which only writes its own HTML file. The CLI does not enforce roles yet: the boundary is the guide and the agent's instructions.
 
 ## Scheduled and unattended runs
 

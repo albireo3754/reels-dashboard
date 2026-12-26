@@ -11,7 +11,7 @@ import { actionOf, commandUsage, type CommandRecord, type Options, type Scope, t
 import { checkOutputPath, saveImage } from "./image-output";
 import { CliError } from "./outcome";
 import { maxCallSeconds } from "./status";
-import { readJsonInput, type CliIO } from "./tool-command";
+import { firstIssue, readJsonInput, type CliIO } from "./tool-command";
 import { idGuidance, listRuns, readContext, unanswered, workflowFailure } from "./workflow-errors";
 
 type WorkflowContext = { io: CliIO; scope: Pick<Scope, "signal" | "readOnly" | "inFlight"> };
@@ -36,13 +36,10 @@ async function send({ io, scope }: WorkflowContext, action: AgentWorkflowAction,
   const checked = inputs[action].safeParse(input);
   if (!checked.success) {
     const issues = checked.error.issues.map(({ path, message }) => ({ path, message }));
-    const [{ path, message }] = issues;
-    const what = /received undefined$/.test(message) ? "required" : message;
-    const more = issues.length > 1 ? ` (+${issues.length - 1} more)` : "";
-    throw new CliError("INVALID_INPUT", `${path.length ? `${path.join(".")}: ` : ""}${what}${more}`, {
+    throw new CliError("INVALID_INPUT", firstIssue(issues), {
       issues,
       usage: commandUsage(workflow, action),
-      ...idGuidance[String(path[0])],
+      ...idGuidance[String(issues[0].path[0])],
     });
   }
   const url = serverUrl(io);

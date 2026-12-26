@@ -92,6 +92,19 @@ export const lookupFailureOptions = {
   limit: text("n", "At most this many, up to 100. Default: 10."),
 } as const satisfies Options;
 
+/** The event field an option fills, where its name is not the option's own. */
+const eventFields: Readonly<Record<string, string>> = {
+  rollback: "rollback_plan",
+  tool: "tool_or_component",
+  repo: "repo_key",
+  provider: "recorded_by_provider",
+  "session-id": "source_session_id",
+};
+export const eventField = (option: string) =>
+  eventFields[option] ?? option.replaceAll("-", "_");
+export const eventOption = (field: string) =>
+  `--${Object.keys(eventFields).find((option) => eventFields[option] === field) ?? field.replaceAll("_", "-")}`;
+
 export type SyncValues = Values<typeof syncOptions>;
 export type SchemaValues = Values<typeof schemaOptions>;
 export type QueryValues = Values<typeof queryOptions>;

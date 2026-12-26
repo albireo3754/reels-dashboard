@@ -453,6 +453,8 @@ test("briefing-draft status reads the active draft and the command never prints 
   });
   assert.equal(await sha256Hex(site.drafts.get(cardId)!.copy!), await sha256Hex(Buffer.from(copyText)));
 
+  assert.deepEqual((await draft(["status", cardId])).data, data, "the id alone is the same call");
+
   // Through the real router: the built-in is listed, a failure is one JSON document, and no output carries the key.
   let stdout = "", stderr = "";
   const real: CliIO = { ...io({ REELS_USER_DATA: folder, REELS_PREVIEW_FFMPEG: "/nonexistent/ffmpeg" }), stdout: (text) => (stdout += text), stderr: (text) => (stderr += text) };

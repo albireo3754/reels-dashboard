@@ -762,7 +762,7 @@
       "text": [
         "Usage: reels briefing-draft status --project-id <id>",
         "The card's active draft on the site; data.draft is null when there is none. (read-only, open-world)",
-        "  --project-id <id>  The dashboard card id (reels list-projects --view summary), e.g. content:sample.",
+        "  --project-id <id>  The dashboard card id (reels list-projects --view summary), e.g. content:sample. Also the value alone: reels briefing-draft status <id>.",
         "Example: reels briefing-draft status --project-id content:sample",
         "Guide: reels help agent delivery"
       ]
@@ -770,11 +770,11 @@
     "report": {
       "text": [
         "Usage: reels report [--out <path>] [--now <iso-datetime>]",
-        "Write the current progress as one HTML file to share. (read-only)",
+        "Write the current progress as one HTML file to share.",
         "It has today's pick, counts by state, weekly goals and the two-week video queue, the work order, what waits",
         "for review or a channel, and posts from the last 14 days, with the same report as JSON in",
         "<script id=\"reels-status-report\">. Local paths, notes, resources and calendar links are left out; live post",
-        "links stay.",
+        "links stay. The app's data is only read, and running it again replaces the report it wrote.",
         "  --out <path>  Where to write. Default: <profile>/reports/status.html. An existing file is replaced only when this command wrote it; anything else exits 2 (OUTPUT_EXISTS).",
         "  --now <iso-datetime>  Report as of this time (ISO 8601 with offset), for a reproducible copy. Default: now.",
         "Works without the app.",
@@ -908,6 +908,7 @@
       "text": [
         "Usage: reels warehouse schema [--db <path>] [--table <name>] [--plain]",
         "The tables and views, how they join, and example queries. (read-only)",
+        "The JSON of every table is long, some 100,000 characters: read --plain first, then one table with --table.",
         "  --db <path>  The warehouse file. Default: REELS_WAREHOUSE_PATH, else <profile>/warehouse.sqlite.",
         "  --table <name>  Only this table or view, with every column's type, unit and meaning.",
         "  --plain  Text for people instead of JSON.",
@@ -2973,7 +2974,7 @@
         "reels list-projects (read-only)",
         "List production cards, saved editing projects and the connected owner's Instagram Reels. view:\"summary\" is enough to find a card, judge where it stands and get the revision (dashboard.updatedAt); view:\"full\", the default, has every stored field and can pass 400,000 characters. A card's state is complete, scheduled, channel_pending, review or in_progress, plus needsUserReview: read it from dashboard.projects[].state in a summary and from projectStates[] in full, instead of judging stage alone. stage done means the work is finished, not that anything was posted. priority is the user's working order (1 first); rank by state, then priority. A summary has 100 cards unless limit says otherwise, unfinished ones first, with dashboard.total and nextOffset, and the 10 latest editorProjects and Reels with their totals. To see whether a card already exists use query instead of reading the list: a card missing from one page may be on the next. Resource paths, post URLs and dates of a card are in get_content; the whole Reels list, including mobile posts without cards, is instagramReels.items of view:\"full\". Check status and asOf before inferring publication; projectIds are exact link matches. Editing tools take editorProjects[].id; content tools take dashboard.projects[].id. Content prose remains in the content workspace.",
         "Usage: reels list-projects [--view <summary|full>] [--query <string>] [--limit <integer>] [--offset <integer>]",
-        "Example: reels list-projects",
+        "Example: reels list-projects --view summary",
         "Flags:",
         "  --view  (one of summary|full, optional)",
         "      summary: what tells cards apart and where they stand, for finding and judging. full: every stored field. Omitted means full.",
@@ -3730,7 +3731,7 @@
         "command": "reels report",
         "summary": "Write the current progress as one HTML file to share.",
         "needsApp": false,
-        "readOnly": true
+        "readOnly": false
       },
       {
         "command": "reels store",
@@ -6455,7 +6456,7 @@
         "readOnly": true,
         "summary": "Cards, editing projects and recent Reels.",
         "group": "editor",
-        "example": "reels list-projects",
+        "example": "reels list-projects --view summary",
         "flags": [
           {
             "flag": "--view",
@@ -9493,6 +9494,18 @@
         "hint": "Use a render job id from .data.app.jobs[].id."
       }
     },
+    "reels get-render-job sample --wait=false": {
+      "ok": false,
+      "tool": "reels_get_render_job",
+      "error": {
+        "code": "USAGE",
+        "message": "--wait takes no value and has no --no- form. Write --wait to turn it on, or leave it out.",
+        "exitCode": 2,
+        "retry": "fix_input",
+        "writeOutcome": "none",
+        "usage": "reels get-render-job --job-id <uuid> [--wait [--wait-timeout <s>]]"
+      }
+    },
     "reels get-schedule-runs --limt 3": {
       "ok": false,
       "tool": "reels_get_schedule_runs",
@@ -9617,6 +9630,29 @@
         "usage": "reels autopilot tick [--dry-run] [--refresh-only] [--now <iso>]"
       }
     },
+    "reels autopilot tick --dry-run=true": {
+      "ok": false,
+      "error": {
+        "code": "USAGE",
+        "message": "--dry-run takes no value and has no --no- form. Write --dry-run to turn it on, or leave it out.",
+        "exitCode": 2,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "usage": "reels autopilot tick [--dry-run] [--refresh-only] [--now <iso>]"
+      }
+    },
+    "reels autopilot tick --no-dry-run": {
+      "ok": false,
+      "error": {
+        "code": "USAGE",
+        "message": "--dry-run takes no value and has no --no- form. Write --dry-run to turn it on, or leave it out.",
+        "exitCode": 2,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "didYouMean": [],
+        "usage": "reels autopilot tick [--dry-run] [--refresh-only] [--now <iso>]"
+      }
+    },
     "reels autopilot run sample": {
       "ok": false,
       "error": {
@@ -9714,7 +9750,7 @@
         "message": "--now must be an ISO 8601 date-time with an offset, such as 2026-11-17T09:00:00+09:00.",
         "exitCode": 2,
         "retry": "fix_input",
-        "writeOutcome": "none",
+        "writeOutcome": "not_applied",
         "usage": "reels report [--out <path>] [--now <iso-datetime>]"
       }
     },
@@ -9831,6 +9867,33 @@
         "retry": "fix_input",
         "writeOutcome": "not_applied",
         "usage": "reels warehouse ingest-ref (--file <json> | --stdin) [--db <path>]"
+      }
+    },
+    "reels warehouse log-failure": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_AGENT_EVENT",
+        "message": "Agent event does not satisfy the input contract. --message: required, unless a recurrence key names an earlier failure",
+        "exitCode": 2,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "issues": [{"path":["--message"],"message":"required, unless a recurrence key names an earlier failure"}],
+        "usage": "reels warehouse log-failure (--file <json> | --stdin | --message <text> [--resolution <text> --outcome fixed] [options]) [--db <path>]"
+      }
+    },
+    "reels warehouse log-decision --reverts": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_AGENT_EVENT",
+        "message": "Agent event does not satisfy the input contract. --issue: required (+1 more)",
+        "exitCode": 2,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "issues": [
+          {"path":["--issue"],"message":"required"},
+          {"path":["--supersedes"],"message":"required with reverts"}
+        ],
+        "usage": "reels warehouse log-decision (--file <json> | --stdin | --issue <text> [--choice <text>] [--supersedes <id> --reverts] [options]) [--db <path>]"
       }
     },
     "reels warehouse ingest-ref --file -": {

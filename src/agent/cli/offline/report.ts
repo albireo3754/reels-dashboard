@@ -86,7 +86,8 @@ async function writeReport({ root, io }: ReportContext, options: { out?: string;
   try {
     await writeFileAtomic(target, html, { mode: 0o600 });
   } catch (error) {
-    throw new CliError("OUTPUT_WRITE_FAILED", `Could not write ${target}: ${errorMessage(error)}`);
+    // The new report goes to a temporary file first, so an earlier one is still whole.
+    throw new CliError("OUTPUT_WRITE_FAILED", `Could not write ${target}: ${errorMessage(error)}`, { writeOutcome: "not_applied" });
   }
   const week = report.goals.thisWeek.totals;
   return {
@@ -113,7 +114,7 @@ export const report: CommandRecord<ReportContext> = {
       notes: `It has today's pick, counts by state, weekly goals and the two-week video queue, the work order, what waits
 for review or a channel, and posts from the last 14 days, with the same report as JSON in
 <script id="reels-status-report">. Local paths, notes, resources and calendar links are left out; live post
-links stay.`,
+links stay. The app's data is only read, and running it again replaces the report it wrote.`,
       options: {
         out: {
           type: "string",
@@ -126,8 +127,7 @@ links stay.`,
           summary: "Report as of this time (ISO 8601 with offset), for a reproducible copy. Default: now.",
         },
       },
-      // It writes only its own report file, never app state; rerunning replaces that file.
-      readOnly: true,
+      readOnly: false,
       examples: ["reels report", "reels report --out ./status.html"],
       run: writeReport,
     }),

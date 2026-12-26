@@ -476,16 +476,19 @@ export const agentEventSchema = z
   })
   .strict()
   .superRefine((v, c) => {
-    const missing = (message: string) =>
-      c.addIssue({ code: "custom", message });
+    const missing = (field: string, message = "required") =>
+      c.addIssue({ code: "custom", path: [field], message });
     if (
       v.event_type === "failure_note" &&
       !(v.message?.trim() || v.message_redacted?.trim() || v.recurrence_key)
     )
-      missing("Message or recurrence key is required.");
+      missing(
+        "message",
+        "required, unless a recurrence key names an earlier failure",
+      );
     if (v.event_type === "decision" && !v.issue?.trim())
-      missing("Issue is required.");
+      missing("issue");
     if (v.event_type === "decision_supersede" && !v.supersedes)
-      missing("Superseded decision ID is required.");
-    if (v.reverts && !v.supersedes) missing("Reverts requires supersedes.");
+      missing("supersedes");
+    if (v.reverts && !v.supersedes) missing("supersedes", "required with reverts");
   });

@@ -175,6 +175,8 @@ test("reels report: usage errors, empty profile and a damaged store", async () =
     const damaged = await cli(root, ["report"]);
     assert.equal(damaged.code, 11);
     assert.equal(damaged.document.error.code, "STORE_UNREADABLE");
+    // It writes a file, so a failure says what became of it.
+    assert.equal(damaged.document.error.writeOutcome, "not_applied");
   });
   const empty = await profile();
   try {
@@ -191,7 +193,8 @@ test("reels report is a listed built-in", async () => {
   const root = await profile();
   try {
     const tools = await cli(root, ["tools"]);
-    assert.ok(tools.document.data.builtins.some((b: { command: string }) => b.command === "reels report"));
+    const listed = tools.document.data.builtins.find((b: { command: string }) => b.command === "reels report");
+    assert.equal(listed.readOnly, false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

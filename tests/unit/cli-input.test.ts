@@ -15,6 +15,11 @@ import {
   toolSlug,
 } from "../../src/agent/cli/tool-command";
 import { run } from "../../src/agent/cli/run";
+import { autopilot } from "../../src/agent/cli/offline/autopilot";
+import { briefingDraft } from "../../src/agent/cli/offline/briefing-draft";
+import { prepareMedia } from "../../src/agent/cli/offline/prepare-media";
+import { store } from "../../src/agent/cli/offline/store";
+import { warehouse } from "../../src/agent/cli/offline/warehouse";
 import { toolDefinitions, type ToolName, type ToolRecord } from "../../src/agent/tools";
 import { startAgentSocket } from "../../src/middleware/agent/agent-socket";
 
@@ -96,6 +101,30 @@ const other = {
   oneId: ["get-content", "get-project", "get-render-job", "form-save", "start-render", "publish-instagram", "cleanup-icloud-download-copy", "edits-clip-trim"],
   severalIds: ["merge-projects", "photos-group", "import-photos-bundle", "decide-pitch", "form-media", "photos-catalog-select"],
 };
+
+test("a switch without an off form says to leave it out", async () => {
+  await withApp(async (call) => {
+    const switches = (record: { name: string; actions: Record<string, { options: Record<string, { type: string }> }> }) =>
+      Object.entries(record.actions).flatMap(([action, { options }]) =>
+        Object.entries(options).flatMap(([name, { type }]) => (type === "boolean" ? [[[record.name, action].filter(Boolean), name] as const] : [])),
+      );
+    const all = [
+      ...[autopilot, briefingDraft, prepareMedia, store, warehouse].flatMap(switches),
+      [["get-render-job"], "wait"] as const,
+      [["convert-gif"], "wait"] as const,
+    ];
+    assert.ok(all.length >= 15);
+    for (const [words, name] of all)
+      for (const wrong of [[`--${name}=true`], [`--${name}=false`], [`--no-${name}`], ...(words[0] === "get-render-job" ? [] : [[`--${name}`, "false"]])]) {
+        // Of a command with a positional, a lone word is that.
+        if (wrong[1] && (words[0] === "convert-gif" || ["run", "query", "search"].includes(words[1]))) continue;
+        const { code, document, sent } = await call(...words, ...wrong);
+        assert.equal(code, 2, `${words.join(" ")} ${wrong.join(" ")}`);
+        assert.equal(document.error.message, `--${name} takes no value and has no --no- form. Write --${name} to turn it on, or leave it out.`, `${words.join(" ")} ${wrong.join(" ")}`);
+        assert.deepEqual(sent, []);
+      }
+  });
+});
 
 test("--content-id and --id are the id flag under another name", async () => {
   const input = async (name: ToolName, ...args: string[]) =>

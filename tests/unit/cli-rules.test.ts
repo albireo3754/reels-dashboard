@@ -7,19 +7,28 @@ import { runToolsCommand } from "../../src/agent/cli/call-tools";
 import { guidance, inFlight } from "../../src/agent/cli/call-guidance";
 import { smallerCall } from "../../src/agent/cli/large-output";
 import { builtinCommands, builtins, builtinSummaries } from "../../src/agent/cli/builtins";
+import type { OptionRecord } from "../../src/agent/cli/command";
 import { autopilot } from "../../src/agent/cli/offline/autopilot";
 import { blogOutreach } from "../../src/agent/cli/offline/blog-outreach";
 import { briefingDraft } from "../../src/agent/cli/offline/briefing-draft";
+import { collectInstagram } from "../../src/agent/cli/offline/collect-instagram";
+import { prepareMedia } from "../../src/agent/cli/offline/prepare-media";
+import { report } from "../../src/agent/cli/offline/report";
 import { store } from "../../src/agent/cli/offline/store";
+import { warehouse } from "../../src/agent/cli/offline/warehouse";
+import { workCopy } from "../../src/agent/cli/offline/work-copy";
+import { workflow } from "../../src/agent/cli/workflow-command";
 import {
   parseToolArgs,
   resolveTool,
   toolExample,
   toolFlags,
   toolNames,
+  propertyFlag,
   toolSchema,
   toolSlug,
 } from "../../src/agent/cli/tool-command";
+import { nextCommands } from "./cli-next";
 
 // Rules every tool record has to meet, so a new tool cannot leave an agent with a wrong next step. What the CLI
 // answers for each tool is in cli-surface.json; these say why a record without a declaration is not finished.
@@ -28,6 +37,23 @@ import {
 
 const record = (name: ToolName): ToolRecord => toolDefinitions[name];
 const writes = toolNames.filter((name) => !record(name).readOnly);
+
+/** The commands that are no tools and have a record, action by action. */
+const commandRecords = [workflow, prepareMedia, workCopy, collectInstagram, autopilot, blogOutreach, briefingDraft, report, store, warehouse];
+type ActionOfCommand = {
+  command: string;
+  word: string;
+  options: Record<string, OptionRecord>;
+  readOnly: boolean | ((values: Record<string, unknown>) => boolean);
+};
+const commandActions = commandRecords.flatMap(({ name, actions }) =>
+  Object.entries(actions).map(([word, { options, readOnly }]): ActionOfCommand => ({
+    command: word ? `${name} ${word}` : name,
+    word,
+    options,
+    readOnly: readOnly as ActionOfCommand["readOnly"],
+  })),
+);
 
 type Schema = { properties?: Record<string, Schema>; type?: unknown };
 /** Each field holds its own name, one level into objects, as `reuse.projectId` needs. */
@@ -46,13 +72,24 @@ const revisionField = (name: ToolName) =>
 
 /** Reads that a suggested command may name although the tool can also write, with the flags that make it a read. */
 const readingModes = ["publish-instagram --mode status"];
+/** They only print, but opening their database creates or upgrades it, so the record does not call them reads. */
+const readingActions = ["blog-outreach candidates"];
 /** The command is one the CLI accepts with these flags, and it only reads. */
 function assertRead(command: string, from: string) {
   const [program, name, ...args] = command.split(" ");
   assert.equal(program, "reels", from);
   if (name === "status") return assert.deepEqual(args, [], from);
+  if (name === "help" || name === "tools") return;
   const tool = resolveTool(name);
-  assert.ok(tool, `${from}: ${command}`);
+  if (!tool) {
+    const action = commandActions.find((known) => known.command === name || known.command === `${name} ${args[0]}`);
+    assert.ok(action, `${from}: ${command}`);
+    const flags = args.filter((arg) => arg.startsWith("--")).map((arg) => arg.slice(2));
+    for (const flag of flags) assert.ok(Object.hasOwn(action.options, flag), `${from}: ${command} has no --${flag}`);
+    const reads =
+      typeof action.readOnly === "function" ? action.readOnly(Object.fromEntries(flags.map((flag) => [flag, true]))) : action.readOnly;
+    return assert.ok(reads || readingActions.includes(action.command), `${from}: ${command} writes`);
+  }
   assert.ok(record(tool).readOnly || readingModes.some((mode) => command.startsWith(`reels ${mode}`)), `${from}: ${command} writes`);
   parseToolArgs(tool, args);
   for (const { flag, required } of toolFlags(tool)) if (required) assert.ok(args.includes(flag), `${from}: ${command} lacks ${flag}`);
@@ -68,6 +105,13 @@ test("a write with an unknown outcome names what to read, or says what to check"
     if (hint) assert.ok(said?.includes(hint), `${name}: the hint is shown`);
     assert.match(said!, /may still apply/, name);
   }
+});
+
+test("every next command that the code writes itself is a read", async () => {
+  const { found, unread } = await nextCommands();
+  assert.deepEqual(unread, [], "Write the command so that tests/unit/cli-next.ts can follow it.");
+  assert.ok(found.length >= 20);
+  for (const { command, from } of found) assertRead(command, from);
 });
 
 test("a tool that takes a revision names the read that returns it, the field and the input to put it in", () => {
@@ -157,13 +201,20 @@ test("reels tools and the help show the same effects as MCP", async () => {
   assert.equal(annotationsOf("reels_merge_projects").destructive, true);
 });
 
+test("a command that writes a result file is no read", () => {
+  // Like `--out` of an image tool: the answer itself, saved to a new file that the caller names.
+  const answers = ["workflow experience-media"];
+  const found = commandActions.filter(({ options, readOnly }) => readOnly === true && ["out", "output-path", "destination"].some((flag) => flag in options));
+  assert.deepEqual(found.map(({ command }) => command), answers);
+});
+
 test("the whole tool list is short enough to read, and one group has nothing else in it", () => {
   const context = { builtinSummaries, builtinCommands, helpUsage: "" };
   const run = (...args: string[]) => runToolsCommand(args, { signal: new AbortController().signal }, context).data as Record<string, unknown>;
-  // An agent's shell tool cuts at 30,000 characters; the rest is room for new tools.
+  // An agent's shell tool cuts at 30,000 characters, less what the shell adds. A tool takes about 180.
   const all = run();
   const { length } = JSON.stringify({ ok: true, data: all });
-  assert.ok(length < 25_000, `${length} characters: shorten a summary`);
+  assert.ok(length < 28_000, `${length} characters: shorten a summary`);
   assert.deepEqual(Object.keys(all), ["guidance", "builtins", "count", "tools", "groups"]);
   assert.deepEqual(Object.keys(run("--group", "render")), ["group", "count", "tools"]);
   for (const name of toolNames) {
@@ -184,6 +235,19 @@ test("a shorter form of a long answer is a call the tool accepts", () => {
       assert.equal(smallerCall(name, Object.assign({}, ...cli!.smaller!)), undefined, name);
     }
   }
+});
+
+test("the example of a tool whose answer can be too long asks for the shorter one", () => {
+  let checked = 0;
+  for (const name of toolNames) {
+    const [first] = record(name).cli?.smaller ?? [];
+    // A page is the caller's choice; another view of the same list is what to copy.
+    if (!first || Object.keys(first).every((key) => key === "limit")) continue;
+    checked++;
+    const example = toolExample(name).split(" ").slice(2);
+    assert.equal(smallerCall(name, {}), `reels ${toolSlug(name)} ${example.join(" ")}`, name);
+  }
+  assert.ok(checked >= 1);
 });
 
 /** Compares the tools that break a rule with the ones that did before the rule. */
@@ -210,6 +274,26 @@ test("a new tool's name starts with one of the shared verbs", () => {
   );
 });
 
+test("a new command that is no tool is a noun with verbs", () => {
+  const known = commandRecords.map(({ name }) => name);
+  const working = builtins.filter(({ name, summary, aboutCli }) => summary && !aboutCli && !["status", "doctor"].includes(name));
+  assert.deepEqual(working.map(({ name }) => name), known, "commandRecords above has every record");
+  onlyThese(
+    commandActions.filter(({ word }) => word === "").map(({ command }) => command),
+    "prepare-media work-copy collect-instagram-insights report",
+    "Give the command action words: reels <noun> <verb>.",
+  );
+});
+
+test("a command that reads one thing takes its id without a flag, and a write never does", () => {
+  for (const { command, options, readOnly } of commandActions) {
+    const required = Object.entries(options).filter(([, option]) => option.required);
+    const one = readOnly === true && required.length === 1 && /(^|-)id$/.test(required[0][0]);
+    const alone = Object.entries(options).filter(([, { positional }]) => positional);
+    assert.deepEqual(alone.map(([name]) => name), one ? [required[0][0]] : [], `${command}: positional`);
+  }
+});
+
 test("a new field uses the shared name for what it means", () => {
   const sharedNames: Record<string, string[]> = {
     sourcePath: ["file", "filePath", "src", "source", "inputPath", "videoPath", "videoFile"],
@@ -228,6 +312,17 @@ test("a new field uses the shared name for what it means", () => {
      photos-catalog-select:localDate photos-catalog-verify:localDate photos-search:pageSize photos-search-page:pageSize
      photos-inspect:pageSize photos-inspect:page`,
     [...shared].map(([other, name]) => `${other} is ${name}`).join(", "),
+  );
+  // The commands that are no tools: --out is the CLI's own name for a result file, and --file of the records is JSON input.
+  const flags = new Map([...shared].map(([other, name]) => [propertyFlag(other), propertyFlag(name)]));
+  flags.delete("out");
+  onlyThese(
+    commandActions.flatMap(({ command, options }) =>
+      Object.keys(options).flatMap((flag) => (flags.has(flag) ? [`${command.replace(" ", "/")}:${flag}`] : [])),
+    ),
+    `prepare-media:destination work-copy:destination work-copy:file blog-outreach/ingest:file blog-outreach/score:file
+     warehouse/ingest-ref:file warehouse/log-decision:file warehouse/log-failure:file collect-instagram-insights:source`,
+    [...flags].map(([other, name]) => `--${other} is --${name}`).join(", "),
   );
 });
 
@@ -270,11 +365,19 @@ test("only outcome.ts turns a failure into an exit code", async () => {
   const files = async (folder: string) =>
     (await readdir(folder, { recursive: true })).filter((file) => /\.m?ts$/.test(file)).map((file) => `${folder}/${file}`);
   const problems: string[] = [];
-  for (const layer of ["shared", "domain", "engine", "backend", "middleware"])
-    for (const file of await files(`src/${layer}`))
-      if (/\bexitCodes\b|\bexitCode: *\d/.test(await readFile(file, "utf8"))) problems.push(file);
-  for (const file of await files("src/agent/cli"))
-    if (/\bexitCode: *\d/.test(await readFile(file, "utf8"))) problems.push(file);
+  const number = /\bexitCode *[:=] *\d|\bprocess\.exit\(\d/;
+  // Programs of their own: the CLI starts them, or the app does, and none of these numbers is an exit code of reels.
+  const children = [
+    "src/engine/render/main.ts",
+    "src/backend/warehouse/readers/snapshot.ts",
+    "src/agent/cli/offline/warehouse-query-worker.ts",
+  ];
+  for (const layer of ["shared", "domain", "engine", "backend", "middleware", "agent/cli"])
+    for (const file of await files(`src/${layer}`)) {
+      const text = await readFile(file, "utf8");
+      if (layer !== "agent/cli" && /\bexitCodes\b/.test(text)) problems.push(file);
+      if (number.test(text) !== children.includes(file)) problems.push(file);
+    }
   assert.deepEqual(problems, [], "Throw an ErrorKind, or take the number from exitCodes.");
 });
 
