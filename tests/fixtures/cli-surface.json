@@ -75,37 +75,44 @@
     },
     "prepare-media": {
       "text": [
-        "Usage: reels prepare-media --project-id <id> --selection <file|-> --destination <abs>",
-        "       reels prepare-media --list [--project-id <id>]",
-        "Copies registered media to a new folder with receipt.json. Works without the app.",
-        "--selection    File holding a JSON array of absolute registered paths, or - for stdin.",
-        "--destination  New folder: it must not exist, and its parent must exist and not be a symlink.",
-        "--list         Read-only. Projects, or one project's registered paths. Works without the app.",
+        "Usage: reels prepare-media --project-id <id> --selection <file|-> --destination <abs> | --list [--project-id <id>]",
+        "Copy registered media to a new folder with receipt.json.",
         "Select files, not folders; for a folder resource list the files inside it. Media: .mov .mp4 .m4v .jpg .jpeg .png .heic .webp .m4a .mp3 .wav .zip",
+        "  --project-id <id>  The dashboard card that registers the media.",
+        "  --selection <file|->  File holding a JSON array of absolute registered paths, or - for stdin.",
+        "  --destination <abs>  New folder: it must not exist, and its parent must exist and not be a symlink.",
+        "  --list  Read-only. Projects, or one project's registered paths.",
+        "Works without the app.",
         "Example: reels prepare-media --list --project-id sample",
-        "Example: echo '[\"/abs/clip.mov\"]' | reels prepare-media --project-id sample --selection - --destination /abs/new-dir"
+        "Example: echo '[\"/abs/clip.mov\"]' | reels prepare-media --project-id sample --selection - --destination /abs/new-dir",
+        "Guide: reels help agent delivery"
       ]
     },
     "work-copy": {
       "text": [
         "Usage: reels work-copy (--project-id <id> | --file <abs> [--file <abs> ...]) --destination <abs>",
-        "Make offline working copies and receipt.json in a new folder. Originals stay in place.",
-        "--project-id   All footage files registered to one dashboard card.",
-        "--file         Absolute local file. Repeat for multiple files. JPG, JPEG, PNG, MOV, MP4, M4V.",
-        "--destination  New absolute directory with an existing real parent.",
-        "Photos up to 1920px, video up to 1080p/30 fps with audio. HDR video becomes SDR.",
+        "Make smaller photo and video copies offline, with receipt.json.",
+        "Originals stay in place. Photos up to 1920px, video up to 1080p/30 fps with audio. HDR video becomes SDR.",
         "VideoToolbox first, CPU fallback. In-range SDR files are copied unchanged.",
+        "  --project-id <id>  All footage files registered to one dashboard card.",
+        "  --file <abs>  Absolute local file: JPG, JPEG, PNG, MOV, MP4, M4V. Repeatable.",
+        "  --destination <abs>  New absolute directory with an existing real parent.",
+        "Works without the app.",
         "Example: reels work-copy --project-id sample --destination /abs/evidence/work",
-        "Example: reels work-copy --file /abs/photo.jpg --file /abs/clip.mov --destination /abs/work"
+        "Example: reels work-copy --file /abs/photo.jpg --file /abs/clip.mov --destination /abs/work",
+        "Guide: reels help agent delivery"
       ]
     },
     "collect-instagram-insights": {
       "text": [
-        "Usage: reels collect-instagram-insights [--source manual|scheduled]",
-        "Collects once directly into the app's private profile, even when the app is closed.",
-        "Waits for completion. Nonzero exit on failure; no retries. Default source: manual.",
-        "REELS_USER_DATA selects the same profile as the app. Never pass a token here.",
-        "Example: reels collect-instagram-insights --source scheduled"
+        "Usage: reels collect-instagram-insights [--source <manual|scheduled>]",
+        "Collect private Instagram insights once without the app; wait for completion. (open-world)",
+        "Collects directly into the app's private profile, even when the app is closed. Nonzero exit on failure; no",
+        "retries. REELS_USER_DATA selects the same profile as the app. Never pass a token here.",
+        "  --source <manual|scheduled>  What started it, kept with the collection. Default: manual.",
+        "Works without the app.",
+        "Example: reels collect-instagram-insights --source scheduled",
+        "Guide: reels help agent insights"
       ]
     },
     "autopilot": {
@@ -225,14 +232,14 @@
     "report": {
       "text": [
         "Usage: reels report [--out <path>] [--now <iso-datetime>]",
-        "Writes the current progress as one HTML file for people and other sessions: today's pick,",
-        "counts by state, weekly goals and the two-week video queue, the work order, what waits for",
-        "review or a channel, and posts from the last 14 days. Works without the app; reads only.",
-        "The same report is embedded as JSON in <script id=\"reels-status-report\">.",
-        "--out  Where to write. Default: <profile>/reports/status.html. An existing file is replaced",
-        "       only when this command wrote it; anything else exits 2 (OUTPUT_EXISTS).",
-        "--now  Report as of this time (ISO 8601 with offset), for a reproducible copy. Default: now.",
-        "Leaves out local paths, notes, resources and calendar links; live post links stay.",
+        "Write the current progress as one HTML file to share with people and sessions. (read-only)",
+        "It has today's pick, counts by state, weekly goals and the two-week video queue, the work order, what waits",
+        "for review or a channel, and posts from the last 14 days, with the same report as JSON in",
+        "<script id=\"reels-status-report\">. Local paths, notes, resources and calendar links are left out; live post",
+        "links stay.",
+        "  --out <path>  Where to write. Default: <profile>/reports/status.html. An existing file is replaced only when this command wrote it; anything else exits 2 (OUTPUT_EXISTS).",
+        "  --now <iso-datetime>  Report as of this time (ISO 8601 with offset), for a reproducible copy. Default: now.",
+        "Works without the app.",
         "Example: reels report",
         "Example: reels report --out ./status.html"
       ]
@@ -2028,7 +2035,7 @@
     "builtins": [
       {"command":"reels status","summary":"Whether the app can be called."},
       {"command":"reels doctor","summary":"Read-only checks of runtime, profile, app, launcher and PATH."},
-      {"command":"reels prepare-media","summary":"Copy registered media to a new folder. Works without the app."},
+      {"command":"reels prepare-media","summary":"Copy registered media to a new folder with receipt.json."},
       {"command":"reels work-copy","summary":"Make smaller photo and video copies offline, with receipt.json."},
       {
         "command": "reels collect-instagram-insights",
@@ -2048,7 +2055,7 @@
       },
       {
         "command": "reels report",
-        "summary": "Write the current progress as one HTML file to share with people and sessions. Works without the app."
+        "summary": "Write the current progress as one HTML file to share with people and sessions."
       },
       {
         "command": "reels store",
@@ -6368,7 +6375,8 @@
         "message": "--source must be manual or scheduled.",
         "exitCode": 2,
         "retry": "fix_input",
-        "writeOutcome": "not_applied"
+        "writeOutcome": "not_applied",
+        "usage": "reels collect-instagram-insights [--source <manual|scheduled>]"
       }
     },
     "reels prepare-media": {
@@ -6527,7 +6535,7 @@
       "ok": false,
       "error": {
         "code": "USAGE",
-        "message": "Choose one project or one or more files and a new absolute destination.",
+        "message": "work-copy needs --destination.",
         "exitCode": 2,
         "retry": "fix_input",
         "writeOutcome": "not_applied",

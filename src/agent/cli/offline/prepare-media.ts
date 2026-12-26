@@ -9,51 +9,15 @@ import {
 import { errorMessage } from "../../../shared/lib/errors";
 import { LocalStore, StoreUnreadable } from "../../../backend/storage/local-store";
 import { localPathSchema } from "../../../domain/content/local-resources";
-import { agentFailure, CliError, type ErrorDetails } from "../outcome";
+import { actionOf, commandUsage, type CommandRecord, type Scope } from "../command";
+import { agentFailure, CliError } from "../outcome";
 import { profileRoot } from "../status";
-import {
-  parseJson,
-  parseOptions,
-  readInputFile,
-  readStdin,
-  shellArg,
-  wantsHelp,
-  type CliIO,
-} from "../tool-command";
+import { shellArg } from "../tool-command";
+import { parseJson, readInputFile, readStdin, type CliIO } from "../tool-input";
+import { storeFailure } from "./store-failure";
 
-export const prepareMediaOptions = {
-  "project-id": { type: "string" },
-  selection: { type: "string" },
-  destination: { type: "string" },
-  list: { type: "boolean" },
-} as const;
-
-export const prepareMediaUsage =
-  "reels prepare-media --project-id <id> --selection <file|-> --destination <abs> | --list [--project-id <id>]";
-
-export const prepareMediaHelp = `Usage: reels prepare-media --project-id <id> --selection <file|-> --destination <abs>
-       reels prepare-media --list [--project-id <id>]
-Copies registered media to a new folder with receipt.json. Works without the app.
---selection    File holding a JSON array of absolute registered paths, or - for stdin.
---destination  New folder: it must not exist, and its parent must exist and not be a symlink.
---list         Read-only. Projects, or one project's registered paths. Works without the app.
-Select files, not folders; for a folder resource list the files inside it. Media: ${mediaExtensions.join(" ")}
-Example: reels prepare-media --list --project-id sample
-Example: echo '["/abs/clip.mov"]' | reels prepare-media --project-id sample --selection - --destination /abs/new-dir`;
-
-export type PrepareMediaScope = {
-  readOnly?: boolean;
-  inFlight?: ErrorDetails;
-};
-
-export const storeFailure = (error: StoreUnreadable) =>
-  new CliError(
-    "STORE_UNREADABLE",
-    `Could not read the app's saved data at ${error.file}: ${error.message}`,
-    {
-      hint: "Neither retrying nor changing the input helps. The file is damaged, unreadable, or written by a newer app; in that last case update the CLI.",
-    },
-  );
+type PrepareMediaContext = { io: CliIO; scope: Scope };
+type PrepareMediaOptions = { "project-id"?: string; selection?: string; destination?: string; list?: boolean };
 
 async function listMedia(root: string, projectId: string | undefined) {
   const store = new LocalStore(root);
@@ -78,30 +42,18 @@ async function listMedia(root: string, projectId: string | undefined) {
   }
 }
 
-export async function runPrepareMediaCommand(
-  args: string[],
-  io: CliIO,
-  scope: PrepareMediaScope,
-) {
-  // Before parsing, so a bad option in a read-only listing also reads as one.
-  scope.readOnly = args.includes("--list");
-  if (wantsHelp(args, prepareMediaOptions))
-    return { data: { help: prepareMediaHelp } };
-  const options = parseOptions(args, prepareMediaOptions, prepareMediaUsage);
+async function run({ io, scope }: PrepareMediaContext, options: PrepareMediaOptions) {
   const projectId = options["project-id"];
   const { selection, destination, list } = options;
   if (list) {
     if (selection !== undefined || destination !== undefined)
-      throw new CliError("USAGE", "--list only takes --project-id.", {
-        usage: prepareMediaUsage,
-      });
+      throw new CliError("USAGE", "--list only takes --project-id.");
     return { data: await listMedia(profileRoot(io), projectId) };
   }
   if (!projectId || !selection || !destination)
     throw new CliError(
       "USAGE",
       "--project-id, --selection and --destination are all required.",
-      { usage: prepareMediaUsage },
     );
   if (
     !path.isAbsolute(destination) ||
@@ -110,7 +62,6 @@ export async function runPrepareMediaCommand(
     throw new CliError(
       "USAGE",
       "--destination must be a normalized absolute path, without a trailing slash.",
-      { usage: prepareMediaUsage },
     );
   const text =
     selection === "-"
@@ -123,7 +74,7 @@ export async function runPrepareMediaCommand(
     throw new CliError(
       "INVALID_INPUT",
       "--selection must be a JSON array of registered absolute media paths.",
-      { usage: prepareMediaUsage },
+      { usage: commandUsage(prepareMedia) },
     );
   // load() only reads, so this never writes to the app's store.
   const library = new ContentLibrary(new LocalStore(profileRoot(io)));
@@ -142,7 +93,7 @@ export async function runPrepareMediaCommand(
     const message = errorMessage(error);
     if (error instanceof LocalMediaRejected)
       throw new CliError("INVALID_INPUT", message, {
-        usage: prepareMediaUsage,
+        usage: commandUsage(prepareMedia),
         ...(error.issues.length
           ? {
               issues: error.issues,
@@ -160,3 +111,37 @@ export async function runPrepareMediaCommand(
     throw new CliError("PREPARE_FAILED", message, { hint });
   }
 }
+
+export const prepareMedia: CommandRecord<PrepareMediaContext> = {
+  name: "prepare-media",
+  needsApp: false,
+  guide: "delivery",
+  context: ({ io, scope }) => ({ io, scope }),
+  actions: {
+    "": actionOf<PrepareMediaContext>()({
+      summary: "Copy registered media to a new folder with receipt.json.",
+      usage: "--project-id <id> --selection <file|-> --destination <abs> | --list [--project-id <id>]",
+      notes: `Select files, not folders; for a folder resource list the files inside it. Media: ${mediaExtensions.join(" ")}`,
+      options: {
+        "project-id": { type: "string", value: "id", summary: "The dashboard card that registers the media." },
+        selection: {
+          type: "string",
+          value: "file|-",
+          summary: "File holding a JSON array of absolute registered paths, or - for stdin.",
+        },
+        destination: {
+          type: "string",
+          value: "abs",
+          summary: "New folder: it must not exist, and its parent must exist and not be a symlink.",
+        },
+        list: { type: "boolean", summary: "Read-only. Projects, or one project's registered paths." },
+      },
+      readOnly: ({ list }) => list === true,
+      examples: [
+        "reels prepare-media --list --project-id sample",
+        `echo '["/abs/clip.mov"]' | reels prepare-media --project-id sample --selection - --destination /abs/new-dir`,
+      ],
+      run,
+    }),
+  },
+};

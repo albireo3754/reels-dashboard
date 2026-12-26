@@ -8,28 +8,15 @@ import {
 } from "../../../backend/content";
 import { errorMessage } from "../../../shared/lib/errors";
 import { LocalStore, StoreUnreadable } from "../../../backend/storage/local-store";
+import { actionOf, commandUsage, type CommandRecord, type Scope } from "../command";
 import { CliError, exitCodes } from "../outcome";
-import { storeFailure, type PrepareMediaScope } from "./prepare-media";
+import { storeFailure } from "./store-failure";
 import { profileRoot } from "../status";
-import { parseOptions, wantsHelp, type CliIO } from "../tool-command";
+import type { CliIO } from "../tool-input";
 import { supported, workFile } from "../../../engine/media/work-copy-media";
 
-export const workCopyOptions = {
-  "project-id": { type: "string" },
-  file: { type: "string", multiple: true },
-  destination: { type: "string" },
-} as const;
-export const workCopyUsage =
-  "reels work-copy (--project-id <id> | --file <abs> [--file <abs> ...]) --destination <abs>";
-export const workCopyHelp = `Usage: ${workCopyUsage}
-Make offline working copies and receipt.json in a new folder. Originals stay in place.
---project-id   All footage files registered to one dashboard card.
---file         Absolute local file. Repeat for multiple files. JPG, JPEG, PNG, MOV, MP4, M4V.
---destination  New absolute directory with an existing real parent.
-Photos up to 1920px, video up to 1080p/30 fps with audio. HDR video becomes SDR.
-VideoToolbox first, CPU fallback. In-range SDR files are copied unchanged.
-Example: reels work-copy --project-id sample --destination /abs/evidence/work
-Example: reels work-copy --file /abs/photo.jpg --file /abs/clip.mov --destination /abs/work`;
+type WorkCopyContext = { io: CliIO; scope: Scope };
+type WorkCopyOptions = { "project-id"?: string; file?: string[]; destination: string };
 
 async function mediaTools({ env, script }: CliIO, signal: AbortSignal) {
   const folder = script ? path.dirname(script) : process.cwd();
@@ -102,19 +89,8 @@ async function select(
   return sources;
 }
 
-export async function runWorkCopy(
-  args: string[],
-  io: CliIO,
-  scope: PrepareMediaScope & { signal: AbortSignal },
-) {
-  if (wantsHelp(args, workCopyOptions)) return { data: { help: workCopyHelp } };
-  const {
-    "project-id": id,
-    file,
-    destination,
-  } = parseOptions(args, workCopyOptions, workCopyUsage);
+async function run({ io, scope }: WorkCopyContext, { "project-id": id, file, destination }: WorkCopyOptions) {
   if (
-    !destination ||
     !path.isAbsolute(destination) ||
     path.resolve(destination) !== destination ||
     (id === undefined ? !file : !id || file)
@@ -122,7 +98,6 @@ export async function runWorkCopy(
     throw new CliError(
       "USAGE",
       "Choose one project or one or more files and a new absolute destination.",
-      { usage: workCopyUsage },
     );
   const started = Date.now();
   let sources;
@@ -131,7 +106,7 @@ export async function runWorkCopy(
   } catch (error) {
     if (error instanceof StoreUnreadable) throw storeFailure(error);
     throw new CliError("INVALID_INPUT", errorMessage(error), {
-      usage: workCopyUsage,
+      usage: commandUsage(workCopy),
     });
   }
   const tools = await mediaTools(io, scope.signal);
@@ -180,3 +155,29 @@ export async function runWorkCopy(
     throw new CliError("PREPARE_FAILED", errorMessage(error), { hint });
   }
 }
+
+export const workCopy: CommandRecord<WorkCopyContext> = {
+  name: "work-copy",
+  needsApp: false,
+  guide: "delivery",
+  context: ({ io, scope }) => ({ io, scope }),
+  actions: {
+    "": actionOf<WorkCopyContext>()({
+      summary: "Make smaller photo and video copies offline, with receipt.json.",
+      usage: "(--project-id <id> | --file <abs> [--file <abs> ...]) --destination <abs>",
+      notes: `Originals stay in place. Photos up to 1920px, video up to 1080p/30 fps with audio. HDR video becomes SDR.
+VideoToolbox first, CPU fallback. In-range SDR files are copied unchanged.`,
+      options: {
+        "project-id": { type: "string", value: "id", summary: "All footage files registered to one dashboard card." },
+        file: { type: "string", value: "abs", multiple: true, summary: "Absolute local file: JPG, JPEG, PNG, MOV, MP4, M4V." },
+        destination: { type: "string", value: "abs", required: true, summary: "New absolute directory with an existing real parent." },
+      },
+      readOnly: false,
+      examples: [
+        "reels work-copy --project-id sample --destination /abs/evidence/work",
+        "reels work-copy --file /abs/photo.jpg --file /abs/clip.mov --destination /abs/work",
+      ],
+      run,
+    }),
+  },
+};

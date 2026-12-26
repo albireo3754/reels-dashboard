@@ -40,14 +40,21 @@ export function wantsHelp(
 }
 
 /** `parseArgs` in strict mode, plus the duplicate check it does not do itself. */
-export function parseOptions<T extends ParseArgsOptionsConfig>(
+export function parseArguments<T extends ParseArgsOptionsConfig>(
   args: string[],
   options: T,
   usage: string,
+  allowPositionals: boolean,
 ) {
   let parsed;
   try {
-    parsed = parseArgs({ args, options, strict: true, tokens: true });
+    parsed = parseArgs({
+      args,
+      options,
+      strict: true,
+      tokens: true,
+      allowPositionals,
+    });
   } catch (error) {
     throw new CliError("USAGE", usageMessage(error, args), { usage });
   }
@@ -62,8 +69,15 @@ export function parseOptions<T extends ParseArgsOptionsConfig>(
         );
       seen.add(token.name);
     }
-  return parsed.values;
+  return parsed;
 }
+
+/** The options of a command that takes no other arguments. */
+export const parseOptions = <T extends ParseArgsOptionsConfig>(
+  args: string[],
+  options: T,
+  usage: string,
+) => parseArguments(args, options, usage, false).values;
 
 function usageMessage(error: unknown, args: string[]) {
   const text = errorMessage(error);

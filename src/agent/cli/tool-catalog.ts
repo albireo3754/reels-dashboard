@@ -1,6 +1,11 @@
 import { type ParseArgsOptionsConfig } from "node:util";
 import { z } from "zod";
-import { toolDefinitions, type ToolName, type ToolRecord } from "../tools";
+import {
+  toolDefinitions,
+  type ToolEffects,
+  type ToolName,
+  type ToolRecord,
+} from "../tools";
 
 /** The CLI side of a tool's record: its example values, `--wait`, and the result field that `--out` saves. */
 export function toolCliOption(name: ToolName) {
@@ -15,10 +20,13 @@ export function toolCliOption(name: ToolName) {
 /** What a call does besides answering, as help and `--plain` mark it after the name: " (read-only)", " (destructive, open-world)". */
 export function effectMarks(name: ToolName) {
   const { readOnly, effects }: ToolRecord = toolDefinitions[name];
+  return markText({ readOnly, ...effects });
+}
+export function markText({ readOnly, destructive, openWorld }: { readOnly: boolean } & ToolEffects) {
   const marks = [
     ...(readOnly ? ["read-only"] : []),
-    ...(effects?.destructive ? ["destructive"] : []),
-    ...(effects?.openWorld ? ["open-world"] : []),
+    ...(destructive ? ["destructive"] : []),
+    ...(openWorld ? ["open-world"] : []),
   ];
   return marks.length ? ` (${marks.join(", ")})` : "";
 }
@@ -45,7 +53,9 @@ const slugs = new Map(toolNames.map((name) => [toolSlug(name), name]));
 /** Takes the full name, the slug, or `get_project` as the guidance text writes it. */
 export const resolveTool = (value: string) => slugs.get(toolSlug(value));
 
+/** Letters added, dropped, replaced or swapped with their neighbor, each counted once. */
 function editDistance(from: string, to: string) {
+  let before: number[] = [];
   let row = Array.from({ length: to.length + 1 }, (_, index) => index);
   for (const [i, letter] of [...from].entries()) {
     const next = [i + 1];
@@ -55,8 +65,12 @@ function editDistance(from: string, to: string) {
           row[j + 1] + 1,
           next[j] + 1,
           row[j] + (letter === to[j] ? 0 : 1),
+          i > 0 && j > 0 && letter === to[j - 1] && from[i - 1] === to[j]
+            ? before[j - 1] + 1
+            : Infinity,
         ),
       );
+    before = row;
     row = next;
   }
   return row[to.length];

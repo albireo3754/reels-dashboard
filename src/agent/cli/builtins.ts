@@ -7,8 +7,6 @@ import {
   warehouseWords,
   warehouseOptions,
 } from "./offline/warehouse";
-import { type ToolName } from "../tools";
-import type { RenderJob } from "../../domain/editing/editor";
 import { version } from "../../../package.json";
 import { agentGuide, agentTopics } from "./agent-guide";
 import {
@@ -43,20 +41,16 @@ import {
   toolsOptions,
   toolsUsage,
 } from "./call";
+import { collectInstagram } from "./offline/collect-instagram";
+import { prepareMedia } from "./offline/prepare-media";
+import { workCopy } from "./offline/work-copy";
+import { report } from "./offline/report";
 import {
-  collectInstagramHelp,
-  collectInstagramOptions,
-  collectInstagramUsage,
-  runCollectInstagramCommand,
-} from "./offline/collect-instagram";
-import {
-  prepareMediaHelp,
-  prepareMediaOptions,
-  prepareMediaUsage,
-  runPrepareMediaCommand,
-} from "./offline/prepare-media";
-import { runWorkCopy, workCopyHelp, workCopyOptions, workCopyUsage } from "./offline/work-copy";
-import { reportCommand, reportHelp, reportOptions, reportUsage } from "./offline/report";
+  defineCommand,
+  type Builtin,
+  type Scope,
+  type Success,
+} from "./command";
 import {
   doctorHelp,
   doctorUsage,
@@ -78,41 +72,16 @@ import {
   plainToolDetail,
   takePlain,
 } from "./plain";
-import { CliError, type ErrorDetails } from "./outcome";
+import { CliError } from "./outcome";
 import { isToolGroup, toolGroupGuide, toolGroupIds } from "./tool-groups";
 import {
   closest,
   resolveTool,
   toolNames,
   toolSlug,
-  type CliIO,
 } from "./tool-command";
 
-export type JobWait = ErrorDetails & { jobId: string; job: RenderJob };
-/** What the command is doing now, which decides how a failure or a signal reads. */
-export type Scope = {
-  /** Aborted by SIGHUP, SIGINT or SIGTERM. */
-  signal: AbortSignal;
-  settle?: Promise<unknown>;
-  tool?: ToolName;
-  readOnly?: boolean;
-  /** Set once work may have reached the app or the disk: how an interruption reads from then on. */
-  inFlight?: ErrorDetails;
-  /** Set once a render job is known. */
-  wait?: JobWait;
-};
-/**
- * `raw` replaces the JSON document with text for people. Only the opt-in text
- * forms set it (`help --plain`, `tools --plain`, `completion`); failures are
- * always JSON.
- */
-export type Success = {
-  tool?: ToolName;
-  data: unknown;
-  raw?: string;
-  /** A child process already wrote this command's stdout (`blog-outreach`): print nothing, exit with this. */
-  exitCode?: number;
-};
+export type { Scope, Success };
 
 const showHelp = (text: string): Success => ({ data: { help: text } });
 
@@ -128,34 +97,6 @@ const valueWords = (options: Record<string, { type: string }>) =>
     .map(([name]) => `--${name}`);
 const toolSlugs = () => toolNames.map(toolSlug);
 
-/** What a built-in gets from the router besides its arguments. */
-export type BuiltinContext = {
-  io: CliIO;
-  scope: Scope;
-  /** Dispatches another argv, as `help <name>` does. */
-  route(argv: string[]): Promise<Success>;
-};
-/**
- * A built-in command or global flag. To add one, define an entry and list it in
- * `builtins`: the router, `reels tools` and the unknown-name suggestions all read it.
- */
-export type Builtin = {
-  /** argv[0]. A name starting with `-` is a global flag, not a command word. */
-  name: string;
-  /** Other argv[0] spellings that run this entry. */
-  aliases?: readonly string[];
-  /** Attached to its usage errors. */
-  usage?: string;
-  /** What `reels help <name>` and `--help` print, ending in an example. */
-  help?: string;
-  /** Set on commands that do work; `reels tools` lists them in data.builtins. */
-  summary?: string;
-  /** Words `reels completion` offers after this command. */
-  completions?: () => readonly string[];
-  /** Its options that take a value, for `reels completion`. */
-  completionValues?: () => readonly string[];
-  run(args: string[], context: BuiltinContext): Promise<Success> | Success;
-};
 /** `reels help <topic>`: help that belongs to no command. `plain` asks for text. */
 /** `args` are the words after the topic name, such as the id in `reels help agent <topic>`. */
 export type HelpTopic = { name: string; run(plain: boolean, args: string[]): Success };
@@ -223,24 +164,6 @@ const callCommand = {
   run: (args, { io, scope }) =>
     runCallCommand(args, io, scope, builtinCommands),
 } satisfies Builtin;
-const prepareMediaCommand = {
-  name: "prepare-media",
-  usage: prepareMediaUsage,
-  help: prepareMediaHelp,
-  summary: "Copy registered media to a new folder. Works without the app.",
-  completions: () => optionWords(prepareMediaOptions),
-  completionValues: () => valueWords(prepareMediaOptions),
-  run: (args, { io, scope }) => runPrepareMediaCommand(args, io, scope),
-} satisfies Builtin;
-const collectInstagramCommand = {
-  name: "collect-instagram-insights",
-  usage: collectInstagramUsage,
-  help: collectInstagramHelp,
-  summary: "Collect private Instagram insights once without the app; wait for completion.",
-  completions: () => optionWords(collectInstagramOptions),
-  completionValues: () => valueWords(collectInstagramOptions),
-  run: (args, { io, scope }) => runCollectInstagramCommand(args, io, scope),
-} satisfies Builtin;
 const autopilotBuiltin = {
   name: "autopilot",
   usage: autopilotUsage,
@@ -284,20 +207,6 @@ const briefingDraftBuiltin = {
   completionValues: briefingDraftValueWords,
   run: (args, { io, scope }) =>
     briefingDraftCommand(args, { io, root: profileRoot(io) }, scope),
-} satisfies Builtin;
-const reportBuiltin = {
-  name: "report",
-  usage: reportUsage,
-  help: reportHelp,
-  summary:
-    "Write the current progress as one HTML file to share with people and sessions. Works without the app.",
-  completions: () => optionWords(reportOptions),
-  completionValues: () => valueWords(reportOptions),
-  run: (args, { io, scope }) => {
-    // It writes only its own report file, never app state; rerunning replaces that file.
-    scope.readOnly = true;
-    return reportCommand(args, { root: profileRoot(io), io });
-  },
 } satisfies Builtin;
 const warehouseBuiltin = {
   name: "warehouse",
@@ -413,21 +322,13 @@ export const builtins: readonly Builtin[] = [
   doctorCommand,
   toolsCommand,
   callCommand,
-  prepareMediaCommand,
-  {
-    name: "work-copy",
-    usage: workCopyUsage,
-    help: workCopyHelp,
-    summary: "Make smaller photo and video copies offline, with receipt.json.",
-    completions: () => optionWords(workCopyOptions),
-    completionValues: () => valueWords(workCopyOptions),
-    run: (args, { io, scope }) => runWorkCopy(args, io, scope),
-  },
-  collectInstagramCommand,
+  defineCommand(prepareMedia),
+  defineCommand(workCopy),
+  defineCommand(collectInstagram),
   autopilotBuiltin,
   blogOutreachBuiltin,
   briefingDraftBuiltin,
-  reportBuiltin,
+  defineCommand(report),
   storeBuiltin,
   warehouseBuiltin,
   helpCommand,
