@@ -32,6 +32,10 @@ const SESSION_LINE_WINDOW = 16 * 1024;
 export function resolveAsideBin(env: NodeJS.ProcessEnv, home: string) {
   return env.REELS_ASIDE_BIN ? path.resolve(env.REELS_ASIDE_BIN) : path.join(home, ".local/bin/aside");
 }
+/** User skills of the account the aside CLI runs as by default (u2). Another account's folder can hold a skill this one lacks. */
+export function asideSkillsDir(home: string) {
+  return path.join(home, ".aside/u/2/skills/user");
+}
 /** An app opened from Finder has launchd's minimal PATH; aside and its helpers live in these folders. */
 export function asideEnv(env: NodeJS.ProcessEnv, home: string): NodeJS.ProcessEnv {
   const extra = ["/opt/homebrew/bin", "/usr/local/bin", path.join(home, ".local/bin")];
@@ -42,7 +46,7 @@ export interface AsideRunnerOptions {
   /** The app profile (userData). */
   root: string;
   asideBin: string;
-  /** Aside user skills folder (`~/.aside/u/0/skills/user`). */
+  /** Aside user skills folder (asideSkillsDir). */
   skillsDir: string;
   /** Absolute `reels` CLI path written into the handoff. */
   reelsCli: string;
