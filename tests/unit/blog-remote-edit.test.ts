@@ -37,8 +37,7 @@ const edit = (paragraphId: string, before: string, text: string): RemoteEdit => 
   text,
   origin: "mobile",
 });
-/** Styled text of one paragraph. */
-const marked = (p: { lines: string[]; marks: { line: number; start: number; end: number }[] }) =>
+const styledTexts = (p: { lines: string[]; marks: { line: number; start: number; end: number }[] }) =>
   p.marks.map((m) => p.lines[m.line].slice(m.start, m.end));
 
 test("new text keeps the emphasis of the words that stay", () =>
@@ -47,7 +46,7 @@ test("new text keeps the emphasis of the words that stay", () =>
     assert.deepEqual(result, { status: "applied", resultRevision: fingerprint(await read(config)) });
     const [p1, p2] = await paragraphs(config);
     assert.deepEqual(p1.lines, ["First sentence"]);
-    assert.deepEqual(marked(p1), ["First"]);
+    assert.deepEqual(styledTexts(p1), ["First"]);
     assert.equal(p1.marks[0].role, "main");
     assert.deepEqual(p2.lines, ["Second line"]);
   }));
@@ -76,8 +75,9 @@ test("a blank line adds a paragraph once, even when the same proposal is retried
     assert.equal((await applyRemoteEdit(config, add)).status, "applied");
     const expected = [["P1", "First line"], ["P3", "Added paragraph"], ["P2", "Second line"]];
     assert.deepEqual(await lines(config), expected);
+    const [[, firstParagraphAfterEdit]] = await lines(config);
+    assert.equal(firstParagraphAfterEdit, add.before);
     const saved = await read(config);
-    // P1 still reads as `before`, so only the paragraph after it tells this was already done.
     assert.deepEqual(await applyRemoteEdit(config, add), {
       status: "applied",
       resultRevision: fingerprint(saved),
@@ -125,25 +125,26 @@ test("inserted words never take the emphasis of letters or spaces they share", (
       assert.equal((await applyRemoteEdit(config, edit(id, before, text))).status, "applied");
       const p = (await paragraphs(config)).find((n) => n.id === id)!;
       assert.equal(p.lines.join("\n"), text);
-      assert.deepEqual(marked(p), styled);
+      assert.deepEqual(styledTexts(p), styled);
     }
-    // A word typed inside an emphasized phrase splits it; no run starts or ends with a space.
-    const now = "이 집은 국물이, 정말 진한 라멘 정말";
-    await applyRemoteEdit(config, edit("P2", now, now.replace("정말 진한", "정말 아주 진한")));
-    assert.deepEqual(marked((await paragraphs(config))[1]), ["정말", "진한"]);
+    const current = "이 집은 국물이, 정말 진한 라멘 정말";
+    const withWordInsideEmphasis = current.replace("정말 진한", "정말 아주 진한");
+    const emphasisSplitWithoutEdgeSpaces = ["정말", "진한"];
+    await applyRemoteEdit(config, edit("P2", current, withWordInsideEmphasis));
+    assert.deepEqual(styledTexts((await paragraphs(config))[1]), emphasisSplitWithoutEdgeSpaces);
   }));
 
 test("an emoji swapped inside an emphasized phrase is not cut in half", () =>
   withCanon(async (config) => {
-    // Both emoji start with the same UTF-16 unit; a style boundary between the halves would be
-    // written to the file as two replacement characters.
+    const leadingSurrogate = (emoji: string) => emoji.charCodeAt(0);
+    assert.equal(leadingSurrogate("😀"), leadingSurrogate("😃"));
     await writeFile(config.canon, (await read(config)).replace("⟦First⟧¹", "⟦맛집😀⟧¹"));
     const swap = edit("P1", "맛집😀 line", "맛집😃 line");
     const result = await applyRemoteEdit(config, swap);
     assert.deepEqual(result, { status: "applied", resultRevision: fingerprint(await read(config)) });
     const [p1] = await paragraphs(config);
     assert.deepEqual(p1.lines, ["맛집😃 line"]);
-    assert.deepEqual(marked(p1), ["맛집"]);
+    assert.deepEqual(styledTexts(p1), ["맛집"]);
     assert.deepEqual(await applyRemoteEdit(config, swap), result);
   }));
 
@@ -153,8 +154,8 @@ test("trimStyleEdges drops stray styles, keeps the text and untouched runs", () 
   assert.deepEqual(styled(trimStyleEdges("**ab** c **de**", "**abde** c")), []);
   assert.deepEqual(styled(trimStyleEdges("x **a, b** y", "x**,** a** **b")), []);
   assert.equal(trimStyleEdges("**a b**", "z** a **z"), "z **a** z");
-  // Padding the writer put inside a highlight stays when that run was not edited.
-  assert.equal(trimStyleEdges("== a == b", "== a == c"), "== a == c");
+  const paddedHighlight = "== a ==";
+  assert.equal(trimStyleEdges(`${paddedHighlight} b`, `${paddedHighlight} c`), `${paddedHighlight} c`);
 });
 
 test("the history says which proposal wrote the change", () =>

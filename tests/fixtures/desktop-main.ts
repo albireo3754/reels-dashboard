@@ -8,18 +8,35 @@ import path from "node:path";
 type Handler = (event: unknown, ...args: unknown[]) => Promise<any>;
 type DialogName = "showOpenDialog" | "showSaveDialog" | "showMessageBox";
 
-/** Demo mode in the background: no real credential, channel or library is read. */
+type ExtraEnvironment = Record<string, string>;
+
 export const startDemoMain = () => startMain({ REELS_DEMO: "1", REELS_BACKGROUND_QA: "1" });
 
-/**
- * Runs the real src/desktop/main.ts in this process, on a stand-in for Electron, so a unit test can call a
- * channel as the dashboard window does. The profile and the home folder are temporary and nothing is shown.
- * `prepare` fills them before main.ts loads and returns more environment for it. One run per test file,
- * because main.ts reads the environment when it loads.
- */
+function provideResourcesPathLikeElectron(folder: string) {
+  Object.assign(process, { resourcesPath: folder });
+}
+
+async function resolveElectronToStandIn(folder: string, electron: unknown) {
+  (globalThis as { desktopMainElectron?: unknown }).desktopMainElectron = electron;
+  const electronPackage = path.join(folder, "node_modules/electron");
+  await mkdir(electronPackage, { recursive: true });
+  await writeFile(path.join(electronPackage, "index.js"), "module.exports = globalThis.desktopMainElectron;");
+}
+
+async function loadRealMainOncePerProcess(folder: string) {
+  await symlink(path.resolve("node_modules/node-pty"), path.join(folder, "node_modules/node-pty"));
+  const outfile = path.join(folder, "main.cjs");
+  await build({
+    entryPoints: ["src/desktop/main.ts"], outfile, bundle: true, platform: "node", format: "cjs", target: "node22",
+    external: ["electron", "node-pty"], define: { "import.meta.url": "__reelsImportMetaUrl" },
+    inject: ["scripts/import-meta-url-shim.mjs"], logLevel: "error",
+  });
+  createRequire(outfile)(outfile);
+}
+
 export async function startMain(
   mode: { REELS_DEMO: "0" | "1"; REELS_BACKGROUND_QA: "0" | "1" },
-  prepare: (folder: string, profile: string) => Promise<Record<string, string>> = async () => ({}),
+  prepareBeforeLoad: (folder: string, profile: string) => Promise<ExtraEnvironment> = async () => ({}),
 ) {
   const folder = await realpath(await mkdtemp(path.join(tmpdir(), "reels-main-test-")));
   const profile = path.join(folder, "profile");
@@ -32,16 +49,15 @@ export async function startMain(
     REELS_WORKFLOW_PORT: "0",
     REELS_WORKFLOW_DATA: path.join(folder, "workflow"),
     REELS_MCP_PORT: "0",
-    ...await prepare(folder, profile),
+    ...await prepareBeforeLoad(folder, profile),
   });
 
-  // Electron sets this one; plain Node does not.
-  Object.assign(process, { resourcesPath: folder });
+  provideResourcesPathLikeElectron(folder);
 
   const handlers = new Map<string, Handler>();
   const sent: string[] = [];
-  const cancelled = async (..._args: any[]): Promise<any> => ({ canceled: true, filePaths: [], response: 0 });
-  const dialog = { showOpenDialog: cancelled, showSaveDialog: cancelled, showMessageBox: cancelled, showMessageBoxSync: () => 0 };
+  const cancelUnlessReplaced = async (..._args: any[]): Promise<any> => ({ canceled: true, filePaths: [], response: 0 });
+  const dialog = { showOpenDialog: cancelUnlessReplaced, showSaveDialog: cancelUnlessReplaced, showMessageBox: cancelUnlessReplaced, showMessageBoxSync: () => 0 };
   let finished = () => {};
   const quit = new Promise<void>((resolve) => { finished = resolve; });
 
@@ -87,7 +103,7 @@ export async function startMain(
   }
   const powerMonitor = new EventEmitter();
   const refuse = () => { throw new Error("The test opens nothing outside the app"); };
-  (globalThis as { desktopMainElectron?: unknown }).desktopMainElectron = {
+  const electronStandIn = {
     app, BrowserWindow, dialog,
     ipcMain: {
       handle(name: string, handler: Handler) {
@@ -103,24 +119,15 @@ export async function startMain(
     Notification: class { static isSupported() { return false; } },
   };
 
-  // The bundle asks for "electron" by name; the folder it lies in answers with the stand-in.
-  const stub = path.join(folder, "node_modules/electron");
-  await mkdir(stub, { recursive: true });
-  await writeFile(path.join(stub, "index.js"), "module.exports = globalThis.desktopMainElectron;");
-  await symlink(path.resolve("node_modules/node-pty"), path.join(folder, "node_modules/node-pty"));
-  const outfile = path.join(folder, "main.cjs");
-  await build({
-    entryPoints: ["src/desktop/main.ts"], outfile, bundle: true, platform: "node", format: "cjs", target: "node22",
-    external: ["electron", "node-pty"], define: { "import.meta.url": "__reelsImportMetaUrl" },
-    inject: ["scripts/import-meta-url-shim.mjs"], logLevel: "error",
-  });
-  createRequire(outfile)(outfile);
+  await resolveElectronToStandIn(folder, electronStandIn);
+  await loadRealMainOncePerProcess(folder);
   const deadline = Date.now() + 20_000;
   while (!windows.length) {
     if (Date.now() > deadline) throw new Error("main.ts opened no window");
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
   const window = windows[0]!, sender = window.webContents;
+  const embeddedFrame = {};
   const call = (senderFrame: unknown, name: string, args: unknown[]) => {
     const handler = handlers.get(`reels:${name}`);
     if (!handler) throw new Error(`No handler for ${name}`);
@@ -128,12 +135,10 @@ export async function startMain(
   };
   return {
     folder, profile, window, sent, powerMonitor,
-    /** A test replaces a function here to answer a dialog; every dialog is cancelled otherwise. */
-    dialog: dialog as Record<DialogName, typeof cancelled>,
+    dialog: dialog as Record<DialogName, typeof cancelUnlessReplaced>,
     channels: () => [...handlers.keys()].sort(),
     invoke: (name: string, ...args: unknown[]) => call(sender.mainFrame, name, args),
-    /** From a frame inside the window, such as an embedded editor. */
-    invokeFromSubframe: (name: string, ...args: unknown[]) => call({}, name, args),
+    invokeFromSubframe: (name: string, ...args: unknown[]) => call(embeddedFrame, name, args),
     async stop() {
       app.quit();
       await quit;

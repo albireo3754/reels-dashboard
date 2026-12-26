@@ -12,11 +12,8 @@ import {startCanonicalEditor} from "../../src/middleware/blog-http/server";
 import {startWorkflowServer} from "../../src/middleware/workflow-http/server";
 import type {SdkFactory} from "../../src/backend/workflow/codex-executor";
 
-// Synthetic fixtures only. Each node:test file runs in its own process, so
-// REELS_WORKFLOW_URL is changed for this file only and restored afterwards.
 interface Received{path:string;input:any}
-/** Fake workflow server: records suggest-inline inputs and replies like the real action. */
-async function fakeWorkflow(reply:(input:any)=>unknown){
+async function startFakeWorkflowServer(reply:(input:any)=>unknown){
  const received:Received[]=[];
  const server:Server=createServer(async(req,res)=>{
   let body="";for await(const c of req)body+=c;
@@ -28,6 +25,11 @@ async function fakeWorkflow(reply:(input:any)=>unknown){
  await new Promise<void>(r=>server.listen(0,"127.0.0.1",r));
  return {url:"http://127.0.0.1:"+(server.address() as {port:number}).port,received,close:()=>new Promise<void>(r=>server.close(()=>r()))};
 }
+async function unusedLoopbackPort(){
+ const probe=createServer();await new Promise<void>(r=>probe.listen(0,"127.0.0.1",r));
+ const port=(probe.address() as {port:number}).port;await new Promise<void>(r=>probe.close(()=>r()));
+ return port;
+}
 async function withWorkflowUrl<T>(url:string,run:()=>Promise<T>){
  const previous=process.env.REELS_WORKFLOW_URL;process.env.REELS_WORKFLOW_URL=url;
  try{return await run();}finally{if(previous===undefined)delete process.env.REELS_WORKFLOW_URL;else process.env.REELS_WORKFLOW_URL=previous;}
@@ -37,16 +39,16 @@ const texts=(list:unknown[])=>list.map(s=>(typeof s==="string"?s:(s as {text:str
 
 test("/api/blog/suggest uses the unsaved paragraph and splits before/after at the plain-text caret",async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),"blog-suggest-"));
- const fake=await fakeWorkflow(()=>({suggestions:[" 추가 문장이에요."," 추가 문장이에요.","⟦강조⟧ 문장도 있어요."],elapsedMs:42}));
+ const fake=await startFakeWorkflowServer(()=>({suggestions:[" 추가 문장이에요."," 추가 문장이에요.","⟦강조⟧ 문장도 있어요."],elapsedMs:42}));
  let server:Awaited<ReturnType<typeof startCanonicalEditor>>|undefined;
  try{
   await withWorkflowUrl(fake.url,async()=>{
    const config=await markupFixture(root);server=await startCanonicalEditor(config);
    const doc=await(await fetch(server.url+"/api/blog/document")).json();
-   const canonBefore=await readFile(config.canon,"utf8"),files=await snapshot(root);
+   const canonBefore=await readFile(config.canon,"utf8"),filesBefore=await snapshot(root);
 
-   // Unsaved text of P2 is used, not the saved "Second line".
-   const res=await post(server.url,{revision:doc.revision,paragraphId:"P2",source:"Second line edited",offset:6});
+   const unsavedText="Second line edited";
+   const res=await post(server.url,{revision:doc.revision,paragraphId:"P2",source:unsavedText,offset:6});
    assert.equal(res.status,200,await res.clone().text());
    const body=await res.json();
    assert.equal(typeof body.requestId,"string");
@@ -67,24 +69,22 @@ test("/api/blog/suggest uses the unsaved paragraph and splits before/after at th
    assert.ok(!JSON.stringify(input).includes("Private history"),"notes outside ## 규칙 stay private");
    assert.equal(input.id,body.requestId);
 
-   // Offsets are plain-text offsets even when the source carries inline markup.
-   const p1=doc.paragraphs.find((p:{id:string})=>p.id==="P1");
-   const marked=await post(server.url,{revision:doc.revision,paragraphId:"P1",source:p1.source,offset:5});
+   const paragraphWithMarkup=doc.paragraphs.find((p:{id:string})=>p.id==="P1"),plainTextOffset="First".length;
+   const marked=await post(server.url,{revision:doc.revision,paragraphId:"P1",source:paragraphWithMarkup.source,offset:plainTextOffset});
    assert.equal(marked.status,200);
    assert.equal(fake.received[1].input.before,"First");
    assert.equal(fake.received[1].input.after," line");
    assert.ok(!/span|style=/.test(fake.received[1].input.before+fake.received[1].input.after),"before/after are plain text");
 
-   // Never writes the manuscript, preview or any other file.
    assert.equal(await readFile(config.canon,"utf8"),canonBefore);
-   assert.deepEqual(await snapshot(root),files);
+   assert.deepEqual(await snapshot(root),filesBefore);
   });
  }finally{await server?.close();await fake.close();await rm(root,{recursive:true,force:true});}
 });
 
 test("/api/blog/suggest rejects unknown paragraphs and out-of-range carets without calling the engine",async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),"blog-suggest-invalid-"));
- const fake=await fakeWorkflow(()=>({suggestions:[" 문장이에요."],elapsedMs:1}));
+ const fake=await startFakeWorkflowServer(()=>({suggestions:[" 문장이에요."],elapsedMs:1}));
  let server:Awaited<ReturnType<typeof startCanonicalEditor>>|undefined;
  try{
   await withWorkflowUrl(fake.url,async()=>{
@@ -97,8 +97,8 @@ test("/api/blog/suggest rejects unknown paragraphs and out-of-range carets witho
    assert.ok(outside.status>=400&&outside.status<500,String(outside.status));
    const negative=await post(server.url,{revision:doc.revision,paragraphId:"P2",source:"Second line",offset:-1});
    assert.ok(negative.status>=400&&negative.status<500,String(negative.status));
-   // Cross-origin posts are refused like every other editor action.
-   assert.equal((await fetch(server.url+"/api/blog/suggest",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"})).status,403);
+   const withoutEditorOrigin=await fetch(server.url+"/api/blog/suggest",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+   assert.equal(withoutEditorOrigin.status,403);
    assert.equal(fake.received.length,0);
   });
  }finally{await server?.close();await fake.close();await rm(root,{recursive:true,force:true});}
@@ -106,9 +106,7 @@ test("/api/blog/suggest rejects unknown paragraphs and out-of-range carets witho
 
 test("/api/blog/suggest reports an unreachable engine with a clear Korean error",async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),"blog-suggest-down-"));
- // Reserve then free a loopback port so nothing listens there.
- const probe=createServer();await new Promise<void>(r=>probe.listen(0,"127.0.0.1",r));
- const port=(probe.address() as {port:number}).port;await new Promise<void>(r=>probe.close(()=>r()));
+ const port=await unusedLoopbackPort();
  let server:Awaited<ReturnType<typeof startCanonicalEditor>>|undefined;
  try{
   await withWorkflowUrl("http://127.0.0.1:"+port,async()=>{
@@ -123,7 +121,7 @@ test("/api/blog/suggest reports an unreachable engine with a clear Korean error"
 
 test("/api/blog/suggest is markup-only: legacy documents get 400",async()=>{
  const fixture=await makeCanonicalFixture();
- const fake=await fakeWorkflow(()=>({suggestions:[" 문장이에요."],elapsedMs:1}));
+ const fake=await startFakeWorkflowServer(()=>({suggestions:[" 문장이에요."],elapsedMs:1}));
  let server:Awaited<ReturnType<typeof startCanonicalEditor>>|undefined;
  try{
   await withWorkflowUrl(fake.url,async()=>{
@@ -140,11 +138,11 @@ test("/api/blog/suggest is markup-only: legacy documents get 400",async()=>{
 
 test("/api/blog/suggest end-to-end through the real workflow action returns the engine's suggestions",async()=>{
  const root=await mkdtemp(path.join(os.tmpdir(),"blog-suggest-e2e-"));
- const prompts:string[]=[];
+ const prompts:string[]=[],engineSuggestions=["바람도 시원했어요.","다음에 또 올게요."];
  const factory:SdkFactory=()=>({startThread:()=>({async runStreamed(prompt){
   prompts.push(typeof prompt==="string"?prompt:JSON.stringify(prompt));
   return {events:(async function*():AsyncGenerator<ThreadEvent>{
-   yield {type:"item.completed",item:{id:"answer",type:"agent_message",text:JSON.stringify({suggestions:[{text:"바람도 시원했어요."},{text:"다음에 또 올게요."}]})}};
+   yield {type:"item.completed",item:{id:"answer",type:"agent_message",text:JSON.stringify({suggestions:engineSuggestions.map(text=>({text}))})}};
    yield {type:"turn.completed",usage:{input_tokens:1,output_tokens:1,cached_input_tokens:0,cache_write_input_tokens:0,reasoning_output_tokens:0}};
   })()};
  }})});
@@ -157,8 +155,7 @@ test("/api/blog/suggest end-to-end through the real workflow action returns the 
    const res=await post(server.url,{revision:doc.revision,paragraphId:"P2",source:"Second line.",offset:12});
    assert.equal(res.status,200,await res.clone().text());
    const body=await res.json();
-   // The workflow action output must survive the editor's own cleaning step.
-   assert.deepEqual(texts(body.suggestions),["바람도 시원했어요.","다음에 또 올게요."]);
+   assert.deepEqual(texts(body.suggestions),engineSuggestions);
    assert.equal(prompts.length,1);
    assert.ok(prompts[0].includes("Second line."));
   });

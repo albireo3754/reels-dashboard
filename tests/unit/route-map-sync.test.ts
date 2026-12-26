@@ -41,7 +41,7 @@ test('route contents alter sync revision even with identical size, mtime and das
     assert.equal(after.snapshot.contents[0].routeMapStatus,'ready');
     assert.ok(!JSON.stringify(after.snapshot).includes(root));
     assert.ok(!JSON.stringify(after.snapshot).includes('private-video'));
-    assert.equal(after.objects.entries.size,1); // No source or preview media was registered or read.
+    const objectCountWithoutAnyMedia=1;assert.equal(after.objects.entries.size,objectCountWithoutAnyMedia);
     await rm(file);const missing=await projectSnapshot(dashboard([resource(file)]));
     assert.equal(missing.snapshot.contents[0].routeMap,null);assert.equal(missing.snapshot.contents[0].routeMapStatus,'unavailable');
   }finally{await rm(root,{recursive:true,force:true});}

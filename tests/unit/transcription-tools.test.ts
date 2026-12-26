@@ -130,12 +130,12 @@ test("dispatch routes reels_get_api_credits, reels_transcribe_audio, and reels_t
 });
 
 test("MeetingNotes.transcribe explains why OpenAI credit is blocked", async () => {
+  const refuseLease = async (_p: CreditProvider, _u: number, _f: ApiCreditFeatureId) => undefined;
   const mk = (credits: ApiCredit[]) =>
     new MeetingNotes(
       {
         credits: async () => credits,
-        // The guard refuses the lease (no key); the credit list only words the reason.
-        reserveLease: async (_p: CreditProvider, _u: number, _f: ApiCreditFeatureId) => undefined,
+        reserveLease: refuseLease,
       },
       {
         audio: async () => ({ bytes: new ArrayBuffer(32), seconds: 10 }),

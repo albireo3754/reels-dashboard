@@ -10,15 +10,12 @@ import {
 } from "../../src/engine/llm/credit-provider";
 import { meetingSummaryReserve, summaryProviders } from "../../src/backend/transcription/meeting-notes";
 
-// Synthetic prompts and provider JSON only: nothing leaves the machine.
-
 const prices = creditProviders.openai;
 const schema = { type: "object", properties: { ok: { type: "boolean" } } } as const;
 const request = { prompt: "자료", maxOutputTokens: 800, schema, name: "answer", description: "Return the answer." };
 
 test("the app and the blog grading share one price table", () => {
-  // A copy of the models or prices in another module would drift silently; this compares identity.
-  assert.equal(summaryProviders, creditProviders);
+  assert.strictEqual(summaryProviders, creditProviders);
   assert.equal(creditProviders.openai.endpoint, "https://api.openai.com/v1/responses");
   assert.equal(creditProviders.claude.endpoint, "https://api.anthropic.com/v1/messages");
 });
@@ -49,15 +46,14 @@ test("each provider gets its own body and headers", () => {
 test("the reservation bound counts UTF-8 bytes of the prompt and the whole output allowance", () => {
   const short = creditReserveUsd("가", 100, prices);
   const long = creditReserveUsd("가".repeat(100), 100, prices);
-  // 3 bytes for 가, then two tokens per byte plus 2048 overhead.
-  assert.equal(short, ((3 * 2 + 2048) * prices.input + 100 * prices.output) / 1_000_000);
+  const utf8BytesOfPrompt = 3, tokensPerByte = 2, overheadTokens = 2048;
+  assert.equal(short, ((utf8BytesOfPrompt * tokensPerByte + overheadTokens) * prices.input + 100 * prices.output) / 1_000_000);
   assert.ok(long > short);
-  // Meeting summaries reserve through the same formula and the provider's own shared price row.
-  const input = { context: "", transcript: "가", allowCodexSession: false };
-  assert.ok(meetingSummaryReserve("claude", input) > meetingSummaryReserve("openai", input));
+  const meeting = { context: "", transcript: "가", allowCodexSession: false };
+  assert.ok(meetingSummaryReserve("claude", meeting) > meetingSummaryReserve("openai", meeting));
   assert.equal(
-    meetingSummaryReserve("openai", { ...input, transcript: "가".repeat(500) }) >
-      meetingSummaryReserve("openai", input),
+    meetingSummaryReserve("openai", { ...meeting, transcript: "가".repeat(500) }) >
+      meetingSummaryReserve("openai", meeting),
     true,
   );
 });

@@ -1,5 +1,3 @@
-// The use cases behind the channels and the agent tools, through the real main process with demo mode off.
-// The native tools are small scripts, the Photos helper is a socket in this file, and no request leaves it.
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
@@ -10,23 +8,21 @@ import { startMain } from "../fixtures/desktop-main";
 
 const minute = 60_000;
 const kst = (at: number) => new Date(at + 9 * 60 * minute).toISOString();
-/** An hour ago, on the minute: due for the check that the app start makes. */
-const booked = Math.floor(Date.now() / minute - 60) * minute;
+const bookedAnHourAgo = Math.floor(Date.now() / minute - 60) * minute;
 const owner = "example_owner";
 const posts = {
   first: { title: "숲길 산책", url: `https://blog.naver.com/${owner}/111111111` },
   second: { title: "바닷가 산책", url: `https://blog.naver.com/${owner}/222222222` },
 };
-/** The posts that are public so far. */
-const live = [posts.first];
+const publicPosts = [posts.first];
 const hooks: { url: string; status: number }[] = [];
 const transcribed: string[] = [];
 const speech = { text: "안녕하세요, 반갑습니다." };
 
-const rss = () => `<rss><channel><link>https://blog.naver.com/${owner}</link>${live.map((post) =>
-  `<item><title>${post.title}</title><author>${owner}</author><link>${post.url}</link><pubDate>${new Date(booked).toUTCString()}</pubDate></item>`).join("")}</channel></rss>`;
+const rss = () => `<rss><channel><link>https://blog.naver.com/${owner}</link>${publicPosts.map((post) =>
+  `<item><title>${post.title}</title><author>${owner}</author><link>${post.url}</link><pubDate>${new Date(bookedAnHourAgo).toUTCString()}</pubDate></item>`).join("")}</channel></rss>`;
 const page = (post: typeof posts.first) => {
-  const [y, m, d, h, min] = kst(booked).split(/\D/);
+  const [y, m, d, h, min] = kst(bookedAnHourAgo).split(/\D/);
   return `<html><head><meta property="og:title" content="${post.title}"><meta property="og:url" content="${post.url}"></head><body>
     <span class="se_publishDate">${y}. ${Number(m)}. ${Number(d)}. ${h}:${min}</span><div class="se-main-container">
     <p class="se-text-paragraph">${post.title} 첫 문장</p><p class="se-text-paragraph">${post.title} 끝 문장</p></div></body></html>`;
@@ -56,11 +52,10 @@ const card = (id: string, more: object) =>
 const footage = (file: string) => ({ role: "footage", path: file, label: "촬영 원본" });
 const booking = (post: keyof typeof posts, folder: string) => card(post, {
   resources: [{ role: "document", path: path.join(folder, `${post}.md`), label: "원고" }],
-  publications: [{ channel: "blog", status: "scheduled", scheduledAt: kst(booked).slice(0, 19) + "+09:00", url: "" }],
+  publications: [{ channel: "blog", status: "scheduled", scheduledAt: kst(bookedAnHourAgo).slice(0, 19) + "+09:00", url: "" }],
 });
 
-/** Answers one Photos request; the test that uses Photos sets it. */
-let photos: (method: string, args: Record<string, string>) => unknown = () => ({});
+let answerPhotosRequest: (method: string, args: Record<string, string>) => unknown = () => ({});
 let helper: Server;
 let main: Awaited<ReturnType<typeof startMain>>;
 let clip: string, episode: string;
@@ -87,12 +82,12 @@ fi
 echo '{"type":"result","width":100,"height":200,"duration":20,"fps":30,"frames":1}'
 `);
     await mkdir(path.join(folder, "native/photosindex/.build/PhotosIndex.app"), { recursive: true });
-    // The app chooses the socket path and passes it to the helper's CLI, which waits for this file to listen there.
-    await script("native/photosindex/.build/photosindex", `echo "$PHOTOSINDEX_SOCKET_PATH" > "$HOME/socket.tmp"
+    const waitForTheTestToListen = `echo "$PHOTOSINDEX_SOCKET_PATH" > "$HOME/socket.tmp"
 mv "$HOME/socket.tmp" "$HOME/socket"
 until [ -e "$PHOTOSINDEX_SOCKET_PATH" ]; do sleep 0.05; done
 echo '{"protocolVersion":1}'
-`);
+`;
+    await script("native/photosindex/.build/photosindex", waitForTheTestToListen);
     await writeFile(clip, "synthetic footage");
     await mkdir(path.join(episode, "source"), { recursive: true });
     await mkdir(path.join(episode, "work"));
@@ -139,8 +134,7 @@ async function until(done: () => boolean | Promise<boolean>) {
 const load = async (id: string) => (await main.invoke("loadDashboard")).projects.find((project: any) => project.id === id);
 const blogStatus = async (id: string) => (await load(id)).publications[0].status;
 const agent = (name: string, args: object) => callAgent(main.profile, name, args);
-/** Answers the next dialogs in order and records what each one showed. */
-function dialogs(name: "showOpenDialog" | "showSaveDialog", ...answers: (string | null)[]) {
+function answerDialogsInOrder(name: "showOpenDialog" | "showSaveDialog", ...answers: (string | null)[]) {
   const asked: any[] = [];
   main.dialog[name] = async (_parent, options) => {
     asked.push(options);
@@ -158,12 +152,12 @@ test("the app start checks an overdue booking, and waking the Mac checks again a
   const queued = async () => JSON.parse(await readFile(queue, "utf8")).map((item: any) => item.attempts);
   await until(async () => (await queued())[0] === 1);
 
-  live.push(posts.second);
-  // A wake during a check waits for the next one, and the last check may still be ending: wake until it ran.
-  await until(async () => {
+  publicPosts.push(posts.second);
+  const wakeAndSeeWhetherTheCheckRan = async () => {
     main.powerMonitor.emit("resume");
     return hooks.length === 3 && !(await queued()).length;
-  });
+  };
+  await until(wakeAndSeeWhetherTheCheckRan);
   assert.equal(await blogStatus("second"), "published");
   assert.deepEqual(hooks.slice(1), [posts.first, posts.second].map(({ url }) => ({ url, status: 200 })));
 });
@@ -172,7 +166,7 @@ test("a GIF is offered next to its source and always ends with .gif", async () =
   assert.equal(await main.invoke("contentMedia:gif", "clip", clip), null);
   await assert.rejects(main.invoke("contentMedia:gif", "clip", episode), /GIF_SOURCE: 영상 파일을 선택해주세요/);
   await writeFile(path.join(main.folder, "named.gif"), "replaced: the save panel already asked");
-  const asked = dialogs("showSaveDialog", path.join(main.folder, "named"), path.join(main.folder, "UPPER.GIF"));
+  const asked = answerDialogsInOrder("showSaveDialog", path.join(main.folder, "named"), path.join(main.folder, "UPPER.GIF"));
   assert.equal((await main.invoke("contentMedia:gif", "clip", clip)).outputPath, path.join(main.folder, "named.gif"));
   assert.equal((await main.invoke("contentMedia:gif", "clip", clip)).outputPath, path.join(main.folder, "UPPER.GIF"));
   assert.deepEqual(asked[0], {
@@ -182,7 +176,7 @@ test("a GIF is offered next to its source and always ends with .gif", async () =
 });
 
 test("a slow copy is named after its speed, and settings that are not numbers are ignored", async () => {
-  const asked = dialogs("showSaveDialog", path.join(main.folder, "slow"), path.join(main.folder, "slow.MP4"), null);
+  const asked = answerDialogsInOrder("showSaveDialog", path.join(main.folder, "slow"), path.join(main.folder, "slow.MP4"), null);
   const first = await main.invoke("contentMedia:slowmo", "clip", clip, { speed: 0.25, start: 1, end: 3 });
   assert.deepEqual([first.state, first.outputPath], ["succeeded", path.join(main.folder, "slow.mov")]);
   assert.deepEqual([first.result.speed, first.result.start, first.result.end], [0.25, 1, 3]);
@@ -198,7 +192,7 @@ test("Photos requests run one at a time, and evidence is readable only from the 
   const listening = until(() => stat(path.join(main.folder, "socket")).then(() => true, () => false)).then(async () => {
     helper = createServer((socket) => socket.on("data", async (data) => {
       const { id, method, arguments: args } = JSON.parse(String(data));
-      const answer = await Promise.resolve().then(() => photos(method, args)).then(
+      const answer = await Promise.resolve().then(() => answerPhotosRequest(method, args)).then(
         (value) => ({ ok: true, payload: Buffer.from(JSON.stringify(value)).toString("base64") }),
         (error) => ({ ok: false, error: { code: error.message, message: "" } }));
       socket.end(JSON.stringify({ protocolVersion: 1, id, ...answer }) + "\n");
@@ -210,7 +204,7 @@ test("Photos requests run one at a time, and evidence is readable only from the 
   const held = new Promise<void>((resolve) => { release = resolve; });
   const group = { id: "g", level: "fine", localDate: "2026-08-13", assetIDs: ["a"], warnings: [] };
   let sample = "", date = "2026-08-13", run = "run-1";
-  photos = async (method, args) => {
+  answerPhotosRequest = async (method, args) => {
     seen.push(method);
     if (method === "status") return { permission: "authorized" };
     if (method === "sync") {
@@ -234,8 +228,8 @@ test("Photos requests run one at a time, and evidence is readable only from the 
   const list = main.invoke("request", "groups.list", { level: "fine" });
   await listening;
   await until(() => seen.includes("sync"));
-  // The state of the helper is asked past the queue.
-  assert.equal((await main.invoke("request", "status")).permission, "authorized");
+  const statusWhileSyncIsHeld = await main.invoke("request", "status");
+  assert.equal(statusWhileSyncIsHeld.permission, "authorized");
   assert.equal(seen.includes("groups.list"), false);
   release();
   await Promise.all([sync, list]);
@@ -249,15 +243,16 @@ test("Photos requests run one at a time, and evidence is readable only from the 
   const day = await main.invoke("photosCatalog:day", { localDate: "2026-08-13", includeAssets: true });
   assert.deepEqual([day.permission, day.assets[0].publicFilename, day.assets[0].durationSeconds], ["authorized", "IMG_1.MOV", 7]);
 
-  // Checking a day that is not the current index makes that index again; the agent tool runs the same check.
+  const checkThatIndexesTheDayAgain = ["status", "groups.list", "sync", "groups.list"];
+  const checkOfTheIndexedDay = ["status", "groups.list"];
   run = "run-2";
   seen.length = 0;
   assert.equal((await main.invoke("photosCatalog:verify", { localDate: "2026-08-14" })).localDate, "2026-08-14");
-  assert.deepEqual(seen, ["status", "groups.list", "sync", "groups.list"]);
+  assert.deepEqual(seen, checkThatIndexesTheDayAgain);
   seen.length = 0;
   assert.equal((await agent("reels_photos_catalog_verify", { localDate: "2026-08-14" })).localDate, "2026-08-14");
-  assert.deepEqual(seen, ["status", "groups.list"]);
-  photos = () => { throw new Error("helper-broken"); };
+  assert.deepEqual(seen, checkOfTheIndexedDay);
+  answerPhotosRequest = () => { throw new Error("helper-broken"); };
   await assert.rejects(main.invoke("photosCatalog:verify", { localDate: "2026-08-14" }), /helper-broken/);
 });
 
@@ -305,13 +300,14 @@ test("an episode transcript is linked to its card, from the card and from the ag
     footage(source), ...[...whisper, ...api].map((name) => ({ role: "document", label: "talk.mov · " + name, path: path.join(work, name) })),
   ]);
 
-  // Without a linked source the card asks for it, and then for a work folder that the path does not name.
-  const chosen = path.join(main.folder, "chosen");
-  await mkdir(chosen);
-  const asked = dialogs("showOpenDialog", null, clip, null, clip, chosen);
+  const cancelled = null;
+  const chosenSource = clip;
+  const chosenWorkFolder = path.join(main.folder, "chosen");
+  await mkdir(chosenWorkFolder);
+  const asked = answerDialogsInOrder("showOpenDialog", cancelled, chosenSource, cancelled, chosenSource, chosenWorkFolder);
   assert.equal(await main.invoke("episodeTranscription:run", "empty-episode"), null);
   assert.equal(await main.invoke("episodeTranscription:run", "empty-episode"), null);
-  assert.equal((await main.invoke("episodeTranscription:run", "empty-episode")).directory, chosen);
+  assert.equal((await main.invoke("episodeTranscription:run", "empty-episode")).directory, chosenWorkFolder);
   assert.deepEqual(asked.slice(0, 1).concat(asked.slice(-1)), [
     { title: "회차에 연결하고 전사할 촬영 원본", properties: ["openFile"], filters: [{ name: "촬영 영상", extensions: ["mov", "mp4", "m4v"] }] },
     { title: "이 회차의 전사 결과를 저장할 작업 폴더", defaultPath: main.folder, properties: ["openDirectory", "createDirectory"] },

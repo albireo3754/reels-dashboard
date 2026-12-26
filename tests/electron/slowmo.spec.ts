@@ -9,21 +9,22 @@ import { bringBoardCardOnScreen, editorRuntime, launchApp, closeApp, makeProfile
 const execute = promisify(execFile);
 const runtime = editorRuntime();
 
-// Frame counts on disk, source immutability and refusing an existing output are checked in
-// tests/unit/slowmo.test.ts; this spec covers the board button and the real MCP job tools.
+async function writeSyntheticRotatedSdrVideo(video: string, workDir: string) {
+  const plain = path.join(workDir, "plain.mov");
+  await execute(path.join(runtime, "bin/ffmpeg"), ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=2",
+    "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:v", "h264_videotoolbox", "-b:v", "2M", "-c:a", "aac", "-shortest", plain]);
+  await execute(path.join(runtime, "bin/ffmpeg"), ["-y", "-v", "error", "-display_rotation:v:0", "90", "-i", plain, "-map", "0", "-c", "copy", video]);
+}
+
 test("board video becomes a GPU slow-motion copy through the UI and the real MCP job tools", async ({}, info) => {
-  // Hosted macOS runners are VMs without the GPU/Neural Engine Vision optical flow needs.
-  test.skip(process.env.GITHUB_ACTIONS === "true", "hosted CI VM has no Vision optical flow");
+  const hostedRunnerVm = process.env.GITHUB_ACTIONS === "true";
+  test.skip(hostedRunnerVm, "hosted CI VM has no Vision optical flow");
   test.setTimeout(180_000);
   const profile = await realpath(await makeProfile());
   const footage = path.join(profile, "촬영본");
   await mkdir(footage);
   const video = path.join(footage, "거리.mov");
-  // Synthetic SDR clip with a 90° display matrix; no personal media.
-  const plain = path.join(profile, "plain.mov");
-  await execute(path.join(runtime, "bin/ffmpeg"), ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=2",
-    "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:v", "h264_videotoolbox", "-b:v", "2M", "-c:a", "aac", "-shortest", plain]);
-  await execute(path.join(runtime, "bin/ffmpeg"), ["-y", "-v", "error", "-display_rotation:v:0", "90", "-i", plain, "-map", "0", "-c", "copy", video]);
+  await writeSyntheticRotatedSdrVideo(video, profile);
   await writeFile(
     path.join(profile, "dashboard.json"),
     JSON.stringify({

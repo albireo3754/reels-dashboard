@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { readFile, stat } from "node:fs/promises";
@@ -6,6 +6,28 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { editorRuntime, launchApp, makeProfile, closeApp, cleanProfile } from "./helpers";
 const execute = promisify(execFile);
+const sha256 = async (file: string) =>
+  createHash("sha256")
+    .update(await readFile(file))
+    .digest("hex");
+
+const expandCardEditor = (page: Page, card: number) =>
+  page.getByRole("button", { name: `${card}번 카드 편집`, exact: true }).click();
+
+const previewAudio = (page: Page) => page.locator(".card-news audio");
+const muteForHiddenPlayback = (page: Page) =>
+  previewAudio(page).evaluate((a: HTMLAudioElement) => { a.muted = true; });
+
+const mergeIntoProductionProject = (page: Page, exportedEditId: string) =>
+  page.evaluate(async (editId) => {
+    const api = window.reels!;
+    const current = await api.loadDashboard();
+    await api.saveDashboard({ ...current, projects: [...current.projects, {
+      id: "production-parent", title: "대표 제작 프로젝트", date: "2026-10-31",
+      stage: "review", nextAction: "", publicURL: "", shared: false,
+    }] }, current.updatedAt);
+    return api.projects!.merge({ targetId: "production-parent", sourceIds: [editId], expectedUpdatedAt: (await api.loadDashboard()).updatedAt });
+  }, exportedEditId);
 
 test("desktop cards persist and export exact timed pictures with selected music, then cancel safely", async ({}, info) => {
   test.setTimeout(120000);
@@ -43,9 +65,7 @@ test("desktop cards persist and export exact timed pictures with selected music,
       "sine=frequency=440:duration=4",
       music,
     ]);
-    const originalHash = createHash("sha256")
-      .update(await readFile(green))
-      .digest("hex");
+    const originalHash = await sha256(green);
     app = await launchApp(profile, false);
     await app.evaluate(
       ({ dialog }, files) => {
@@ -79,10 +99,7 @@ test("desktop cards persist and export exact timed pictures with selected music,
         .getByRole("button", { name: `${i}번 카드 삭제`, exact: true })
         .click();
     for (let i = 1; i <= 2; i++) {
-      // 선택한 카드만 편집기가 펼쳐지므로 해당 카드를 먼저 펼친다.
-      await page
-        .getByRole("button", { name: `${i}번 카드 편집`, exact: true })
-        .click();
+      await expandCardEditor(page, i);
       await page
         .getByLabel(`${i}번 문구`, { exact: true })
         .fill(i === 1 ? "첫 번째 여행 정보" : "두 번째 확인할 정보");
@@ -98,10 +115,8 @@ test("desktop cards persist and export exact timed pictures with selected music,
       .click();
     await page.getByLabel("음악 시작 (초)", { exact: true }).fill("0.25");
     await page.getByLabel("음악 볼륨 (%)", { exact: true }).fill("35");
-    // 저장하지 않은 변경은 버튼 라벨의 " *" 대신 헤더의 상태 한 줄로 보인다.
-    await expect(
-      page.getByRole("status").filter({ hasText: "저장 안 됨" }),
-    ).toBeVisible();
+    const unsavedStatus = page.getByRole("status").filter({ hasText: "저장 안 됨" });
+    await expect(unsavedStatus).toBeVisible();
     await page
       .getByRole("button", { name: "구성 저장", exact: true })
       .click();
@@ -131,9 +146,7 @@ test("desktop cards persist and export exact timed pictures with selected music,
       page.getByRole("img", { name: "1번 카드 미리보기", exact: true }),
     ).toBeVisible();
     await page.screenshot({ path: info.outputPath("card-news-ready.png") });
-    // Hidden QA must not depend on a physical audio device or play through speakers.
-    // Exported audio is verified independently below; this still checks decoded playback.
-    await page.locator(".card-news audio").evaluate((a: HTMLAudioElement) => { a.muted = true; });
+    await muteForHiddenPlayback(page);
     await page
       .getByRole("button", { name: "처음부터 재생", exact: true })
       .click();
@@ -142,9 +155,7 @@ test("desktop cards persist and export exact timed pictures with selected music,
     ).toBeVisible();
     await expect
       .poll(() =>
-        page
-          .locator(".card-news audio")
-          .evaluate((a: HTMLAudioElement) => a.currentTime),
+        previewAudio(page).evaluate((a: HTMLAudioElement) => a.currentTime),
       )
       .toBeGreaterThan(0.25);
     await page
@@ -210,21 +221,8 @@ test("desktop cards persist and export exact timed pictures with selected music,
         .find((p) => p.id === plans[0].id)
         ?.resources?.some((r) => r.path === output),
     ).toBe(true);
-    expect(
-      createHash("sha256")
-        .update(await readFile(green))
-        .digest("hex"),
-    ).toBe(originalHash);
-    // Merge the exported edit into a production project, then render another version.
-    const merged = await page.evaluate(async (editId) => {
-      const api = window.reels!;
-      const current = await api.loadDashboard();
-      await api.saveDashboard({ ...current, projects: [...current.projects, {
-        id: "production-parent", title: "대표 제작 프로젝트", date: "2026-10-31",
-        stage: "review", nextAction: "", publicURL: "", shared: false,
-      }] }, current.updatedAt);
-      return api.projects!.merge({ targetId: "production-parent", sourceIds: [editId], expectedUpdatedAt: (await api.loadDashboard()).updatedAt });
-    }, plans[0].id);
+    expect(await sha256(green)).toBe(originalHash);
+    const merged = await mergeIntoProductionProject(page, plans[0].id);
     expect(merged.dashboard.projects).toHaveLength(1);
     expect(merged.dashboard.projects[0].production!.edits[0].id).toBe(plans[0].id);
     const secondOutput = path.join(profile, "version-two.mp4");
@@ -243,31 +241,19 @@ test("desktop cards persist and export exact timed pictures with selected music,
     await app.evaluate(({ dialog }, file) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
     }, output);
-    // Existing destination is rejected; completed media remains byte-identical.
-    const outputHash = createHash("sha256")
-      .update(await readFile(output))
-      .digest("hex");
+    const completedOutputHash = await sha256(output);
     await page
       .getByRole("button", { name: "MP4 내보내기", exact: true })
       .click();
     await expect(page.getByRole("alert")).toContainText("덮어쓰지 않아요");
-    expect(
-      createHash("sha256")
-        .update(await readFile(output))
-        .digest("hex"),
-    ).toBe(outputHash);
+    expect(await sha256(output)).toBe(completedOutputHash);
     const cancelled = path.join(profile, "cancelled.mp4");
     await app.evaluate(({ dialog }, file) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
     }, cancelled);
-    // 재생이 끝나면 마지막 카드가 선택되므로 고칠 카드를 차례로 펼친다.
-    await page
-      .getByRole("button", { name: "1번 카드 편집", exact: true })
-      .click();
+    await expandCardEditor(page, 1);
     await page.getByLabel("1번 노출 시간", { exact: true }).fill("30");
-    await page
-      .getByRole("button", { name: "2번 카드 편집", exact: true })
-      .click();
+    await expandCardEditor(page, 2);
     await page.getByLabel("2번 노출 시간", { exact: true }).fill("30");
     await page.getByLabel("짧은 음악 반복", { exact: true }).check();
     await page

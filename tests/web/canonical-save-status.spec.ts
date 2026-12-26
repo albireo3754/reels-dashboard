@@ -60,9 +60,10 @@ test("save failure retains edits and never shows saved completion",async({page})
   await expect(p).toHaveText("Still unsaved");
   await expect(page.getByRole("button",{name:"정본 저장",exact:true})).toBeEnabled();
   expect(await readFile(config.canon,"utf8")).toBe(original);
-  // Nobody presses anything: the retry lands it once saving works again.
-  await page.unrouteAll({behavior:"ignoreErrors"});
-  await expect(page.locator("#ce-save-status")).toContainText("✓ 저장 완료",{timeout:20000});
-  expect(await readFile(config.canon,"utf8")).toContain("Still unsaved");
+  await test.step("the edit is retried and saved by itself once saving works again",async()=>{
+   await page.unrouteAll({behavior:"ignoreErrors"});
+   await expect(page.locator("#ce-save-status")).toContainText("✓ 저장 완료",{timeout:20000});
+   expect(await readFile(config.canon,"utf8")).toContain("Still unsaved");
+  });
  }finally{await page.unrouteAll({behavior:"ignoreErrors"});await server?.close();await rm(root,{recursive:true,force:true});}
 });

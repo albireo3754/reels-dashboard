@@ -14,11 +14,11 @@ import { markupFixture } from "../fixtures/markup-editor";
 test("selection toolbar exposes green and preserves selection on mouse down", () => {
   const buttons: { textContent: string; listeners: Record<string, (event?: unknown) => void> }[] = [];
   const commands: [string, string][] = [];
-  // Execute the actual toolbar construction without starting the rest of the frame.
   const start = frameScript.indexOf("function quickButton(");
   const end = frameScript.indexOf("function attachToChat(");
   assert.ok(start >= 0 && end > start);
-  runInNewContext(frameScript.slice(start, end), {
+  const toolbarScriptOnly = frameScript.slice(start, end);
+  runInNewContext(toolbarScriptOnly, {
     document: {
       documentElement: { dataset: { markup: "true" } },
       createElement: () => ({

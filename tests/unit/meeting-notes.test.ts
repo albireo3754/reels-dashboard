@@ -26,8 +26,7 @@ function snapshot(values: Record<string, unknown> = {}) {
 function writeSnapshot(root: string, observations: unknown) {
   return writeFile(path.join(root, snapshotName), JSON.stringify(observations), { mode: 0o600 });
 }
-/** A fake shared credit: `reserve` decides the key per provider, amount and feature. */
-function leaser(fake: {
+function fakeSharedCredit(fake: {
   credits?: () => Promise<ApiCredit[]>;
   reserve: (provider: CreditProvider, usd: number, feature: ApiCreditFeatureId) => Promise<string | undefined>;
 }) {
@@ -47,7 +46,7 @@ const makeCredit = (provider: CreditProvider, enabled: boolean, feature: ApiCred
 });
 test("context-only text requests use OpenAI before Claude, no tools or redirects", async () => {
   const calls: string[] = [];
-  const meeting = new MeetingNotes(leaser({
+  const meeting = new MeetingNotes(fakeSharedCredit({
     credits: async () => [], reserve: async provider => { calls.push(provider); return keyEnv.OPENAI_API_KEY; },
   }), { fetch: async (url, options) => {
     calls.push(String(url));
@@ -63,7 +62,7 @@ test("context-only text requests use OpenAI before Claude, no tools or redirects
 });
 test("Claude text is second; a disabled API does not run and session fallback is opt-in", async () => {
   const calls: string[] = [];
-  const meeting = new MeetingNotes(leaser({
+  const meeting = new MeetingNotes(fakeSharedCredit({
     credits: async () => [], reserve: async provider => {
       calls.push(provider);
       return provider === "claude" ? keyEnv.ANTHROPIC_API_KEY : undefined;
@@ -77,14 +76,14 @@ test("Claude text is second; a disabled API does not run and session fallback is
   } });
   assert.equal((await meeting.summarize(textInput)).provider, "claude");
   assert.deepEqual(calls, ["openai", "claude"]);
-  const disabled = new MeetingNotes(leaser({
+  const disabled = new MeetingNotes(fakeSharedCredit({
     credits: async () => [], reserve: async () => undefined,
   }), { fetch: async () => assert.fail("disabled API called"), session: async () => "세션 답변" });
   await assert.rejects(disabled.summarize(textInput), /사용 가능한 API/);
   assert.deepEqual(await disabled.summarize({ ...textInput, allowCodexSession: true }), { provider: "codex-session", text: "세션 답변" });
 });
 test("raw audio is sent only to OpenAI after the duration-based reservation", async () => {
-  const openai = new MeetingNotes(leaser({
+  const openai = new MeetingNotes(fakeSharedCredit({
     credits: async () => [makeCredit("openai", true)],
     reserve: async (provider, amount) => {
       assert.equal(provider, "openai");
@@ -104,16 +103,15 @@ test("raw audio is sent only to OpenAI after the duration-based reservation", as
     },
   });
   assert.deepEqual(await openai.transcribe("/local/audio.mp3", "테스트 주제"), { provider: "openai", text: "전사" });
-  // The lease alone decides: no separate check of the credit list before the reservation.
   const order: string[] = [];
-  const disabled = new MeetingNotes(leaser({
+  const refusedLease = new MeetingNotes(fakeSharedCredit({
     credits: async () => { order.push("credits"); return [makeCredit("claude", true)]; },
     reserve: async () => { order.push("reserve"); return undefined; },
   }), {
     audio: async () => { order.push("audio"); return { bytes: new ArrayBuffer(32), seconds: 61 }; },
     fetch: async () => assert.fail("must not send audio"),
   });
-  await assert.rejects(disabled.transcribe("/local/audio.mp3", ""), error => {
+  await assert.rejects(refusedLease.transcribe("/local/audio.mp3", ""), error => {
     assert.match((error as Error).message, /호출할 수 없어요/);
     assert.doesNotMatch((error as Error).message, /10%|크레딧이/, "no balance wording: the balance never stops a call");
     return true;
@@ -121,7 +119,7 @@ test("raw audio is sent only to OpenAI after the duration-based reservation", as
   assert.deepEqual(order, ["audio", "reserve", "credits"], "the credit list is read only to explain a refused lease");
 });
 test("no speech is an empty result, and a refusal names its status and code", async () => {
-  const make = (respond: () => Response) => new MeetingNotes(leaser({ reserve: async () => keyEnv.OPENAI_API_KEY }), {
+  const make = (respond: () => Response) => new MeetingNotes(fakeSharedCredit({ reserve: async () => keyEnv.OPENAI_API_KEY }), {
     audio: async () => ({ bytes: new ArrayBuffer(32), seconds: 30 }),
     fetch: async () => respond(),
   });
@@ -140,7 +138,7 @@ test("no speech is an empty result, and a refusal names its status and code", as
 });
 test("a lease is not withheld by a credit list that says the feature is off", async () => {
   const sent: string[] = [];
-  const meeting = new MeetingNotes(leaser({
+  const meeting = new MeetingNotes(fakeSharedCredit({
     credits: async () => [makeCredit("openai", false)],
     reserve: async () => keyEnv.OPENAI_API_KEY,
   }), {
@@ -157,7 +155,7 @@ test("synthetic WAV converts to an anonymous audio upload against a local mock",
   const wav = path.join(root, "private-file-name.wav");
   await run("/opt/homebrew/bin/ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "sine=frequency=400:duration=1",
     "-metadata", "title=private-tag", wav]);
-  const service = new MeetingNotes(leaser({
+  const service = new MeetingNotes(fakeSharedCredit({
     credits: async () => [makeCredit("openai", true)], reserve: async () => keyEnv.OPENAI_API_KEY,
   }), { fetch: async (_, options) => {
     const file = (options?.body as FormData).get("file") as File;
@@ -187,25 +185,25 @@ test("settlements replace conservative reservations with actual usage while keep
       });
     },
   });
-  // Transcribe reserves $0.012, settles to 61/60 * $0.0045 = $0.004575 -> ceil 4575 microUsd
+  const transcriptionUsd = (61 / 60) * 0.0045;
+  const summaryUsd = (1_000 * 0.4 + 500 * 1.6) / 1_000_000;
+  const remainingAfter = (spentUsd: number) => Number((12 - spentUsd).toFixed(6));
   await service.transcribe("/local/audio.mp3", "");
-  assert.equal((await guard.credits())[0].remainingUsd, 11.995425);
-  // Summarize settles to (1000*0.4 + 500*1.6)/1e6 = $0.0012 -> 1200 microUsd
+  assert.equal((await guard.credits())[0].remainingUsd, remainingAfter(transcriptionUsd));
   await service.summarize(textInput);
-  assert.equal((await guard.credits())[0].remainingUsd, 11.994225);
-  // Failed request keeps its conservative reservation (no refund)
+  assert.equal((await guard.credits())[0].remainingUsd, remainingAfter(transcriptionUsd + summaryUsd));
   const failing = new MeetingNotes(guard, { fetch: async () => new Response("err", { status: 500 }) });
   await assert.rejects(failing.summarize(textInput), /사용 가능한 API/);
-  const afterFail = await guard.credits();
-  assert.ok((afterFail[0].remainingUsd ?? 12) < 11.994225);
-  assert.ok((afterFail[1].remainingUsd ?? 12) < 12);
+  const [openaiAfterFailure, claudeAfterFailure] = await guard.credits();
+  assert.ok((openaiAfterFailure.remainingUsd ?? 12) < remainingAfter(transcriptionUsd + summaryUsd), "a failed request is not refunded");
+  assert.ok((claudeAfterFailure.remainingUsd ?? 12) < 12, "a failed request is not refunded");
 }));
 test("the episode card transcribes as its own feature on the shared credit", async () => {
   const seen: string[] = [];
-  const episode = new MeetingNotes(leaser({
+  const keyForEpisodeOnly = (feature: ApiCreditFeatureId) => feature === "episode-transcript" ? keyEnv.OPENAI_API_KEY : undefined;
+  const episode = new MeetingNotes(fakeSharedCredit({
     credits: async () => [makeCredit("openai", true, "episode-transcript")],
-    // The guard hands out a key for the episode feature alone.
-    reserve: async (_provider, _usd, feature) => { seen.push(feature); return feature === "episode-transcript" ? keyEnv.OPENAI_API_KEY : undefined; },
+    reserve: async (_provider, _usd, feature) => { seen.push(feature); return keyForEpisodeOnly(feature); },
   }), { audio: async () => ({ bytes: new ArrayBuffer(32), seconds: 30 }), fetch: async () => Response.json({ text: "회차" }) });
   assert.equal((await episode.transcribe("/local/a.mov", "", "episode-transcript")).text, "회차");
   await assert.rejects(episode.transcribe("/local/a.mov", ""), /호출할 수 없어요/, "each feature takes its own lease");

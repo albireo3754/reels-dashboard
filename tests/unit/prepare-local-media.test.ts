@@ -13,10 +13,9 @@ test("local media preparation verifies registered copies and rejects missing gra
     const store = new LocalStore(path.join(root, "data")); await store.initialize();
     const library = new ContentLibrary(store);
     await library.upsert({ id: "sample", title: "Sample", date: "2026-11-02", dateBasis: "capture", localNotes: "", stage: "captured", nextAction: "", publicURL: "", resources: [{role: "footage", path: source, label: "source"}] }, (await store.load()).updatedAt);
-    // Output must be outside the source directory; use a sibling temporary directory.
-    const outputParent = await realpath(await mkdtemp(path.join(tmpdir(), "prepare-output-")));
+    const outputOutsideSource = await realpath(await mkdtemp(path.join(tmpdir(), "prepare-output-")));
     try {
-      const destination = path.join(outputParent, "selection");
+      const destination = path.join(outputOutsideSource, "selection");
       const input = { projectId: "sample", sources: [source], destination };
       const result = await prepareLocalMedia(library, input);
       assert.equal(await readFile(result.entries[0].path, "utf8"), "original source");
@@ -24,12 +23,12 @@ test("local media preparation verifies registered copies and rejects missing gra
       assert.match(result.entries[0].sha256, /^[a-f0-9]{64}$/);
       assert.equal(JSON.parse(await readFile(result.receiptPath, "utf8")).entries.length, 1);
       await assert.rejects(prepareLocalMedia(library, input), /already exists/);
-      const badDestination = path.join(outputParent, "unregistered");
+      const badDestination = path.join(outputOutsideSource, "unregistered");
       const other = path.join(root, "other.mov"); await writeFile(other, "not registered");
       await assert.rejects(prepareLocalMedia(library, { ...input, sources: [source, other], destination: badDestination }), /등록한 자료/);
       await assert.rejects(access(badDestination));
       await assert.rejects(prepareLocalMedia(library, { ...input, destination: path.join(root, "inside-source") }), /outside/);
       await assert.rejects(prepareLocalMedia(library, { ...input, sources: [source, source] }), /distinct/);
-    } finally { await rm(outputParent, {recursive: true, force: true}); }
+    } finally { await rm(outputOutsideSource, {recursive: true, force: true}); }
   } finally { await rm(root, {recursive: true, force: true}); }
 });

@@ -17,8 +17,7 @@ const repo = process.cwd();
 const main = path.join(repo, "src/agent/cli/main.ts");
 const source = path.join(repo, "pipelines/blog-outreach-bun/cli.ts");
 
-/** A stand-in for bun: records its arguments, stdin and REELS_CLI, then answers like the records. */
-const fakeBun = `#!/bin/sh
+const fakeBunRecordingItsInput = `#!/bin/sh
 for argument do printf '%s\\n' "$argument"; done > "$FAKE_DIR/args"
 cat > "$FAKE_DIR/stdin"
 printf '%s' "$REELS_CLI" > "$FAKE_DIR/reels-cli"
@@ -37,7 +36,7 @@ async function withFake(body: (dir: string, bun: string) => Promise<void>) {
   const bin = path.join(dir, "bin");
   await mkdir(bin);
   const bun = path.join(bin, "bun");
-  await writeFile(bun, fakeBun);
+  await writeFile(bun, fakeBunRecordingItsInput);
   await chmod(bun, 0o755);
   try {
     await body(dir, bun);
@@ -46,8 +45,7 @@ async function withFake(body: (dir: string, bun: string) => Promise<void>) {
   }
 }
 
-/** The real entry, as a separate process: the child inherits its stdio. */
-function reels(args: string[], env: NodeJS.ProcessEnv, options: { stdin?: string; onSpawn?: (pid: number) => void } = {}) {
+function spawnReels(args: string[], env: NodeJS.ProcessEnv, options: { stdin?: string; onSpawn?: (pid: number) => void } = {}) {
   return new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
     const child = spawn(process.execPath, ["--import", "tsx", main, ...args], { cwd: repo, env, stdio: ["pipe", "pipe", "pipe"] });
     let stdout = "";
@@ -59,8 +57,7 @@ function reels(args: string[], env: NodeJS.ProcessEnv, options: { stdin?: string
     options.onSpawn?.(child.pid!);
   });
 }
-/** The real bun for the end-to-end check: REELS_BUN, else ~/.bun/bin/bun. */
-function realBun() {
+function findInstalledBun() {
   for (const candidate of [process.env.REELS_BUN, path.join(homedir(), ".bun/bin/bun")]) if (candidate && existsSync(candidate)) return candidate;
   return undefined;
 }
@@ -75,7 +72,7 @@ const baseEnv = (dir: string, extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv 
 test("reels blog-outreach hands arguments, stdin, stdout, stderr and the exit code to bun", async () => {
   await withFake(async (dir, bun) => {
     const args = ["--db", "/tmp/never-opened.sqlite", "ingest", "--file", "-"];
-    const result = await reels(["blog-outreach", ...args], baseEnv(dir, { REELS_BUN: bun }), { stdin: '[{"x": "한글"}]' });
+    const result = await spawnReels(["blog-outreach", ...args], baseEnv(dir, { REELS_BUN: bun }), { stdin: '[{"x": "한글"}]' });
     assert.equal(result.code, 0);
     assert.equal(result.stdout, '{"ok": true, "data": "from fake bun"}\n');
     assert.match(result.stderr, /fake stderr/);
@@ -86,10 +83,9 @@ test("reels blog-outreach hands arguments, stdin, stdout, stderr and the exit co
     assert.equal(launcher.at(-1), await realpath(main));
 
     for (const code of ["1", "2", "7"]) {
-      const failed = await reels(["blog-outreach", "select", "--post-url", "x"], baseEnv(dir, { REELS_BUN: bun, FAKE_EXIT: code }));
+      const failed = await spawnReels(["blog-outreach", "select", "--post-url", "x"], baseEnv(dir, { REELS_BUN: bun, FAKE_EXIT: code }));
       assert.equal(String(failed.code), code);
-      // The records' line passes through as it is: reels adds no document of its own.
-      assert.equal(failed.stdout, '{"ok": true, "data": "from fake bun"}\n');
+      assert.equal(failed.stdout, '{"ok": true, "data": "from fake bun"}\n', "reels adds no document of its own");
     }
   });
 });
@@ -107,24 +103,24 @@ test("what follows a known command reaches bun as written, however odd, and its 
       ["start"],
       ["neighbor-sync", "--only", "a_blog,b_blog", "--lock-wait-min", "0"],
     ]) {
-      const result = await reels(["blog-outreach", ...args], baseEnv(dir, { REELS_BUN: bun, FAKE_EXIT: "2" }));
+      const result = await spawnReels(["blog-outreach", ...args], baseEnv(dir, { REELS_BUN: bun, FAKE_EXIT: "2" }));
       assert.deepEqual(result, { code: 2, stdout: '{"ok": true, "data": "from fake bun"}\n', stderr: "fake stderr\n" }, args.join(" "));
       assert.equal(await readFile(path.join(dir, "args"), "utf8"), [source, ...args, ""].join("\n"), args.join(" "));
     }
   });
 });
 
-test("the real records judge their own arguments", { skip: !realBun() && "bun not installed" }, async () => {
+test("the real records judge their own arguments", { skip: !findInstalledBun() && "bun not installed" }, async () => {
   await withFake(async (dir) => {
-    const env = baseEnv(dir, { REELS_BUN: realBun()! });
-    const read = await reels(["blog-outreach", "candidates", "--lim", "-3", "--limit", "-1"], env);
+    const env = baseEnv(dir, { REELS_BUN: findInstalledBun()! });
+    const read = await spawnReels(["blog-outreach", "candidates", "--lim", "-3", "--limit", "-1"], env);
     assert.deepEqual(read, { code: 0, stdout: '{"ok": true, "data": {"total": 0, "candidates": []}}\n', stderr: "" });
     for (const [args, message] of [
       [["candidates", "--limt", "3"], "unrecognized arguments: --limt"],
       [["export", "nope"], "argument dataset: invalid choice: 'nope'"],
       [["select"], "the following arguments are required: --post-url"],
     ] as const) {
-      const { code, stdout, stderr } = await reels(["blog-outreach", ...args], env);
+      const { code, stdout, stderr } = await spawnReels(["blog-outreach", ...args], env);
       assert.deepEqual([code, stdout], [2, ""], args.join(" "));
       assert.match(stderr, /^usage: blog-outreach /);
       assert.ok(stderr.includes(`blog-outreach: error: ${message}`), stderr);
@@ -138,20 +134,19 @@ test("bun is found through REELS_BUN, then PATH, then ~/.bun/bin/bun", async () 
     assert.equal(findBun({ PATH: `/nonexistent:${path.dirname(bun)}`, HOME: "/nonexistent" }), bun);
     const home = path.join(dir, "home");
     await mkdir(path.join(home, ".bun/bin"), { recursive: true });
-    await writeFile(path.join(home, ".bun/bin/bun"), fakeBun);
+    await writeFile(path.join(home, ".bun/bin/bun"), fakeBunRecordingItsInput);
     await chmod(path.join(home, ".bun/bin/bun"), 0o755);
     assert.equal(findBun({ PATH: "/usr/bin:/bin", HOME: home }), path.join(home, ".bun/bin/bun"));
     assert.throws(() => findBun({ REELS_BUN: path.join(dir, "nope"), PATH: path.dirname(bun) }), (error: CliError) => error.code === "BUN_NOT_FOUND" && /REELS_BUN/.test(error.message));
     assert.throws(() => findBun({ REELS_BUN: path.dirname(bun), PATH: path.dirname(bun) }), (error: CliError) => error.code === "BUN_NOT_FOUND" && /REELS_BUN/.test(error.message));
 
-    const result = await reels(["blog-outreach", "candidates"], baseEnv(dir, { PATH: "/usr/bin:/bin" }));
+    const result = await spawnReels(["blog-outreach", "candidates"], baseEnv(dir, { PATH: "/usr/bin:/bin" }));
     assert.equal(result.code, 11);
     const { error } = JSON.parse(result.stdout);
     assert.equal(error.code, "BUN_NOT_FOUND");
     assert.equal(error.writeOutcome, "not_applied");
-    // PATH alone is enough.
-    const onPath = await reels(["blog-outreach", "candidates"], baseEnv(dir, { PATH: `${path.dirname(bun)}:/usr/bin:/bin` }));
-    assert.equal(onPath.code, 0);
+    const foundOnPathOnly = await spawnReels(["blog-outreach", "candidates"], baseEnv(dir, { PATH: `${path.dirname(bun)}:/usr/bin:/bin` }));
+    assert.equal(foundOnPathOnly.code, 0);
   });
 });
 
@@ -171,7 +166,7 @@ test("the bundled records beside reels.mjs win over the repository source", asyn
 test("SIGTERM reaches the records, and reels reports the outcome as unknown", async () => {
   await withFake(async (dir, bun) => {
     let pid = 0;
-    const pending = reels(["blog-outreach", "select", "--post-url", "x"], baseEnv(dir, { REELS_BUN: bun, FAKE_WAIT: "1" }), { onSpawn: (id) => (pid = id) });
+    const pending = spawnReels(["blog-outreach", "select", "--post-url", "x"], baseEnv(dir, { REELS_BUN: bun, FAKE_WAIT: "1" }), { onSpawn: (id) => (pid = id) });
     for (let tries = 0; tries < 200; tries++) {
       if (await readFile(path.join(dir, "ready"), "utf8").catch(() => "")) break;
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -250,13 +245,13 @@ test("the record says what the Bun program takes: commands, options and the valu
   }
 });
 
-test("start dry-run runs the real records through bun and touches nothing", { skip: !realBun() && "bun not installed" }, async () => {
+test("start dry-run runs the real records through bun and touches nothing", { skip: !findInstalledBun() && "bun not installed" }, async () => {
   const dir = await realpath(await mkdtemp(path.join(tmpdir(), "reels-blog-outreach-")));
   try {
-    const result = await reels(["blog-outreach", "start", "dry-run"], baseEnv(dir, { REELS_BUN: realBun()! }));
+    const result = await spawnReels(["blog-outreach", "start", "dry-run"], baseEnv(dir, { REELS_BUN: findInstalledBun()! }));
     assert.deepEqual(result, { code: 0, stdout: "슬롯 형식이 아니거나 테스트 입력으로 건너뜀\n", stderr: "" });
     await assert.rejects(readFile(path.join(dir, "profile/blog-outreach/outreach.sqlite")));
-    const stopped = await reels(["blog-outreach", "vote", "nothex", "55E"], baseEnv(dir, { REELS_BUN: realBun()! }));
+    const stopped = await spawnReels(["blog-outreach", "vote", "nothex", "55E"], baseEnv(dir, { REELS_BUN: findInstalledBun()! }));
     assert.deepEqual(stopped, { code: 1, stdout: "평가 번호 오류\n", stderr: "" });
   } finally {
     await rm(dir, { recursive: true, force: true });

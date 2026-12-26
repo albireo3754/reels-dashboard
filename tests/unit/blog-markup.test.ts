@@ -143,15 +143,14 @@ test("검사는 폭과 무관한 것만 본다", () => {
   assert.ok(msgs.some((m) => m.includes("사진 alt 없음")));
   assert.ok(!validate(doc, { bodyFontHasBold: true }).some((i) => i.message.includes("굵게 단독")));
 
-  // 컨테이너(정보 글꼴) 안은 본문 기준의 줄 길이·굵게 단독 검사를 하지 않는다.
-  const card = parse(`<Bundle id="B2" name="정보" question="q">
+  const cardWithLongLineAndBoldOnly = parse(`<Bundle id="B2" name="정보" question="q">
 <VisitCard>
 ¶ P9
 ⟦📍 위치⟧¹ 아주 긴 주소가 한 줄에 들어가서 폰 한 줄보다 길다
   ¹ 굵게 · 라벨
 </VisitCard>
 </Bundle>`);
-  assert.deepEqual(validate(card), []);
+  assert.deepEqual(validate(cardWithLongLineAndBoldOnly), [], "본문용 줄 길이·굵게 단독 검사는 컨테이너 안에 적용하지 않는다");
 });
 
 test("줄 끝 공백까지 원문 그대로 보존한다", () => {

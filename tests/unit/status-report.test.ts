@@ -11,9 +11,8 @@ import type { Publication } from "../../src/domain/content/publications";
 import { run } from "../../src/agent/cli/run";
 import type { CliIO } from "../../src/agent/cli/tool-command";
 
-// Tuesday 2026-11-17, 10:00 KST (the week runs from Sunday 11-15).
-const now = new Date("2026-11-17T01:00:00Z");
-const nowArg = "2026-11-17T10:00:00+09:00";
+const tuesdayMorningKst = "2026-11-17T10:00:00+09:00";
+const now = new Date(tuesdayMorningKst);
 const calendarLink = "https://www.google.com/calendar/event?eid=SECRETACCOUNT";
 const project = (id: string, extra: Partial<Project> = {}): Project => ({
   id, title: id, date: "2026-11-01", stage: "captured", nextAction: `next ${id}`, publicURL: "", shared: false,
@@ -52,11 +51,9 @@ test("states: counts every project, work order first, complete ones left out", (
   assert.deepEqual(report.counts, { complete: 2, scheduled: 2, channel_pending: 1, review: 2, in_progress: 1, total: 8, needsUser: 3 });
   const group = (id: string) => report.groups.find((g) => g.id === id)!.projects.map((p) => p.id);
   assert.deepEqual(group("ordered"), ["first", "second"]);
-  // A project with a priority shows once, in the work order, never again under its state.
-  assert.deepEqual(group("review"), ["review-unordered"]);
+  assert.deepEqual(group("review"), ["review-unordered"], "a project in the work order is not repeated under its state");
   assert.deepEqual(group("channel_pending"), []);
-  // Every channel still to come is booked, so it waits on the channel even after the time passed.
-  assert.deepEqual(group("scheduled"), ["booked", "overdue"]);
+  assert.deepEqual(group("scheduled"), ["booked", "overdue"], "a booking still waits on its channel after its time passed");
   assert.deepEqual(group("in_progress"), ["idea"]);
   const first = report.groups[0].projects[0];
   assert.equal(first.stateLabel, "채널 남음");
@@ -81,9 +78,8 @@ test("only what is safe to share: no local paths, notes or calendar links", () =
   assert.ok(!json.includes("/private-media/"));
   assert.ok(!json.includes("private note"));
   assert.ok(!json.includes("SECRETACCOUNT"));
-  // The calendar booking still counts toward the clip goal.
-  const clip = report.goals.thisWeek.channels.find((c) => c.channel === "naver-clip")!;
-  assert.ok(clip.posts.some((p) => p.projectId === "idea" && p.url === ""));
+  const clipGoal = report.goals.thisWeek.channels.find((c) => c.channel === "naver-clip")!;
+  assert.ok(clipGoal.posts.some((p) => p.projectId === "idea" && p.url === ""), "the calendar booking counts without its link");
   const html = renderStatusReportHtml(report);
   assert.ok(!html.includes("/private-media/") && !html.includes("SECRETACCOUNT") && !html.includes("private note"));
 });
@@ -137,7 +133,7 @@ const withProfile = async (body: (root: string) => Promise<void>) => {
 
 test("reels report writes the profile copy without the app and replaces only its own file", async () => {
   await withProfile(async (root) => {
-    const first = await cli(root, ["report", "--now", nowArg]);
+    const first = await cli(root, ["report", "--now", tuesdayMorningKst]);
     assert.equal(first.code, 0, JSON.stringify(first.document));
     const target = path.join(root, "reports", "status.html");
     assert.equal(first.document.data.path, target);
@@ -146,20 +142,18 @@ test("reels report writes the profile copy without the app and replaces only its
     assert.equal((await lstat(target)).mode & 0o777, 0o600);
     const html = await readFile(target, "utf8");
     assert.ok(html.includes("릴스 대시보드 현황"));
-    // Rerunning refreshes the same file.
-    assert.equal((await cli(root, ["report", "--now", nowArg])).code, 0);
-    // A file this command did not write is never replaced.
-    const foreign = path.join(root, "mine.html");
-    await writeFile(foreign, "<html>mine</html>");
+    const rerun = await cli(root, ["report", "--now", tuesdayMorningKst]);
+    assert.equal(rerun.code, 0);
+    const notWrittenByReport = path.join(root, "mine.html");
+    await writeFile(notWrittenByReport, "<html>mine</html>");
     const refused = await cli(root, ["report", "--out", "mine.html"]);
     assert.equal(refused.code, 2);
     assert.equal(refused.document.error.code, "OUTPUT_EXISTS");
-    assert.equal(await readFile(foreign, "utf8"), "<html>mine</html>");
+    assert.equal(await readFile(notWrittenByReport, "utf8"), "<html>mine</html>");
     await symlink(target, path.join(root, "link.html"));
     assert.equal((await cli(root, ["report", "--out", "link.html"])).document.error.code, "OUTPUT_EXISTS");
-    // A relative --out resolves against the working folder.
-    const out = await cli(root, ["report", "--out", "share.html"]);
-    assert.equal(out.document.data.path, path.join(root, "share.html"));
+    const relativeOut = await cli(root, ["report", "--out", "share.html"]);
+    assert.equal(relativeOut.document.data.path, path.join(root, "share.html"));
   });
 });
 
@@ -175,7 +169,6 @@ test("reels report: usage errors, empty profile and a damaged store", async () =
     const damaged = await cli(root, ["report"]);
     assert.equal(damaged.code, 11);
     assert.equal(damaged.document.error.code, "STORE_UNREADABLE");
-    // It writes a file, so a failure says what became of it.
     assert.equal(damaged.document.error.writeOutcome, "not_applied");
   });
   const empty = await profile();

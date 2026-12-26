@@ -1,6 +1,3 @@
-// Photos 원본은 기본적으로 손대지 않는다. 대시보드로 영상을 정리하는 기본 경로(MCP·CLI 도구,
-// 가져오기)는 읽기·복사만 하고, 원본을 지우는 move는 데스크톱 UI에서 사용자가 직접 고를 때만 실행된다.
-// 이 테스트는 move를 막지 않는다. 기본 경로가 복사라는 것만 고정한다.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
@@ -48,11 +45,11 @@ const photosToolArgs: Record<string, unknown> = {
 };
 
 test("every agent Photos tool only reads Photos, and the video and bundle imports are copies", async () => {
-  const photoTools = Object.keys(toolDefinitions).filter(
+  const shippedPhotosTools = Object.keys(toolDefinitions).filter(
     (name) => name.startsWith("reels_photos_") || name.startsWith("reels_import_photos_"),
   );
-  // A new Photos tool must be classified here before it ships.
-  assert.deepEqual(photoTools.sort(), Object.keys(photosToolArgs).sort());
+  const toolsCheckedHere = Object.keys(photosToolArgs);
+  assert.deepEqual(shippedPhotosTools.sort(), toolsCheckedHere.sort());
 
   const nativeCalls: string[] = [];
   const imports: unknown[] = [];

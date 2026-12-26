@@ -105,8 +105,8 @@ test("concurrent screenshot review retries reserve one request and keep a quiet 
     assert.equal(new Set(jobs.map((job) => job.id)).size, 1);
     assert.equal(f.calls(), 1);
     assert.equal(f.runtime.getJob(f.input.id).status, "running");
-    // A retry while the model produces no events must return the same live job.
-    assert.equal((await f.executor.reviewMarkup(f.input)).status, "running");
+    const retryDuringQuietTurn = await f.executor.reviewMarkup(f.input);
+    assert.equal(retryDuringQuietTurn.status, "running");
     assert.equal(f.calls(), 1);
     assert.equal((await f.executor.stop(f.input.id)).status, "cancelled");
     assert.equal((await f.executor.reviewMarkup(f.input)).status, "cancelled");

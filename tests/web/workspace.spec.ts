@@ -1,8 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// All library operations here use synthetic fixtures. These tests never open,
-// export, move or delete assets from the machine's actual Photos library.
-async function openDemo(page: Page, query = "") {
+async function openSyntheticDemo(page: Page, query = "") {
   await page.goto(`/?demo=1${query ? `&${query}` : ""}`);
   await expect(
     page.getByRole("heading", { name: "작업의 흐름을 한눈에", exact: true }),
@@ -54,7 +52,7 @@ test("demo clearly identifies synthetic data and has no renderer exceptions", as
 }, testInfo) => {
   const failures: string[] = [];
   page.on("pageerror", (error) => failures.push(error.message));
-  await openDemo(page);
+  await openSyntheticDemo(page);
   await expect(page.getByRole("note")).toContainText("예시 데이터");
   await page.screenshot({
     path: testInfo.outputPath("dashboard-desktop.png"),
@@ -75,7 +73,7 @@ for (const permission of Object.keys(permissionLabels)) {
   test(`Photos permission ${permission} is visible and never silently upgraded`, async ({
     page,
   }) => {
-    await openDemo(page, `demoPermission=${permission}`);
+    await openSyntheticDemo(page, `demoPermission=${permission}`);
     await page.getByRole("button", { name: "설정", exact: true }).click();
     await expect(
       page.getByText(`Photos ${permissionLabels[permission]}`, { exact: true }),
@@ -92,7 +90,7 @@ for (const permission of Object.keys(permissionLabels)) {
 test("denied permission prevents indexing and explicit authorization updates the state", async ({
   page,
 }) => {
-  await openDemo(page, "demoPermission=denied");
+  await openSyntheticDemo(page, "demoPermission=denied");
   await openLibrary(page);
   await expect(
     page.getByRole("button", { name: "날짜 색인", exact: true }),
@@ -111,7 +109,7 @@ test("denied permission prevents indexing and explicit authorization updates the
 test("protocol mismatch is reported instead of showing a healthy connection", async ({
   page,
 }) => {
-  await openDemo(page, "demoProtocol=2");
+  await openSyntheticDemo(page, "demoProtocol=2");
   await expect(page.getByRole("alert")).toContainText(
     /protocol|프로토콜|버전/i,
   );
@@ -124,7 +122,7 @@ test("protocol mismatch is reported instead of showing a healthy connection", as
 test("connection error can be retried without inventing an authorized status", async ({
   page,
 }) => {
-  await openDemo(page, "demoError=status");
+  await openSyntheticDemo(page, "demoError=status");
   await expect(page.getByRole("alert")).toContainText("status");
   await page.getByRole("button", { name: "설정", exact: true }).click();
   await expect(
@@ -139,7 +137,7 @@ test("connection error can be retried without inventing an authorized status", a
 test("date index supports fine and coarse groups and resets stale selection", async ({
   page,
 }) => {
-  await openDemo(page);
+  await openSyntheticDemo(page);
   await openFirstGroup(page);
   await expect(page.getByLabel(/^자산 분류 /).first()).toBeVisible();
   await page.getByLabel("그룹 크기", { exact: true }).selectOption("coarse");
@@ -158,7 +156,7 @@ test("date index supports fine and coarse groups and resets stale selection", as
 test("inspection shows paginated evidence, OCR and privacy warnings", async ({
   page,
 }, testInfo) => {
-  await openDemo(page);
+  await openSyntheticDemo(page);
   await openFirstGroup(page);
   await page
     .getByRole("button", { name: "미리보기 만들기", exact: true })
@@ -190,7 +188,7 @@ test("inspection shows paginated evidence, OCR and privacy warnings", async ({
 test("evidence timeout is visible and the same page can be retried", async ({
   page,
 }) => {
-  await openDemo(page, "demoError=evidence-timeout");
+  await openSyntheticDemo(page, "demoError=evidence-timeout");
   await openFirstGroup(page);
   await page
     .getByRole("button", { name: "미리보기 만들기", exact: true })
@@ -205,7 +203,7 @@ test("evidence timeout is visible and the same page can be retried", async ({
 test("all three evidence pages preserve their 12, 12, 2 asset coverage", async ({
   page,
 }) => {
-  await openDemo(page, "demoAssets=26");
+  await openSyntheticDemo(page, "demoAssets=26");
   await openFirstGroup(page);
   await page
     .getByRole("button", { name: "미리보기 만들기", exact: true })
@@ -238,7 +236,7 @@ test("all three evidence pages preserve their 12, 12, 2 asset coverage", async (
 test("partial evidence displays missing-preview warning and retains asset selection coverage", async ({
   page,
 }) => {
-  await openDemo(page, "demoPartial=1");
+  await openSyntheticDemo(page, "demoPartial=1");
   await openFirstGroup(page);
   await page
     .getByRole("button", { name: "미리보기 만들기", exact: true })
@@ -251,7 +249,7 @@ test("partial evidence displays missing-preview warning and retains asset select
 test("incomplete decision, low confidence and unresolved unknowns are rejected", async ({
   page,
 }) => {
-  await openDemo(page);
+  await openSyntheticDemo(page);
   await openFirstGroup(page);
   await page.getByLabel("콘텐츠 이름", { exact: true }).fill("Synthetic visit");
   await page.getByRole("button", { name: "선택 검증", exact: true }).click();
@@ -269,7 +267,7 @@ test("incomplete decision, low confidence and unresolved unknowns are rejected",
 test("copy requires reviewing its plan and completes with a receipt", async ({
   page,
 }) => {
-  await openDemo(page);
+  await openSyntheticDemo(page);
   await preparePlan(page, "copy");
   const apply = page.getByRole("button", { name: "복사 실행", exact: true });
   await expect(apply).toBeDisabled();
@@ -283,7 +281,7 @@ test("copy requires reviewing its plan and completes with a receipt", async ({
 test("saved decision can be imported and must be validated again", async ({
   page,
 }) => {
-  await openDemo(page, "demoDocument=decision");
+  await openSyntheticDemo(page, "demoDocument=decision");
   await prepareDecision(page);
   await page
     .getByRole("button", { name: "분류 파일 저장", exact: true })
@@ -316,7 +314,7 @@ test("saved decision can be imported and must be validated again", async ({
 test("duplicate IDs in an imported decision are rejected without normalizing them away", async ({
   page,
 }) => {
-  await openDemo(page, "demoDocument=decision&demoDocumentInvalid=duplicate");
+  await openSyntheticDemo(page, "demoDocument=decision&demoDocumentInvalid=duplicate");
   await prepareDecision(page);
   await page
     .getByRole("button", { name: "분류 파일 저장", exact: true })
@@ -341,7 +339,7 @@ test("duplicate IDs in an imported decision are rejected without normalizing the
 test("copy is the default plan and keeps Photos originals; move stays a separate explicit choice", async ({
   page,
 }) => {
-  await openDemo(page);
+  await openSyntheticDemo(page);
   await prepareDecision(page);
   await page.getByRole("button", { name: "목적지 선택", exact: true }).click();
   const copy = page.getByRole("button", { name: "복사 계획 만들기", exact: true });
@@ -362,7 +360,7 @@ test("copy is the default plan and keeps Photos originals; move stays a separate
 test("move requires a separate source-deletion acknowledgement", async ({
   page,
 }) => {
-  await openDemo(page);
+  await openSyntheticDemo(page);
   await preparePlan(page, "move");
   const apply = page.getByRole("button", {
     name: "원본 이동 실행",
@@ -386,7 +384,7 @@ test("move requires a separate source-deletion acknowledgement", async ({
 test("changing a selection invalidates a previously reviewed plan", async ({
   page,
 }) => {
-  await openDemo(page);
+  await openSyntheticDemo(page);
   await preparePlan(page, "copy");
   await page.getByLabel("계획을 검토했어요", { exact: true }).check();
   await openLibrary(page);
@@ -403,7 +401,7 @@ test("changing a selection invalidates a previously reviewed plan", async ({
 test("copy failure remains a failure until the same operation succeeds", async ({
   page,
 }) => {
-  await openDemo(page, "demoError=export.apply");
+  await openSyntheticDemo(page, "demoError=export.apply");
   await preparePlan(page, "copy");
   await page.getByLabel("계획을 검토했어요", { exact: true }).check();
   await page.getByRole("button", { name: "복사 실행", exact: true }).click();
@@ -418,7 +416,7 @@ for (const failure of ["icloud-upload-timeout", "source-delete-failed"]) {
   test(`failed move ${failure} supports loading and retrying its same plan`, async ({
     page,
   }) => {
-    await openDemo(page, `demoError=${failure}`);
+    await openSyntheticDemo(page, `demoError=${failure}`);
     await preparePlan(page, "move");
     await page.getByLabel("계획을 검토했어요", { exact: true }).check();
     await page
@@ -451,7 +449,7 @@ for (const failure of ["icloud-upload-timeout", "source-delete-failed"]) {
 test("empty capture date reports no groups and does not retain previous assets", async ({
   page,
 }) => {
-  await openDemo(page);
+  await openSyntheticDemo(page);
   await openFirstGroup(page);
   await page.getByLabel("촬영 날짜", { exact: true }).fill("1900-01-01");
   await page.getByRole("button", { name: "날짜 색인", exact: true }).click();
@@ -465,7 +463,7 @@ test("empty capture date reports no groups and does not retain previous assets",
 test("existing move recovery does not require an active indexed group", async ({
   page,
 }) => {
-  await openDemo(page);
+  await openSyntheticDemo(page);
   await page.getByRole("button", { name: "내보내기", exact: true }).click();
   await page
     .getByRole("button", { name: "기존 계획 불러오기", exact: true })
@@ -490,7 +488,7 @@ test("existing move recovery does not require an active indexed group", async ({
 test("recovery rejects a wrong digest and changing it clears acknowledgement", async ({
   page,
 }) => {
-  await openDemo(page);
+  await openSyntheticDemo(page);
   await page.getByRole("button", { name: "내보내기", exact: true }).click();
   await page
     .getByRole("button", { name: "기존 계획 불러오기", exact: true })
@@ -529,7 +527,7 @@ test("small viewport retains accessible navigation without horizontal overflow",
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openDemo(page);
+  await openSyntheticDemo(page);
   await openFirstGroup(page);
   await expect(page.getByLabel("콘텐츠 이름", { exact: true })).toBeVisible();
   const overflow = await page.evaluate(
@@ -545,7 +543,7 @@ test("small viewport retains accessible navigation without horizontal overflow",
 test("navigation and project creation can be activated from the keyboard", async ({
   page,
 }) => {
-  await openDemo(page);
+  await openSyntheticDemo(page);
   await page.getByRole("button", { name: "설정", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(

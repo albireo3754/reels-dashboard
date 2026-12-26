@@ -1,6 +1,6 @@
 import {parse} from "../../src/domain/blog/blog-markup";
 import {paragraphNodes} from "../../src/backend/blog/blog-markup-source";
-import {test,expect,type Frame} from "@playwright/test";
+import {test,expect,type Frame,type Page} from "@playwright/test";
 import {readFile,writeFile} from "node:fs/promises";
 import path from "node:path";
 import {launchApp,makeProfile,closeApp,cleanProfile} from "./helpers";
@@ -8,6 +8,10 @@ import {closeEditorTab,editorIframe,openBlogEditor,setEditorViewport} from "./bl
 import {markupFixture} from "../fixtures/markup-editor";
 import { writeBlogCards } from "../fixtures/blog-cards";
 
+const showResponsiveDrawer=(main:Page)=>setEditorViewport(main,"example",960,720);
+async function openNotesTab(editor: Frame) {
+  await editor.getByRole("group",{name:"오른쪽 패널"}).getByRole("button",{name:/^메모/}).click();
+}
 async function openReview(page: Frame) {
   const toggle = page.getByRole("button", {name:"검토 보기",exact:true});
   if (await toggle.isVisible()) {
@@ -32,17 +36,15 @@ test("desktop opens markup editor, saves text, reopens and preserves source gram
     const main=await app.firstWindow();
     await main.getByRole("button",{name:"블로그",exact:true}).click();
     const editor=await openBlogEditor(app,main,"example"),errors:string[]=[];
-    // Exercise the responsive drawer independently of the host display size.
-    await setEditorViewport(main,"example",960,720);
+    await showResponsiveDrawer(main);
     main.on("pageerror",e=>errors.push(e.message));
     await expect(editor.getByText("✓ 저장 완료",{exact:true})).toBeVisible();
     const frame=editor.frameLocator('iframe[title="정본 본문 편집"]');
     await expect(frame.locator('[data-tid="P1"]')).toContainText("First line");
     await expect(frame.locator('img')).toHaveCount(1);
     await frame.locator('[data-tid="P2"]').fill("Edited in app");
-    // The status already reads "✓ 저장 완료" before this edit, so waiting for it can pass
-    // before the host has seen the change. Wait for the file the save writes.
-    await expect.poll(async()=>await readFile(config.canon,"utf8"),{timeout:15000}).toContain("Edited in app");
+    const waitForSaveOnDisk=(text:string)=>expect.poll(async()=>await readFile(config.canon,"utf8"),{timeout:15000}).toContain(text);
+    await waitForSaveOnDisk("Edited in app");
     await expect(editor.locator("#ce-save-status")).toContainText("✓ 저장 완료",{timeout:15000});
     const raw=await readFile(config.canon,"utf8");
     expect(raw).toContain("Edited in app");expect(raw).toContain("⟦First⟧¹");expect(raw).toContain("up19 · main");expect(raw).not.toContain("### 본문");
@@ -71,11 +73,10 @@ test("desktop opens markup editor, saves text, reopens and preserves source gram
     expect(errors).toEqual([]);
     await closeEditorTab(main,"Example project");
     const again=await openBlogEditor(app,main,"example");
-    await setEditorViewport(main,"example",960,720);
+    await showResponsiveDrawer(main);
     await expect(again.getByText("✓ 저장 완료",{exact:true})).toBeVisible();
     await openReview(again);
-    // My notes live in the 메모 tab of the right panel (one tab at a time).
-    await again.getByRole("group",{name:"오른쪽 패널"}).getByRole("button",{name:/^메모/}).click();
+    await openNotesTab(again);
     await expect(again.getByText("Disclosure should stand out",{exact:true})).toBeVisible();
     await expect(again.getByRole("checkbox",{name:"First 확인 완료",exact:true})).toBeChecked();
     await expect(again.frameLocator('iframe[title="정본 본문 편집"]').locator('[data-tid="P2"]')).toContainText("Edited in app");
@@ -110,21 +111,20 @@ test("real configured manuscript renders read-only with photos and no source wri
         const data=await editor.evaluate(()=>fetch("/api/blog/document").then(r=>r.json()));
         const {findingApplicability}=await import("../../src/domain/blog/review-applicability");
         const current=data.reviews.find((r:any)=>r.bundleId===latest.bundleId).findings.filter((f:any)=>!["withdrawn","rejected","obsolete"].includes(f.status));
-        // Apply buttons live in the in-text proposal popover (opened from the panel's "본문에서 보기"), not in the panel.
-        const hint=frame.locator('[data-review-ui="hint"]');
+        const inTextPopover=frame.locator('[data-review-ui="hint"]');
         for(const f of current){
           const id=f.proposal?.tid??f.proposal?.entry?.id;
           const expected=findingApplicability(f,data.paragraphs.find((p:any)=>p.id===id)?.source).canApply;
-          const reveal=editor.locator(`.ce-proposal[data-proposal="${f.id}"]`).getByRole("button",{name:"본문에서 보기",exact:true});
-          if(!await reveal.count()){expect(expected).toBe(false);continue;}
-          await reveal.click();
-          await expect(hint).toHaveAttribute("data-pid",f.id);
-          const apply=hint.getByRole("button",{name:"적용",exact:true});
+          const showInText=editor.locator(`.ce-proposal[data-proposal="${f.id}"]`).getByRole("button",{name:"본문에서 보기",exact:true});
+          if(!await showInText.count()){expect(expected).toBe(false);continue;}
+          await showInText.click();
+          await expect(inTextPopover).toHaveAttribute("data-pid",f.id);
+          const apply=inTextPopover.getByRole("button",{name:"적용",exact:true});
           if(expected)await expect(apply).toBeEnabled();
           else if(await apply.count())await expect(apply).toBeDisabled();
         }
-        // In-text review nodes are empty, non-editable decorations: the manuscript text is untouched.
-        expect(await frame.locator("[data-tid]").evaluateAll(ps=>ps.every(p=>[...p.querySelectorAll("[data-review-ui]")].every(n=>["ins","marker"].includes(n.getAttribute("data-review-ui")!)&&n.textContent===""&&n.getAttribute("contenteditable")==="false")))).toBe(true);
+        const reviewNodesAddNoEditableText=await frame.locator("[data-tid]").evaluateAll(ps=>ps.every(p=>[...p.querySelectorAll("[data-review-ui]")].every(n=>["ins","marker"].includes(n.getAttribute("data-review-ui")!)&&n.textContent===""&&n.getAttribute("contenteditable")==="false")));
+        expect(reviewNodesAddNoEditableText).toBe(true);
 
       }
     }
@@ -159,7 +159,7 @@ test("markup review button runs engine and refreshes completed results without r
     const main=await app.firstWindow();
     await main.getByRole("button",{name:"블로그",exact:true}).click();
     const editor=await openBlogEditor(app,main,"example");
-    await setEditorViewport(main,"example",960,720);
+    await showResponsiveDrawer(main);
     await expect(editor.getByText("✓ 저장 완료",{exact:true})).toBeVisible();
     await editor.getByRole("button",{name:"이 묶음 검토",exact:true}).click();
     await expect(editor.getByRole("dialog",{name:"묶음 검토"})).toBeVisible();
@@ -190,23 +190,21 @@ test("independent proposals stay applicable after label recolor and sequential e
   app=await launchApp(profile);const main=await app.firstWindow();
   await main.getByRole("button",{name:"블로그",exact:true}).click();
   const editor=await openBlogEditor(app,main,"example");
-  await setEditorViewport(main,"example",960,720);
+  await showResponsiveDrawer(main);
   const frame=editor.frameLocator('iframe[title="정본 본문 편집"]');
   await expect(editor.getByText("✓ 저장 완료",{exact:true})).toBeVisible();
   await openReview(editor);
   await expect(editor.locator(".ce-proposal")).toHaveCount(3);
   await closeReview(editor);
-  // Proposals are applied from the in-text diff/marker popover in P2; each apply re-validates the rest.
   const ids=["checks","color1","color2"],inline=(id:string)=>frame.locator(`[data-review-ui="ins"][data-pid="${id}"],[data-review-ui="marker"][data-pid="${id}"]`);
-  const hint=frame.locator('[data-review-ui="hint"]'),apply=hint.getByRole("button",{name:"적용",exact:true});
-  // A dispatched click opens the popover even when another proposal's popover covers the target.
-  const activate=async(id:string)=>{await inline(id).first().dispatchEvent("click");await expect(hint).toHaveAttribute("data-pid",id);};
-  for(const id of ids){await activate(id);await expect(apply).toBeEnabled();}
+  const inTextPopover=frame.locator('[data-review-ui="hint"]'),apply=inTextPopover.getByRole("button",{name:"적용",exact:true});
+  const openPopoverEvenIfCovered=async(id:string)=>{await inline(id).first().dispatchEvent("click");await expect(inTextPopover).toHaveAttribute("data-pid",id);};
+  for(const id of ids){await openPopoverEvenIfCovered(id);await expect(apply).toBeEnabled();}
   for(let i=0;i<3;i++){
-    await activate(ids[i]);
+    await openPopoverEvenIfCovered(ids[i]);
     await apply.click();
     await expect(inline(ids[i])).toHaveCount(0);
-    if(i<2){await activate(ids[i+1]);await expect(apply).toBeEnabled();}
+    if(i<2){await openPopoverEvenIfCovered(ids[i+1]);await expect(apply).toBeEnabled();}
   }
   await expect(frame.locator('[data-tid="P2"]')).toHaveText("✅ Second line");
   await expect(editor.locator("#ce-save-status")).toContainText("✓ 저장 완료",{timeout:15000});

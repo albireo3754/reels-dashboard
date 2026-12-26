@@ -80,9 +80,9 @@ test("every waiting recall run goes up, and one that left the step is removed un
   assert.equal(remote.get("run-b").projectId, "b");
   await tick();
   assert.deepEqual(drafts, ["run-a", "run-b"], "an unchanged draft is not sent again");
-  // run-a was submitted on the Mac; run-b left too but the phone still holds a note for it.
+  const noteHeldOnPhone = { id: "1", text: "남은 메모" };
   runs = [];
-  remote.get("run-b").pending = { id: "1", text: "남은 메모" };
+  remote.get("run-b").pending = noteHeldOnPhone;
   await tick();
   assert.deepEqual([...remote.keys()], ["run-b"]);
 });

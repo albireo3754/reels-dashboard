@@ -5,10 +5,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { defaultAutopilotConfig } from "../../src/domain/autopilot/autopilot";
 
-// The trigger decides when autopilot work may start: one LaunchAgent for work inside the hours,
-// one that only refreshes around the clock. These checks read the templates as text, without launchd.
-const dir = path.join(import.meta.dirname, "../../automation/launchd");
-const read = (name: string) => readFile(path.join(dir, name), "utf8");
+const templatesDir = path.join(import.meta.dirname, "../../automation/launchd");
+const readTemplate = (name: string) => readFile(path.join(templatesDir, name), "utf8");
 const strings = (xml: string, key: string) => {
   const block = xml.match(new RegExp(`<key>${key}</key>\\s*<array>([\\s\\S]*?)</array>`))?.[1] ?? "";
   return [...block.matchAll(/<string>([\s\S]*?)<\/string>/g)].map(m => m[1].replace(/&amp;/g, "&"));
@@ -17,7 +15,7 @@ const label = (xml: string) => xml.match(/<key>Label<\/key>\s*<string>([^<]+)<\/
 const clock = (hhmm: string) => hhmm.slice(0, 2) + ":" + hhmm.slice(2);
 
 test("launchd: the work trigger fires at :00 and :30 inside the active hours, and its shell guard skips a wake-up outside them", async () => {
-  const xml = await read("com.rosy.reels-afterwork-autopilot.plist.template");
+  const xml = await readTemplate("com.rosy.reels-afterwork-autopilot.plist.template");
   assert.equal(label(xml), "com.rosy.reels-afterwork-autopilot");
   assert.doesNotMatch(xml, /<key>StartInterval<\/key>/, "work runs on the calendar, not on a period");
   const times = [...xml.matchAll(/<dict><key>Hour<\/key><integer>(\d+)<\/integer><key>Minute<\/key><integer>(\d+)<\/integer><\/dict>/g)]
@@ -44,7 +42,7 @@ test("launchd: the work trigger fires at :00 and :30 inside the active hours, an
 });
 
 test("launchd: the refresh trigger runs tick --refresh-only every 30 minutes under its own label and logs", async () => {
-  const xml = await read("com.rosy.reels-afterwork-autopilot-refresh.plist.template");
+  const xml = await readTemplate("com.rosy.reels-afterwork-autopilot-refresh.plist.template");
   assert.equal(label(xml), "com.rosy.reels-afterwork-autopilot-refresh");
   assert.deepEqual(strings(xml, "ProgramArguments"), ["/opt/homebrew/bin/node", "__REPO__/dist-cli/reels.mjs", "autopilot", "tick", "--refresh-only"]);
   assert.match(xml, /<key>StartInterval<\/key>\s*<integer>1800<\/integer>/);

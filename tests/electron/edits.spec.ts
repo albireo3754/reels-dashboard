@@ -6,7 +6,6 @@ import path from "node:path";
 import { launchApp, closeApp, makeProfile, cleanProfile } from "./helpers";
 
 const execute = promisify(execFile);
-// Status-only and diagnostics-only modes avoid editing; locked/unknown sessions never read GUI trees.
 test("Edits CLI uses the background Dashboard main and its real native child", async () => {
   test.skip(process.platform !== "darwin", "macOS AX helper");
   await access("native/editsax/.build/editsax");
@@ -40,11 +39,10 @@ test("Edits CLI uses the background Dashboard main and its real native child", a
       body: JSON.stringify(status.data, null, 2),
       contentType: "application/json",
     });
-    if (
-      process.env.REELS_EDITS_STATUS_ONLY === "1" ||
-      status.data.screenLocked !== false
-    )
-      return;
+    const statusOnly = process.env.REELS_EDITS_STATUS_ONLY === "1";
+    const diagnosticsOnly = process.env.REELS_EDITS_DIAGNOSTICS_ONLY === "1";
+    const screenMayBeLocked = status.data.screenLocked !== false;
+    if (statusOnly || screenMayBeLocked) return;
     if (status.data.trusted && status.data.running) {
       const tree = await cli(
         "edits-ax-tree",
@@ -57,7 +55,7 @@ test("Edits CLI uses the background Dashboard main and its real native child", a
         body: JSON.stringify(tree.data, null, 2),
         contentType: "application/json",
       });
-      if (process.env.REELS_EDITS_DIAGNOSTICS_ONLY === "1") return;
+      if (diagnosticsOnly) return;
       const current = await cli("edits-clip-list");
       expect(Array.isArray(current.data.clips)).toBe(true);
       await test.info().attach("edits-read-smoke.json", {

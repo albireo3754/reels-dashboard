@@ -18,9 +18,7 @@ import { EditorService } from "../../src/backend/editing/reels";
 import { patchProject } from "../../src/domain/editing/agent-session";
 import { defaultEditSettings } from "../../src/domain/editing/editor";
 
-// A stand-in `reels-editor`: probe reports fixed metadata per file name, and the
-// cover route saves the request it received so tests can read what was asked for.
-async function fakeRuntime(root: string) {
+async function installRequestRecordingEditor(root: string) {
   const runtime = path.join(root, "runtime");
   const requests = path.join(root, "requests");
   await mkdir(runtime, { recursive: true });
@@ -54,7 +52,7 @@ esac
 
 async function fixture() {
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "cover-source-")));
-  const { runtime, requestsOf } = await fakeRuntime(root);
+  const { runtime, requestsOf } = await installRequestRecordingEditor(root);
   const store = new LocalStore(root);
   await store.initialize();
   const main = path.join(root, "main.mov");
@@ -88,40 +86,37 @@ test("a separate cover original is attached, reused and removed without touching
     const imported = await editor.importVideo(main);
     assert.equal(imported.coverSource, undefined);
     assert.equal(imported.settings.cover.sourceMode, undefined);
-    const mainBytes = await readFile(main, "utf8");
+    const videoBeforeAttaching = await readFile(main, "utf8");
 
     const attached = await editor.setCoverSource(imported, cover);
-    // Attaching is a record change, so the revision moves like a settings save.
     assert.notEqual(attached.updatedAt, imported.updatedAt);
     assert.equal(attached.coverSource?.kind, "video");
     assert.equal(attached.coverSource?.name, "cover.mp4");
     assert.equal(attached.coverSource?.duration, 5);
     assert.equal(attached.coverSource?.url, `reels-media://video/${attached.id}/cover`);
     assert.equal(attached.settings.cover.sourceMode, "separate");
-    // The editing source file is untouched and still the project's source.
-    assert.equal(await readFile(main, "utf8"), mainBytes);
+    assert.equal(await readFile(main, "utf8"), videoBeforeAttaching);
     assert.equal(attached.source.name, "main.mov");
     assert.equal(attached.source.duration, 2);
 
-    // The record keeps the path; a fresh service reads the same public shape.
-    const record = JSON.parse(
+    const storedRecord = JSON.parse(
       await readFile(path.join(root, "editor", attached.id, "project.json"), "utf8"),
     );
-    assert.equal(record.coverSource.path, await realpath(cover));
-    assert.equal(record.project.coverSource.name, "cover.mp4");
+    assert.equal(storedRecord.coverSource.path, await realpath(cover));
+    assert.equal(storedRecord.project.coverSource.name, "cover.mp4");
     assert.equal(await readFile(cover, "utf8"), "COVER-BYTES");
 
-    const reloaded = service();
-    const opened = await reloaded.load(attached.id);
+    const freshService = service();
+    const opened = await freshService.load(attached.id);
     assert.equal(opened.coverSource?.kind, "video");
     assert.equal(opened.settings.cover.sourceMode, "separate");
-    await reloaded.dispose();
+    await freshService.dispose();
 
-    // A still image replaces it and resets the cover time to 0.
-    const stillAttached = await editor.setCoverSource(
-      { ...attached, settings: { ...attached.settings, cover: { ...attached.settings.cover, time: 3 } } },
-      still,
-    );
+    const withCoverTimeInVideo = {
+      ...attached,
+      settings: { ...attached.settings, cover: { ...attached.settings.cover, time: 3 } },
+    };
+    const stillAttached = await editor.setCoverSource(withCoverTimeInVideo, still);
     assert.equal(stillAttached.coverSource?.kind, "image");
     assert.equal(stillAttached.coverSource?.duration, null);
     assert.equal(stillAttached.settings.cover.time, 0);
@@ -171,22 +166,20 @@ test("the cover request carries the separate path, crop and adjustment values", 
     assert.deepEqual(request.cover.adjust, { brightness: 10, contrast: -5, saturation: 30 });
     assert.equal("coverBaseline" in request, false);
 
-    // The before/after preview asks the same engine for the unadjusted background.
-    await editor.preview(project, project.settings.cover.time, "cover", true);
+    const beforeAdjustment = true;
+    await editor.preview(project, project.settings.cover.time, "cover", beforeAdjustment);
     const baseline = await requestsOf("preview");
     assert.equal(baseline.coverBaseline, true);
     assert.deepEqual(baseline.cover.crop, request.cover.crop);
 
-    // Without a separate original the request stays on the editing source.
-    const plain = await editor.setCoverSource(project, null);
-    await editor.preview(plain, plain.settings.cover.time, "cover");
-    const single = await requestsOf("preview");
-    assert.equal("coverSourcePath" in single, false);
+    const withoutSeparateOriginal = await editor.setCoverSource(project, null);
+    await editor.preview(withoutSeparateOriginal, withoutSeparateOriginal.settings.cover.time, "cover");
+    const editingSourceRequest = await requestsOf("preview");
+    assert.equal("coverSourcePath" in editingSourceRequest, false);
 
-    // Saved values survive a reload (crop/adjust are stored by revision).
-    const values = await editor.setCoverSource(plain, cover);
-    assert.deepEqual(values.settings.cover.crop, { x: 0.1, y: 0.2, width: 0.8, height: 0.7 });
-    assert.deepEqual(values.settings.cover.adjust, { brightness: 10, contrast: -5, saturation: 30 });
+    const reattached = await editor.setCoverSource(withoutSeparateOriginal, cover);
+    assert.deepEqual(reattached.settings.cover.crop, { x: 0.1, y: 0.2, width: 0.8, height: 0.7 });
+    assert.deepEqual(reattached.settings.cover.adjust, { brightness: 10, contrast: -5, saturation: 30 });
   } finally {
     await editor.dispose();
     await rm(root, { recursive: true, force: true });
@@ -198,15 +191,10 @@ test("stale or missing cover originals are refused instead of silently falling b
   const editor = service();
   try {
     const imported = await editor.importVideo(main);
-    // Separate mode without an attached original cannot be saved.
-    await assert.rejects(
-      editor.save(
-        patchProject(imported, imported.updatedAt, {
-          cover: { sourceMode: "separate" },
-        }),
-      ),
-      /별도 원본/,
-    );
+    const separateModeWithoutOriginal = patchProject(imported, imported.updatedAt, {
+      cover: { sourceMode: "separate" },
+    });
+    await assert.rejects(editor.save(separateModeWithoutOriginal), /별도 원본/);
     const attached = await editor.setCoverSource(
       await editor.save({
         ...imported,
@@ -218,23 +206,20 @@ test("stale or missing cover originals are refused instead of silently falling b
       }),
       cover,
     );
-    // The cover PNG may not be written over either original.
+    const outputOverCoverOriginal = await realpath(cover);
     await assert.rejects(
-      editor.render(attached, await realpath(cover), "cover"),
+      editor.render(attached, outputOverCoverOriginal, "cover"),
       /다른 PNG 출력 경로/,
     );
-    // Unsupported files never become a cover original.
-    const text = path.join(root, "notes.txt");
-    await writeFile(text, "text");
-    await assert.rejects(editor.setCoverSource(attached, text), /PNG·JPG·WebP/);
-    // An edited cover original is reported, not quietly used.
+    const unsupportedFile = path.join(root, "notes.txt");
+    await writeFile(unsupportedFile, "text");
+    await assert.rejects(editor.setCoverSource(attached, unsupportedFile), /PNG·JPG·WebP/);
     await writeFile(cover, "COVER-BYTES-CHANGED");
     await assert.rejects(editor.save(attached), /표지용 원본 파일이 바뀌었어요/);
-    // A deleted original must not trap the project: detaching it still works.
     await rm(cover);
-    const detached = await editor.setCoverSource(attached, null);
-    assert.equal(detached.coverSource, undefined);
-    assert.equal(detached.settings.cover.sourceMode, "video");
+    const detachedAfterDeletion = await editor.setCoverSource(attached, null);
+    assert.equal(detachedAfterDeletion.coverSource, undefined);
+    assert.equal(detachedAfterDeletion.settings.cover.sourceMode, "video");
   } finally {
     await editor.dispose();
     await rm(root, { recursive: true, force: true });
@@ -272,10 +257,9 @@ test("the cover original streams through its own media route", async () => {
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("content-type"), "image/png");
     assert.equal(await response.text(), "STILL-BYTES");
-    // The editing source route still serves the video
-    const video = await editor.media(new Request(attached.source.videoURL));
-    assert.equal(video.status, 200);
-    assert.equal(await video.text(), "MAIN-SOURCE-BYTES");
+    const editingSource = await editor.media(new Request(attached.source.videoURL));
+    assert.equal(editingSource.status, 200);
+    assert.equal(await editingSource.text(), "MAIN-SOURCE-BYTES");
   } finally {
     await editor.dispose();
     await rm(root, { recursive: true, force: true });

@@ -63,23 +63,21 @@ test("local content links survive restart, replace by stable ID, stay private, a
     );
     await rm(file);
     assert.equal((await lib.get(content.id)).resources[0].available, false);
-    // The deleted file stays as the same historical link (as stored, read back from get); an unrelated title edit still saves.
-    const linked = (await lib.get(content.id)).project.resources!.map(({ role, path, label }) => ({ role, path, label }));
-    const third = await lib.upsert({ ...content, title: "title after loss", resources: linked }, second.updatedAt);
-    assert.equal(third.project.title, "title after loss");
-    assert.deepEqual(third.project.resources, linked);
-    assert.equal(third.resources[0].available, false);
-    // A missing path that was not linked before is still refused, and nothing is saved.
-    const gone = path.join(root, "never-there.png");
+    const storedLinksToDeletedFile = (await lib.get(content.id)).project.resources!.map(({ role, path, label }) => ({ role, path, label }));
+    const retitledAfterLoss = await lib.upsert({ ...content, title: "title after loss", resources: storedLinksToDeletedFile }, second.updatedAt);
+    assert.equal(retitledAfterLoss.project.title, "title after loss");
+    assert.deepEqual(retitledAfterLoss.project.resources, storedLinksToDeletedFile);
+    assert.equal(retitledAfterLoss.resources[0].available, false);
+    const missingAndNeverLinked = path.join(root, "never-there.png");
     await assert.rejects(
-      lib.upsert({ ...content, resources: [...linked, { role: "cover", path: gone, label: "x" }] }, third.updatedAt),
+      lib.upsert({ ...content, resources: [...storedLinksToDeletedFile, { role: "cover", path: missingAndNeverLinked, label: "x" }] }, retitledAfterLoss.updatedAt),
       /ENOENT/,
     );
     await assert.rejects(
-      lib.upsert({ ...content, resources: [{ role: "cover", path: linked[0].path, label: "same path, other role" }] }, third.updatedAt),
+      lib.upsert({ ...content, resources: [{ role: "cover", path: storedLinksToDeletedFile[0].path, label: "same path, other role" }] }, retitledAfterLoss.updatedAt),
       /ENOENT/,
     );
-    assert.equal((await store.load()).updatedAt, third.updatedAt);
+    assert.equal((await store.load()).updatedAt, retitledAfterLoss.updatedAt);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -172,8 +170,8 @@ test("linked documents are listed inside folders and read as capped text, only f
     assert.deepEqual(top.items.map((i) => i.kind), ["document", "folder"]);
     const listed = await lib.mediaPage("doc-example", (folder));
     assert.deepEqual(listed.items.map((i) => [i.label, i.kind]), [["캡션.txt", "document"], ["a.mov", "video"]]);
-    // The agent-facing folder scan stays media-only.
-    assert.equal((await lib.listFolder(folder)).total, 1);
+    const mediaOnlyScan = await lib.listFolder(folder);
+    assert.equal(mediaOnlyScan.total, 1);
     assert.deepEqual(await lib.documentText("doc-example", (script)), { text: "# 대본\n첫 문장", truncated: false });
     const long = await lib.documentText("doc-example", (inner));
     assert.equal(long.truncated, true);

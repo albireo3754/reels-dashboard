@@ -4,28 +4,27 @@ import {diffSegments,planInlineProposals,proposalSignature,type DiffSegment,type
 import type {CanonicalDocument,CanonicalFinding,CanonicalReview} from "../../src/domain/blog/canonical-blog";
 
 const join=(segments:DiffSegment[],keep:Array<DiffSegment["type"]>)=>segments.filter(s=>keep.includes(s.type)).map(s=>s.text).join("");
-/** Every diff must reconstruct both sides exactly. */
-function assertReconstructs(before:string,after:string,segments:DiffSegment[]){
+function assertReconstructsBothSides(before:string,after:string,segments:DiffSegment[]){
  assert.equal(join(segments,["equal","del"]),before);
  assert.equal(join(segments,["equal","ins"]),after);
 }
 
 test("diffSegments marks only the changed Korean word ending",()=>{
  const segments=diffSegments("벤치에서 잠시 쉬었어요","벤치에서 잠시 쉬었다");
- assertReconstructs("벤치에서 잠시 쉬었어요","벤치에서 잠시 쉬었다",segments);
+ assertReconstructsBothSides("벤치에서 잠시 쉬었어요","벤치에서 잠시 쉬었다",segments);
  assert.deepEqual(segments,[{type:"equal",text:"벤치에서 잠시 쉬었"},{type:"del",text:"어요"},{type:"ins",text:"다"}]);
 });
 
 test("diffSegments represents a pure insertion without deleting the original",()=>{
  const segments=diffSegments("Second line","✅ Second line");
- assertReconstructs("Second line","✅ Second line",segments);
+ assertReconstructsBothSides("Second line","✅ Second line",segments);
  assert.deepEqual(segments,[{type:"ins",text:"✅ "},{type:"equal",text:"Second line"}]);
  assert.equal(segments.some(s=>s.type==="del"),false);
 });
 
 test("diffSegments represents a pure deletion and keeps whole words",()=>{
  const segments=diffSegments("아주 정말 좋았어요","아주 좋았어요");
- assertReconstructs("아주 정말 좋았어요","아주 좋았어요",segments);
+ assertReconstructsBothSides("아주 정말 좋았어요","아주 좋았어요",segments);
  assert.equal(segments.some(s=>s.type==="ins"),false);
  assert.equal(join(segments,["del"]).trim(),"정말");
  assert.equal(diffSegments("same","same").every(s=>s.type==="equal"),true);
@@ -80,23 +79,21 @@ test("overlapping proposals in one paragraph are flagged; disjoint ones are not"
 
 test("after applying one proposal the others in the paragraph are re-validated against the new source",()=>{
  const findings=[text("a","P1","잠시 쉬었어요","잠깐 쉬었어요"),text("b","P1","쉬었어요","쉬었다")];
- // Applying "a" keeps "쉬었어요" intact: b stays applicable at its shifted-but-valid offset.
  const afterA=P1.replace("잠시 쉬었어요","잠깐 쉬었어요");
  let items=planInlineProposals({doc:markupDoc(findings),edits:{P1:afterA},decisions:{}});
  assert.equal(byId(items,"a").state,"applied");assert.equal(byId(items,"a").canApply,false);
  assert.equal(byId(items,"a").start,undefined);
- const b=byId(items,"b");
- assert.equal(b.state,"available");assert.equal(b.canApply,true);
- assert.equal(afterA.slice(b.start,b.end),"쉬었어요");
- assert.equal(b.overlaps,undefined);
- // Applying "b" first removes a's target: a is locked with a reason and never located.
+ const shiftedB=byId(items,"b");
+ assert.equal(shiftedB.state,"available");assert.equal(shiftedB.canApply,true);
+ assert.equal(afterA.slice(shiftedB.start,shiftedB.end),"쉬었어요");
+ assert.equal(shiftedB.overlaps,undefined);
  const afterB=P1.replace("쉬었어요","쉬었다");
  items=planInlineProposals({doc:markupDoc(findings),edits:{P1:afterB},decisions:{}});
  assert.equal(byId(items,"b").state,"applied");
- const a=byId(items,"a");
- assert.equal(a.state,"changed");assert.equal(a.canApply,false);
- assert.equal(a.start,undefined);assert.equal(a.end,undefined);assert.equal(a.deleted,undefined);
- assert.ok(a.reason.length>0);
+ const lockedA=byId(items,"a");
+ assert.equal(lockedA.state,"changed");assert.equal(lockedA.canApply,false);
+ assert.equal(lockedA.start,undefined);assert.equal(lockedA.end,undefined);assert.equal(lockedA.deleted,undefined);
+ assert.ok(lockedA.reason.length>0);
 });
 
 test("a target phrase that appears twice is ambiguous and never located",()=>{
@@ -152,8 +149,8 @@ test("markup format proposal compares current and proposed runs with labels",()=
  assert.equal(item.format.after[0].style.color,"#0096dc");
  assert.match(item.format.beforeLabel,/17px/);assert.match(item.format.beforeLabel,/기본색/);
  assert.match(item.format.afterLabel,/하늘색/);
- // A user restyle of the target locks the proposal (no position, no comparison).
- const locked=byId(planInlineProposals({doc:markupDoc([color]),edits:{P2:'Second <span style="color:#a64132">line</span>'},decisions:{}}),"color");
+ const targetRestyledByUser='Second <span style="color:#a64132">line</span>';
+ const locked=byId(planInlineProposals({doc:markupDoc([color]),edits:{P2:targetRestyledByUser},decisions:{}}),"color");
  assert.equal(locked.state,"changed");assert.equal(locked.canApply,false);
  assert.equal(locked.start,undefined);assert.equal(locked.format,undefined);
 });
@@ -176,7 +173,7 @@ test("legacy format proposals keep the bundle freshness lock",()=>{
 test("diffSegments never splits an emoji or surrogate pair while refining a replaced word",()=>{
  for(const [before,after] of [["😀","😁"],["좋아요😀","좋아요😁"],["👍🏻 좋아","👍🏽 좋아"]]){
   const segments=diffSegments(before,after);
-  assertReconstructs(before,after,segments);
+  assertReconstructsBothSides(before,after,segments);
   for(const s of segments)assert.equal(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(s.text),false,`${JSON.stringify(s)} split a surrogate pair`);
  }
  assert.deepEqual(diffSegments("😀","😁"),[{type:"del",text:"😀"},{type:"ins",text:"😁"}]);
@@ -200,8 +197,8 @@ test("targets inside a rendered link are never located; whole-link targets mark 
  }
  const whole=byId(items,"whole"),link="[old cafe](https://example.com)";
  assert.equal(whole.canApply,true);assert.equal(whole.start,0);
- // The changed label lies inside the link chunk, so the deletion covers the whole link.
- assert.deepEqual(whole.deleted,[[0,link.length]]);
+ const entireLink=[0,link.length];
+ assert.deepEqual(whole.deleted,[entireLink]);
  const outside=byId(items,"outside");
  assert.equal(outside.canApply,true);assert.equal(source.slice(outside.start,outside.end),"쉬었어요");
 });

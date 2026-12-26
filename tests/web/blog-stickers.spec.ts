@@ -24,8 +24,8 @@ test("place, move, save and reopen native sticker slots alongside unsaved prose 
     await expect(frame.locator('[data-sticker-id]')).toHaveCount(1);
     await expect(frame.locator('[data-tid="P1"] + [data-sticker-id]')).toHaveCount(1);
     await expect(page.getByRole('button',{name:'추천 스티커 자리 추가'})).toBeDisabled();
-    // A failed save must retain both text and sticker planning in the current frame.
-    await page.route('**/api/blog/save',r=>r.fulfill({status:409,contentType:'application/json',body:JSON.stringify({error:'test conflict'})}));
+    const rejectSaves=()=>page.route('**/api/blog/save',r=>r.fulfill({status:409,contentType:'application/json',body:JSON.stringify({error:'test conflict'})}));
+    await rejectSaves();
     await frame.locator('[data-tid="P2"]').fill('Second line edited');
     await page.getByLabel('스티커 1 선택 메모').fill('기본 만족 표정');
     await page.getByLabel('스티커 1 위치',{exact:true}).selectOption(stickerKey({bundleId:'B1',before:2}));

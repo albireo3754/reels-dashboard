@@ -19,9 +19,9 @@ import { ContentLibrary } from "../../src/backend/content";
 import { startAgentSocket } from "../../src/middleware/agent/agent-socket";
 import { LocalStore } from "../../src/backend/storage/local-store";
 
-// Built by `npm run build:desktop`; run through `npm run test:cli`.
 const configured = process.env.REELS_CLI_BUNDLE;
 const built = configured ? path.resolve(configured) : "";
+const skipWithoutBundle = !built && "run npm run build:desktop, then npm run test:cli";
 
 function runBundle(
   bundle: string,
@@ -44,61 +44,56 @@ function runBundle(
   });
 }
 
-test("the bundle leaves out the code that records the CLI surface and writes the documents", { skip: !built }, async () => {
-  const text = await readFile(built, "utf8");
-  // esbuild names every bundled file in a comment, so the first check shows that the others can fail.
-  assert.match(text, /src\/agent\/cli\/completion\.ts/);
-  assert.doesNotMatch(text, /src\/agent\/cli\/(?:write-)?(?:surface|docs)\.ts|cli-surface\.json/);
+test("the bundle leaves out the code that records the CLI surface and writes the documents", { skip: skipWithoutBundle }, async () => {
+  const codeWithSourceFileNames = await readFile(built, "utf8");
+  assert.match(codeWithSourceFileNames, /src\/agent\/cli\/completion\.ts/);
+  assert.doesNotMatch(codeWithSourceFileNames, /src\/agent\/cli\/(?:write-)?(?:surface|docs)\.ts|cli-surface\.json/);
 });
 
 test(
   "a copy of the bundle runs with no node_modules in reach",
-  { skip: !built },
+  { skip: skipWithoutBundle },
   async () => {
     const cwd = await realpath(
       await mkdtemp(path.join(tmpdir(), "reels-bundle-")),
     );
     const root = path.join(cwd, "user-data");
-    // Node resolves imports from the file's own location, so the copy is what
-    // proves nothing is left to the repository's node_modules.
-    const bundle = path.join(cwd, "reels.mjs");
+    const bundleOutsideRepository = path.join(cwd, "reels.mjs");
     const reels = (folder: string, data: string, args: string[]) =>
-      runBundle(bundle, folder, data, args);
+      runBundle(bundleOutsideRepository, folder, data, args);
     try {
       assert.ok((await stat(built)).mode & 0o100);
       assert.equal(
         (await readFile(built, "utf8")).split("\n")[0],
         "#!/usr/bin/env node",
       );
-      await copyFile(built, bundle);
-      await chmod(bundle, 0o755);
+      await copyFile(built, bundleOutsideRepository);
+      await chmod(bundleOutsideRepository, 0o755);
       await assert.rejects(stat(path.join(cwd, "node_modules")));
 
       const status = await reels(cwd, root, ["status"]);
       assert.equal(status.code, 0);
       assert.equal(status.document.data.app.reason, "no_connection_file");
 
-      // A temp HOME, so doctor never looks at the real ~/.local/bin.
-      const home = path.join(cwd, "home");
-      const doctor = await runBundle(bundle, cwd, root, ["doctor"], {
-        HOME: home,
+      const temporaryHome = path.join(cwd, "home");
+      const doctor = await runBundle(bundleOutsideRepository, cwd, root, ["doctor"], {
+        HOME: temporaryHome,
       });
       assert.equal(doctor.code, 0);
       assert.equal(doctor.document.data.healthy, false);
-      assert.equal(doctor.document.data.cli.bundle, bundle);
+      assert.equal(doctor.document.data.cli.bundle, bundleOutsideRepository);
       assert.equal(doctor.document.data.app.reason, "no_connection_file");
       assert.equal(doctor.document.data.launcher.state, "missing");
       assert.equal(doctor.document.data.checks[0].ok, true);
-      await assert.rejects(stat(home));
+      await assert.rejects(stat(temporaryHome));
 
-      // The guide is embedded at build time; the copy has no skills/ to read.
-      const guide = await reels(cwd, root, ["help", "agent"]);
-      assert.equal(guide.code, 0);
+      const embeddedGuide = await reels(cwd, root, ["help", "agent"]);
+      assert.equal(embeddedGuide.code, 0);
       assert.equal(
-        guide.document.data.guide,
+        embeddedGuide.document.data.guide,
         await readFile("skills/reels-cli/SKILL.md", "utf8"),
       );
-      assert.equal(guide.document.data.name, "reels-cli");
+      assert.equal(embeddedGuide.document.data.name, "reels-cli");
       await assert.rejects(stat(path.join(cwd, "skills")));
 
       const tools = await reels(cwd, root, ["tools"]);
@@ -167,8 +162,7 @@ test(
   },
 );
 
-/** `ulimit -f` caps file writes, the closest safe stand-in for a full disk. */
-function runLimited(cwd: string, root: string, args: string[], redirect = "") {
+function runWithCappedFileWrites(cwd: string, root: string, args: string[], redirect = "") {
   return new Promise<{ code: number | null; stdout: string; stderr: string }>(
     (resolve) => {
       const child = spawn(
@@ -191,13 +185,13 @@ function runLimited(cwd: string, root: string, args: string[], redirect = "") {
 
 test(
   "a redirected stdout that cannot be finished is not a success",
-  { skip: !built },
+  { skip: skipWithoutBundle },
   async () => {
     const cwd = await realpath(
       await mkdtemp(path.join(tmpdir(), "reels-bundle-limit-")),
     );
     try {
-      const result = await runLimited(
+      const result = await runWithCappedFileWrites(
         cwd,
         path.join(cwd, "data"),
         ["tools"],
@@ -206,15 +200,14 @@ test(
       assert.equal(result.code, 11);
       assert.match(result.stderr, /could not write stdout/);
       assert.equal(result.stderr.split("\n").length, 2);
-      // Text for people takes the same writer, so it fails the same way.
-      const text = await runLimited(
+      const plainText = await runWithCappedFileWrites(
         cwd,
         path.join(cwd, "data"),
         ["tools", "--plain"],
         " > big.txt",
       );
-      assert.equal(text.code, 11);
-      assert.match(text.stderr, /could not write stdout/);
+      assert.equal(plainText.code, 11);
+      assert.match(plainText.stderr, /could not write stdout/);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -223,7 +216,7 @@ test(
 
 test(
   "an image cut off by a file limit leaves no file, so the retry works",
-  { skip: !built },
+  { skip: skipWithoutBundle },
   async () => {
     const cwd = await realpath(
       await mkdtemp(path.join(tmpdir(), "reels-bundle-image-")),
@@ -245,7 +238,7 @@ test(
       "cover.png",
     ];
     try {
-      const failed = await runLimited(cwd, root, args);
+      const failed = await runWithCappedFileWrites(cwd, root, args);
       assert.equal(failed.code, 11);
       const { error } = JSON.parse(failed.stdout);
       assert.equal(error.code, "OUTPUT_WRITE_FAILED");
@@ -266,7 +259,7 @@ test(
 
 test(
   "a deleted working folder does not break status",
-  { skip: !built },
+  { skip: skipWithoutBundle },
   async () => {
     const parent = await realpath(
       await mkdtemp(path.join(tmpdir(), "reels-bundle-gone-")),
@@ -297,15 +290,15 @@ test(
       assert.equal(code, 0);
       assert.equal(JSON.parse(stdout).data.app.online, false);
 
-      // A relative profile needs the working folder, and status still answers.
-      const relative = path.join(parent, "gone-too");
-      await mkdir(relative);
+      const profileRelativeToGoneFolder = "relative";
+      const secondFolder = path.join(parent, "gone-too");
+      await mkdir(secondFolder);
       const unresolved = await new Promise<string>((resolve) => {
         const child = spawn(
           "/bin/sh",
-          ["-c", script, "sh", relative, process.execPath, built, "status"],
+          ["-c", script, "sh", secondFolder, process.execPath, built, "status"],
           {
-            env: { PATH: process.env.PATH, REELS_USER_DATA: "relative" },
+            env: { PATH: process.env.PATH, REELS_USER_DATA: profileRelativeToGoneFolder },
             stdio: ["ignore", "pipe", "ignore"],
           },
         );
@@ -325,7 +318,7 @@ test(
 
 test(
   "autopilot inbox reads a profile and leaves every file as it was",
-  { skip: !built },
+  { skip: skipWithoutBundle },
   async () => {
     const cwd = await realpath(
       await mkdtemp(path.join(tmpdir(), "reels-bundle-inbox-")),
@@ -410,9 +403,20 @@ test(
   },
 );
 
+async function createRunWithLangGraphCheckpoints(workflows: string, workspace: string) {
+  const { WorkflowRuntime } = await import("../../src/backend/workflow/runtime");
+  const runtime = await WorkflowRuntime.open(workflows);
+  try {
+    await runtime.create({ instructions: "Synthetic", trackedFiles: ["source.md"], maxRevisions: 1,
+      title: "run", workspace, projectId: "card-a" });
+  } finally {
+    await runtime.close();
+  }
+}
+
 test(
   "store migrate reads workflow checkpoints from the bundle (CommonJS require inside ESM)",
-  { skip: !built },
+  { skip: skipWithoutBundle },
   async () => {
     const cwd = await realpath(await mkdtemp(path.join(tmpdir(), "reels-bundle-")));
     const root = path.join(cwd, "user-data");
@@ -431,15 +435,7 @@ test(
           { id: "card-a", title: "A", date: "2026-11-01", stage: "idea", nextAction: "", publicURL: "", shared: false },
         ] }),
       );
-      // A real run, so the migrator has to open checkpoints.sqlite through LangGraph's saver.
-      const { WorkflowRuntime } = await import("../../src/backend/workflow/runtime");
-      const runtime = await WorkflowRuntime.open(workflows);
-      try {
-        await runtime.create({ instructions: "Synthetic", trackedFiles: ["source.md"], maxRevisions: 1,
-          title: "run", workspace, projectId: "card-a" });
-      } finally {
-        await runtime.close();
-      }
+      await createRunWithLangGraphCheckpoints(workflows, workspace);
       const dry = await runBundle(bundle, cwd, root, ["store", "migrate", "--dry-run", "--workflow-data", workflows]);
       assert.equal(dry.code, 0, JSON.stringify(dry.document));
       assert.equal(dry.document.ok, true);

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type ElectronApplication, type Page } from "@playwright/test";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { copyFile, writeFile, readFile, realpath, mkdir, unlink, readdir, stat } from "node:fs/promises";
@@ -7,6 +7,26 @@ import path from "node:path";
 import { boardCardMedia, bringBoardCardOnScreen, editorRuntime, launchApp, makeProfile, closeApp, cleanProfile } from "./helpers";
 import { newCardPlan } from "../../src/domain/editing/card-news-model";
 const execute = promisify(execFile);
+
+async function linkSavedVideoAndCardNewsPlans(app: ElectronApplication, page: Page, video: string) {
+  await app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+  }, video);
+  await page.evaluate(async (plan) => {
+    const api = window.reels!;
+    const savedCard = await api.cardNews!.save(plan);
+    const savedVideo = (await api.editor.chooseVideo())!;
+    const board = await api.loadDashboard();
+    const merged = await api.projects!.merge({
+      targetId: "board-local", sourceIds: [savedVideo.id], expectedUpdatedAt: board.updatedAt,
+    });
+    await api.projects!.linkEdit({
+      projectId: "board-local", edit: { kind: "card-news", id: savedCard.id },
+      expectedUpdatedAt: merged.dashboard.updatedAt,
+    });
+  }, { ...newCardPlan(), title: "편집 중인 카드뉴스" });
+}
+
 test("packaged board previews actual images, plays/seek videos, browses folders and reports missing media", async ({}, info) => {
   test.setTimeout(90_000);
   const profile = await realpath(await makeProfile());
@@ -49,11 +69,9 @@ test("packaged board previews actual images, plays/seek videos, browses folders 
       "-frames:v", "1", path.join(profile, `${label}.png`),
     ]);
   }
-  // Blog markup inside the linked folder; its photo is the linked cover one level up.
-  await writeFile(
-    path.join(footage, "블로그 원고.md"),
-    '---\nmarkup: 1\ntitle: 합성 블로그\n---\n<Bundle id="B01" name="도입">\n<Photo file="../표지.png" alt="표지 사진"/>\n\n¶ P1\n첫 문단이에요\n</Bundle>\n',
-  );
+  const blogMarkupWithCoverFromParentFolder =
+    '---\nmarkup: 1\ntitle: 합성 블로그\n---\n<Bundle id="B01" name="도입">\n<Photo file="../표지.png" alt="표지 사진"/>\n\n¶ P1\n첫 문단이에요\n</Bundle>\n';
+  await writeFile(path.join(footage, "블로그 원고.md"), blogMarkupWithCoverFromParentFolder);
   await writeFile(path.join(footage, "메모.txt"), "# 제목 아님\n그냥 텍스트");
   const original = createHash("sha256")
     .update(await readFile(video))
@@ -93,12 +111,10 @@ test("packaged board previews actual images, plays/seek videos, browses folders 
   const app = await launchApp(profile, false);
   try {
     const page = await app.firstWindow();
-    await expect(
-      // The today pick may name the same project; the board card is the one under test.
-      page
-        .getByRole("region", { name: "진행 중인 작업" })
-        .getByRole("heading", { name: "합성 촬영 콘텐츠", exact: true }),
-    ).toBeVisible();
+    const boardCardHeading = page
+      .getByRole("region", { name: "진행 중인 작업" })
+      .getByRole("heading", { name: "합성 촬영 콘텐츠", exact: true });
+    await expect(boardCardHeading).toBeVisible();
     await bringBoardCardOnScreen(page, "합성 촬영 콘텐츠");
     const poster = boardCardMedia(page, "합성 촬영 콘텐츠").getByRole("img", { name: "표지 이미지 썸네일" });
     await expect(poster).toBeVisible();
@@ -146,18 +162,15 @@ test("packaged board previews actual images, plays/seek videos, browses folders 
       return { status: r.status, bytes: (await r.arrayBuffer()).byteLength };
     }, url);
     expect(stream).toEqual({ status: 206, bytes: 64 });
-    // Original-first playback: the grant streams the source file itself and no
-    // playback copy is cached.
     await expect(dialog.getByText("원본 파일을 그대로 재생해요.")).toBeVisible();
-    const length = await page.evaluate(
+    const streamedLength = await page.evaluate(
       async (url) =>
         Number((await fetch(url!, { method: "HEAD" })).headers.get("content-length")),
       url,
     );
-    expect(length).toBe((await stat(video)).size);
-    expect(
-      await readdir(path.join(profile, "board-media")).catch(() => []),
-    ).toEqual([]);
+    expect(streamedLength).toBe((await stat(video)).size);
+    const cachedPlaybackCopies = await readdir(path.join(profile, "board-media")).catch(() => []);
+    expect(cachedPlaybackCopies).toEqual([]);
     const videoThumbnail = dialog.getByRole("img", { name: "편집 시안 썸네일" });
     await expect.poll(() => videoThumbnail.evaluate(imageRatio)).toBeCloseTo(9 / 16, 2);
     await expect(videoThumbnail).toHaveCSS("object-fit", "contain");
@@ -232,23 +245,7 @@ test("packaged board previews actual images, plays/seek videos, browses folders 
     ).toBeDisabled();
     await page.getByRole("button", { name: "미디어 닫기", exact: true }).click();
 
-    // Link real saved plans and verify the weekly work view opens those exact plans.
-    await app.evaluate(({ dialog }, file) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
-    }, video);
-    await page.evaluate(async (plan) => {
-      const api = window.reels!;
-      const savedCard = await api.cardNews!.save(plan);
-      const savedVideo = (await api.editor.chooseVideo())!;
-      const board = await api.loadDashboard();
-      const merged = await api.projects!.merge({
-        targetId: "board-local", sourceIds: [savedVideo.id], expectedUpdatedAt: board.updatedAt,
-      });
-      await api.projects!.linkEdit({
-        projectId: "board-local", edit: { kind: "card-news", id: savedCard.id },
-        expectedUpdatedAt: merged.dashboard.updatedAt,
-      });
-    }, { ...newCardPlan(), title: "편집 중인 카드뉴스" });
+    await linkSavedVideoAndCardNewsPlans(app, page, video);
     await reelTitle.click();
     await reelWork.getByText("저장된 편집 구성 2개").click();
     await reelWork.getByRole("button", { name: "산책 영상.mov 영상 편집" }).click();

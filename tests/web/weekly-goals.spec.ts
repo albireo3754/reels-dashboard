@@ -1,9 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
-/**
- * "이번 주 목표" on the Dashboard tab: per-channel weekly goals, what fills them, and the two-week posting
- * queue ("게시 대기열", blog and video). Synthetic localStorage data only (web demo bridge).
- */
 const project = (id: string, title: string, stage: string, publications: unknown[], extra: Record<string, unknown> = {}) =>
   ({ id, title, date: "2026-11-01", nextAction: "다음 행동", stage, publicURL: "", shared: false, publications, ...extra });
 const projects = [
@@ -28,6 +24,8 @@ async function seed(page: Page) {
   await page.goto("/?demo=1");
 }
 
+const proposedSlots = (queue: Locator) => queue.getByRole("listitem").filter({ hasText: "예약 제안" });
+
 test("weekly goals: four channels with progress, what fills each, and the two-week posting queue", async ({ page }, info) => {
   await seed(page);
   const panel = page.getByTestId("weekly-goals");
@@ -36,32 +34,33 @@ test("weekly goals: four channels with progress, what fills each, and the two-we
 
   const blog = panel.getByRole("article", { name: "블로그 이번 주" });
   await expect(blog.getByText("게시 1 · 이번 주 예약 0 · 남은 1")).toBeVisible();
-  // Which posts make up the count, not just the numbers.
-  await expect(blog.getByRole("list", { name: "블로그 이번 주 게시·예약" }).getByRole("listitem")).toHaveText([/11\. 17\..*블로그 게시 완료 글.*게시/]);
+  const countedBlogPosts = blog.getByRole("list", { name: "블로그 이번 주 게시·예약" }).getByRole("listitem");
+  await expect(countedBlogPosts).toHaveText([/11\. 17\..*블로그 게시 완료 글.*게시/]);
   await expect(blog.getByRole("list", { name: "블로그 채울 것" }).getByRole("listitem")).toHaveText([/블로그 임시저장 글.*임시저장/]);
   const clip = panel.getByRole("article", { name: "클립 이번 주" });
   await expect(clip.getByText("게시 0 · 이번 주 예약 1 · 남은 2")).toBeVisible();
   await expect(clip.getByRole("list", { name: "클립 이번 주 게시·예약" }).getByRole("listitem")).toHaveText([/11\. 20\..*클립 예약 영상.*예약/]);
   await expect(clip.getByRole("list", { name: "클립 채울 것" }).getByRole("listitem").first()).toContainText("재업 후보");
-  // Reels: 2 a week, none live yet, so the first two candidates in work order show (review comes before editing).
-  await expect(panel.getByRole("article", { name: "릴스 이번 주" }).getByRole("list", { name: "릴스 채울 것" }).getByRole("listitem")).toHaveText([/검토 대기 릴스.*검토 대기/, /완성된 새 릴스.*완성본/]);
+  const reelsToFill = panel.getByRole("article", { name: "릴스 이번 주" }).getByRole("list", { name: "릴스 채울 것" }).getByRole("listitem");
+  const reviewStageReel = /검토 대기 릴스.*검토 대기/;
+  const editingStageReel = /완성된 새 릴스.*완성본/;
+  await expect(reelsToFill).toHaveText([reviewStageReel, editingStageReel]);
 
   const queue = panel.getByRole("region", { name: "게시 대기열" });
   await expect(queue.getByText(/오늘부터 2주 · 11\. 29\. \(일\)까지/)).toBeVisible();
-  // The blog is queued like the videos: its channel draft is proposed for a day.
   const blogQueue = queue.getByRole("article", { name: "블로그 예약" });
   await expect(blogQueue.getByText("앞으로 예약 0 / 4")).toBeVisible();
-  await expect(blogQueue.getByRole("listitem").filter({ hasText: "예약 제안" })).toHaveText([/블로그 임시저장 글.*임시저장/]);
+  await expect(proposedSlots(blogQueue)).toHaveText([/블로그 임시저장 글.*임시저장/]);
   const clipQueue = queue.getByRole("article", { name: "클립 예약" });
   await expect(clipQueue.getByText("앞으로 예약 1 / 6")).toBeVisible();
   await expect(clipQueue.getByRole("listitem").filter({ hasText: "예약됨" })).toContainText("클립 예약 영상");
-  await expect(clipQueue.getByRole("listitem").filter({ hasText: "예약 제안" }).first()).toContainText("재업할 지난 릴스");
+  await expect(proposedSlots(clipQueue).first()).toContainText("재업할 지난 릴스");
   const reels = queue.getByRole("article", { name: "릴스 예약" });
   await expect(reels.getByText("4개 더 예약 가능")).toBeVisible();
-  // Only reviewed work is proposed, and each slot says whether it is already on the channel.
-  await expect(reels.getByRole("listitem").filter({ hasText: "예약 제안" })).toHaveText([/완성된 새 릴스.*완성본/, /채널 임시저장 릴스.*임시저장/]);
+  const finishedReelNotOnChannel = /완성된 새 릴스.*완성본/;
+  const reelDraftedOnChannel = /채널 임시저장 릴스.*임시저장/;
+  await expect(proposedSlots(reels)).toHaveText([finishedReelNotOnChannel, reelDraftedOnChannel]);
   await expect(reels.getByText("나머지 2칸은 새 완성본이 생기면 채워져요")).toBeVisible();
-  // Work still being made is named, not just counted.
   const making = reels.getByLabel("릴스 제작 중");
   await expect(making).toContainText("제작 중 1");
   await expect(making).toContainText("편집 중인 릴스");
@@ -70,14 +69,14 @@ test("weekly goals: four channels with progress, what fills each, and the two-we
   await expect(review).toContainText("검토 대기 릴스");
   await expect(reels.getByRole("listitem").filter({ hasText: "검토 대기 릴스" })).toHaveCount(0);
 
-  // The queue rule lives in a help popover, not a standing paragraph.
   await queue.getByRole("button", { name: "게시 대기열 안내" }).click();
-  await expect(page.getByRole("dialog", { name: "게시 대기열 안내" })).toContainText("2주치");
+  const queueRulePopover = page.getByRole("dialog", { name: "게시 대기열 안내" });
+  await expect(queueRulePopover).toContainText("2주치");
   await page.keyboard.press("Escape");
 
-  // Clicking a project opens it.
   await blog.getByRole("button", { name: "블로그 임시저장 글" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
+  const openedProject = page.getByRole("dialog");
+  await expect(openedProject).toBeVisible();
   await page.keyboard.press("Escape");
 
   for (const width of [1500, 760, 390]) {
@@ -94,7 +93,8 @@ test("weekly goals: editing one channel's target saves it and the tiles follow",
   await panel.getByRole("button", { name: "목표 수정" }).click();
   const form = panel.getByRole("form", { name: "주간 목표 수정" });
   await form.getByLabel("쇼츠").fill("2");
-  await expect(form.getByText("2주 예약 4개까지")).toHaveCount(3); // blog (2), reels (2) and now shorts (2)
+  const channelsTargetingTwoPerWeek = ["블로그", "릴스", "쇼츠"];
+  await expect(form.getByText("2주 예약 4개까지")).toHaveCount(channelsTargetingTwoPerWeek.length);
   await form.getByRole("button", { name: "저장" }).click();
   await expect(form).toHaveCount(0);
   await expect(panel.getByRole("article", { name: "쇼츠 이번 주" }).getByText("게시 0 · 이번 주 예약 0 · 남은 2")).toBeVisible();

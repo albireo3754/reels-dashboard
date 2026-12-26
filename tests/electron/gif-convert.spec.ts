@@ -9,20 +9,23 @@ import { bringBoardCardOnScreen, editorRuntime, launchApp, closeApp, makeProfile
 const execute = promisify(execFile);
 const runtime = editorRuntime();
 
-test("board video converts to a silent looping GIF through the UI and the real MCP tool", async ({}, info) => {
-  test.setTimeout(180_000);
-  const profile = await realpath(await makeProfile());
-  const footage = path.join(profile, "촬영본");
-  await mkdir(footage);
-  const video = path.join(footage, "건배.mov");
-  // Synthetic 10-bit HLG HEVC with audio and a 90° display matrix; no personal media.
-  const plain = path.join(profile, "plain.mov");
+async function writeSyntheticRotatedHlgVideo(video: string, workDir: string) {
+  const plain = path.join(workDir, "plain.mov");
   await execute(path.join(runtime, "bin/ffmpeg"), ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=2",
     "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "-c:v", "libx265",
     "-x265-params", "log-level=error:colorprim=bt2020:transfer=arib-std-b67:colormatrix=bt2020nc",
     "-pix_fmt", "yuv420p10le", "-color_trc", "arib-std-b67", "-color_primaries", "bt2020", "-colorspace", "bt2020nc",
     "-tag:v", "hvc1", "-c:a", "aac", "-shortest", plain]);
   await execute(path.join(runtime, "bin/ffmpeg"), ["-y", "-v", "error", "-display_rotation:v:0", "90", "-i", plain, "-map", "0", "-c", "copy", video]);
+}
+
+test("board video converts to a silent looping GIF through the UI and the real MCP tool", async ({}, info) => {
+  test.setTimeout(180_000);
+  const profile = await realpath(await makeProfile());
+  const footage = path.join(profile, "촬영본");
+  await mkdir(footage);
+  const video = path.join(footage, "건배.mov");
+  await writeSyntheticRotatedHlgVideo(video, profile);
   const original = await readFile(video);
   await writeFile(
     path.join(profile, "dashboard.json"),
@@ -49,8 +52,8 @@ test("board video converts to a silent looping GIF through the UI and the real M
   const transport = mcpTransport(profile);
   try {
     const page = await app.firstWindow();
-    // The today pick may name the same project; the board card is the one under test.
-    await expect(page.getByRole("region", { name: "진행 중인 작업" }).getByRole("heading", { name: "합성 블로그 동작 영상", exact: true })).toBeVisible();
+    const board = page.getByRole("region", { name: "진행 중인 작업" });
+    await expect(board.getByRole("heading", { name: "합성 블로그 동작 영상", exact: true })).toBeVisible();
     await bringBoardCardOnScreen(page, "합성 블로그 동작 영상");
     await page.getByRole("button", { name: "건배 영상 미리보기", exact: true }).click();
     const dialog = page.getByRole("dialog");

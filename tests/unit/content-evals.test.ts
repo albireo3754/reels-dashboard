@@ -19,8 +19,7 @@ const jsonFiles=async(dir:string)=>Promise.all((await readdir(dir)).filter(n=>n.
 test('actual editor HTTP saves two edits, retains exact revisions, no-op, feedback dedup and restart',async()=>{
  const root=await temp();const config=await markupFixture(root);let server=await startCanonicalEditor(config);
  try{
-  const address=server.url; // returned editor URL
-  const origin=new URL(address).origin;
+  const origin=new URL(server.url).origin;
   const post=async(route:string,value:unknown)=>{const r=await fetch(origin+'/api/blog/'+route,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(value)});assert.equal(r.status,200,await r.clone().text());return r.json();};
   let doc=await new MarkupStore(config).load();
   const event={id:crypto.randomUUID(),revision:doc.revision,action:'keep',proposalId:'B1/f1',proposal:{text:'Unwanted'}};

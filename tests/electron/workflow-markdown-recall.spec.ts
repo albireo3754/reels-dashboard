@@ -36,13 +36,12 @@ steps:
     completion: [작성자가 완료를 확인]
     on: {done: $complete}
 `);
-    // A run needs an existing card. The card has no manuscript: recall comes before the article.
-    await new LocalStore(profile).update((d) => ({ ...d, projects: [{ id: "draft-without-canonical-article",
-      title: "Synthetic recall", date: "2026-11-01", stage: "idea", nextAction: "Read", publicURL: "", shared: false }] }));
+    const cardWithoutManuscript = { id: "draft-without-canonical-article",
+      title: "Synthetic recall", date: "2026-11-01", stage: "idea" as const, nextAction: "Read", publicURL: "", shared: false };
+    await new LocalStore(profile).update((d) => ({ ...d, projects: [cardWithoutManuscript] }));
     const canonicalRoot = path.join(profile, "canonical");
     await mkdir(canonicalRoot);
     await writeBlogCards(profile, [{ id: "canonical", title: "Canonical recall", config: await markupFixture(canonicalRoot) }]);
-    // A second recall card lets us verify that row clicks cannot replace an unsaved memo.
     await new LocalStore(profile).update((d) => ({ ...d, projects: [...d.projects,
       { id: "second-recall", title: "Second recall", date: "2026-11-01", stage: "idea", nextAction: "", publicURL: "", shared: false },
       { id: "no-recall", title: "No recall", date: "2026-11-01", stage: "idea", nextAction: "", publicURL: "", shared: false,
@@ -53,7 +52,7 @@ steps:
     const page = await app.firstWindow();
     const run = await page.evaluate((input) => window.reels!.workflow!.request("create", input), {
       workspace: profile, definitionFile: "workflow.yaml", instructions: "Synthetic only",
-      projectId: "draft-without-canonical-article",
+      projectId: cardWithoutManuscript.id,
       title: "Synthetic recall", trackedFiles: ["media-scenes.json", "drafts/long.markup.md"],
     });
     for (const projectId of ["second-recall", "canonical"]) {
@@ -66,9 +65,9 @@ steps:
         title: projectId === "canonical" ? "Canonical recall" : "Second recall", trackedFiles: ["drafts/long.markup.md"],
       });
     }
-    // The card's progress and the workbench name the same run.
     const progress = await page.evaluate(() => window.reels!.projects!.progress!());
-    expect(progress?.progress.find((p) => p.projectId === "draft-without-canonical-article")?.runId).toBe(run.runId);
+    const cardProgress = progress?.progress.find((p) => p.projectId === cardWithoutManuscript.id);
+    expect(cardProgress?.runId).toBe(run.runId);
     await page.getByRole("button", { name: "블로그", exact: true }).click();
     const waiting = page.getByRole("region", { name: "기억 메모 대기" });
     await expect(waiting.getByRole("article", { name: "Synthetic recall" })).toBeVisible();
@@ -79,10 +78,9 @@ steps:
     await expect(noRecallRow.getByRole("button", { name: "원고 없음" })).toBeDisabled();
     await noRecallRow.getByText("No recall", { exact: true }).click();
     await expect(page.getByRole("region", { name: "블로그 기억 작업판" })).toHaveCount(0);
-    // Even with a recall run, a connected manuscript keeps its editor entry point.
-    const canonicalRow = list.getByRole("article", { name: "Canonical recall", exact: true });
+    const rowWithManuscriptAndRecall = list.getByRole("article", { name: "Canonical recall", exact: true });
     await expect(waiting.getByRole("article", { name: "Canonical recall" })).toBeVisible();
-    await canonicalRow.getByRole("button", { name: "프로젝트 열기" }).click();
+    await rowWithManuscriptAndRecall.getByRole("button", { name: "프로젝트 열기" }).click();
     await expect(editorIframe(page, "canonical")).toBeVisible();
     await page.getByRole("tab", { name: "프로젝트", exact: true }).click();
     await expect(row.getByRole("button", { name: "기억 메모 열기" })).toBeEnabled();
@@ -118,12 +116,11 @@ steps:
     const current = await page.evaluate((runId) => window.reels!.workflow!.request("get", { runId }), run.runId);
     expect(current.task.taskId).toBe(run.task.taskId);
     expect(current.stepId).toBe("recall");
-    // The card's 「기억 메모 열기」 opens the same run's workbench in the blog tab.
     await page.getByRole("button", { name: "메모 목록", exact: true }).click();
     await expect(board).toHaveCount(0);
     await page.getByRole("button", { name: "대시보드", exact: true }).click();
-    const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Synthetic recall", exact: true }) });
-    await card.getByRole("button", { name: "기억 메모 열기" }).click();
+    const dashboardCard = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Synthetic recall", exact: true }) });
+    await dashboardCard.getByRole("button", { name: "기억 메모 열기" }).click();
     await expect(board.getByRole("heading", { name: "Actual draft" })).toBeVisible();
     await expect(board.getByRole("textbox", { name: "기억 메모" })).toHaveValue(note);
 

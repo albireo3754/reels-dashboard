@@ -35,6 +35,9 @@ const exists = async (file: string) => {
   }
 };
 
+const playbackCopyExists = (profile: string, projectID: string) =>
+  exists(path.join(profile, "editor", projectID, "playback.mp4"));
+
 async function syntheticVideo(file: string, duration: number) {
   await execute(
     mediaTool("ffmpeg"),
@@ -169,10 +172,7 @@ test.describe("real bundled editor runtime", () => {
     expect(source.source.height).toBe(1920);
     expect(source.source.hasAudio).toBe(true);
     expect(source.source.duration).toBeCloseTo(3, 1);
-    // Original-first playback: importing does not prepare a playback copy.
-    expect(
-      await exists(path.join(profile, "editor", source.id, "playback.mp4")),
-    ).toBe(false);
+    expect(await playbackCopyExists(profile, source.id)).toBe(false);
     const stream = await page.evaluate(async (url) => {
       const range = await fetch(url, { headers: { Range: "bytes=0-127" } });
       const bytes = (await range.arrayBuffer()).byteLength;
@@ -225,8 +225,8 @@ test.describe("real bundled editor runtime", () => {
     }, source.source.videoURL);
     expect(stream.status).toBe(206);
     expect(stream.bytes).toBe(128);
-    // The stream is the untouched source file.
-    expect(stream.headLength).toBe((await stat(input)).size);
+    const sourceFileSize = (await stat(input)).size;
+    expect(stream.headLength).toBe(sourceFileSize);
     expect(stream.contentRange).toMatch(/^bytes 0-127\/\d+$/);
     expect(stream.currentTime).toBeCloseTo(1.25, 2);
     expect(stream.duration).toBeCloseTo(3, 1);
@@ -242,15 +242,12 @@ test.describe("real bundled editor runtime", () => {
       return response.status;
     }, source.source.videoURL);
     expect(foreignOrigin).toBe(403);
-    // A playback copy is made only on request (the renderer's fallback path).
-    const copyURL = await page.evaluate(
+    const requestedCopyURL = await page.evaluate(
       (id) => window.reels!.editor.playbackCopy!(id),
       source.id,
     );
-    expect(copyURL).toBe(`${source.source.videoURL}/copy`);
-    expect(
-      await exists(path.join(profile, "editor", source.id, "playback.mp4")),
-    ).toBe(true);
+    expect(requestedCopyURL).toBe(`${source.source.videoURL}/copy`);
+    expect(await playbackCopyExists(profile, source.id)).toBe(true);
     const copied = await page.evaluate(async (url) => {
       const video = document.createElement("video");
       video.muted = true;
@@ -268,7 +265,7 @@ test.describe("real bundled editor runtime", () => {
       video.removeAttribute("src");
       video.load();
       return result;
-    }, copyURL);
+    }, requestedCopyURL);
     expect(copied.duration).toBeCloseTo(3, 1);
     expect(copied.width).toBeGreaterThan(0);
     let project = edited(source);
@@ -636,11 +633,8 @@ test.describe("real bundled editor runtime", () => {
     expect(privateSource.startsWith(privateRoot + path.sep)).toBe(true);
     expect((await stat(privateSource)).size).toBeGreaterThan(0);
     expect((await stat(privateSource)).mode & 0o777).toBe(0o600);
-    // The original is played directly; no playback copy was made on import.
     expect(record.proxyPath).toBeUndefined();
-    expect(
-      await exists(path.join(profile, "editor", projectID, "playback.mp4")),
-    ).toBe(false);
+    expect(await playbackCopyExists(profile, projectID)).toBe(false);
     const identity = JSON.parse(
       await readFile(
         path.join(profile, "native", "helper-instance.json"),

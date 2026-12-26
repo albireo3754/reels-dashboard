@@ -8,13 +8,12 @@ import { setTimeout as sleep } from 'node:timers/promises';
 // @ts-expect-error The plain Node bridge is also the production entry point.
 import { createBridgeControl } from '../../scripts/mobile-briefing/control-socket.mjs';
 
-// Accepts the upgrade, then lets each test decide how the first frame ends the socket.
-async function fakeSite(onFrame: (socket: Socket) => void) {
+async function fakeSiteAcceptingUpgrade(onFirstFrame: (socket: Socket) => void) {
   const server = createServer();
   server.on('upgrade', (req, socket: Socket) => {
     const accept = createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + accept + '\r\n\r\n');
-    socket.once('data', () => onFrame(socket));
+    socket.once('data', () => onFirstFrame(socket));
   });
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   return { server, origin: new URL('http://127.0.0.1:' + (server.address() as AddressInfo).port) };
@@ -30,7 +29,7 @@ async function opened(control: (route: string, options?: object) => Promise<Resp
 }
 
 test('a dropped control socket hands pending requests back to HTTPS', async () => {
-  const { server, origin } = await fakeSite(socket => socket.destroy());
+  const { server, origin } = await fakeSiteAcceptingUpgrade(socket => socket.destroy());
   const shutdown = new AbortController();
   try {
     const control = createBridgeControl(origin, { 'X-Reels-Bridge-Key': 'synthetic' }, shutdown.signal);
@@ -43,7 +42,7 @@ test('a dropped control socket hands pending requests back to HTTPS', async () =
 });
 
 test('a Site that closes with 1009 keeps preview results on HTTPS', async t => {
-  const { server, origin } = await fakeSite(socket => socket.end(Buffer.from([0x88, 0x02, 0x03, 0xf1])));
+  const { server, origin } = await fakeSiteAcceptingUpgrade(socket => socket.end(Buffer.from([0x88, 0x02, 0x03, 0xf1])));
   const shutdown = new AbortController();
   const result = { method: 'PUT', body: new Uint8Array(1), headers: { 'Content-Type': 'application/octet-stream' } };
   try {
@@ -60,7 +59,7 @@ test('a Site that closes with 1009 keeps preview results on HTTPS', async t => {
 });
 
 test('a 500 on a still-open socket falls back to HTTPS with backoff',async()=>{
- const {server,origin}=await fakeSite(socket=>{
+ const {server,origin}=await fakeSiteAcceptingUpgrade(socket=>{
   const data=Buffer.from(JSON.stringify({id:1,status:500,payload:{error:'REQUEST_FAILED'}}));
   socket.write(Buffer.concat([Buffer.from([0x81,data.length]),data]));
   socket.on('data',()=>socket.destroy());

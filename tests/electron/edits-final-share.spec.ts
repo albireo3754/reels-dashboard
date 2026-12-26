@@ -4,9 +4,7 @@ import path from "node:path";
 import { launchApp, closeApp, makeProfile, cleanProfile } from "./helpers";
 
 const screenshot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lVwAAAAASUVORK5CYII=";
-// Replace only the synthetic QA process's Edits helper spawn. All other code paths,
-// including Dashboard preload, IPC validation, receipts and session leases, stay real.
-const fakeHelper = `
+const fakeEditsHelperScript = `
 const fs = require("node:fs");
 const path = require("node:path");
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, "fake-state.json")));
@@ -78,9 +76,15 @@ async function seed(profile: string, captionDocument?: string) {
     schemaVersion: 1, updatedAt: "2026-11-23T00:00:00.000Z",
     projects: [{ ...row, id: "share-a", title: "Mock reel A", resources: captionDocument ? [{ role: "document", label: "문안", path: captionDocument }] : [] }, { ...row, id: "share-b", title: "Mock reel B" }],
   }));
-  await writeFile(path.join(profile, "fake-edits.cjs"), fakeHelper);
+  await writeFile(path.join(profile, "fake-edits.cjs"), fakeEditsHelperScript);
 }
-async function launchMock(profile: string) {
+async function giveFirstCardContentId(profile: string) {
+  const file = path.join(profile, "dashboard.json");
+  const board = JSON.parse(await readFile(file, "utf8"));
+  board.projects[0].id = "content:a";
+  await writeFile(file, JSON.stringify(board));
+}
+async function launchWithOnlyEditsHelperFaked(profile: string) {
   const helper = path.join(profile, "fake-edits.cjs");
   await Promise.all([access(helper), access(path.join(profile, "fake-state.json"))]);
   const app = await launchApp(profile, false);
@@ -161,7 +165,7 @@ test.describe("Edits final share", () => {
     try {
       await seed(profile);
       await setFake(profile, { lock: "unlocked", diagnose: true });
-      app = await launchMock(profile);
+      app = await launchWithOnlyEditsHelperFaked(profile);
       const page = await app.firstWindow();
       const modal = await openShare(page);
       await expect(modal.getByRole("status")).toContainText("손쉬운 사용 및 화면 기록");
@@ -200,13 +204,9 @@ test.describe("Edits final share", () => {
       const copy = "물빛이에요🩵\n\n#여행";
       await writeFile(doc, "---\ncontent_id: a\n---\n### 캡션 — 초안 v2\n```text\n" + copy + "\n```");
       await seed(profile, doc);
-      // Published-copy documents are identified by their content: ID.
-      const file = path.join(profile, "dashboard.json");
-      const board = JSON.parse(await readFile(file, "utf8"));
-      board.projects[0].id = "content:a";
-      await writeFile(file, JSON.stringify(board));
+      await giveFirstCardContentId(profile);
       await setFake(profile, { lock: "unlocked", caption: "Edits에 먼저 작성한 문구" });
-      app = await launchMock(profile);
+      app = await launchWithOnlyEditsHelperFaked(profile);
       const page = await app.firstWindow();
       const modal = await openShare(page);
       const field = modal.getByRole("textbox", { name: "Instagram 캡션" });
@@ -244,7 +244,7 @@ test.describe("Edits final share", () => {
     try {
       await seed(profile);
       await setFake(profile, { lock: "unknown" });
-      app = await launchMock(profile);
+      app = await launchWithOnlyEditsHelperFaked(profile);
       const page = await app.firstWindow();
       const modal = await openShare(page);
       const retry = modal.getByRole("button", { name: "공유 창 다시 확인" });
@@ -305,7 +305,7 @@ test.describe("Edits final share", () => {
     try {
       await seed(profile);
       await setFake(profile, { lock: "unlocked", delay: 1500 });
-      app = await launchMock(profile);
+      app = await launchWithOnlyEditsHelperFaked(profile);
       let page = await app.firstWindow();
       const modal = await openShare(page);
       const submit = modal.getByRole("button", { name: "지금 공개 게시" });
@@ -328,7 +328,7 @@ test.describe("Edits final share", () => {
 
       await closeApp(app);
       app = undefined;
-      app = await launchMock(profile);
+      app = await launchWithOnlyEditsHelperFaked(profile);
       page = await app.firstWindow();
       const restored = await openShare(page);
       await expect(restored.getByRole("status")).toContainText("게시 결과 확인 대기");

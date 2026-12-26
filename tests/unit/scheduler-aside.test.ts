@@ -51,8 +51,7 @@ async function setup(t: test.TestContext, mode: string, options: { records?: boo
       .map((line) => JSON.parse(line) as string[]);
   const stopped = async () => (await readFile(path.join(fake, "stopped.txt"), "utf8").catch(() => "")).trim().split("\n").filter(Boolean);
   const sessionRows = async () => (await readFile(path.join(fake, "sessions.txt"), "utf8").catch(() => "")).trim().split("\n").filter(Boolean);
-  /** The helper's pid, once it has its SIGTERM handler in place. */
-  const childPid = async () => {
+  const pidOfReadyHelper = async () => {
     const until = Date.now() + 5000;
     for (;;) {
       const text = await readFile(path.join(fake, "child.pid"), "utf8").catch(() => "");
@@ -61,7 +60,7 @@ async function setup(t: test.TestContext, mode: string, options: { records?: boo
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   };
-  return { root, runner, calls, stopped, logs, sessionRows, childPid };
+  return { root, runner, calls, stopped, logs, sessionRows, pidOfReadyHelper };
 }
 
 function runRow(runId = "r_test_1"): RunRow {
@@ -182,8 +181,8 @@ test("a missing aside executable fails the start before anything runs", async (t
 test("aside path: ~/.local/bin by default, REELS_ASIDE_BIN override; PATH gains the user bin folders", () => {
   assert.equal(resolveAsideBin({}, "/Users/example"), "/Users/example/.local/bin/aside");
   assert.equal(resolveAsideBin({ REELS_ASIDE_BIN: "/tmp/fake-aside" }, "/Users/example"), "/tmp/fake-aside");
-  // The CLI runs as u2; checking u0 let a missing skill through and spent a model turn every day.
-  assert.equal(asideSkillsDir("/Users/example"), "/Users/example/.aside/u/2/skills/user");
+  const accountTheCliRunsAs = 2;
+  assert.equal(asideSkillsDir("/Users/example"), `/Users/example/.aside/u/${accountTheCliRunsAs}/skills/user`);
   assert.match(asideEnv({ PATH: "/usr/bin" }, "/Users/example").PATH!, /^\/opt\/homebrew\/bin:\/usr\/local\/bin:\/Users\/example\/\.local\/bin:\/usr\/bin$/);
 });
 
@@ -303,7 +302,8 @@ test("a timeout never stops a session that is not this run's", async (t) => {
   const { runId } = await scheduler.runNow({ id: "example-loop" });
   await scheduler.tick();
   await waitFor(() => !!scheduler.db.get(runId)?.pid);
-  await new Promise((resolve) => setTimeout(resolve, 400)); // let discovery poll the foreign row
+  const letDiscoveryPollTheForeignRow = () => new Promise((resolve) => setTimeout(resolve, 400));
+  await letDiscoveryPollTheForeignRow();
   assert.equal((await sessionRows()).length, 1);
   clock.now = new Date(clock.now.getTime() + 46 * 60_000);
   await scheduler.tick();
@@ -314,11 +314,11 @@ test("a timeout never stops a session that is not this run's", async (t) => {
 });
 
 test("stopping kills a helper of the aside group that ignores SIGTERM after aside itself exited", async (t) => {
-  const { scheduler, clock, childPid } = await withScheduler(t, "child-ignores-term");
+  const { scheduler, clock, pidOfReadyHelper } = await withScheduler(t, "child-ignores-term");
   const { runId } = await scheduler.runNow({ id: "example-loop" });
   await scheduler.tick();
   await waitFor(() => !!scheduler.db.get(runId)?.session_id);
-  const helper = await childPid();
+  const helper = await pidOfReadyHelper();
   t.after(() => void (isAlive(helper) && process.kill(helper, "SIGKILL")));
   assert.ok(isAlive(helper));
   clock.now = new Date(clock.now.getTime() + 46 * 60_000);
@@ -329,10 +329,10 @@ test("stopping kills a helper of the aside group that ignores SIGTERM after asid
 });
 
 test("a run ends when aside exits even if a helper keeps its output pipe open", async (t) => {
-  const { runner, childPid } = await setup(t, "exit-leaves-child");
+  const { runner, pidOfReadyHelper } = await setup(t, "exit-leaves-child");
   const started = Date.now();
   const { outcome, logs } = await runOnce(runner);
-  const helper = await childPid();
+  const helper = await pidOfReadyHelper();
   t.after(() => void (isAlive(helper) && process.kill(helper, "SIGKILL")));
   assert.equal(outcome.status, "ok");
   assert.ok(Date.now() - started < 5000, "did not wait for the helper");

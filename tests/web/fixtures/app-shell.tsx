@@ -9,11 +9,7 @@ import { createDemoBridge } from "../../../src/middleware/ipc/demo/demo";
 import type { Dashboard } from "../../../src/domain/content/project";
 import type { EditorProject } from "../../../src/domain/editing/editor";
 
-/**
- * The app shell over the synthetic demo bridge, with `?mode=` choosing which bridge it looks like. `desktop`
- * adds the parts only the packaged app has. Every call the shell makes itself is recorded in order.
- */
-const mode = (new URLSearchParams(location.search).get("mode") ?? "demo") as DashboardBridge["mode"];
+const impersonatedMode = (new URLSearchParams(location.search).get("mode") ?? "demo") as DashboardBridge["mode"];
 const calls: string[] = [];
 const dashboardListeners = new Set<(value: Dashboard) => void>();
 const openedListeners = new Set<(project: EditorProject) => void>();
@@ -29,7 +25,7 @@ const workbenchState = {
   providers: [{ id: "codex", label: "Codex" }], defaultProvider: "codex",
   terminalBackend: { selected: "direct", effective: "direct", herdrInstalled: false, session: "default", forcedByEnv: true, checking: false },
 };
-const desktopOnly = {
+const packagedAppOnly = {
   callShorts: { status: async () => ({ notes: "connected", inbox: "/demo/inbox", inboxCount: 0, recent: [] }) },
   meetingNotes: { transcribe: async () => null, summarize: async () => { throw new Error("UNSUPPORTED"); } },
   apiCredits: { list: async () => [], record: async () => [] },
@@ -85,8 +81,8 @@ const desktopOnly = {
 };
 const bridge = {
   ...demo,
-  ...(mode === "desktop" ? desktopOnly : {}),
-  mode,
+  ...(impersonatedMode === "desktop" ? packagedAppOnly : {}),
+  mode: impersonatedMode,
   editor: { ...demo.editor, list: () => { calls.push("editor.list"); return demo.editor.list(); } },
   request: (method: string, args?: Record<string, string>) => {
     calls.push(`request ${method}`);

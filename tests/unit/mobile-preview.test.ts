@@ -219,11 +219,11 @@ test('mobile preview deadline, cancellation and process exit reap the FFmpeg gro
       );
       const [pids] = await encoderPids(fake.marker);
       if (mode === 'cancel') controller.abort(new Error('PREVIEW_FAILED'));
-      if (mode === 'exit') {
-        // Simulate a failed encode after temporary output was started.
+      const crashEncoderMidOutput = () => {
         process.kill(pids[1], 'SIGKILL');
         process.kill(pids[0], 'SIGKILL');
-      }
+      };
+      if (mode === 'exit') crashEncoderMidOutput();
       await expectFailure;
       await assertStopped(pids);
       assert.deepEqual(await readdir(f.cacheDir), []);

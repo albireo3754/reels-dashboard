@@ -15,10 +15,9 @@ import { LocalStore } from "../../src/backend/storage/local-store";
 import { isReadOnlyWorkflowAction } from "../../src/domain/workflow/workflow";
 import { startWorkflowServer } from "../../src/middleware/workflow-http/server";
 
-// `reels workflow` against real servers on a temporary folder, and against made-up ones for answers a real server
-// gives only by accident. No call here may reach the server of an installed app, so every one names its own.
-
 const someRun = "11111111-1111-4111-8111-111111111111";
+
+const profileWithoutApp = "/nonexistent/reels";
 
 async function reels(url: string, args: string[], input?: unknown) {
   let stdout = "";
@@ -26,7 +25,7 @@ async function reels(url: string, args: string[], input?: unknown) {
     stdin: () => Readable.from(input === undefined ? [] : [typeof input === "string" ? input : JSON.stringify(input)]),
     stdout: (text) => (stdout += text),
     stderr: () => {},
-    env: { REELS_USER_DATA: "/nonexistent/reels", REELS_WORKFLOW_URL: url },
+    env: { REELS_USER_DATA: profileWithoutApp, REELS_WORKFLOW_URL: url },
     cwd: () => "/nonexistent",
   });
   assert.match(stdout, /^\{.*\}\n$/, "one line of JSON");
@@ -61,8 +60,7 @@ async function fixture(t: TestContext, options: Partial<Parameters<typeof startW
   return { root, workspace, url: server.url, input, yaml: { ...input, definitionFile: "workflow.yaml" } };
 }
 
-/** A server that records what reached it and does as told. */
-async function fake(t: TestContext, answer: (respond: (status: number, body: string) => void, drop: () => void) => void) {
+async function scriptedServer(t: TestContext, answer: (respond: (status: number, body: string) => void, drop: () => void) => void) {
   const seen: string[] = [];
   const server = createServer((request, response) => {
     seen.push(`${request.method} ${request.url}`);
@@ -109,8 +107,8 @@ test("a run is checked, created, found, read and submitted from a shell", async 
   const full = await reels(url, ["list", "--project-id", "content:a", "--view", "full"]);
   assert.equal(full.data.runs[0].definition.definition.id, "fixture");
 
-  // The shape agents tried when there was no such command.
-  assert.equal((await reels(url, ["get", runId])).data.runId, runId);
+  const byPositionalRunId = await reels(url, ["get", runId]);
+  assert.equal(byPositionalRunId.data.runId, runId);
   const context = (await reels(url, ["context", runId])).data;
   assert.deepEqual(context.submit.outcomes, ["done", "blocked", "cancel"]);
 
@@ -122,9 +120,8 @@ test("a run is checked, created, found, read and submitted from a shell", async 
   assert.equal(submitted.data.stepId, "check", JSON.stringify(submitted.error));
   assert.ok((await reels(url, ["list", "--project-id", "content:a"])).data.runs[0].lastResultAt);
 
-  // The same result again, as after an answer that got lost: it is there already.
-  const again = await reels(url, ["submit", "--input-file", file]);
-  assert.partialDeepStrictEqual(again, { code: 5, error: { code: "STALE_TASK", retry: "no", writeOutcome: "applied", next: [`reels workflow context ${runId}`] } });
+  const resentAfterLostAnswer = await reels(url, ["submit", "--input-file", file]);
+  assert.partialDeepStrictEqual(resentAfterLostAnswer, { code: 5, error: { code: "STALE_TASK", retry: "no", writeOutcome: "applied", next: [`reels workflow context ${runId}`] } });
   const stale = await reels(url, ["submit", "--input", JSON.stringify({ ...result, outcome: "blocked" })]);
   assert.partialDeepStrictEqual(stale, { code: 5, error: { code: "STALE_TASK", retry: "refresh_first", writeOutcome: "not_applied", next: [`reels workflow context ${runId}`] } });
   assert.match(stale.error.hint, /submit\.taskId/);
@@ -167,7 +164,7 @@ test("a run belongs to a card, and an id that names nothing leads to the real on
 });
 
 test("a mistake in the call sends nothing", async (t) => {
-  const { url, seen } = await fake(t, (respond) => respond(200, "{}"));
+  const { url, seen } = await scriptedServer(t, (respond) => respond(200, "{}"));
   const refusals: [string[], string, RegExp][] = [
     [["get", "content:a"], "INVALID_INPUT", /^runId: /],
     [["get"], "USAGE", /<runId>/],
@@ -208,7 +205,7 @@ test("without a server a call says so, and that nothing was sent", async () => {
 });
 
 test("a request without an answer is read back before it is repeated", async (t) => {
-  const { url, seen } = await fake(t, (_respond, drop) => drop());
+  const { url, seen } = await scriptedServer(t, (_respond, drop) => drop());
   const context = `reels workflow context ${someRun}`;
   const task = { runId: someRun, taskId: "t" };
   const recall = `reels workflow recall-read --input '${JSON.stringify(task)}'`;
@@ -228,30 +225,35 @@ test("a request without an answer is read back before it is repeated", async (t)
   assert.deepEqual((await reels(url, ["stop", someRun])).error.next, [`reels workflow job ${someRun}`]);
   assert.equal(seen.length, writes.length + 1, "each was sent once");
   assert.partialDeepStrictEqual(await reels(url, ["context", someRun]), { code: 7, error: { retry: "safe", writeOutcome: "none" } });
-  const page = await fake(t, (respond) => respond(200, "<html>"));
+  const page = await scriptedServer(t, (respond) => respond(200, "<html>"));
   assert.equal((await reels(page.url, ["list"])).error.code, "RESPONSE_INVALID");
-  const other = await fake(t, (respond) => respond(200, "{}"));
+  const other = await scriptedServer(t, (respond) => respond(200, "{}"));
   assert.equal((await reels(other.url, ["list"])).error.code, "RESPONSE_INVALID");
 });
 
 test("a refusal says that nothing changed only where the server checks before it writes", async (t) => {
   let message = "";
-  const { url } = await fake(t, (respond) => respond(message === "Unknown workflow action" ? 404 : 400, JSON.stringify({ error: message })));
+  const { url } = await scriptedServer(t, (respond) => respond(message === "Unknown workflow action" ? 404 : 400, JSON.stringify({ error: message })));
   const task = { runId: someRun, taskId: "t" };
   const submit = ["submit", "--input", JSON.stringify({ ...task, outcome: "done", summary: "a" })];
   const save = ["experience-save", "--input", JSON.stringify({ ...task, expectedRevision: 0, answers: [], submit: true })];
-  const answers: [string[], string, number, string, string][] = [
+  type Answer = [string[], string, number, string, string];
+  const submitFailedAfterRecordingResult: Answer[] = [
+    [submit, "MEDIA_PREVIEW: x", 4, "inspect_first", "unknown"],
+    [submit, "ENOENT: no such file", 4, "inspect_first", "unknown"],
+  ];
+  const saveFailedAfterStoringAnswers: Answer[] = [
+    [save, "STALE_INPUT: x", 4, "inspect_first", "unknown"],
+    [save, "MISSING_OUTPUT: x", 4, "inspect_first", "unknown"],
+  ];
+  const answers: Answer[] = [
     [submit, "STALE_INPUT: x", 5, "refresh_first", "not_applied"],
     [submit, "SDK_BUSY: x", 6, "wait", "not_applied"],
     [submit, "MISSING_OUTPUT: x", 2, "fix_input", "not_applied"],
     [submit, "USER_INPUT_REQUIRED: x", 4, "no", "not_applied"],
-    // The next step can fail to start after the result was recorded.
-    [submit, "MEDIA_PREVIEW: x", 4, "inspect_first", "unknown"],
-    [submit, "ENOENT: no such file", 4, "inspect_first", "unknown"],
-    // Answers are saved first; only then does the run check its inputs and move on.
+    ...submitFailedAfterRecordingResult,
     [save, "STALE_FORM: x", 5, "refresh_first", "not_applied"],
-    [save, "STALE_INPUT: x", 4, "inspect_first", "unknown"],
-    [save, "MISSING_OUTPUT: x", 4, "inspect_first", "unknown"],
+    ...saveFailedAfterStoringAnswers,
     [submit, "Unknown workflow action", 4, "no", "not_applied"],
   ];
   for (const [args, text, exit, retry, writeOutcome] of answers) {

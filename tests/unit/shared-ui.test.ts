@@ -45,8 +45,8 @@ test("terminal theme fallback matches the --terminal-* tokens", () => {
       terminalThemeFallback[bright],
     );
   }
-  // Outside a DOM the helper falls back to the same values.
-  assert.deepEqual(terminalTheme(null), terminalThemeFallback);
+  const elementOutsideDom = null;
+  assert.deepEqual(terminalTheme(elementOutsideDom), terminalThemeFallback);
 });
 
 test("button variants map to the shared classes (quiet is the default)", () => {

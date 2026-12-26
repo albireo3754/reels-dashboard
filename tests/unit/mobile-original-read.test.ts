@@ -9,8 +9,6 @@ import {createOriginalReader, MAX_RANGE_BYTES, originalReadError, READ_TIMEOUT_M
 // @ts-expect-error The SDK deliberately has no build dependency.
 import {LocalObjectStore} from '../../packages/icloud-object-sdk/index.mjs';
 
-// The bridge distinguishes a stalled read from a missing file; a path in stderr must never be
-// forwarded, so only the known codes survive.
 test('original read failures keep their code and never carry stderr text', () => {
   const stderr = (text: string) => ({stderr: Buffer.from(text, 'utf8')});
   assert.equal(originalReadError(stderr('SOURCE_CHANGED')), 'SOURCE_CHANGED');
@@ -19,17 +17,17 @@ test('original read failures keep their code and never carry stderr text', () =>
   assert.equal(originalReadError(stderr('INVALID_RANGE')), 'SOURCE_CHANGED', 'a moved file reads as changed');
   assert.equal(originalReadError({killed: true, stderr: Buffer.from('')}), 'READ_TIMEOUT');
   assert.equal(originalReadError({signal: 'SIGKILL'}), 'READ_TIMEOUT');
-  assert.equal(originalReadError(stderr('/Users/example/Movies/take.mp4: EACCES')), 'SOURCE_UNAVAILABLE');
+  const stderrLeakingPath = stderr('/Users/example/Movies/take.mp4: EACCES');
+  assert.equal(originalReadError(stderrLeakingPath), 'SOURCE_UNAVAILABLE');
   assert.equal(originalReadError({message: 'spawn node ENOENT'}), 'SOURCE_UNAVAILABLE');
   assert.equal(originalReadError(undefined), 'SOURCE_UNAVAILABLE');
 });
 
-// A job's range is bounded before a process is started, so a bad queue row cannot read the disk.
 test('a read is refused without a process when the job is malformed or too long', async () => {
-  let started = 0;
+  let processesStarted = 0;
   const read = createOriginalReader({
     registry: '/nonexistent/registry.json',
-    exec: async () => { started++; return {stdout: Buffer.alloc(0), stderr: Buffer.alloc(0)}; },
+    exec: async () => { processesStarted++; return {stdout: Buffer.alloc(0), stderr: Buffer.alloc(0)}; },
   });
   const valid = {object_key: 'a'.repeat(64), etag: '"etag"', range_start: 0, range_end: MAX_RANGE_BYTES - 1};
   for (const job of [
@@ -41,7 +39,7 @@ test('a read is refused without a process when the job is malformed or too long'
   ]) {
     await assert.rejects(read(job), {message: 'SOURCE_UNAVAILABLE'});
   }
-  assert.equal(started, 0);
+  assert.equal(processesStarted, 0);
 });
 
 async function fixture(t: TestContext) {
@@ -58,8 +56,6 @@ async function fixture(t: TestContext) {
   return {dir, bytes, record, registry, read: createOriginalReader({registry})};
 }
 
-// The real read-object.mjs child process is exercised: argv order, the SDK etag check and the
-// exact byte slice the site asked for.
 test('the child process returns exactly the requested range', async t => {
   const {bytes, record, read} = await fixture(t);
   const body = await read({object_key: record.key, etag: record.etag, range_start: 10, range_end: 19});

@@ -20,12 +20,12 @@ const video = (n: number, at: string, extra: Partial<PhotosScanAsset> = {}): Pho
 const photo = (n: number, at: string, extra: Partial<PhotosScanAsset> = {}): PhotosScanAsset => ({
   ...video(n, at), id: `ast_p${n}`, mediaKind: "photo", publicFilename: `IMG_${n}.HEIC`, ...extra,
 });
+const noonKst = (date: string) => new Date(`${date}T12:00:00+09:00`);
 const defer = () => {
   let release!: () => void;
   return { promise: new Promise<void>((r) => (release = r)), release };
 };
 
-/** The real editor service, ledger, catalog, dashboard store and report file; only Photos is fake. */
 async function setup(t: test.TestContext) {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "photos-sync-")));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -38,7 +38,7 @@ async function setup(t: test.TestContext) {
   const catalog = new PhotosCatalogStore(root);
 
   const world = {
-    now: new Date("2026-12-26T03:00:00Z"), // 12:00 KST
+    now: noonKst("2026-12-26"),
     permission: "authorized",
     days: {} as Record<string, PhotosScanAsset[]>,
     fail: new Map<string, string>(),
@@ -57,8 +57,7 @@ async function setup(t: test.TestContext) {
     await writeFile(sourcePath, "12345");
     return { assetID: asset.id, mediaKind: asset.mediaKind, sourcePath, pairedVideoPath: null, originalFilename: asset.publicFilename };
   };
-  /** Like the helper: a finished sync folder is returned instead of copied again. */
-  const native = async (id: string, folder: string, log: string[]) => {
+  const copyUnlessSyncFinished = async (id: string, folder: string, log: string[]) => {
     const asset = all().find((a) => a.id === id)!;
     const finished = path.join(sources, `sync-${id}`, asset.publicFilename!);
     if (await stat(finished).then(() => true, () => false))
@@ -73,8 +72,8 @@ async function setup(t: test.TestContext) {
   const editor = new EditorService({
     logs: new ExecutionLogs(root), root, runtime, store,
     chooseVideo: async () => null, chooseOutput: async () => null, reveal: () => {},
-    materialize: ({ assetID }) => native(assetID, `card-${++cards}`, world.cardCopies),
-    materializeMedia: ({ assetID }) => native(assetID, `card-${++cards}`, world.cardCopies),
+    materialize: ({ assetID }) => copyUnlessSyncFinished(assetID, `card-${++cards}`, world.cardCopies),
+    materializeMedia: ({ assetID }) => copyUnlessSyncFinished(assetID, `card-${++cards}`, world.cardCopies),
     groupAssets: async () => all() as BundleAsset[],
   });
   const make = () =>
@@ -95,7 +94,7 @@ async function setup(t: test.TestContext) {
         },
         materialize: ({ assetId, reserveBytes }) => {
           assert.equal(reserveBytes, 20 * GB);
-          return native(assetId, `sync-${assetId}`, world.copies);
+          return copyUnlessSyncFinished(assetId, `sync-${assetId}`, world.copies);
         },
       },
     });
@@ -153,7 +152,8 @@ test("a failed asset does not stop the rest and only it is copied next time, eve
   assert.deepEqual((await h.state()).retryDates, ["2026-12-14"]);
   h.world.fail.clear();
   h.world.copies.length = 0;
-  h.world.now = new Date("2026-12-31T03:00:00Z"); // 12-14 has left the 14 days
+  const afterDec14LeftTheWindow = noonKst("2026-12-31");
+  h.world.now = afterDec14LeftTheWindow;
   const second = await h.run();
   assert.equal(second.status, "copied");
   assert.deepEqual(h.world.copies, ["ast_v2"]);
@@ -169,7 +169,7 @@ test("stops when the helper refuses at the 20 GB reserve, reports what is left a
   assert.deepEqual([first.status, first.copied!.videos, first.remaining, first.failures], ["disk-limit", 1, 2, []]);
   assert.deepEqual(h.world.copies, ["ast_v1", "ast_v2"], "nothing is tried after the refusal");
   h.world.fail.clear();
-  h.world.now = new Date("2027-01-10T03:00:00Z");
+  h.world.now = noonKst("2027-01-10");
   const second = await h.run({ since: "2026-12-08" });
   assert.equal(second.status, "copied");
   assert.deepEqual(second.ranges, [{ from: "2026-12-08", to: "2026-12-08" }, { from: "2026-12-26", to: "2027-01-10" }]);
@@ -184,13 +184,13 @@ test("without permission it says so, reads nothing and keeps the days for later"
   assert.equal(denied.status, "permission-required");
   assert.equal(denied.copied, undefined, "unknown is not zero");
   assert.deepEqual(h.world.scans, []);
-  h.world.now = new Date("2026-12-30T03:00:00Z");
+  h.world.now = noonKst("2026-12-30");
   h.world.permission = "limited";
   assert.equal((await h.run({ since: "2026-12-08" })).status, "copied");
-  // Limited access may hide assets, so the same days are read again once access is full.
-  h.world.days["2026-12-09"] = [video(2, "2026-12-09T01:00:00Z")];
+  const hiddenByLimitedAccess = video(2, "2026-12-09T01:00:00Z");
+  h.world.days["2026-12-09"] = [hiddenByLimitedAccess];
   h.world.permission = "authorized";
-  h.world.now = new Date("2027-01-02T03:00:00Z");
+  h.world.now = noonKst("2027-01-02");
   const full = await h.run({ since: "2026-12-08" });
   assert.equal(full.ranges![0].from, "2026-12-08");
   assert.equal(full.copied!.videos, 1);
@@ -201,9 +201,9 @@ test("which days are read: the window, unread days, and days that still owe some
   assert.equal(photosSyncDates({ retryDates: [] }, "2026-12-26").length, 14);
   assert.equal(photosSyncDates({ retryDates: [] }, "2026-12-26", "2026-12-08")[0], "2026-12-08");
   assert.equal(photosSyncDates({ retryDates: [] }, "2026-12-26", "2026-12-25").length, 14);
-  // Closed for 100 days: every day since the last run, none cut off.
-  const gap = photosSyncDates({ scannedThrough: "2026-09-17", retryDates: [] }, "2026-12-26");
-  assert.deepEqual([gap[0], gap.length], ["2026-09-17", 101]);
+  const hundredDaysEarlier = "2026-09-17";
+  const everyDaySinceLastRun = photosSyncDates({ scannedThrough: hundredDaysEarlier, retryDates: [] }, "2026-12-26");
+  assert.deepEqual([everyDaySinceLastRun[0], everyDaySinceLastRun.length], [hundredDaysEarlier, 101]);
   const retry = photosSyncDates({ scannedThrough: "2026-12-25", retryDates: ["2026-08-01"] }, "2026-12-26");
   assert.deepEqual([retry[0], retry[1], retry.length], ["2026-08-01", "2026-12-13", 15]);
 });
@@ -216,31 +216,31 @@ test("limited access and failed reads never drop a day that still owes something
   await h.run({ since: "2026-12-08" });
   h.world.fail.clear();
   h.world.permission = "limited";
-  h.world.days = {}; // hidden by limited access
-  h.world.now = new Date("2026-12-27T03:00:00Z");
+  const hideAllDays = ({ world }: typeof h) => { world.days = {}; };
+  hideAllDays(h);
+  h.world.now = noonKst("2026-12-27");
   assert.equal((await h.run()).status, "nothing-new");
   h.world.permission = "authorized";
   h.world.days["2026-12-08"] = old;
-  h.world.now = new Date("2026-12-28T03:00:00Z");
+  h.world.now = noonKst("2026-12-28");
   assert.equal((await h.run()).copied!.videos, 1);
   assert.deepEqual((await h.state()).retryDates, []);
 
-  // The same, with access narrowed after the run had seen it as full.
-  const turned = await setup(t);
-  turned.world.days["2026-12-08"] = old;
-  turned.world.fail.set("ast_v1", "command-failed: x");
-  await turned.run({ since: "2026-12-08" });
-  turned.world.fail.clear();
-  turned.world.days = {};
-  turned.world.now = new Date("2026-12-27T03:00:00Z");
-  turned.world.onScan = () => (turned.world.permission = "limited");
-  const narrowed = await turned.run();
-  assert.deepEqual([narrowed.status, narrowed.permission], ["nothing-new", "limited"]);
-  turned.world.onScan = () => {};
-  turned.world.permission = "authorized";
-  turned.world.days["2026-12-08"] = old;
-  turned.world.now = new Date("2026-12-28T03:00:00Z");
-  assert.equal((await turned.run()).copied!.videos, 1);
+  const narrowedMidRun = await setup(t);
+  narrowedMidRun.world.days["2026-12-08"] = old;
+  narrowedMidRun.world.fail.set("ast_v1", "command-failed: x");
+  await narrowedMidRun.run({ since: "2026-12-08" });
+  narrowedMidRun.world.fail.clear();
+  hideAllDays(narrowedMidRun);
+  narrowedMidRun.world.now = noonKst("2026-12-27");
+  narrowedMidRun.world.onScan = () => (narrowedMidRun.world.permission = "limited");
+  const report = await narrowedMidRun.run();
+  assert.deepEqual([report.status, report.permission], ["nothing-new", "limited"]);
+  narrowedMidRun.world.onScan = () => {};
+  narrowedMidRun.world.permission = "authorized";
+  narrowedMidRun.world.days["2026-12-08"] = old;
+  narrowedMidRun.world.now = noonKst("2026-12-28");
+  assert.equal((await narrowedMidRun.run()).copied!.videos, 1);
 
   const other = await setup(t);
   other.world.days["2026-12-13"] = [video(1, "2026-12-13T01:00:00Z")];
@@ -248,7 +248,8 @@ test("limited access and failed reads never drop a day that still owes something
   const unread = await other.run();
   assert.deepEqual([unread.status, unread.unreadDates!.length, unread.ranges, unread.copied], ["failed", 14, undefined, undefined]);
   other.world.fail.clear();
-  other.world.now = new Date("2026-12-28T03:00:00Z"); // 12-13 has left the window
+  const afterDec13LeftTheWindow = noonKst("2026-12-28");
+  other.world.now = afterDec13LeftTheWindow;
   assert.equal((await other.run()).copied!.videos, 1);
 });
 
@@ -291,7 +292,8 @@ test("an exclusion list that cannot be read stops the copy, also after the file 
   h.world.days["2026-12-25"] = [video(1, "2026-12-25T01:00:00Z")];
   await writeFile(h.catalog.file, "{broken");
   assert.deepEqual([(await h.run()).status, h.world.copies], ["failed", []]);
-  await h.catalog.overview(); // the screen moves the unreadable file aside and starts empty
+  const setUnreadableFileAside = () => h.catalog.overview();
+  await setUnreadableFileAside();
   const report = await h.run();
   assert.deepEqual([report.status, report.reason, h.world.copies], ["failed", "catalog-unreadable", []]);
 });
@@ -317,14 +319,16 @@ for (const change of ["excluded", "stopped", "list damaged"] as const)
     const abort = new AbortController();
     const gate = defer();
     h.world.gate.set("ast_v2", gate.promise);
-    // The card import takes the ledger as soon as the sync has read it.
     let importing: Promise<unknown> | undefined;
-    const ledger = h.editor.photosLedger.bind(h.editor);
-    h.editor.photosLedger = async () => {
-      const value = await ledger();
-      importing ??= h.editor.fromPhotos({ groupID: "g", indexRunID: "r", assetID: "ast_v2" });
-      return value;
+    const importCardOnceSyncReadsLedger = () => {
+      const ledger = h.editor.photosLedger.bind(h.editor);
+      h.editor.photosLedger = async () => {
+        const value = await ledger();
+        importing ??= h.editor.fromPhotos({ groupID: "g", indexRunID: "r", assetID: "ast_v2" });
+        return value;
+      };
     };
+    importCardOnceSyncReadsLedger();
     const running = h.run({ signal: abort.signal });
     while (!h.world.cardCopies.length) await new Promise((r) => setTimeout(r, 5));
     await new Promise((r) => setTimeout(r, 30));
@@ -375,10 +379,9 @@ test("card imports reuse synced copies: bundle and single video, and the report 
   assert.deepEqual(h.world.cardCopies, [], "no card import copied anything");
   const ledger = await h.editor.photosLedger();
   assert.equal(ledger.assets.ast_v3.editId, single.id);
-  // A second edit of a video that already belongs to a card leaves the record alone.
-  const owned = ledger.assets.ast_v1.editId;
+  const editOwnedByCard = ledger.assets.ast_v1.editId;
   await h.editor.fromPhotos({ groupID: "g", indexRunID: "r", assetID: "ast_v1" });
-  assert.equal((await h.editor.photosLedger()).assets.ast_v1.editId, owned);
+  assert.equal((await h.editor.photosLedger()).assets.ast_v1.editId, editOwnedByCard);
 
   h.world.days["2026-12-25"].push(video(4, "2026-12-25T01:20:00Z"));
   const later = await h.run();
@@ -451,7 +454,8 @@ test("days with the app closed end in exactly one catch-up, however late it open
   const before = s.open();
   await before.tick();
   await before.dispose();
-  h.world.now = new Date("2026-12-29T19:19:00Z"); // 04:19 KST on 12-30, a minute before the next time
+  const minuteBeforeNextRun = new Date("2026-12-30T04:19:00+09:00");
+  h.world.now = minuteBeforeNextRun;
   const after = s.open();
   await after.tick();
   await after.tick();
@@ -493,7 +497,8 @@ test("a photos sync and an aside run do not hold each other up; quitting asks on
   assert.equal(scheduler.running(), 1);
   while (!h.world.copies.length) await new Promise((r) => setTimeout(r, 5));
   s.aside.handles[0].finish({ status: "ok" });
-  await scheduler.dispose(); // the file being written is not waited for past the grace time
+  const quitWhileFileIsStillBeingWritten = () => scheduler.dispose();
+  await quitWhileFileIsStillBeingWritten();
   gate.release();
   const report = await s.settled();
   assert.deepEqual(h.world.copies, ["ast_v1"], "nothing new starts after the stop");

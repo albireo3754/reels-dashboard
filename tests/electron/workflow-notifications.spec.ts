@@ -35,15 +35,15 @@ test("background QA has no notification polling or badge, and the app has no run
     });
     const page = await electron.firstWindow();
     await expect(page.getByRole("button", { name: "대시보드", exact: true })).toBeVisible();
-    // Screens may read the run list once when they load (weekly goals do); background QA
-    // must not poll it. Let the first reads settle, then no new read may arrive.
-    await page.waitForTimeout(1500);
-    const settled = reads;
-    await page.waitForTimeout(3200);
-    expect(reads).toBe(settled);
+    const initialScreenReadsMs = 1500;
+    const pollingWatchMs = 3200;
+    await page.waitForTimeout(initialScreenReadsMs);
+    const readsOnLoad = reads;
+    await page.waitForTimeout(pollingWatchMs);
+    expect(reads).toBe(readsOnLoad);
     expect(await electron.evaluate(({ app }) => app.getBadgeCount())).toBe(0);
-    // A notification click only brings the window forward: there is no workflow screen to open.
-    expect(await page.evaluate(() => "onOpen" in (window.reels?.workflow ?? {}))).toBe(false);
+    const hasRunOpeningChannel = await page.evaluate(() => "onOpen" in (window.reels?.workflow ?? {}));
+    expect(hasRunOpeningChannel).toBe(false);
     await expect(page.getByRole("button", { name: "워크플로", exact: true })).toHaveCount(0);
   } finally {
     await closeApp(electron);

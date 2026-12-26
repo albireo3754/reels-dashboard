@@ -4,23 +4,32 @@ import { guardedDispatch } from "../../src/agent/mcp/http";
 import { KeyedLock } from "../../src/middleware/agent/locks";
 import { defaultEditSettings } from "../../src/domain/editing/editor";
 
-/**
- * connected: every port. dirty: unsaved UI edits. busy: the editor works on something. unmigrated: no unified store
- * yet, so there are no run records. bare: required ports only.
- */
 export const scenarios = ["connected", "dirty", "busy", "unmigrated", "bare"] as const;
 export type Scenario = (typeof scenarios)[number];
-/** The port calls in order, then what the agent got. */
-export type Outcome = { calls: unknown[][]; result?: unknown; error?: string };
+type AppState = {
+  hasUnsavedEdits?: true;
+  editorIsWorking?: true;
+  lacksUnifiedStore?: true;
+  hasOnlyRequiredPorts?: true;
+};
+const appStates: Record<Scenario, AppState> = {
+  connected: {},
+  dirty: { hasUnsavedEdits: true },
+  busy: { editorIsWorking: true },
+  unmigrated: { lacksUnifiedStore: true },
+  bare: { hasOnlyRequiredPorts: true },
+};
+type PortCall = unknown[];
+export type Outcome = { calls: PortCall[]; result?: unknown; error?: string };
 export type ToolCase = { tool: ToolName; input: Record<string, unknown> };
-/** What one input does. A scenario that ends like `connected` is left out. */
+type McpLockKey = string;
+type StateReadCommand = string;
+type OutcomesUnlikeConnected = Partial<Record<Exclude<Scenario, "connected">, Outcome>>;
 export type ToolBehaviour = {
-  /** Lock the MCP endpoint queues the call on. */
-  lock: string | null;
-  /** The command that shows what the call left behind; null when the tool declares none. */
-  read: string | null;
+  lock: McpLockKey | null;
+  read: StateReadCommand | null;
   connected: Outcome;
-} & Partial<Record<Exclude<Scenario, "connected">, Outcome>>;
+} & OutcomesUnlikeConnected;
 
 const revision = "2026-10-27T00:00:00.000Z";
 const optionalPorts = [
@@ -42,9 +51,7 @@ function photosReply(method: string) {
   return { reply: "photos" };
 }
 
-/** Ports that write down each call and answer with fixed data. */
-function recordingPorts(scenario: Scenario, calls: unknown[][]) {
-  const bare = scenario === "bare";
+function recordingPorts(appState: AppState, calls: PortCall[]) {
   const replies: Record<string, (...args: any[]) => unknown> = {
     "editor.load": (id) => ({
       schemaVersion: 1,
@@ -63,19 +70,18 @@ function recordingPorts(scenario: Scenario, calls: unknown[][]) {
     "planning.get": () => ({ schemaVersion: 1, updatedAt: revision }),
     "content.get": (id) => ({ id }),
   };
-  /** Synchronous in the real port, so its reply is not a promise. */
-  const direct = new Set(["editor.activeJobs", "slowmo.list"]);
+  const synchronousMethods = new Set(["editor.activeJobs", "slowmo.list"]);
   const port = (name: string, fixed: Record<string, unknown> = {}) =>
     new Proxy(fixed, {
       get(target, key) {
         const method = String(key);
         if (method in target) return target[method];
-        if (bare && optionalMethods.includes(method)) return undefined;
+        if (appState.hasOnlyRequiredPorts && optionalMethods.includes(method)) return undefined;
         const path = `${name}.${method}`;
         return (...args: unknown[]) => {
           calls.push([path, ...args]);
           const reply = replies[path]?.(...args) ?? { reply: path };
-          return direct.has(path) ? reply : Promise.resolve(reply);
+          return synchronousMethods.has(path) ? reply : Promise.resolve(reply);
         };
       },
     });
@@ -84,12 +90,12 @@ function recordingPorts(scenario: Scenario, calls: unknown[][]) {
     return reply(...args);
   };
   const ports: Record<string, unknown> = {
-    editor: port("editor", { busy: scenario === "busy" }),
+    editor: port("editor", { busy: appState.editorIsWorking === true }),
     session: {
       context: { projectId: null },
       assertWritable: (...args: unknown[]) => {
         calls.push(["session.assertWritable", ...args]);
-        if (scenario === "dirty") throw new Error("EDITOR_BUSY: unsaved");
+        if (appState.hasUnsavedEdits) throw new Error("EDITOR_BUSY: unsaved");
       },
     },
     dashboard: single("dashboard", () => ({
@@ -104,11 +110,11 @@ function recordingPorts(scenario: Scenario, calls: unknown[][]) {
     open: (project: { id: string }) => void calls.push(["open", project.id]),
     photos: single("photos", photosReply),
   };
-  if (!bare) {
+  if (!appState.hasOnlyRequiredPorts) {
     for (const name of optionalPorts) ports[name] = port(name);
     ports.publishInstagram = single("publishInstagram", () => ({ reply: "publishInstagram" }));
     ports.latestInstagramSnapshot = single("latestInstagramSnapshot", () => null);
-    ports.runRecords = single("runRecords", () => scenario === "unmigrated" ? undefined : [{
+    ports.runRecords = single("runRecords", () => appState.lacksUnifiedStore ? undefined : [{
       runId: "run", projectId: "sample", channel: "blog", origin: "runtime", title: "Run", definition: "builtin:blog",
       definitionId: "blog", definitionTitle: "Blog", status: "waiting", stage: "draft", stepId: "draft", stepTitle: "Draft",
       waitingOn: "task", blockedReason: null, workspace: "/workspace", createdAt: revision, updatedAt: revision,
@@ -120,8 +126,8 @@ function recordingPorts(scenario: Scenario, calls: unknown[][]) {
 const plain = (value: unknown) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
 async function outcome({ tool, input }: ToolCase, scenario: Scenario): Promise<Outcome> {
-  const calls: unknown[][] = [];
-  const dispatch = createAgentDispatch(recordingPorts(scenario, calls));
+  const calls: PortCall[] = [];
+  const dispatch = createAgentDispatch(recordingPorts(appStates[scenario], calls));
   try {
     const result = plain(await dispatch(tool, input));
     return { calls: plain(calls), ...(result === undefined ? {} : { result }) };
@@ -130,15 +136,15 @@ async function outcome({ tool, input }: ToolCase, scenario: Scenario): Promise<O
   }
 }
 
-/** Runs one tool call in every scenario. The clock must be fixed by the caller. */
 export async function replay(one: ToolCase): Promise<ToolBehaviour> {
   const connected = await outcome(one, "connected");
-  const others: Partial<Record<Scenario, Outcome>> = {};
-  for (const scenario of scenarios.slice(1)) {
+  const unlikeConnected: OutcomesUnlikeConnected = {};
+  for (const scenario of scenarios) {
+    if (scenario === "connected") continue;
     const other = await outcome(one, scenario);
-    if (JSON.stringify(other) !== JSON.stringify(connected)) others[scenario] = other;
+    if (JSON.stringify(other) !== JSON.stringify(connected)) unlikeConnected[scenario] = other;
   }
-  let lock: string | null = null;
+  let lock: McpLockKey | null = null;
   class Spy extends KeyedLock {
     override run<T>(key: string, fn: () => Promise<T>) {
       lock = key;
@@ -146,5 +152,5 @@ export async function replay(one: ToolCase): Promise<ToolBehaviour> {
     }
   }
   await guardedDispatch(async () => null, { locks: new Spy() })(one.tool, one.input);
-  return { lock, read: stateRead(one.tool, one.input) ?? null, connected, ...others };
+  return { lock, read: stateRead(one.tool, one.input) ?? null, connected, ...unlikeConnected };
 }

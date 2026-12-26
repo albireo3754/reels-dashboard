@@ -42,10 +42,9 @@ test("readJsonFile returns the fallback only for a missing file and passes the p
     assert.equal(calls, 2);
     await writeFile(file, JSON.stringify({ n: 2 }));
     assert.equal(await readJsonFile(file, (v) => (v as { n: number }).n * 10, () => 0), 20);
-    // A directory is a read error other than ENOENT and propagates.
-    const folder = path.join(dir, "folder.json");
-    await mkdir(folder);
-    await assert.rejects(readJsonFile(folder, identity, () => null), (e) => !isMissing(e));
+    const directoryInsteadOfFile = path.join(dir, "folder.json");
+    await mkdir(directoryInsteadOfFile);
+    await assert.rejects(readJsonFile(directoryInsteadOfFile, identity, () => null), (e) => !isMissing(e));
   }));
 
 test("readJsonFile propagates the bare SyntaxError for corrupt JSON and errors thrown by parse", () =>

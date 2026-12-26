@@ -1,5 +1,20 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type ElectronApplication } from "@playwright/test";
 import { makeProfile, launchApp, closeApp, cleanProfile } from "./helpers";
+
+async function simulatePairedMac(app: ElectronApplication) {
+  await app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler("reels:muse:paired");
+    ipcMain.removeHandler("reels:muse:send");
+    ipcMain.handle("reels:muse:paired", () => true);
+    ipcMain.handle("reels:muse:send", async (event, text, id) => {
+      event.sender.send("muse:reply", { id, text: "중간" });
+      await new Promise((resolve) =>
+        ipcMain.once("test:muse:finish", resolve),
+      );
+      return { status: "complete", reply: "답변 " + text };
+    });
+  });
+}
 
 test("Muse shows pairing help, streams replies and retains this window's conversation", async () => {
   test.skip(process.platform !== "darwin");
@@ -13,19 +28,7 @@ test("Muse shows pairing help, streams replies and retains this window's convers
     const dialog = page.getByRole("dialog", { name: "Muse 채팅" });
     await expect(dialog.getByText("muse-client pair")).toBeVisible();
     await expect(dialog.getByRole("textbox")).toHaveCount(0);
-    // Keep the real preload and renderer. Simulate a paired Mac without personal credentials.
-    await app.evaluate(({ ipcMain }) => {
-      ipcMain.removeHandler("reels:muse:paired");
-      ipcMain.removeHandler("reels:muse:send");
-      ipcMain.handle("reels:muse:paired", () => true);
-      ipcMain.handle("reels:muse:send", async (event, text, id) => {
-        event.sender.send("muse:reply", { id, text: "중간" });
-        await new Promise((resolve) =>
-          ipcMain.once("test:muse:finish", resolve),
-        );
-        return { status: "complete", reply: "답변 " + text };
-      });
-    });
+    await simulatePairedMac(app);
     await dialog.getByRole("button", { name: "등록 다시 확인" }).click();
     const input = dialog.getByRole("textbox");
     await input.fill("테스트");

@@ -105,17 +105,16 @@ test("cover crop and background correction stay bounded and removable", () => {
   assert.deepEqual(clean.cover.crop, { x: 0.1, y: 0.2, width: 0.8, height: 0.7 });
   assert.equal(clean.cover.sourceMode, "separate");
 
-  // Projects saved before this feature open with no new keys and reset as a no-op.
-  const legacy = validateEditSettings(settings(), 10, "export");
+  const savedBeforeCoverEditing = validateEditSettings(settings(), 10, "export");
   for (const key of ["adjust", "crop", "sourceMode"])
-    assert.equal(key in legacy.cover, false, key);
-  assert.equal(resetCoverAdjust(legacy), legacy);
-  assert.equal(resetCoverCrop(legacy), legacy);
-  assert.equal("adjust" in resetCoverAdjust(clean).cover, false);
+    assert.equal(key in savedBeforeCoverEditing.cover, false, key);
+  assert.equal(resetCoverAdjust(savedBeforeCoverEditing), savedBeforeCoverEditing);
+  assert.equal(resetCoverCrop(savedBeforeCoverEditing), savedBeforeCoverEditing);
+  const { cover: coverAfterAdjustReset } = resetCoverAdjust(clean);
+  assert.equal("adjust" in coverAfterAdjustReset, false);
   assert.equal("crop" in resetCoverCrop(clean).cover, false);
-  // The reset keeps the other cover fields.
-  assert.equal(resetCoverAdjust(clean).cover.crop?.width, 0.8);
-  assert.equal(resetCoverAdjust(clean).cover.template, "rosy-auto");
+  assert.equal(coverAfterAdjustReset.crop?.width, 0.8);
+  assert.equal(coverAfterAdjustReset.template, "rosy-auto");
 
   s.cover.adjust.brightness = 51;
   assert.throws(() => validateEditSettings(s, 10), /허용 범위/);
@@ -138,13 +137,15 @@ test("the cover time follows the separate original's own length", () => {
   const s = settings();
   s.cover.sourceMode = "separate";
   s.cover.time = 1.5;
-  // A shorter cover video bounds the time even though the editing source is 10s.
-  assert.throws(() => validateEditSettings(s, 10, "cover", 1), /편집 숫자/);
-  assert.doesNotThrow(() => validateEditSettings(s, 10, "cover", 2));
-  // A still image has no timeline, so any non-negative time stays valid.
-  assert.doesNotThrow(() => validateEditSettings(s, 10, "cover", null));
+  const editingSourceSeconds = 10;
+  const validateCover = (coverOriginalSeconds: number | null) =>
+    validateEditSettings(s, editingSourceSeconds, "cover", coverOriginalSeconds);
+  const stillImageWithoutTimeline = null;
+  assert.throws(() => validateCover(1), /편집 숫자/);
+  assert.doesNotThrow(() => validateCover(2));
+  assert.doesNotThrow(() => validateCover(stillImageWithoutTimeline));
   s.cover.time = -1;
-  assert.throws(() => validateEditSettings(s, 10, "cover", null));
+  assert.throws(() => validateCover(stillImageWithoutTimeline));
 });
 
 test("MCP cover patches set, preserve and clear crop and correction values", () => {
@@ -157,23 +158,20 @@ test("MCP cover patches set, preserve and clear crop and correction values", () 
   });
   assert.deepEqual(patched.settings.cover.crop, { x: 0.2, y: 0.1, width: 0.6, height: 0.8 });
   assert.deepEqual(patched.settings.cover.adjust, { brightness: 5, contrast: 0, saturation: -10 });
-  // A patch that does not mention them keeps them.
-  const later = patchProject(patched, patched.updatedAt, { cover: { time: 2 } });
-  assert.deepEqual(later.settings.cover.crop, patched.settings.cover.crop);
-  assert.deepEqual(later.settings.cover.adjust, patched.settings.cover.adjust);
-  const cleared = patchProject(later, later.updatedAt, {
+  const timeOnlyPatch = patchProject(patched, patched.updatedAt, { cover: { time: 2 } });
+  assert.deepEqual(timeOnlyPatch.settings.cover.crop, patched.settings.cover.crop);
+  assert.deepEqual(timeOnlyPatch.settings.cover.adjust, patched.settings.cover.adjust);
+  const cleared = patchProject(timeOnlyPatch, timeOnlyPatch.updatedAt, {
     cover: { crop: null, adjust: null },
   });
   assert.equal("crop" in cleared.settings.cover, false);
   assert.equal("adjust" in cleared.settings.cover, false);
-  // Separate mode without an attached original is refused by the service, not here:
-  // the patch only records the choice and the duration bound comes from the project.
-  const separate = patchProject(cleared, cleared.updatedAt, {
+  const separateWithoutOriginal = patchProject(cleared, cleared.updatedAt, {
     cover: { sourceMode: "separate" },
   });
-  assert.equal(separate.settings.cover.sourceMode, "separate");
-  const attached = {
-    ...separate,
+  assert.equal(separateWithoutOriginal.settings.cover.sourceMode, "separate");
+  const withFiveSecondOriginal = {
+    ...separateWithoutOriginal,
     coverSource: {
       kind: "video" as const,
       name: "cover.mp4",
@@ -183,11 +181,10 @@ test("MCP cover patches set, preserve and clear crop and correction values", () 
       url: "reels-media://video/x/cover",
     },
   };
-  // With an attached 5s cover original the time is bounded by that video.
   assert.throws(
-    () => patchProject(attached, attached.updatedAt, { cover: { time: 6 } }),
+    () => patchProject(withFiveSecondOriginal, withFiveSecondOriginal.updatedAt, { cover: { time: 6 } }),
     /허용 범위/,
   );
-  const within = patchProject(attached, attached.updatedAt, { cover: { time: 4 } });
+  const within = patchProject(withFiveSecondOriginal, withFiveSecondOriginal.updatedAt, { cover: { time: 4 } });
   assert.equal(within.settings.cover.time, 4);
 });

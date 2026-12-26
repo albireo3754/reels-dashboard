@@ -1,5 +1,22 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type ElectronApplication } from '@playwright/test';
 import { cleanProfile, closeApp, launchApp, makeProfile } from './helpers';
+
+async function recordRequestsAndStartPlainShellInstead(app: ElectronApplication) {
+  await app.evaluate(({ ipcMain }) => {
+    const qa = globalThis as any;
+    const handler = (ipcMain as any)._invokeHandlers.get('reels:workbench:start');
+    if (!handler) throw new Error('workbench start handler missing');
+    qa.requestInputs = [];
+    qa.failRequest = true;
+    ipcMain.removeHandler('reels:workbench:start');
+    ipcMain.handle('reels:workbench:start', async (event, input) => {
+      qa.requestInputs.push(input);
+      if (qa.failRequest) throw new Error('QA request failed');
+      await new Promise(resolve => { qa.releaseRequest = resolve; });
+      return handler(event, { kind: 'shell' });
+    });
+  });
+}
 
 test('request Enter starts the selected tool once, preserves failures and allows multiline/IME input', async () => {
   const profile = await makeProfile();
@@ -7,21 +24,7 @@ test('request Enter starts the selected tool once, preserves failures and allows
   try {
     app = await launchApp(profile, true, { REELS_DEV_MODE: '1' });
     const page = await app.firstWindow();
-    // Keep the real bridge and session lifecycle, but never send a model task.
-    await app.evaluate(({ ipcMain }) => {
-      const qa = globalThis as any;
-      const handler = (ipcMain as any)._invokeHandlers.get('reels:workbench:start');
-      if (!handler) throw new Error('workbench start handler missing');
-      qa.requestInputs = [];
-      qa.failRequest = true;
-      ipcMain.removeHandler('reels:workbench:start');
-      ipcMain.handle('reels:workbench:start', async (event, input) => {
-        qa.requestInputs.push(input);
-        if (qa.failRequest) throw new Error('QA request failed');
-        await new Promise(resolve => { qa.releaseRequest = resolve; });
-        return handler(event, { kind: 'shell' });
-      });
-    });
+    await recordRequestsAndStartPlainShellInstead(app);
     await page.getByRole('button', { name: '터미널', exact: true }).click();
     await page.getByTestId('dev-settings-toggle').click();
     const task = page.locator('#dev-task');

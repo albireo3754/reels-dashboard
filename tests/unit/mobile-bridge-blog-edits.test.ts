@@ -27,7 +27,6 @@ async function temp() {
   return dir;
 }
 
-/** The bridge API of the design's contract (section 6.1), in memory. */
 class FakeSite {
   enabled = true;
   syncStatus = 200;
@@ -209,14 +208,13 @@ for (const [name, status] of [["a dropped connection", 0], ["a 503", 503]] as co
       status: "applied", resultRevision: fingerprint(await s.read()),
     });
     assert.equal((await stat(file)).mode & 0o777, 0o600);
-    // The writer goes on editing on the Mac, and the proposal is cancelled on the phone, so
-    // it is no longer in the queue; its outcome still has to reach the site.
-    const edited = (await s.read()).replace(SECRET, "PC에서 다시 고침");
-    await writeFile(s.canon, edited);
-    if (status === 503) s.site.queue = [];
+    const cancelProposalOnPhone = () => { s.site.queue = []; };
+    const editedOnMac = (await s.read()).replace(SECRET, "PC에서 다시 고침");
+    await writeFile(s.canon, editedOnMac);
+    if (status === 503) cancelProposalOnPhone();
     s.site.resultStatus = 200;
     await s.make().tick();
-    assert.equal(await s.read(), edited);
+    assert.equal(await s.read(), editedOnMac);
     assert.deepEqual(s.site.results, [{ id: ID(1), body: JSON.parse(kept) }]);
     assert.deepEqual(await s.ledger(), []);
   });
@@ -264,9 +262,8 @@ test("an unexpected failure is retried twice and then reported", async () => {
 test("a save that lands and then fails is not written twice", async () => {
   const s = await setup();
   s.site.propose(1, "P1", "First line", "First line\n\nAdded");
-  // The media check only runs when the saved manuscript is read back.
-  const config = { ...s.projects[0].config, media: s.root };
-  s.projects[0] = { ...s.projects[0], config };
+  const configCheckedOnlyOnReadBack = { ...s.projects[0].config, media: s.root };
+  s.projects[0] = { ...s.projects[0], config: configCheckedOnlyOnReadBack };
   await s.runner.tick();
   assert.deepEqual(s.site.results, []);
   const saved = await s.read();

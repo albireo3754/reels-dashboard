@@ -34,8 +34,8 @@ test("analysis subprocess does not inherit parent agent IDs, key env or extra se
     assert.equal(env[key], undefined);
   const args = analysisCodexSettings();
   assert(args.includes("project_doc_max_bytes=0"));
-  // Context travels on stdin; the child registers no MCP server.
-  assert(!args.some((a) => a.startsWith("mcp_servers.")));
+  const registersMcpServer = args.some((a) => a.startsWith("mcp_servers."));
+  assert(!registersMcpServer, "context travels on stdin");
 });
 test("read-only batch MCP exposes exactly one tool, rejects extra selectors and freezes context", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "reels-context-mcp-test-"));
@@ -78,11 +78,8 @@ test("read-only batch MCP exposes exactly one tool, rejects extra selectors and 
     });
     assert.equal(invalid.isError, true);
     await assert.rejects(readFile(receipt));
-    // No arbitrary read and no reload of changes after initialization.
-    await writeFile(
-      manifest,
-      JSON.stringify({ ...snapshot, context: "unrelated replacement" }),
-    );
+    const manifestChangedAfterInitialization = JSON.stringify({ ...snapshot, context: "unrelated replacement" });
+    await writeFile(manifest, manifestChangedAfterInitialization);
     const result = await client.callTool({
       name: "get_analysis_context",
       arguments: {},

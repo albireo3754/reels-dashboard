@@ -5,7 +5,9 @@ import path from "node:path";
 import { writeFakeAside } from "../fixtures/scheduler";
 import { launchApp, closeApp, makeProfile, cleanProfile, mcpTransport } from "./helpers";
 
-// Synthetic Photos only (REELS_PHOTOS_DEMO_QA). The fake aside is what lets a QA app start its scheduler.
+const syntheticPhotosLibrary = { REELS_PHOTOS_DEMO_QA: "1" };
+const schedulerEnabledByFakeAside = (profile: string) => ({ REELS_ASIDE_BIN: path.join(profile, "aside") });
+
 test.describe("daily Photos sync", () => {
   test.skip(process.env.REELS_EDITOR_QA !== "1", "Requires bundled editor runtime and synthetic media only.");
   test.setTimeout(180_000);
@@ -18,7 +20,7 @@ test.describe("daily Photos sync", () => {
   test.beforeEach(async () => {
     profile = await makeProfile();
     await writeFakeAside(profile);
-    app = await launchApp(profile, false, { REELS_PHOTOS_DEMO_QA: "1", REELS_ASIDE_BIN: path.join(profile, "aside") });
+    app = await launchApp(profile, false, { ...syntheticPhotosLibrary, ...schedulerEnabledByFakeAside(profile) });
     await app.firstWindow();
     await expect.poll(() => access(path.join(profile, "agent/connection.json")).then(() => true, () => false)).toBe(true);
     client = new Client({ name: "reels-photos-sync-qa", version: "1" });

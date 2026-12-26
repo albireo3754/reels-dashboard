@@ -21,8 +21,7 @@ import {
   type HerdrPane,
 } from "../../src/backend/workbench/herdr";
 
-/** Existing scenarios stay on the direct backend and never reach a real herdr server. */
-const DIRECT = {
+const DIRECT_WITHOUT_HERDR = {
   env: { REELS_TERMINAL_BACKEND: "direct" },
   herdr: {
     session: "unused",
@@ -65,18 +64,20 @@ test("Finder terminal defaults to UTF-8 without overriding configured locales", 
   }
 });
 
-test("agent launch quotes untrusted task text as one argument and retains approvals", () => {
-  const task = "따옴표 ' $HOME $(touch /tmp/should-not-run) `id`\n다음 줄";
-  const command = terminalCommand({ kind: "codex", phase: "review", task })!;
-  // Replace exec with a shell function to inspect arguments without invoking an agent.
-  const actual = execFileSync("/bin/zsh", [
+function argumentsPassedToExec(command: string) {
+  return execFileSync("/bin/zsh", [
     "-c",
     `function capture() { printf '%s\\0' "$@"; }; ${command.replace(/^exec /, "capture ")}`,
   ])
     .toString()
     .split("\0")
     .slice(0, -1);
-  assert.deepEqual(actual, [
+}
+
+test("agent launch quotes untrusted task text as one argument and retains approvals", () => {
+  const task = "따옴표 ' $HOME $(touch /tmp/should-not-run) `id`\n다음 줄";
+  const command = terminalCommand({ kind: "codex", phase: "review", task })!;
+  assert.deepEqual(argumentsPassedToExec(command), [
     "codex",
     "--sandbox",
     "read-only",
@@ -117,25 +118,24 @@ test("bypass is an explicit per-start choice that never widens read-only phases"
       "exec 'claude' '--permission-mode' 'plan'",
     );
   }
-  // Omitted and "ask" keep the sandboxed default; unknown values are rejected.
+  const sandboxedDefault = terminalCommand({ kind: "codex" })!;
   assert.equal(
     terminalCommand({ kind: "codex", permission: "ask" }),
-    terminalCommand({ kind: "codex" }),
+    sandboxedDefault,
   );
-  assert.doesNotMatch(terminalCommand({ kind: "codex" })!, /dangerously/);
+  assert.doesNotMatch(sandboxedDefault, /dangerously/);
   assert.throws(() =>
     terminalCommand({ kind: "codex", permission: "yolo" } as never),
   );
 });
 
 test("host advertises Codex and Claude Code with Codex as the default and rejects unknown kinds before launch", async () => {
-  const manager = new Workbench("/does-not-exist", () => {}, undefined, DIRECT);
+  const manager = new Workbench("/does-not-exist", () => {}, undefined, DIRECT_WITHOUT_HERDR);
   assert.deepEqual(manager.state().providers, [
     { id: "codex", label: "Codex" },
     { id: "claude", label: "Claude Code" },
   ]);
   assert.equal(manager.state().defaultProvider, "codex");
-  // Claude Code launches with an explicit permission mode and does not bypass unless asked.
   const claude = (input: Parameters<typeof terminalCommand>[0]) =>
     terminalCommand(input)!;
   assert.equal(claude({ kind: "claude" }), "exec 'claude' '--permission-mode' 'auto'");
@@ -157,9 +157,9 @@ test("host advertises Codex and Claude Code with Codex as the default and reject
     claude({ kind: "claude", phase: "implement", task: "고쳐줘" }),
     /'--permission-mode' 'auto' '.*고쳐줘.*'$/s,
   );
-  // A caller cannot start a kind the host does not know through the bridge.
-  assert.throws(() => terminalCommand({ kind: "gemini" } as never));
-  await assert.rejects(manager.start({ kind: "gemini" } as never));
+  const unknownKind = { kind: "gemini" } as never;
+  assert.throws(() => terminalCommand(unknownKind));
+  await assert.rejects(manager.start(unknownKind));
   assert.equal(manager.state().sessions.length, 0);
   const state = manager.state();
   state.providers[0].label = "changed";
@@ -186,7 +186,7 @@ test("workspace validation and settings persistence do not depend on app install
       path.join(root, "state"),
       () => {},
       undefined,
-      DIRECT,
+      DIRECT_WITHOUT_HERDR,
     );
     await manager.initialize("/does-not-exist");
     assert.equal(manager.state().workspace, null);
@@ -196,7 +196,7 @@ test("workspace validation and settings persistence do not depend on app install
       path.join(root, "state"),
       () => {},
       undefined,
-      DIRECT,
+      DIRECT_WITHOUT_HERDR,
     );
     await restored.initialize();
     assert.equal(restored.state().workspace, await validateWorkspace(repo));
@@ -237,7 +237,7 @@ test("closing a tab waits for exit, deduplicates requests and preserves failures
     path.join(root, "state"),
     () => {},
     (() => pty) as typeof spawn,
-    DIRECT,
+    DIRECT_WITHOUT_HERDR,
   );
   try {
     await writeFile(
@@ -259,17 +259,16 @@ test("closing a tab waits for exit, deduplicates requests and preserves failures
     await manager.close(session.id);
     assert.equal(killCount, 1);
 
-    // A failed signal does not forget a live terminal or its retry path.
     exitListeners.clear();
-    const failed = await manager.start({ kind: "shell" });
+    const survivesFailedKill = await manager.start({ kind: "shell" });
     failKill = true;
-    await assert.rejects(manager.close(failed.id), /kill failed/);
+    await assert.rejects(manager.close(survivesFailedKill.id), /kill failed/);
     assert.equal(manager.state().sessions[0].state, "running");
     assert.equal(exitListeners.size, 1);
     failKill = false;
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const timedOut = assert.rejects(
-      manager.close(failed.id),
+      manager.close(survivesFailedKill.id),
       /종료를 확인하지 못했어요/,
     );
     t.mock.timers.tick(5000);
@@ -277,26 +276,23 @@ test("closing a tab waits for exit, deduplicates requests and preserves failures
     assert.equal(manager.state().sessions[0].state, "running");
     assert.equal(exitListeners.size, 1);
     t.mock.timers.reset();
-    const retry = manager.close(failed.id);
+    const retry = manager.close(survivesFailedKill.id);
     emitExit(9);
     await retry;
     assert.equal(manager.state().sessions.length, 0);
 
-    // Tabs that already exited are removed without sending another signal.
     exitListeners.clear();
-    const exited = await manager.start({ kind: "shell" });
+    const alreadyExited = await manager.start({ kind: "shell" });
     emitExit(7);
-    const before = killCount;
-    await manager.close(exited.id);
-    assert.equal(killCount, before);
+    const killsBeforeClose = killCount;
+    await manager.close(alreadyExited.id);
+    assert.equal(killCount, killsBeforeClose);
     assert.equal(manager.state().sessions.length, 0);
   } finally {
     manager.dispose();
     await rm(root, { recursive: true, force: true });
   }
 });
-
-// ---- herdr session backend ----
 
 type FakePty = {
   file: string;
@@ -348,7 +344,6 @@ function fakePtys() {
 const notRunning = () =>
   new HerdrCommandError(["workspace", "list"], '{"error":{"code":"server_not_running"}}');
 
-/** In-memory herdr client. Workspaces survive a stopped server (herdr restores them when it starts). */
 function fakeHerdr(options: { installed?: boolean; running?: boolean; session?: string } = {}) {
   let running = options.running ?? true;
   let n = 0;
@@ -418,7 +413,7 @@ function fakeHerdr(options: { installed?: boolean; running?: boolean; session?: 
     calls,
     workspaces,
     hooks,
-    stopServer: () => {
+    stopServerKeepingWorkspaces: () => {
       running = false;
     },
   };
@@ -439,6 +434,14 @@ async function makeRepo(t: { after: (f: () => Promise<void>) => void }) {
 }
 const settle = async () => {
   for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
+};
+const exitAttach = async (pty: FakePty) => {
+  pty.emitExit(1);
+  await settle();
+};
+const endWorkspaceCommand = async (herdr: ReturnType<typeof fakeHerdr>, label: string, attach: FakePty) => {
+  herdr.workspaces.delete(label);
+  await exitAttach(attach);
 };
 const UUIDS = Array.from(
   { length: 16 },
@@ -464,9 +467,8 @@ test("herdr is the default backend; shell and agents attach to a workspace while
   const task = "따옴표 ' \" $(touch /tmp/x) `id`\n다음 줄";
   const codex = await manager.start({ kind: "codex", phase: "implement", task });
   assert.equal(codex.backend, "herdr");
-  // The label carries the source folder's tag, not just kind and id.
   const label = labelOf("codex", codex.id, repo);
-  assert.equal(label.split(":").at(-1), herdrSourceTag(repo));
+  assert.equal(label.split(":").at(-1), herdrSourceTag(repo), "the label ends with the source folder's tag");
   assert.equal(
     herdr.workspaces.get(label)!.command,
     terminalCommand({ kind: "codex", phase: "implement", task }),
@@ -491,13 +493,13 @@ test("herdr is the default backend; shell and agents attach to a workspace while
     assert.equal(ptys.spawned.at(-1)!.file, "/bin/zsh");
   }
   assert.equal(herdr.workspaces.size, 2);
-  // Output and input go through the attach PTY.
-  ptys.spawned[0].emitData("hello");
+  const attachPty = ptys.spawned[0];
+  attachPty.emitData("hello");
   assert.equal(manager.snapshot(codex.id).output, "hello");
   manager.write(codex.id, "x");
-  assert.deepEqual(ptys.spawned[0].writes, ["x"]);
+  assert.deepEqual(attachPty.writes, ["x"]);
   manager.resize(codex.id, 120, 40);
-  assert.deepEqual(ptys.spawned[0].sizes, [[120, 40]]);
+  assert.deepEqual(attachPty.sizes, [[120, 40]]);
   manager.dispose();
 });
 
@@ -578,11 +580,10 @@ test("quitting detaches herdr sessions without closing them; closing a tab close
 
   await manager.close(closed.id);
   assert.ok(herdr.calls.includes(`close ${labelOf("shell", closed.id, repo)}`));
-  assert.equal(ptys.spawned[0].killed, 1);
+  const attachOfClosedTab = ptys.spawned[0];
+  assert.equal(attachOfClosedTab.killed, 1);
   assert.equal(manager.state().sessions.length, 3);
-  // The attach client's own exit afterwards changes nothing.
-  ptys.spawned[0].emitExit(1);
-  await settle();
+  await exitAttach(attachOfClosedTab);
 
   await manager.stop(stopped.id);
   const after = manager.snapshot(stopped.id).session;
@@ -613,65 +614,52 @@ test("an ended attach becomes exited without a workspace, detached with one, and
   await manager.initialize(repo);
   await manager.whenReady();
   const done = await manager.start({ kind: "codex" });
-  const taken = await manager.start({ kind: "shell" });
+  const takenOver = await manager.start({ kind: "shell" });
 
-  // The command finished: herdr closed the workspace, attach exits 1.
-  herdr.workspaces.delete(labelOf("codex", done.id, repo));
-  ptys.spawned[0].emitExit(1);
-  await settle();
+  await endWorkspaceCommand(herdr, labelOf("codex", done.id, repo), ptys.spawned[0]);
   const exited = manager.snapshot(done.id).session;
   assert.equal(exited.state, "exited");
   assert.ok(!("exitCode" in exited));
   await assert.rejects(manager.reattach(done.id), /이미 종료한/);
 
-  // Another client took over: the workspace lives on, no automatic reconnect.
   const before = ptys.spawned.length;
-  ptys.spawned[1].emitExit(1);
-  await settle();
-  assert.equal(manager.snapshot(taken.id).session.state, "detached");
-  assert.equal(ptys.spawned.length, before);
-  assert.throws(() => manager.write(taken.id, "x"), /다시 연결/);
-  assert.throws(() => manager.remove(taken.id), /먼저 종료/);
-  manager.resize(taken.id, 90, 25);
-  const [again, twice] = await Promise.all([manager.reattach(taken.id), manager.reattach(taken.id)]);
+  await exitAttach(ptys.spawned[1]);
+  assert.equal(manager.snapshot(takenOver.id).session.state, "detached");
+  assert.equal(ptys.spawned.length, before, "no automatic reconnect");
+  assert.throws(() => manager.write(takenOver.id, "x"), /다시 연결/);
+  assert.throws(() => manager.remove(takenOver.id), /먼저 종료/);
+  manager.resize(takenOver.id, 90, 25);
+  const [again, twice] = await Promise.all([manager.reattach(takenOver.id), manager.reattach(takenOver.id)]);
   assert.equal(again.state, "running");
   assert.deepEqual(twice, again);
   assert.equal(ptys.spawned.length, before + 1, "concurrent reattach spawns once");
   assert.equal(ptys.spawned.at(-1)!.options.cols, 90, "reattach uses the last size");
   assert.equal(ptys.spawned.at(-1)!.options.rows, 25);
   ptys.spawned.at(-1)!.emitData("redraw");
-  assert.match(manager.snapshot(taken.id).output, /redraw$/);
+  assert.match(manager.snapshot(takenOver.id).output, /redraw$/);
 
-  // The reattached command ends: the workspace is gone, so the tab is exited.
-  herdr.workspaces.delete(labelOf("shell", taken.id, repo));
-  ptys.spawned.at(-1)!.emitExit(1);
-  await settle();
-  assert.equal(manager.snapshot(taken.id).session.state, "exited");
-  const third = await manager.start({ kind: "shell" });
-  ptys.spawned.at(-1)!.emitExit(1);
-  await settle();
-  assert.equal(manager.snapshot(third.id).session.state, "detached");
+  await endWorkspaceCommand(herdr, labelOf("shell", takenOver.id, repo), ptys.spawned.at(-1)!);
+  assert.equal(manager.snapshot(takenOver.id).session.state, "exited");
+  const workspaceGoneWhileDetached = await manager.start({ kind: "shell" });
+  await exitAttach(ptys.spawned.at(-1)!);
+  assert.equal(manager.snapshot(workspaceGoneWhileDetached.id).session.state, "detached");
   herdr.workspaces.clear();
-  await assert.rejects(manager.reattach(third.id), /이미 종료됐어요/);
-  assert.equal(manager.snapshot(third.id).session.state, "exited");
+  await assert.rejects(manager.reattach(workspaceGoneWhileDetached.id), /이미 종료됐어요/);
+  assert.equal(manager.snapshot(workspaceGoneWhileDetached.id).session.state, "exited");
 
-  // A stopped server cannot say the workspace is gone; herdr restores it on start, so the tab is detached.
-  const fourth = await manager.start({ kind: "shell" });
-  herdr.stopServer();
-  ptys.spawned.at(-1)!.emitExit(1);
-  await settle();
-  assert.equal(manager.snapshot(fourth.id).session.state, "detached");
-  // Closing is refused rather than dropping a tab whose workspace would come back.
-  await assert.rejects(manager.close(fourth.id), /서버가 꺼져 있어/);
-  assert.equal(manager.snapshot(fourth.id).session.state, "detached");
-  assert.ok(herdr.workspaces.has(labelOf("shell", fourth.id, repo)));
-  // Reattach starts the server, finds the restored workspace and attaches.
+  const onStoppedServer = await manager.start({ kind: "shell" });
+  herdr.stopServerKeepingWorkspaces();
+  await exitAttach(ptys.spawned.at(-1)!);
+  assert.equal(manager.snapshot(onStoppedServer.id).session.state, "detached");
+  await assert.rejects(manager.close(onStoppedServer.id), /서버가 꺼져 있어/);
+  assert.equal(manager.snapshot(onStoppedServer.id).session.state, "detached");
+  assert.ok(herdr.workspaces.has(labelOf("shell", onStoppedServer.id, repo)), "the workspace comes back with the server, so its tab must stay");
   const spawnedBefore = ptys.spawned.length;
-  assert.equal((await manager.reattach(fourth.id)).state, "running");
-  assert.ok(herdr.calls.includes(`reopen ${labelOf("shell", fourth.id, repo)}`));
+  assert.equal((await manager.reattach(onStoppedServer.id)).state, "running");
+  assert.ok(herdr.calls.includes(`reopen ${labelOf("shell", onStoppedServer.id, repo)}`));
   assert.equal(ptys.spawned.length, spawnedBefore + 1);
-  await manager.close(fourth.id);
-  assert.ok(!herdr.workspaces.has(labelOf("shell", fourth.id, repo)));
+  await manager.close(onStoppedServer.id);
+  assert.ok(!herdr.workspaces.has(labelOf("shell", onStoppedServer.id, repo)));
   assert.ok(changes > 0);
   const direct = await manager.start({ kind: "preview" });
   await assert.rejects(manager.reattach(direct.id), /herdr 세션만/);
@@ -687,37 +675,34 @@ test("a reattach that finishes after quit, stop or close does not attach", async
   await manager.whenReady();
   const detach = async () => {
     const s = await manager.start({ kind: "shell" });
-    ptys.spawned.at(-1)!.emitExit(1);
-    await settle();
+    await exitAttach(ptys.spawned.at(-1)!);
     assert.equal(manager.snapshot(s.id).session.state, "detached");
     return s;
   };
-  let release!: () => void;
-  const hold = () => {
-    herdr.hooks.reopen = () => new Promise<void>((r) => (release = r));
+  let finishReattachLookup!: () => void;
+  const holdReattachLookup = () => {
+    herdr.hooks.reopen = () => new Promise<void>((r) => (finishReattachLookup = r));
   };
 
-  // Close wins: the workspace is closed while the reattach is still looking it up.
-  const closed = await detach();
-  hold();
-  const lateAfterClose = manager.reattach(closed.id);
-  const closing = manager.stop(closed.id);
-  release();
+  const closedDuringReattach = await detach();
+  holdReattachLookup();
+  const lateAfterClose = manager.reattach(closedDuringReattach.id);
+  const closing = manager.stop(closedDuringReattach.id);
+  finishReattachLookup();
   await closing;
   await assert.rejects(lateAfterClose, /이미 종료한/);
-  assert.equal(manager.snapshot(closed.id).session.state, "exited");
+  assert.equal(manager.snapshot(closedDuringReattach.id).session.state, "exited");
 
-  // Quit wins: no attach PTY may be spawned after dispose.
-  const quit = await detach();
-  hold();
+  const quitDuringReattach = await detach();
+  holdReattachLookup();
   const spawned = ptys.spawned.length;
-  const lateAfterQuit = manager.reattach(quit.id);
+  const lateAfterQuit = manager.reattach(quitDuringReattach.id);
   await settle();
   manager.dispose();
-  release();
+  finishReattachLookup();
   await assert.rejects(lateAfterQuit, /종료됐어요/);
   assert.equal(ptys.spawned.length, spawned, "no --takeover attach after quit");
-  assert.ok(herdr.workspaces.has(labelOf("shell", quit.id, repo)), "the workspace is kept for the next launch");
+  assert.ok(herdr.workspaces.has(labelOf("shell", quitDuringReattach.id, repo)), "the workspace is kept for the next launch");
 });
 
 test("a failed ensure closes whatever it may have created under the label and reports the failure", async (t) => {
@@ -727,10 +712,10 @@ test("a failed ensure closes whatever it may have created under the label and re
   const manager = new Workbench(state, () => {}, ptys.spawnPty, { env: {}, herdr: herdr.client });
   await manager.initialize(repo);
   await manager.whenReady();
-  // The server created the workspace, but the CLI call timed out.
-  herdr.hooks.ensure = async () => {
+  const timeOutAfterCreating = async () => {
     throw new Error("herdr workspace create 실패: timed out");
   };
+  herdr.hooks.ensure = timeOutAfterCreating;
   await assert.rejects(manager.start({ kind: "codex" }), /herdr 세션을 시작하지 못했어요\. .*timed out/);
   assert.equal(herdr.workspaces.size, 0);
   const closes = herdr.calls.filter((c) => c.startsWith("close "));
@@ -738,11 +723,11 @@ test("a failed ensure closes whatever it may have created under the label and re
   assert.match(closes[0], new RegExp(`^close reels-dashboard:codex:[0-9a-f-]{36}:${herdrSourceTag(repo)}$`));
   assert.equal(manager.state().sessions.length, 0);
   assert.equal(ptys.spawned.length, 0);
-  // When the cleanup also fails, the error says so.
   const close = herdr.client.close;
-  herdr.client.close = async () => {
+  const failCleanup = async () => {
     throw new Error("close boom");
   };
+  herdr.client.close = failCleanup;
   await assert.rejects(manager.start({ kind: "shell" }), /정리하지 못했어요\. close boom/);
   herdr.client.close = close;
   manager.dispose();
@@ -752,15 +737,14 @@ test("initialize returns before herdr is checked; start and backend changes wait
   const { repo, state } = await makeRepo(t);
   const herdr = fakeHerdr();
   herdr.workspaces.set(labelOf("shell", UUIDS[0], repo), { cwd: repo, terminalId: "term_r" });
-  let release!: () => void;
-  herdr.hooks.detect = () => new Promise<void>((r) => (release = r));
+  let finishDetect!: () => void;
+  herdr.hooks.detect = () => new Promise<void>((r) => (finishDetect = r));
   const ptys = fakePtys();
   const events: string[] = [];
   const manager = new Workbench(state, (e) => events.push(e.type), ptys.spawnPty, { env: {}, herdr: herdr.client });
-  // A hung herdr does not hold initialize (and the window behind it).
   await manager.initialize(repo);
   const early = manager.state().terminalBackend;
-  assert.equal(early.checking, true);
+  assert.equal(early.checking, true, "initialize does not wait for a hung herdr");
   assert.equal(manager.state().workspace, repo);
   assert.equal(manager.state().sessions.length, 0);
   let started: string | undefined;
@@ -774,15 +758,14 @@ test("initialize returns before herdr is checked; start and backend changes wait
   assert.equal(started, undefined, "start waits for the check");
   assert.equal(changed, false);
   assert.ok(!herdr.calls.some((c) => c.startsWith("ensure")));
-  release();
+  finishDetect();
   await manager.whenReady();
   assert.equal(manager.state().terminalBackend.checking, false);
   assert.equal(manager.state().terminalBackend.effective, "herdr");
   assert.ok(events.includes("changed"));
   await pendingStart;
-  // The check restored one session and the start went to herdr; the backend change then sees live sessions.
   assert.equal(started, "herdr");
-  assert.equal(manager.state().sessions.length, 2);
+  assert.equal(manager.state().sessions.length, 2, "the restored session and the started one");
   assert.ok(manager.state().sessions.some((s) => s.restored));
   assert.match(String(await pendingBackend), /실행 중인 세션/);
   manager.dispose();
@@ -790,47 +773,48 @@ test("initialize returns before herdr is checked; start and backend changes wait
 
 test("startup restores only this source folder's Reels workspaces, only from a running server, at most 12", async (t) => {
   const { repo, state } = await makeRepo(t);
-  const OTHER = "11111111-1111-4111-8111-111111111111";
+  const labelsNotRestored = {
+    otherCheckout: `reels-dashboard:shell:${UUIDS[15]}:${herdrSourceTag("/other/checkout")}`,
+    withoutSourceTag: "reels-dashboard:shell:11111111-1111-4111-8111-111111111111",
+    alwaysDirectKind: labelOf("preview", UUIDS[14], repo),
+    notOwnedByApp: "someone-else",
+  };
+  const cwdOfAgentInSubfolder = path.join(repo, "sub");
+  const cwdOfShellThatLeftRepo = "/private/tmp";
+  const cwds = [repo, cwdOfAgentInSubfolder, cwdOfShellThatLeftRepo];
   const seed = (herdr: ReturnType<typeof fakeHerdr>) => {
-    // Not restored: another checkout's tag even with this folder as cwd, the never-shipped 3-segment
-    // label, a kind that always runs direct, and a workspace the app does not own.
-    herdr.workspaces.set(`reels-dashboard:shell:${UUIDS[15]}:${herdrSourceTag("/other/checkout")}`, { cwd: repo, terminalId: "t" });
-    herdr.workspaces.set(`reels-dashboard:shell:${OTHER}`, { cwd: repo, terminalId: "t" });
-    herdr.workspaces.set(labelOf("preview", UUIDS[14], repo), { cwd: repo, terminalId: "t" });
-    herdr.workspaces.set("someone-else", { cwd: repo, terminalId: "t" });
+    for (const label of Object.values(labelsNotRestored))
+      herdr.workspaces.set(label, { cwd: repo, terminalId: "t" });
     UUIDS.slice(0, 14).forEach((id, i) =>
       herdr.workspaces.set(labelOf(i % 2 ? "codex" : "shell", id, repo), {
-        // A shell that cd'd out of the folder is still this folder's session.
-        cwd: i === 2 ? "/private/tmp" : i === 1 ? path.join(repo, "sub") : repo,
+        cwd: cwds[i] ?? repo,
         terminalId: `term_${id}`,
       }),
     );
   };
 
-  // The server is not running: nothing is listed and no server is started.
-  const idle = fakeHerdr({ running: false });
-  seed(idle);
+  const stoppedHerdr = fakeHerdr({ running: false });
+  seed(stoppedHerdr);
   const ptysIdle = fakePtys();
-  const cold = new Workbench(state, () => {}, ptysIdle.spawnPty, { env: {}, herdr: idle.client });
+  const cold = new Workbench(state, () => {}, ptysIdle.spawnPty, { env: {}, herdr: stoppedHerdr.client });
   await cold.initialize(repo);
   await cold.whenReady();
   assert.equal(cold.state().sessions.length, 0);
-  assert.ok(!idle.calls.includes("list"));
-  assert.ok(!idle.calls.some((c) => c.startsWith("ensure")));
+  assert.ok(!stoppedHerdr.calls.includes("list"));
+  assert.ok(!stoppedHerdr.calls.some((c) => c.startsWith("ensure")), "no server is started");
   cold.dispose();
 
-  // The direct backend never restores.
   const directHerdr = fakeHerdr();
   seed(directHerdr);
-  const forced = new Workbench(state, () => {}, fakePtys().spawnPty, {
+  const onDirectBackend = new Workbench(state, () => {}, fakePtys().spawnPty, {
     env: { REELS_TERMINAL_BACKEND: "direct" },
     herdr: directHerdr.client,
   });
-  await forced.initialize(repo);
-  await forced.whenReady();
-  assert.equal(forced.state().sessions.length, 0);
+  await onDirectBackend.initialize(repo);
+  await onDirectBackend.whenReady();
+  assert.equal(onDirectBackend.state().sessions.length, 0);
   assert.ok(!directHerdr.calls.includes("isServerRunning"));
-  forced.dispose();
+  onDirectBackend.dispose();
 
   const herdr = fakeHerdr();
   seed(herdr);
@@ -847,16 +831,14 @@ test("startup restores only this source folder's Reels workspaces, only from a r
   assert.ok(sessions.every((s) => s.restored && s.backend === "herdr" && s.state === "running" && s.cwd === repo));
   assert.equal(sessions[1].kind, "codex");
   assert.equal(sessions[1].title, "Codex");
-  // Restored tabs of one kind get distinct titles in tab order.
   assert.deepEqual(
     sessions.slice(0, 4).map((s) => s.title),
     ["터미널", "Codex", "터미널 2", "Codex 2"],
   );
   assert.equal(ptys.spawned.length, 12);
   assert.equal(ptys.spawned[0].args[4], `term_${UUIDS[0]}`);
-  // Restored tabs fill the limit; the remaining workspaces are left untouched.
   await assert.rejects(manager.start({ kind: "shell" }), /최대 12개/);
-  assert.ok(!herdr.calls.some((c) => c.startsWith("close")));
+  assert.ok(!herdr.calls.some((c) => c.startsWith("close")), "workspaces past the limit are left alone");
   manager.dispose();
 });
 
@@ -880,10 +862,8 @@ test("the backend cannot change while a session runs or is detached, and the cho
   assert.equal(next.terminalBackend.selected, "direct");
   assert.equal(next.terminalBackend.effective, "direct");
   assert.equal((await manager.start({ kind: "shell" })).backend, "direct");
-  // The candidate folder was never chosen explicitly, so it is not pinned by saving the backend.
-  assert.deepEqual(JSON.parse(await readFile(path.join(state, "workbench.json"), "utf8")), {
-    terminalBackend: "direct",
-  });
+  const savedSettings = JSON.parse(await readFile(path.join(state, "workbench.json"), "utf8"));
+  assert.deepEqual(savedSettings, { terminalBackend: "direct" }, "a folder nobody chose is not saved");
   manager.dispose();
 
   const reopened = new Workbench(state, () => {}, fakePtys().spawnPty, { env: {}, herdr: herdr.client });
@@ -917,15 +897,15 @@ test("REELS_TERMINAL_BACKEND overrides the saved choice; other values are ignore
     assert.equal(manager.state().terminalBackend.forcedByEnv, forced);
     manager.dispose();
   }
-  // The default client takes its session name from REELS_HERDR_SESSION (main process env); "default" only when unset.
-  const named = new Workbench(state, () => {}, undefined, { env: { REELS_HERDR_SESSION: "reels-qa-x" } }).state().terminalBackend;
+  const backendOfDefaultClient = (env: Record<string, string>) =>
+    new Workbench(state, () => {}, undefined, { env }).state().terminalBackend;
+  const named = backendOfDefaultClient({ REELS_HERDR_SESSION: "reels-qa-x" });
   assert.equal(named.session, "reels-qa-x");
   assert.equal(named.error, undefined);
-  assert.equal(new Workbench(state, () => {}, undefined, { env: {} }).state().terminalBackend.session, "default");
-  // A malformed name disables herdr for the run and says why; it never becomes the default session.
-  for (const bad of ["../bad", "reels qa 1", "x".repeat(65)]) {
-    const backend = new Workbench(state, () => {}, undefined, { env: { REELS_HERDR_SESSION: bad } }).state().terminalBackend;
-    assert.equal(backend.session, bad.slice(0, 80));
+  assert.equal(backendOfDefaultClient({}).session, "default");
+  for (const malformedName of ["../bad", "reels qa 1", "x".repeat(65)]) {
+    const backend = backendOfDefaultClient({ REELS_HERDR_SESSION: malformedName });
+    assert.equal(backend.session, malformedName.slice(0, 80));
     assert.equal(backend.effective, "direct");
     assert.match(backend.error ?? "", /REELS_HERDR_SESSION/);
   }
@@ -961,28 +941,29 @@ test("an existing workbench.json keeps working and unknown backend values fall b
   let m = await open();
   assert.equal(m.state().workspace, repo);
   assert.equal(m.state().terminalBackend.selected, "herdr");
-  // Saving the backend keeps the saved workspace, even a moved one.
-  await writeFile(file, JSON.stringify({ workspace: "/moved/checkout" }));
+  const movedWorkspace = "/moved/checkout";
+  await writeFile(file, JSON.stringify({ workspace: movedWorkspace }));
   m = await open();
   assert.equal(m.state().workspace, null);
   await m.setTerminalBackend("direct");
   assert.deepEqual(JSON.parse(await readFile(file, "utf8")), {
-    workspace: "/moved/checkout",
+    workspace: movedWorkspace,
     terminalBackend: "direct",
   });
   await writeFile(file, JSON.stringify({ workspace: repo, terminalBackend: "tmux" }));
   m = await open();
   assert.equal(m.state().terminalBackend.selected, "herdr");
   assert.equal(m.state().workspace, repo);
-  // A file holding only the backend still offers the candidate folder.
-  await writeFile(file, JSON.stringify({ terminalBackend: "direct" }));
-  m = await open(repo);
-  assert.equal(m.state().workspace, repo);
+  const settingsWithoutWorkspace = { terminalBackend: "direct" };
+  await writeFile(file, JSON.stringify(settingsWithoutWorkspace));
+  const candidateFolder = repo;
+  m = await open(candidateFolder);
+  assert.equal(m.state().workspace, candidateFolder);
   assert.equal(m.state().terminalBackend.selected, "direct");
   await m.chooseWorkspace(repo);
   assert.deepEqual(JSON.parse(await readFile(file, "utf8")), { workspace: repo, terminalBackend: "direct" });
-  // A corrupt file is still an error for the host to report.
-  await writeFile(file, "{");
+  const corruptJson = "{";
+  await writeFile(file, corruptJson);
   await assert.rejects(open());
 });
 

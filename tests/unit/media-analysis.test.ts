@@ -55,8 +55,7 @@ test("project isolation, stale corrections and reanalysis preserve human edits",
         },
       ],
     );
-    // Replace media extraction only; run batching, persistence and provider invocation remain real.
-    (service as any).prepare = async (_id: string, sourcePath: string) => {
+    const photoSampleWithoutExtraction = async (_id: string, sourcePath: string) => {
       const { stat } = await import("node:fs/promises");
       const { createHash } = await import("node:crypto");
       const s = await stat(sourcePath);
@@ -73,6 +72,7 @@ test("project isolation, stale corrections and reanalysis preserve human edits",
         },
       ];
     };
+    (service as any).prepare = photoSampleWithoutExtraction;
     const finish = async () => {
       for (let i = 0; i < 100; i++) {
         const d = await service.search({ projectId: "one" });
@@ -198,9 +198,9 @@ test("project isolation, stale corrections and reanalysis preserve human edits",
         },
       ],
     );
-    // Distinct sample IDs per file so batches are not collapsed by run-wide dedupe.
-    (failing as any).prepare = async (...args: unknown[]) =>
-      ((await (service as any).prepare(...args)) as { sourcePath: string }[]).map((s) => ({ ...s, id: path.basename(s.sourcePath) }));
+    const photoSampleWithIdPerFile = async (id: string, sourcePath: string) =>
+      (await photoSampleWithoutExtraction(id, sourcePath)).map((s) => ({ ...s, id: path.basename(s.sourcePath) }));
+    (failing as any).prepare = photoSampleWithIdPerFile;
     failing.retryDelaysMs = [0, 0, 0];
     await failing.start({
       projectId: "one",
@@ -217,8 +217,8 @@ test("project isolation, stale corrections and reanalysis preserve human edits",
     assert.equal(failed?.status, "failed");
     assert.equal(failed?.processedFiles, 3);
     assert.equal(failed?.totalFiles, 4);
-    // The first batch is retried three times, then the run stops instead of trying the next batch.
-    assert.equal(calls, 4);
+    const firstBatchCallAndThreeRetries = 4;
+    assert.equal(calls, firstBatchCallAndThreeRetries);
     assert.ok(failed?.errors.every((error) => error.message.endsWith("(4회 시도 후 중단)")));
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -297,10 +297,11 @@ test("metadata cache skips original digest and extraction across service restart
       throw Error("timeout");
     };
     await run(make());
-    // Removing the extractor and forbidding digest reads proves the warm path does not need them.
-    await rm(ffmpeg);
+    const removeExtractor = () => rm(ffmpeg);
+    const forbidOriginalReads = (service: MediaAnalysis) => { (service as any).contentDigest = () => { throw Error("original read forbidden"); }; };
+    await removeExtractor();
     const warmService = make();
-    (warmService as any).contentDigest = () => { throw Error("original read forbidden"); };
+    forbidOriginalReads(warmService);
     const warm = await run(warmService);
     assert.equal(warm.runs.at(-1)?.skippedSamples,1); assert.equal(calls,1);
     const {readFile}=await import("node:fs/promises"); assert.equal(await readFile(marker,"utf8"),"x");
@@ -356,8 +357,9 @@ test("isolated comparison runs never replace effective results, reuse or saved c
     d = await finish();
     assert.equal(d.matches[0].fields.description, "base 설명");
 
-    // Comparison with another model and a run-only context: no revision needed, saved context kept.
-    await service.start({ projectId: "one", folder: media, provider: "fake", model: "candidate", isolated: true, context: { venue: "실험 맥락" } });
+    const candidateRequest = { projectId: "one", folder: media, provider: "fake", model: "candidate" };
+    const runOnlyContext = { venue: "실험 맥락" };
+    await service.start({ ...candidateRequest, isolated: true, context: runOnlyContext });
     d = await finish();
     const run = d.runs.at(-1)!;
     assert.equal(run.isolated, true);
@@ -373,16 +375,14 @@ test("isolated comparison runs never replace effective results, reuse or saved c
     assert.equal(d.matches[0].fields.description, "base 설명");
     assert.equal((await service.search({ projectId: "one", query: "candidate" })).matches.length, 0);
 
-    // The same isolated settings run again still call the model instead of reusing.
-    await service.start({ projectId: "one", folder: media, provider: "fake", model: "candidate", isolated: true });
+    await service.start({ ...candidateRequest, isolated: true });
     d = await finish();
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, 3, "a repeated isolated run calls the model again");
     assert.equal(d.runs.at(-1)?.analyzedSamples, 1);
 
-    // A later normal run with the candidate model does not adopt the isolated result.
-    await service.start({ projectId: "one", folder: media, provider: "fake", model: "candidate" });
+    await service.start(candidateRequest);
     d = await finish();
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 4, "a normal run does not adopt the isolated result");
     assert.equal(d.runs.at(-1)?.skippedSamples, 0);
     assert.equal(d.matches[0].fields.description, "candidate 설명");
   } finally {
@@ -395,9 +395,10 @@ test("frames are batched by image count across file boundaries", async () => {
   try {
     const media = path.join(root, "media");
     await mkdir(media);
-    // One video (three stills) and five photos: eight frames.
+    const videoStillTimes = [1, 2, 3], photos = ["b.jpg", "c.jpg", "d.jpg", "e.jpg", "f.jpg"];
+    const totalFrames = videoStillTimes.length + photos.length;
     await writeFile(path.join(media, "a.mp4"), "video");
-    for (const name of ["b.jpg", "c.jpg", "d.jpg", "e.jpg", "f.jpg"]) await writeFile(path.join(media, name), name);
+    for (const name of photos) await writeFile(path.join(media, name), name);
     const store = new LocalStore(root);
     await store.initialize();
     await store.update((d) => ({
@@ -413,7 +414,7 @@ test("frames are batched by image count across file boundaries", async () => {
       const { createHash } = await import("node:crypto");
       const s = await stat(sourcePath);
       const sourceVersion = createHash("sha256").update(`${s.size}:${s.mtimeMs}`).digest("hex");
-      const times = sourcePath.endsWith(".mp4") ? [1, 2, 3] : [null];
+      const times = sourcePath.endsWith(".mp4") ? videoStillTimes : [null];
       return times.map((time) => ({ id: `${path.basename(sourcePath)}:${time}`, sourcePath, sourceVersion, kind: time === null ? "photo" : "video-frame", time, imagePath: sourcePath }));
     };
     const finish = async () => {
@@ -428,9 +429,9 @@ test("frames are batched by image count across file boundaries", async () => {
     let d = await finish();
     assert.deepEqual(sizes, [5, 3]);
     assert.equal(d.runs.at(-1)?.batchImages, 5);
-    assert.equal(d.runs.at(-1)?.analyzedSamples, 8);
+    assert.equal(d.runs.at(-1)?.analyzedSamples, totalFrames);
     assert.equal(d.runs.at(-1)?.processedFiles, 6);
-    assert.equal(d.matches.length, 8);
+    assert.equal(d.matches.length, totalFrames);
     await service.start({ projectId: "one", folder: media, provider: "fake", batchImages: 2, force: true });
     d = await finish();
     assert.deepEqual(sizes.slice(2), [2, 2, 2, 2]);

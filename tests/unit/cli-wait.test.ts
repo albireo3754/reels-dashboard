@@ -11,9 +11,6 @@ import { AgentSession } from "../../src/domain/editing/agent-session";
 import { SlowmoService, type SlowmoRunner } from "../../src/engine/slowmo";
 import { startAgentSocket } from "../../src/middleware/agent/agent-socket";
 
-// `--wait` on the jobs that are not renders; reels-cli.test.ts has the renders. Each job names its id and its end
-// states its own way, so every case runs for both: slow motion answers `id` and `succeeded`, a download `jobId`.
-
 type Json = Record<string, any>;
 type Call = { name: string; args: Json };
 const jobId = "22222222-2222-4222-8222-222222222222";
@@ -46,7 +43,7 @@ async function openApp(t: TestContext, dispatch: (name: string, args: any) => Pr
   return { root, calls, close };
 }
 
-const jobs = [
+const nonRenderJobs = [
   {
     title: "slow motion",
     start: ["start-slowmo", "--source-path", "/abs/in.mov", "--output-path", "/abs/out.mov", "--wait"],
@@ -79,9 +76,8 @@ const jobs = [
   },
 ];
 
-for (const { title, start, startTool, pollTool, resume, started, job, failure, message, progress, missing, list } of jobs) {
-  /** The app: the start answers at once, then each read takes the next state and stays on the last. */
-  const app = (states: Json[]) => async (name: string) => {
+for (const { title, start, startTool, pollTool, resume, started, job, failure, message, progress, missing, list } of nonRenderJobs) {
+  const appAdvancingPerRead = (states: Json[]) => async (name: string) => {
     if (name === startTool) return started;
     assert.equal(name, pollTool, "waiting only reads the job");
     return states.length > 1 ? states.shift() : states[0];
@@ -89,7 +85,7 @@ for (const { title, start, startTool, pollTool, resume, started, job, failure, m
   const attach = resume.split(" ").slice(1);
 
   test(`${title}: --wait answers with the finished job`, async (t) => {
-    const { root, calls } = await openApp(t, app([job("running"), job("succeeded", { result: "x" })]));
+    const { root, calls } = await openApp(t, appAdvancingPerRead([job("running"), job("succeeded", { result: "x" })]));
     const { code, data, stderr } = await reels(root, start);
     assert.equal(code, 0);
     assert.deepEqual(data, job("succeeded", { result: "x" }));
@@ -100,7 +96,7 @@ for (const { title, start, startTool, pollTool, resume, started, job, failure, m
 
   test(`${title}: a failed or cancelled job has its own exit code, and only with --wait`, async (t) => {
     const states = [job("failed", failure)];
-    const { root } = await openApp(t, app(states));
+    const { root } = await openApp(t, appAdvancingPerRead(states));
     const failed = await reels(root, start);
     assert.partialDeepStrictEqual(failed.error, {
       code: "JOB_FAILED", exitCode: 8, message, retry: "no", writeOutcome: "applied", jobId, job: job("failed", failure),
@@ -116,7 +112,7 @@ for (const { title, start, startTool, pollTool, resume, started, job, failure, m
   });
 
   test(`${title}: a time limit, a signal and a closed app leave the job running and say how to go on`, async (t) => {
-    const { root, calls, close } = await openApp(t, app([job("running")]));
+    const { root, calls, close } = await openApp(t, appAdvancingPerRead([job("running")]));
     const going = { retry: "safe", writeOutcome: "applied", jobId, next: [resume], job: { state: "running" } };
     const timedOut = await reels(root, [...start, "--wait-timeout", "0.05"]);
     assert.partialDeepStrictEqual(timedOut.error, { code: "WAIT_TIMEOUT", exitCode: 10, ...going });
@@ -147,9 +143,11 @@ for (const { title, start, startTool, pollTool, resume, started, job, failure, m
       code: missing.split(":")[0], exitCode: 4, retry: "no", writeOutcome: "applied", jobId, next: ["reels get-app-state"],
     });
     assert.match(lost.error.hint, list);
-    // A state this version does not know may be an end, so waiting on would never stop.
-    for (const other of [null, { state: "running" }, job("paused"), { ...job("running"), [("id" in started) ? "id" : "jobId"]: 1 }]) {
-      answer = async () => other;
+    const withoutId = { state: "running" };
+    const withUnknownState = job("paused");
+    const withNumericId = { ...job("running"), [("id" in started) ? "id" : "jobId"]: 1 };
+    for (const unusable of [null, withoutId, withUnknownState, withNumericId]) {
+      answer = async () => unusable;
       assert.partialDeepStrictEqual((await reels(root, attach)).error, { code: "RESPONSE_INVALID", exitCode: 7, retry: "safe" });
     }
   });
@@ -171,8 +169,7 @@ test("--wait on a tool without a job names the ones that have one", async (t) =>
   assert.equal(calls.length, 0);
 });
 
-/** The app's own services behind the socket, so a renamed state or id breaks a test here. */
-async function openServices(t: TestContext) {
+async function openAppWithRealServices(t: TestContext) {
   const folder = await realpath(await mkdtemp(path.join(tmpdir(), "reels-wait-media-")));
   t.after(() => rm(folder, { recursive: true, force: true }));
   const at = (name: string) => path.join(folder, name);
@@ -216,7 +213,7 @@ async function openServices(t: TestContext) {
 }
 
 test("a slow-motion job whose id was lost is in the app state, and can be waited for from there", async (t) => {
-  const app = await openServices(t);
+  const app = await openAppWithRealServices(t);
   const start = (name: string) => ["start-slowmo", "--source-path", app.at("clip.mov"), "--output-path", app.at(name)];
   await reels(app.root, start("slow.mov"));
   await reels(app.root, start("next.mov"));
@@ -238,16 +235,15 @@ test("a slow-motion job whose id was lost is in the app state, and can be waited
   });
   assert.equal(done.data.state, "succeeded");
   assert.equal(done.data.result.frames, 600);
-  // The list says how each ended; what came out of it is in the job.
-  const ended = (await listed("get-app-state")).find(({ id }) => id === first.id)!;
-  assert.equal(ended.state, "succeeded");
-  assert.ok(!("result" in ended));
+  const listedOutcome = (await listed("get-app-state")).find(({ id }) => id === first.id)!;
+  assert.equal(listedOutcome.state, "succeeded");
+  assert.ok(!("result" in listedOutcome));
   await app.slowmo.cancel(next.id);
   assert.equal((await reels(app.root, ["get-slowmo-job", next.id, "--wait"])).error.code, "JOB_CANCELLED");
 });
 
 test("a download that lost some of its files is a failure that says which ones", async (t) => {
-  const app = await openServices(t);
+  const app = await openAppWithRealServices(t);
   const start = ["start-icloud-download", "--paths", JSON.stringify([app.at("drive/a.mov"), app.at("drive/b.mov")]), "--wait"];
   const done = await reels(app.root, start);
   assert.equal(done.data.state, "succeeded");

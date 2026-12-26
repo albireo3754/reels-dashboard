@@ -390,20 +390,22 @@ test("Paseo argv: fixed preamble and file paths only, absolute binary, minimal e
 
   s.api.add(2, BODY, { end_level: "pre_merge" });
   s.clock.t += 15000;
-  // slot is still held by instruction 1; finish it first through the ledger
-  const st = JSON.parse(
-    await readFile(
-      path.join(s.root, "instructions", ID(1), "state.json"),
-      "utf8",
-    ),
-  );
-  st.final = { status: "done", summary: "x", question: null, errorCode: null };
-  st.finalReported = true;
-  st.agentEnded = true;
-  await writeFile(
-    path.join(s.root, "instructions", ID(1), "state.json"),
-    JSON.stringify(st),
-  );
+  const releaseSlotThroughLedger = async (id: string) => {
+    const st = await s.ledger(id);
+    st.final = {
+      status: "done",
+      summary: "x",
+      question: null,
+      errorCode: null,
+    };
+    st.finalReported = true;
+    st.agentEnded = true;
+    await writeFile(
+      path.join(s.root, "instructions", id, "state.json"),
+      JSON.stringify(st),
+    );
+  };
+  await releaseSlotThroughLedger(ID(1));
   await runner.tick();
   const run2 = calls.filter((c) => c.args[0] === "run")[1];
   assert.equal(run2.args[run2.args.indexOf("--new-workspace") + 1], "worktree");
@@ -467,75 +469,86 @@ test("at-most-once: restart never relaunches; adopts the labelled session or fai
       { mode: 0o600 },
     );
   };
-  // crash right after the claim was recorded
-  const a = await setup();
-  await write(a.root, ID(1), "claimed");
-  await a.runner.tick();
-  assert.equal(launches(a.launcher), 0);
-  assert.deepEqual(
-    a.api.statuses.map((x) => [x.body.status, x.body.errorCode]),
-    [["failed", "LAUNCH_FAILED"]],
-  );
+  const crashAfterClaimFailsWithoutLaunching = async () => {
+    const a = await setup();
+    await write(a.root, ID(1), "claimed");
+    await a.runner.tick();
+    assert.equal(launches(a.launcher), 0);
+    assert.deepEqual(
+      a.api.statuses.map((x) => [x.body.status, x.body.errorCode]),
+      [["failed", "LAUNCH_FAILED"]],
+    );
+  };
 
-  // crash after launch, before the agent id was recorded
-  const b = await setup();
-  await write(b.root, ID(2), "launching");
-  const agent = b.launcher.seed({ source: "sites", instruction: ID(2) });
-  await b.runner.tick();
-  assert.equal(launches(b.launcher), 0);
-  assert.equal((await b.ledger(ID(2))).agentId, agent);
-  assert.deepEqual(b.api.statuses[0].body, {
-    status: "running",
-    sessionName: "sites-00000000",
-  });
+  const crashBeforeAgentIdIsRecordedAdoptsTheSession = async () => {
+    const b = await setup();
+    await write(b.root, ID(2), "launching");
+    const agent = b.launcher.seed({ source: "sites", instruction: ID(2) });
+    await b.runner.tick();
+    assert.equal(launches(b.launcher), 0);
+    assert.equal((await b.ledger(ID(2))).agentId, agent);
+    assert.deepEqual(b.api.statuses[0].body, {
+      status: "running",
+      sessionName: "sites-00000000",
+    });
+  };
 
-  // the launch response was lost in-process: adopt instead of a second launch
-  const c = await setup();
-  c.launcher.launchFails = "after";
-  c.api.add(3);
-  await c.runner.tick();
-  assert.equal(launches(c.launcher), 1);
-  assert.equal(c.launcher.agents.size, 1);
-  assert.equal(c.api.statuses[0].body.status, "running");
+  const lostLaunchResponseAdoptsTheSession = async () => {
+    const c = await setup();
+    c.launcher.launchFails = "after";
+    c.api.add(3);
+    await c.runner.tick();
+    assert.equal(launches(c.launcher), 1);
+    assert.equal(c.launcher.agents.size, 1);
+    assert.equal(c.api.statuses[0].body.status, "running");
+  };
 
-  // two sessions with our label: uncertain → failed, nothing launched
-  const d = await setup();
-  await write(d.root, ID(4), "launching");
-  d.launcher.seed({ instruction: ID(4) });
-  d.launcher.seed({ instruction: ID(4) });
-  await d.runner.tick();
-  assert.equal(launches(d.launcher), 0);
-  assert.equal(d.api.statuses[0].body.errorCode, "LAUNCH_FAILED");
-  assert.match(
-    d.api.statuses[0].body.summary!,
-    /확인하지 못해 다시 실행하지 않았어요/,
-  );
+  const twoLabelledSessionsFailAsUncertain = async () => {
+    const d = await setup();
+    await write(d.root, ID(4), "launching");
+    d.launcher.seed({ instruction: ID(4) });
+    d.launcher.seed({ instruction: ID(4) });
+    await d.runner.tick();
+    assert.equal(launches(d.launcher), 0);
+    assert.equal(d.api.statuses[0].body.errorCode, "LAUNCH_FAILED");
+    assert.match(
+      d.api.statuses[0].body.summary!,
+      /확인하지 못해 다시 실행하지 않았어요/,
+    );
+  };
 
-  // a second runner on the same data cannot dispatch while the first holds the lock
-  const e = await setup();
-  await e.runner.tick();
-  const other = new InstructionRunner({
-    root: e.root,
-    api: e.api,
-    launcher: e.launcher,
-    home: e.home,
-    lockState: async () => ({ locked: false, known: true }),
-    retryDelayMs: 0,
-  });
-  await writeFile(
-    path.join(e.root, "instructions", ".dispatch.lock"),
-    String(process.ppid),
-  );
-  e.api.add(5);
-  await other.tick();
-  assert.equal(other.heartbeat().instructions.reason, "busy");
-  assert.equal(e.api.queue.length, 1);
-  await writeFile(
-    path.join(e.root, "instructions", ".dispatch.lock"),
-    "99999999",
-  );
-  await other.tick();
-  assert.equal(e.api.queue.length, 0, "stale lock is taken over");
+  const secondRunnerWaitsForTheDispatchLock = async () => {
+    const e = await setup();
+    await e.runner.tick();
+    const other = new InstructionRunner({
+      root: e.root,
+      api: e.api,
+      launcher: e.launcher,
+      home: e.home,
+      lockState: async () => ({ locked: false, known: true }),
+      retryDelayMs: 0,
+    });
+    await writeFile(
+      path.join(e.root, "instructions", ".dispatch.lock"),
+      String(process.ppid),
+    );
+    e.api.add(5);
+    await other.tick();
+    assert.equal(other.heartbeat().instructions.reason, "busy");
+    assert.equal(e.api.queue.length, 1);
+    await writeFile(
+      path.join(e.root, "instructions", ".dispatch.lock"),
+      "99999999",
+    );
+    await other.tick();
+    assert.equal(e.api.queue.length, 0, "stale lock is taken over");
+  };
+
+  await crashAfterClaimFailsWithoutLaunching();
+  await crashBeforeAgentIdIsRecordedAdoptsTheSession();
+  await lostLaunchResponseAdoptsTheSession();
+  await twoLabelledSessionsFailAsUncertain();
+  await secondRunnerWaitsForTheDispatchLock();
 });
 
 test("result collection: missing → one re-request → RESULT_MISSING; late result after re-request", async () => {
@@ -543,10 +556,13 @@ test("result collection: missing → one re-request → RESULT_MISSING; late res
   s.api.add(1, "[fake:missing]");
   await s.runner.tick();
   await s.launcher.complete(agentFor(s.launcher, ID(1)).id);
-  await s.advance(); // idle seen
-  await s.advance(20000); // still in grace
+  const noticeIdle = () => s.advance();
+  const stayWithinGrace = () => s.advance(20000);
+  const passGrace = () => s.advance(15000);
+  await noticeIdle();
+  await stayWithinGrace();
   assert.equal(s.launcher.calls.filter((c) => c.method === "send").length, 0);
-  await s.advance(15000); // grace over → one request
+  await passGrace();
   const sends = s.launcher.calls.filter((c) => c.method === "send");
   assert.equal(sends.length, 1);
   const requestFile = sends[0].args[1] as string;
@@ -634,55 +650,63 @@ test("summary lines with paths, control characters or token shapes are replaced"
 });
 
 test("upload failures retry the same result without relaunching", async () => {
-  const s = await setup();
-  s.api.add(1);
-  await s.runner.tick();
-  await s.launcher.complete(agentFor(s.launcher, ID(1)).id);
-  s.api.failStatus = 2;
-  await s.advance();
-  await s.advance();
-  assert.equal(
-    s.api.statuses.filter((x) => x.body.status === "done").length,
-    0,
-  );
-  await s.advance();
-  assert.equal(
-    s.api.statuses.filter((x) => x.body.status === "done").length,
-    1,
-  );
-  await s.advance();
-  assert.equal(
-    s.api.statuses.filter((x) => x.body.status === "done").length,
-    1,
-  );
-  assert.equal(launches(s.launcher), 1);
-  assert.ok(s.logs.some((l) => l.endsWith("REPORT_RETRY")));
+  const serverFailureIsRetriedUntilDelivered = async () => {
+    const s = await setup();
+    s.api.add(1);
+    await s.runner.tick();
+    await s.launcher.complete(agentFor(s.launcher, ID(1)).id);
+    s.api.failStatus = 2;
+    await s.advance();
+    await s.advance();
+    assert.equal(
+      s.api.statuses.filter((x) => x.body.status === "done").length,
+      0,
+    );
+    await s.advance();
+    assert.equal(
+      s.api.statuses.filter((x) => x.body.status === "done").length,
+      1,
+    );
+    await s.advance();
+    assert.equal(
+      s.api.statuses.filter((x) => x.body.status === "done").length,
+      1,
+    );
+    assert.equal(launches(s.launcher), 1);
+    assert.ok(s.logs.some((l) => l.endsWith("REPORT_RETRY")));
+  };
 
-  // a 409 is final: recorded once, not retried forever
-  const r = await setup();
-  r.api.add(2);
-  await r.runner.tick();
-  await r.launcher.complete(agentFor(r.launcher, ID(2)).id);
-  r.api.rejectStatus = 1;
-  await r.advance();
-  assert.equal((await r.ledger(ID(2))).finalReported, true);
-  assert.ok(r.logs.some((l) => l.endsWith("REPORT_REJECTED")));
+  const conflictOnFinalIsRecordedOnce = async () => {
+    const r = await setup();
+    r.api.add(2);
+    await r.runner.tick();
+    await r.launcher.complete(agentFor(r.launcher, ID(2)).id);
+    r.api.rejectStatus = 1;
+    await r.advance();
+    assert.equal((await r.ledger(ID(2))).finalReported, true);
+    assert.ok(r.logs.some((l) => l.endsWith("REPORT_REJECTED")));
+  };
 
-  // a 400 on the final body is replaced once by a fixed failure so the site row does not stay running
-  const f = await setup();
-  f.api.add(3);
-  await f.runner.tick();
-  await f.launcher.complete(agentFor(f.launcher, ID(3)).id);
-  f.api.rejectStatus = 1;
-  f.api.rejectCode = 400;
-  await f.advance();
-  const last = f.api.statuses.at(-1)!;
-  assert.equal(last.id, ID(3));
-  assert.deepEqual(
-    [last.body.status, last.body.errorCode],
-    ["failed", "RESULT_INVALID"],
-  );
-  assert.ok(f.logs.some((l) => l.endsWith("REPORT_FALLBACK")));
+  const refusedFinalBodyIsReplacedByFixedFailure = async () => {
+    const f = await setup();
+    f.api.add(3);
+    await f.runner.tick();
+    await f.launcher.complete(agentFor(f.launcher, ID(3)).id);
+    f.api.rejectStatus = 1;
+    f.api.rejectCode = 400;
+    await f.advance();
+    const last = f.api.statuses.at(-1)!;
+    assert.equal(last.id, ID(3));
+    assert.deepEqual(
+      [last.body.status, last.body.errorCode],
+      ["failed", "RESULT_INVALID"],
+    );
+    assert.ok(f.logs.some((l) => l.endsWith("REPORT_FALLBACK")));
+  };
+
+  await serverFailureIsRetriedUntilDelivered();
+  await conflictOnFinalIsRecordedOnce();
+  await refusedFinalBodyIsReplacedByFixedFailure();
 });
 
 test("long runs: stopAfterMinutes 0 keeps the run and its slot; >0 stops and reports TIMEOUT", async () => {
@@ -806,8 +830,6 @@ test("preamble carries the boundaries and no instruction text", () => {
     assert.ok(p.includes(must), must);
 });
 
-// ---------------------------------------------------------------- integration
-
 type SiteItem = {
   id: string;
   text: string;
@@ -817,10 +839,9 @@ type SiteItem = {
   [k: string]: unknown;
 };
 function fakeSite(key: string) {
-  /** Commit a status report, then drop the connection before answering. */
-  const ctl: { drop: null | ((id: string, status: string) => boolean) } = {
-    drop: null,
-  };
+  const ctl: {
+    dropAnswerAfterCommit: null | ((id: string, status: string) => boolean);
+  } = { dropAnswerAfterCommit: null };
   const items: SiteItem[] = [];
   const heartbeats: unknown[] = [];
   const claims: unknown[] = [];
@@ -890,8 +911,8 @@ function fakeSite(key: string) {
         question: body.question ?? null,
         error_code: body.errorCode ?? null,
       });
-      if (ctl.drop?.(m[1], body.status)) {
-        ctl.drop = null;
+      if (ctl.dropAnswerAfterCommit?.(m[1], body.status)) {
+        ctl.dropAnswerAfterCommit = null;
         req.socket.destroy();
         return;
       }
@@ -1013,15 +1034,14 @@ test("integration: bridge.mjs with injected credentials reports readiness in the
   }
 });
 
-// ---------------------------------------------------------------- security review fixes
-
 test("F1: a permission wait reported as needs_user keeps its slot until the agent ends", async () => {
   const s = await setup();
   s.api.add(1, "[fake:permission]");
   s.api.add(2);
   await s.runner.tick();
   const agent = agentFor(s.launcher, ID(1));
-  await s.launcher.complete(agent.id); // pending permission, still running
+  await s.launcher.complete(agent.id);
+  assert.deepEqual([agent.pending, agent.status], [1, "running"]);
   await s.advance();
   assert.equal(s.api.statuses.at(-1)!.body.status, "needs_user");
   assert.equal(s.api.queue.length, 1);
@@ -1034,13 +1054,16 @@ test("F1: a permission wait reported as needs_user keeps its slot until the agen
   );
   assert.equal(s.api.queue.length, 1);
   assert.equal(s.runner.heartbeat().instructions.reason, "busy");
-  // inspect failing counts as "not ended"
   const inspect = s.launcher.inspect.bind(s.launcher);
   s.launcher.inspect = async () => {
     throw new Error("daemon down");
   };
   await s.advance();
-  assert.equal(s.api.queue.length, 1);
+  assert.equal(
+    s.api.queue.length,
+    1,
+    "an agent that cannot be inspected counts as not ended",
+  );
   s.launcher.inspect = inspect;
   agent.pending = 0;
   agent.status = "idle";
@@ -1100,50 +1123,63 @@ test("F3: concurrent takeover of a dead holder's lock leaves exactly one owner",
   temps.push(dir);
   const file = path.join(dir, ".dispatch.lock");
   const isAlive = (pid: number) => pid >= 1 && pid <= 50;
-  for (let round = 0; round < 20; round++) {
+  const concurrentContendersLeaveOneOwner = async () => {
+    for (let round = 0; round < 20; round++) {
+      await writeFile(file, "99999999:dead");
+      const tokens = Array.from(
+        { length: 8 },
+        (_, i) => i + 1 + ":t" + round + "-" + i,
+      );
+      const won = await Promise.all(
+        tokens.map((t) => acquireDispatchLock(file, t, { isAlive })),
+      );
+      assert.equal(won.filter(Boolean).length, 1, "round " + round);
+      assert.equal(await readFile(file, "utf8"), tokens[won.indexOf(true)]);
+    }
+  };
+
+  const takeoverInProgressBlocksAnotherContender = async () => {
     await writeFile(file, "99999999:dead");
-    const tokens = Array.from(
-      { length: 8 },
-      (_, i) => i + 1 + ":t" + round + "-" + i,
+    const a = await acquireDispatchLock(file, "1:A", {
+      isAlive,
+      afterStaleCheck: async () => {
+        assert.equal(await acquireDispatchLock(file, "2:B", { isAlive }), false);
+      },
+    });
+    assert.equal(a, true);
+    assert.equal(await readFile(file, "utf8"), "1:A");
+  };
+
+  const deadTakeoverFileStaysUntilTheOperatorRemovesIt = async () => {
+    await writeFile(file, "99999999:dead");
+    await writeFile(file + ".takeover", "99999998:dead");
+    let staleSeen = 0;
+    const onStaleTakeover = () => staleSeen++;
+    assert.equal(
+      await acquireDispatchLock(file, "2:B", { isAlive, onStaleTakeover }),
+      false,
     );
-    const won = await Promise.all(
-      tokens.map((t) => acquireDispatchLock(file, t, { isAlive })),
+    assert.equal(
+      await acquireDispatchLock(file, "2:B", { isAlive, onStaleTakeover }),
+      false,
     );
-    assert.equal(won.filter(Boolean).length, 1, "round " + round);
-    assert.equal(await readFile(file, "utf8"), tokens[won.indexOf(true)]);
-  }
-  // While A takes over a stale lock, B cannot take it over too.
-  await writeFile(file, "99999999:dead");
-  const a = await acquireDispatchLock(file, "1:A", {
-    isAlive,
-    afterStaleCheck: async () => {
-      assert.equal(await acquireDispatchLock(file, "2:B", { isAlive }), false);
-    },
-  });
-  assert.equal(a, true);
-  assert.equal(await readFile(file, "utf8"), "1:A");
-  // a takeover file left by a dead process stays for the operator (R3); once removed, takeover works
-  await writeFile(file, "99999999:dead");
-  await writeFile(file + ".takeover", "99999998:dead");
-  let staleSeen = 0;
-  const onStaleTakeover = () => staleSeen++;
-  assert.equal(
-    await acquireDispatchLock(file, "2:B", { isAlive, onStaleTakeover }),
-    false,
-  );
-  assert.equal(
-    await acquireDispatchLock(file, "2:B", { isAlive, onStaleTakeover }),
-    false,
-  );
-  assert.equal(staleSeen, 2);
-  assert.equal(await readFile(file + ".takeover", "utf8"), "99999998:dead");
-  assert.equal(await readFile(file, "utf8"), "99999999:dead");
-  await rm(file + ".takeover");
-  assert.equal(await acquireDispatchLock(file, "2:B", { isAlive }), true);
-  assert.equal(await readFile(file, "utf8"), "2:B");
-  // a live holder is never displaced
-  assert.equal(await acquireDispatchLock(file, "3:C", { isAlive }), false);
-  assert.equal(await readFile(file, "utf8"), "2:B");
+    assert.equal(staleSeen, 2);
+    assert.equal(await readFile(file + ".takeover", "utf8"), "99999998:dead");
+    assert.equal(await readFile(file, "utf8"), "99999999:dead");
+    await rm(file + ".takeover");
+    assert.equal(await acquireDispatchLock(file, "2:B", { isAlive }), true);
+    assert.equal(await readFile(file, "utf8"), "2:B");
+  };
+
+  const liveHolderIsNeverDisplaced = async () => {
+    assert.equal(await acquireDispatchLock(file, "3:C", { isAlive }), false);
+    assert.equal(await readFile(file, "utf8"), "2:B");
+  };
+
+  await concurrentContendersLeaveOneOwner();
+  await takeoverInProgressBlocksAnotherContender();
+  await deadTakeoverFileStaysUntilTheOperatorRemovesIt();
+  await liveHolderIsNeverDisplaced();
 });
 
 test("F3: a runner whose lock token was replaced stops dispatching", async () => {
@@ -1187,8 +1223,6 @@ test("F4: a result folder swapped for a link between check and open is rejected"
   });
   assert.equal(swapped.kind, "invalid");
 });
-
-// ---------------------------------------------------------------- security review round 2
 
 test("R1: conflictOutcome tells a lost acknowledgement from a lost claim", () => {
   const e = (status?: string, errorCode?: string) =>
@@ -1253,7 +1287,8 @@ test("running_ack_loss_still_reports_final_and_releases_server_slot", async () =
       end_level: null,
       status: "queued",
     });
-  site.ctl.drop = (id, status) => id === ID(41) && status === "running";
+  site.ctl.dropAnswerAfterCommit = (id, status) =>
+    id === ID(41) && status === "running";
   try {
     await runner.tick();
     assert.equal(site.items[0].status, "running", "the site committed running");
@@ -1262,8 +1297,11 @@ test("running_ack_loss_still_reports_final_and_releases_server_slot", async () =
       false,
       "the bridge did not see the answer",
     );
-    s.clock.t += 15000;
-    await runner.tick(); // resend → 409 {status: running} → acknowledged
+    const resendRunning = async () => {
+      s.clock.t += 15000;
+      await runner.tick();
+    };
+    await resendRunning();
     assert.ok(s.logs.some((l) => l.endsWith(ID(41) + " REPORT_ACKED")));
     assert.equal((await s.ledger(ID(41))).rejected, undefined);
     await s.launcher.complete(agentFor(s.launcher, ID(41)).id);
@@ -1293,16 +1331,27 @@ test("R1: a lost acknowledgement of the final result is treated as delivered", a
     end_level: null,
     status: "queued",
   });
-  site.ctl.drop = (id, status) => id === ID(43) && status === "needs_user";
+  site.ctl.dropAnswerAfterCommit = (id, status) =>
+    id === ID(43) && status === "needs_user";
   try {
     await runner.tick();
     await s.launcher.complete(agentFor(s.launcher, ID(43)).id);
-    s.clock.t += 15000;
-    await runner.tick(); // final committed, answer dropped
-    assert.equal(site.items[0].status, "needs_user");
-    assert.equal((await s.ledger(ID(43))).finalReported, false);
-    s.clock.t += 15000;
-    await runner.tick(); // resend → 409 {status: needs_user} → acknowledged
+    const reportFinal = async () => {
+      s.clock.t += 15000;
+      await runner.tick();
+    };
+    await reportFinal();
+    assert.equal(
+      site.items[0].status,
+      "needs_user",
+      "the site committed the final",
+    );
+    assert.equal(
+      (await s.ledger(ID(43))).finalReported,
+      false,
+      "the bridge did not see the answer",
+    );
+    await reportFinal();
     const e = await s.ledger(ID(43));
     assert.equal(e.finalReported, true);
     assert.equal(e.rejected, undefined);
@@ -1315,7 +1364,7 @@ test("R1: a lost acknowledgement of the final result is treated as delivered", a
 
 test("uncertain_launch_keeps_slot_until_reconciled", async () => {
   const s = await setup();
-  s.launcher.launchFails = "after"; // the agent starts, the response is lost
+  s.launcher.launchFails = "after";
   const find = s.launcher.findByLabel.bind(s.launcher);
   s.launcher.findByLabel = async () => {
     throw new Error("temporary lookup failure");
@@ -1323,7 +1372,11 @@ test("uncertain_launch_keeps_slot_until_reconciled", async () => {
   s.api.add(31, "[fake:hang]");
   s.api.add(32, "[fake:hang]");
   await s.runner.tick();
-  assert.equal(s.launcher.agents.size, 1);
+  assert.equal(
+    s.launcher.agents.size,
+    1,
+    "the agent started although the response was lost",
+  );
   const e = await s.ledger(ID(31));
   assert.equal(e.launchUncertain, true);
   assert.equal(e.agentId, null);
@@ -1334,7 +1387,8 @@ test("uncertain_launch_keeps_slot_until_reconciled", async () => {
   );
   s.launcher.launchFails = false;
   await s.advance();
-  await s.advance(8 * 86400_000); // past retention: the uncertain entry is not pruned
+  const pastRetentionMs = 8 * 86400_000;
+  await s.advance(pastRetentionMs);
   assert.equal(
     s.launcher.agents.size,
     1,
@@ -1342,9 +1396,15 @@ test("uncertain_launch_keeps_slot_until_reconciled", async () => {
   );
   assert.equal(s.api.queue.length, 1);
   assert.equal(s.runner.heartbeat().instructions.reason, "busy");
-  assert.equal((await s.ledger(ID(31))).launchUncertain, true);
-  // the lookup recovers: adopt the one session and follow it to its end
-  s.launcher.findByLabel = find;
+  assert.equal(
+    (await s.ledger(ID(31))).launchUncertain,
+    true,
+    "the uncertain entry is not pruned",
+  );
+  const recoverLookup = () => {
+    s.launcher.findByLabel = find;
+  };
+  recoverLookup();
   await s.advance();
   const adopted = await s.ledger(ID(31));
   assert.equal(adopted.agentId, agentFor(s.launcher, ID(31)).id);
@@ -1437,19 +1497,21 @@ test("stale_takeover_cleanup_preserves_new_live_mutex", async () => {
   const mutex = file + ".takeover";
   await writeFile(file, "99999999:old");
   await writeFile(mutex, "99999998:old");
-  let scheduled = false;
+  let mutexReplaced = false;
+  const replaceDeadMutexWithLiveOne = () => {
+    mutexReplaced = true;
+    writeFileSync(mutex, "1:live", { mode: 0o600 });
+  };
   await acquireDispatchLock(file, "3:review", {
     isAlive: (pid) => {
       if (pid === 99999998) {
-        // another contender replaces the dead mutex before this check resumes
-        scheduled = true;
-        writeFileSync(mutex, "1:live", { mode: 0o600 });
+        replaceDeadMutexWithLiveOne();
         return false;
       }
       return pid === 1 || pid === 3;
     },
   });
-  assert.equal(scheduled, true);
+  assert.equal(mutexReplaced, true);
   assert.equal(
     await readFile(mutex, "utf8").catch(() => null),
     "1:live",
@@ -1476,7 +1538,9 @@ test("R3: a runner facing a dead takeover file stays busy and logs STALE_TAKEOVE
     await readFile(path.join(ledger, ".dispatch.lock.takeover"), "utf8"),
     "99999998:dead",
   );
-  await rm(path.join(ledger, ".dispatch.lock.takeover")); // operator clean-up
+  const cleanUpAsOperator = () =>
+    rm(path.join(ledger, ".dispatch.lock.takeover"));
+  await cleanUpAsOperator();
   await s.advance();
   assert.equal(s.api.claims.length, 1);
 });
@@ -1637,13 +1701,15 @@ test("restart with an interrupted reply never sends again or adopts a different 
   t.api.add(2, BODY, { parentId: ID(1) });
   await t.advance();
   const child = await t.ledger(ID(2));
-  // Disk state after send reached Paseo, before its acknowledgement was persisted.
-  child.phase = "launching";
-  child.runningReported = false;
-  child.launchedAt = null;
+  const sentButNotAcknowledged = {
+    ...child,
+    phase: "launching",
+    runningReported: false,
+    launchedAt: null,
+  };
   await writeFile(
     path.join(t.root, "instructions", child.id, "state.json"),
-    JSON.stringify(child),
+    JSON.stringify(sentButNotAcknowledged),
   );
   await t.runner.release();
   const runner = t.make();
@@ -1698,30 +1764,26 @@ test("restart before reply dispatch reports that the message was not sent", asyn
   await runner.release();
 });
 
-/** A high surrogate without its low pair, or a low one without its high pair. */
-const loneSurrogate = (text: string) =>
+const hasLoneSurrogate = (text: string) =>
   /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(
     text,
   );
 
 test("a summary over the cap is cut on a character boundary, never inside an emoji", () => {
-  // 1999 ASCII characters, then emoji: the 2000th character is a whole emoji but
-  // its UTF-16 unit index boundary falls in the middle of the surrogate pair.
-  const text = "a".repeat(1999) + "😀".repeat(5);
-  assert.ok(text.length > SUMMARY_MAX);
-  const cut = clampSummary(text);
-  assert.equal(loneSurrogate(cut), false);
+  const emojiAcrossCap = "a".repeat(1999) + "😀".repeat(5);
+  assert.ok(emojiAcrossCap.length > SUMMARY_MAX);
+  const cut = clampSummary(emojiAcrossCap);
+  assert.equal(hasLoneSurrogate(cut), false);
   assert.equal(cut.endsWith("😀"), true);
   assert.equal([...cut].length, SUMMARY_MAX);
-  // The plain slice this replaced left half of a surrogate pair behind, which the
-  // site refuses as an invalid JSON string.
-  assert.equal(loneSurrogate(text.slice(0, SUMMARY_MAX)), true);
+  const cutByUtf16Units = emojiAcrossCap.slice(0, SUMMARY_MAX);
+  assert.equal(hasLoneSurrogate(cutByUtf16Units), true);
 });
 
 test("a summary within the cap is returned unchanged", () => {
-  // 2000 code points, 4000 UTF-16 units: the cap counts characters, so nothing is cut.
-  const text = "😀".repeat(SUMMARY_MAX);
-  assert.equal([...text].length, SUMMARY_MAX);
-  assert.equal(clampSummary(text), text);
+  const emojiFillingCap = "😀".repeat(SUMMARY_MAX);
+  assert.equal([...emojiFillingCap].length, SUMMARY_MAX);
+  assert.equal(emojiFillingCap.length, SUMMARY_MAX * 2);
+  assert.equal(clampSummary(emojiFillingCap), emojiFillingCap);
   assert.equal(clampSummary("짧은 요약"), "짧은 요약");
 });

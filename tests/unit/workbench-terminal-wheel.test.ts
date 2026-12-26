@@ -18,9 +18,10 @@ const PAGE = 2;
 test("trackpad pixels become one report per cell height, carrying the remainder", () => {
   let partial = 0;
   let total = 0;
-  // 20 trackpad events of 8px over 16px cells: 160px is 10 cells.
+  const cellHeight = 16;
+  const halfCell = cellHeight / 2;
   for (let i = 0; i < 20; i++) {
-    const result = wheelSteps({ deltaY: -8, deltaMode: PIXEL }, 16, 30, partial);
+    const result = wheelSteps({ deltaY: -halfCell, deltaMode: PIXEL }, cellHeight, 30, partial);
     partial = result.partial;
     total += result.steps;
   }
@@ -61,6 +62,6 @@ test("panel height stays between the minimum and the room below the top bar", ()
   assert.equal(clampPanelHeight(50, 900), PANEL_MIN_HEIGHT);
   assert.equal(clampPanelHeight(5000, 900), 900 - PANEL_TOP_RESERVE);
   assert.equal(clampPanelHeight(420.4, 900), 420);
-  // A window shorter than the minimum still gets the minimum.
-  assert.equal(clampPanelHeight(300, 200), PANEL_MIN_HEIGHT);
+  const windowShorterThanMinimum = 200;
+  assert.equal(clampPanelHeight(300, windowShorterThanMinimum), PANEL_MIN_HEIGHT);
 });
