@@ -156,14 +156,14 @@ export function decidePitch(pitches: TopicPitch[], id: string, decision: PitchDe
 export const setPitchesSchema = z.strictObject({
   projectId: z.string().min(1).max(160),
   expectedUpdatedAt: dashboardRevision,
-  pitches: topicPitchesSchema,
+  pitches: topicPitchesSchema.describe("The card's whole new list, at most 8. An empty list removes them."),
 });
 export type SetPitchesInput = z.infer<typeof setPitchesSchema>;
 
 export const decidePitchSchema = z.strictObject({
   projectId: z.string().min(1).max(160),
-  pitchId: topicPitchObject.shape.id,
-  decision: z.enum(pitchDecisions),
+  pitchId: topicPitchObject.shape.id.describe("id of a pitch from get_topic_board."),
+  decision: z.enum(pitchDecisions).describe("picked to make it, dropped to take it off the board, proposed to undo either."),
   expectedUpdatedAt: dashboardRevision,
 });
 export type DecidePitchInput = z.infer<typeof decidePitchSchema>;

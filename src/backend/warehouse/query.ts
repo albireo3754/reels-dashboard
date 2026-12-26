@@ -276,7 +276,7 @@ export function executeQuery(db: DB, sql: string, limit = 100) {
     }
     bytes += Buffer.byteLength(JSON.stringify(out));
     if (bytes > MAX_RESULT_BYTES)
-      fail("RESULT_TOO_LARGE", "Query result exceeds 2 MiB.", 11);
+      fail("RESULT_TOO_LARGE", "Query result exceeds 2 MiB.", "local_io");
     result.push(out);
   }
   return {

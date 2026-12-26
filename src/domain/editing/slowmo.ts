@@ -87,8 +87,13 @@ export interface SlowmoJob {
   error?: string;
 }
 
+/** A job as the app state lists it: which one it is and how it stands. The result is in the job itself. */
+export type SlowmoJobSummary = Omit<SlowmoJob, "result">;
+
 export interface SlowmoBridge {
   start(input: unknown): Promise<SlowmoJob>;
   get(jobId: string): SlowmoJob;
+  /** Running and recent jobs, the latest first. */
+  list(): SlowmoJobSummary[];
   cancel(jobId: string): Promise<SlowmoJob>;
 }

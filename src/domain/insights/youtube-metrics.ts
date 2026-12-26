@@ -58,7 +58,9 @@ export const emptyYoutubeState = (): YoutubeMetricsState => ({
   lastError: null,
 });
 
-export const youtubeGetInput = z.strictObject({ snapshotId: z.string().uuid().optional() });
+export const youtubeGetInput = z.strictObject({
+  snapshotId: z.string().uuid().optional().describe("An older record, by its id in history. Default: the latest."),
+});
 
 export type YoutubeRowStatus = "public" | "not_public" | "pending_upload" | "pending_check";
 export const youtubeStatusLabels: Record<YoutubeRowStatus, string> = {

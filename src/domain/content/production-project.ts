@@ -37,7 +37,7 @@ export const mergeProjectsSchema = z.strictObject({
 });
 export const linkEditSchema = z.strictObject({
   projectId: z.string().min(1).max(160),
-  edit: editRefSchema,
+  edit: editRefSchema.describe("The saved edit, by kind and id from list_project_edits."),
   expectedUpdatedAt: dashboardRevision,
 });
 export type MergeProjectsInput = z.infer<typeof mergeProjectsSchema>;

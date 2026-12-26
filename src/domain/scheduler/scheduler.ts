@@ -129,7 +129,7 @@ export const startedStatuses = ["running", "ok", "partial", "failed", "interrupt
 export const getSchedulesInput = z.strictObject({ id: scheduleIdSchema.optional() });
 export const setScheduleInput = z.strictObject({
   id: scheduleIdSchema.describe("Stable id; a new id creates the schedule."),
-  name: z.string().trim().min(1).max(80).optional(),
+  name: z.string().trim().min(1).max(80).optional().describe("Name the app shows."),
   enabled: z.boolean().optional().describe("false pauses, true resumes (and clears pausedReason)."),
   trigger: z
     .strictObject({
@@ -139,13 +139,16 @@ export const setScheduleInput = z.strictObject({
     })
     .optional()
     .describe(`Default for a new schedule: {"expr":"${DEFAULT_CRON}","timezone":"${DEFAULT_TIMEZONE}"}. A changed trigger restarts its catch-up cursor at now.`),
-  misfire: z.strictObject({ catchUpWithinMinutes: misfireSchema.shape.catchUpWithinMinutes.removeDefault() }).optional(),
+  misfire: z.strictObject({ catchUpWithinMinutes: misfireSchema.shape.catchUpWithinMinutes.removeDefault() })
+    .optional()
+    .describe("How many minutes after a missed time the run may still start."),
   limits: z
     .strictObject({
       timeoutMinutes: limitsSchema.shape.timeoutMinutes.removeDefault().optional(),
       maxRunsPerDay: limitsSchema.shape.maxRunsPerDay,
     })
-    .optional(),
+    .optional()
+    .describe("timeoutMinutes ends a run that takes longer; maxRunsPerDay is ignored."),
   action: z
     .strictObject({
       kind: z.enum(["aside", "photos-sync"]).optional().describe("Only for a new schedule; default aside. An id keeps its kind."),
@@ -155,14 +158,15 @@ export const setScheduleInput = z.strictObject({
       model: modelSchema.nullable().optional().describe("null clears it."),
       params: paramsSchema.optional().describe("Replaces all params: string (≤200 chars), number or boolean values, ≤20 keys."),
     })
-    .optional(),
+    .optional()
+    .describe("What a run does. A new aside schedule needs skill."),
 });
 export type SetScheduleInput = z.infer<typeof setScheduleInput>;
 export const runScheduleNowInput = z.strictObject({ id: scheduleIdSchema });
 export const getScheduleRunsInput = z.strictObject({
   id: scheduleIdSchema.optional(),
-  status: runStatusSchema.optional(),
-  limit: z.number().int().min(1).max(50).default(20),
+  status: runStatusSchema.optional().describe("Only runs with this status."),
+  limit: z.number().int().min(1).max(50).default(20).describe("At most this many runs."),
 });
 export type GetScheduleRunsInput = z.infer<typeof getScheduleRunsInput>;
 

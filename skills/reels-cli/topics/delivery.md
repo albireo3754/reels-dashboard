@@ -6,7 +6,7 @@ Tools: `reels tools --group delivery`. Writes that touch a card take the dashboa
 
 ## iCloud download
 
-`start-icloud-download` downloads explicitly selected Drive files or folders; follow it with `get-icloud-download-job` (paged per-file progress) and stop it with `cancel-icloud-download`. `cleanup-icloud-download-copy --copy-id <id>` removes a local analysis copy the app registered, after checking ownership.
+`start-icloud-download` downloads explicitly selected Drive files or folders; add `--wait` to get the answer when it is finished, instead of asking again and again. `get-icloud-download-job --job-id <id>` reads the per-file progress (paged), or waits for a running job with `--wait`, and `cancel-icloud-download` stops it. A wait ends with exit 8 when some files failed: `.error.job.files[].error` says which. If your shell cuts the wait off, run the `next` command it left; the download goes on in the app. `cleanup-icloud-download-copy --copy-id <id>` removes a local analysis copy the app registered, after checking ownership.
 
 ## Delivery to the phone
 
@@ -22,4 +22,4 @@ Tools: `reels tools --group delivery`. Writes that touch a card take the dashboa
 
 ## Local media copy without the app
 
-`reels prepare-media --list` shows content cards and their registered media; `reels prepare-media --help` explains copying them into a new folder with a `receipt.json`. It reads the app's saved data directly and works without the app.
+`reels prepare-media --list` shows content cards and their registered media; `reels prepare-media --help` explains copying them into a new folder with a `receipt.json`. It reads the app's saved data directly and works without the app. `reels work-copy --project-id <card> --destination <new folder>` makes smaller copies of a card's footage for analysis instead; `--file <path>`, repeated, takes files without a card.

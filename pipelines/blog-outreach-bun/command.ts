@@ -41,12 +41,13 @@ type Positional = { name: string; choices?: readonly string[]; help?: string; re
 type Spec = { help: string; options: Record<string, Option>; positionals?: Positional[] };
 
 const prog = "blog-outreach";
-const globalOptions: Record<string, Option> = {
+/** This table is what the CLI takes. `reels blog-outreach` shows it from a record of its own, and a test compares the two. */
+export const globalOptions: Record<string, Option> = {
   db: { type: "string", metavar: "DB", help: "database file (or REELS_OUTREACH_DB)" },
   comments: { type: "string", metavar: "COMMENTS", help: "blog-comments.json to read (default: <profile>/blog-comments.json)" },
 };
 const inputFile: Record<string, Option> = { file: { type: "string", metavar: "FILE", help: "JSON array, - for stdin (default)" } };
-const commands: Record<string, Spec> = {
+export const commands: Record<string, Spec> = {
   init: { help: "Create or upgrade the database and print its path and schema version.", options: {} },
   ingest: { help: "Store collected messages and the blog posts they link.", options: inputFile },
   candidates: {
@@ -111,7 +112,7 @@ const commands: Record<string, Spec> = {
 };
 /** Commands with run.py's plain-text output instead of the {"ok": …} line. */
 const workflowCommands = new Set(["start", "grade", "vote", "neighbor-sync"]);
-const aliases: Record<string, string> = { finish: "result" };
+export const aliases: Record<string, string> = { finish: "result" };
 export const commandNames = [...Object.keys(commands), ...Object.keys(aliases)];
 
 class UsageError extends Error {}

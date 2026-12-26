@@ -2,11 +2,11 @@ import { z } from "zod";
 import type { Arguments, Asset, CommandMethod, GroupDetail, Groups } from "./native-protocol";
 
 export const photosFindInput = z.strictObject({
-  date: z.iso.date(),
-  mediaKind: z.enum(["all", "video", "photo"]).default("video"),
-  minDuration: z.number().finite().min(0).optional(),
-  maxDuration: z.number().finite().min(0).optional(),
-  filename: z.string().trim().min(1).max(200).optional(),
+  date: z.iso.date().describe("Local capture date."),
+  mediaKind: z.enum(["all", "video", "photo"]).default("video").describe("Which items to return."),
+  minDuration: z.number().finite().min(0).optional().describe("Shortest length of a video in seconds."),
+  maxDuration: z.number().finite().min(0).optional().describe("Longest length of a video in seconds."),
+  filename: z.string().trim().min(1).max(200).optional().describe("A part of the file name."),
 }).refine(v => v.minDuration === undefined || v.maxDuration === undefined || v.minDuration <= v.maxDuration,
   "최소 길이는 최대 길이보다 클 수 없어요.")
   .refine(v => v.mediaKind === "video" || (v.minDuration === undefined && v.maxDuration === undefined),

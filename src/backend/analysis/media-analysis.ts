@@ -139,10 +139,12 @@ export class MediaAnalysis {
   async search(value: unknown): Promise<AnalysisView> {
     const { projectId, query } = analysisQuery.parse(value);
     const doc = await this.load(projectId);
-    const owner = await this.owner();
+    return this.view(doc, query, await this.owner());
+  }
+  private view(doc: AnalysisDocument, query: string, owner: number | undefined): AnalysisView {
     // A previous app process may have ended during a run. Never claim it is still active.
     doc.runs = doc.runs.map((r) =>
-      r.status === "running" && !this.active.has(projectId) && !owner
+      r.status === "running" && !this.active.has(doc.projectId) && !owner
         ? { ...r, status: "interrupted" }
         : r,
     );
@@ -168,7 +170,7 @@ export class MediaAnalysis {
     const owner = await this.owner();
     if (owner && owner !== process.pid)
       throw new Error("ANALYSIS_BUSY: 외부 분석이 완료된 후 수정해주세요.");
-    await this.update(input.projectId, (d) => {
+    const saved = await this.update(input.projectId, (d) => {
       if (d.revision !== input.expectedRevision)
         throw new Error("STALE_ANALYSIS: 다시 조회해주세요.");
       if (!d.results.some((r) => r.sample.id === input.sampleId && !r.isolated))
@@ -178,7 +180,8 @@ export class MediaAnalysis {
         ...input.fields,
       };
     });
-    return this.search({ projectId: input.projectId });
+    // The saved record itself: reading it again could fail, and the correction would then look refused.
+    return this.view(saved, "", owner);
   }
   private async mosaicSource(projectId: string, sampleId: string) {
     const view = await this.search({ projectId });

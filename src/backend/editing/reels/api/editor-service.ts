@@ -1,6 +1,6 @@
 import { CoverPreferencesStore } from "../../../publishing/cover-preferences";
 import { readJsonFile, writeFileAtomic, writeJsonAtomic } from "../../../../shared/node/fs";
-import { errorMessage } from "../../../../shared/lib/errors";
+import { codedError, errorMessage } from "../../../../shared/lib/errors";
 import { ExecutionLogs } from "../../../../shared/node/execution-logs";
 import { loggedSpawn } from "../../../../shared/node/logged-process";
 import { editOwner, upsertExportedProject } from "../../../../domain/content/production-project";
@@ -520,12 +520,14 @@ export class EditorService implements EditorBridge {
         throw new Error("표지용 원본의 절대 경로를 지정해주세요.");
       const kind = coverKind(sourcePath);
       if (!kind)
-        throw new Error(
+        throw codedError(
+          "COVER_SOURCE",
           "표지 원본은 MOV·MP4 영상이나 PNG·JPG·WebP 이미지여야 해요.",
         );
+      if (!(await this.isFile(sourcePath)))
+        throw codedError("COVER_SOURCE", "표지용 원본 파일을 선택해주세요.");
       const file = await realpath(sourcePath);
       const info = await stat(file);
-      if (!info.isFile()) throw new Error("표지용 원본 파일을 선택해주세요.");
       const probe = await this.invoke(["probe", file]);
       if (!(probe.width > 0 && probe.height > 0))
         throw new Error("표지 원본 정보를 읽지 못했어요.");
@@ -784,7 +786,11 @@ export class EditorService implements EditorBridge {
     return records.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   }
   async load(id: string) {
-    return structuredClone((await this.record(id)).project);
+    const record = await this.record(id).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error;
+      throw codedError("EDITOR_PROJECT_NOT_FOUND", "편집 프로젝트를 찾지 못했어요.");
+    });
+    return structuredClone(record.project);
   }
   async save(project: EditorProject) {
     return this.exclusive(async () => {
@@ -801,7 +807,9 @@ export class EditorService implements EditorBridge {
   async importVideo(input: string, settings?: EditorProject["settings"]) {
     return this.exclusive(async () => {
       if (typeof input !== "string" || !path.isAbsolute(input))
-        throw new Error("절대 영상 경로를 지정해주세요.");
+        throw codedError("VIDEO_SOURCE", "절대 영상 경로를 지정해주세요.");
+      if (!(await this.isFile(input)))
+        throw codedError("VIDEO_SOURCE", "영상 파일을 찾지 못했어요. 경로를 확인해주세요.");
       // Validate reused settings against the new duration before creating a project.
       if (settings) {
         const probe = await this.invoke(["probe", await realpath(input)]);
@@ -940,7 +948,8 @@ export class EditorService implements EditorBridge {
           ) ||
           [output, cover, manifest].some((file) => kept.includes(file))
         )
-          throw new Error(
+          throw codedError(
+            "OUTPUT_PATH",
             target === "cover"
               ? "원본과 다른 PNG 출력 경로를 선택해주세요."
               : "원본과 다른 MOV 또는 MP4 출력 경로를 선택해주세요.",

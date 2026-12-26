@@ -6,7 +6,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { AutopilotStore } from "../../src/backend/autopilot/autopilot-store";
 import type { Reservation } from "../../src/domain/autopilot/autopilot";
-import { autopilotCommand } from "../../src/agent/cli/offline/autopilot";
+import { autopilotCommand } from "./autopilot-command";
 import { CliError, failureDocument } from "../../src/agent/cli/outcome";
 import { run as runCli } from "../../src/agent/cli/run";
 

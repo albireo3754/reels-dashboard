@@ -53,10 +53,10 @@
 ## 에이전트가 쓰는 표면
 
 - **MCP(앱이 켜져 있을 때만)**: `http://127.0.0.1:4319/mcp`에 `reels_*` 도구, 같은 포트의 `/workflow/mcp`에 `reels_workflow_*`·`reels_form_*` 도구. 포트는 `REELS_MCP_PORT`, 실제 주소는 프로필의 `agent/mcp.json`에도 쓰인다. 앱을 닫으면 엔드포인트도 닫힌다([MCP](mcp-usage.md)).
-- **`reels` CLI**: MCP와 같은 도구 정의·같은 소켓을 쓰는 얇은 클라이언트다. 모든 MCP 도구가 `reels <tool-slug>`로 있고, `reels tools --group <id>`의 13개 그룹은 `editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription`, `scheduler`다. 출력은 stdout JSON 한 줄, 쓰기 결과가 불확실하면 재시도하지 말고 상태를 먼저 읽는다([CLI](cli-usage.md)).
-- **앱 없이 되는 명령**: `reels report`, `reels autopilot`, `reels blog-outreach`, `reels briefing-draft`(카드의 웹 초안을 브리핑 사이트에 업로드, 카드 연결만 앱 필요), `reels store`, `reels warehouse`, `reels collect-instagram-insights`. 연결 문제는 `reels status`·`reels doctor`로 본다.
-- **에이전트 안내**: `reels help agent`가 공통 안내와 주제 목록이고, `reels help agent <topic>`이 직무별 안내다. 주제는 `analysis`, `autopilot`, `blog`, `blog-outreach`, `content`, `delivery`, `editing`, `edits`, `forms`, `insights`, `photos`, `scheduler`, `store`, `warehouse`, `workflow`. 역할마다 읽을 주제는 [에이전트 역할](agent-roles.md)에 있다.
-- **워크플로**: YAML DSL(`workflows/`, [workflow-dsl](workflow-dsl.md))과 LangGraph 편집 워크플로([workflows](workflows.md), `npm run start:server`), 공통 입력폼(`npm run forms`, [shared-input-forms](shared-input-forms.md)). 대시보드 실행과 Codex 세션이 같은 폼·답변·결과를 쓴다.
+- **`reels` CLI**: MCP와 같은 도구 정의·같은 소켓을 쓰는 얇은 클라이언트다. 모든 MCP 도구가 `reels <tool-slug>`로 있고, `reels tools --group <id>`의 그룹은 <!-- cli:groups -->`editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription`, `scheduler`<!-- /cli -->다. 출력은 stdout JSON 한 줄, 쓰기 결과가 불확실하면 재시도하지 말고 상태를 먼저 읽는다([CLI](cli-usage.md)). 명령이나 플래그, 오류를 더하거나 고칠 때는 [CLI 규칙](cli-rules.md)을 따르고, `npm run cli:surface`와 `npm run cli:docs`로 표면 기록과 문서의 목록을 다시 만든다.
+- **앱 없이 되는 명령**: <!-- cli:offline -->`prepare-media`, `work-copy`, `collect-instagram-insights`, `autopilot`, `blog-outreach`, `briefing-draft`, `report`, `store`, `warehouse`<!-- /cli -->. `briefing-draft`는 카드의 웹 초안을 브리핑 사이트에 올리며 카드 연결만 앱이 필요하다. 연결 문제는 `reels status`·`reels doctor`로 본다.
+- **에이전트 안내**: `reels help agent`가 공통 안내와 주제 목록이고, `reels help agent <topic>`이 직무별 안내다. 주제는 <!-- cli:topics -->`analysis`, `autopilot`, `blog`, `blog-outreach`, `content`, `delivery`, `editing`, `edits`, `forms`, `insights`, `photos`, `scheduler`, `store`, `transcription`, `warehouse`, `workflow`<!-- /cli -->. 역할마다 읽을 주제는 [에이전트 역할](agent-roles.md)에 있다.
+- **워크플로**: YAML DSL(`workflows/`, [workflow-dsl](workflow-dsl.md))과 LangGraph 편집 워크플로([workflows](workflows.md), `npm run start:server`), 공통 입력폼(`npm run forms`, [shared-input-forms](shared-input-forms.md)). 셸에서는 `reels workflow <동작>`이 앱이 띄운 워크플로 서버에 요청하고(`list`, `context <runId>`, `create`, `submit` 등 `reels_workflow_*`와 같은 동작), 서버가 없으면 아무것도 보내지 않고 exit 3으로 끝난다. 저장소의 `npm run --silent workflow -- <동작>`은 `reels`가 없거나 낡았을 때 쓴다. 대시보드 실행과 Codex 세션이 같은 폼·답변·결과를 쓴다.
 - **경계**: revision(`--expected-updated-at`·`--expected-revision`)과 `*_BUSY`가 두 에이전트의 덮어쓰기를 막는다. 게시·업로드·전송·`run-schedule-now` 같은 바깥 행동은 그 항목에 대한 사용자의 명시적 요청이 있을 때만 한다.
 
 ## 최근 기능 지도 — 2026-12-11
@@ -64,7 +64,7 @@
 에이전트가 "지금 무엇이 있나"를 확인할 때 먼저 보는 목록이다. 각 항목의 계약은 괄호 안 문서가 정본이다.
 
 - **통합 저장소**: 카드·output·run·폼·레퍼런스가 `reels.sqlite` 하나에 있고 `reels store migrate|status|link-run`으로 다룬다([unified-store](unified-store.md)).
-- **로컬 분석 창고**: `reels warehouse sync|status|schema|search|query|ingest-ref`가 생산 메타데이터·lake 관측·참조·Claude/Codex 사용량을 비공개 SQLite로 모은다. 원본 DB는 읽기 전용이고 앱이 필요 없다([warehouse](warehouse.md)).
+- **로컬 분석 창고**: `reels warehouse sync|status|schema|query|search|ingest-ref|log-decision|log-failure|lookup-failure`가 생산 메타데이터·lake 관측·참조·Claude/Codex 사용량을 비공개 SQLite로 모은다. 원본 DB는 읽기 전용이고 앱이 필요 없다([warehouse](warehouse.md)).
 - **계획·자동화**: 주간 목표와 게시 대기열([weekly-goals](weekly-goals.md)), 소재 선정 후보([topic-selection](topic-selection.md)), 내장 스케줄러([scheduler](scheduler.md)), 매일 Photos를 앱 저장소로 복사하고 리포트를 남기는 자동 동기화([photos-sync](photos-sync.md)), 퇴근 후 autopilot([autopilot](autopilot.md)).
 - **모바일 브리핑**: 사이트 스냅샷·미디어 미리보기·저화질 영상, 그리고 휴대폰에서 보낸 자유 문장 지시를 Paseo 에이전트가 실행하는 지시 큐(`scripts/mobile-briefing/instructions.ts`, `scripts/mobile-briefing/instruction-runner/`). 2026-12-09부터는 Mac이 `tailscale serve`로 같은 PWA를 직접 띄우고(`npm --prefix apps/mobile-briefing run tailnet`), Sites+D1은 Mac이 꺼져 있을 때의 마지막 동기화본으로 남는다. 스노우볼 전략 판본과 원띵 애드포스트 규칙 화면도 이 사이트에 있다([mobile-briefing](mobile-briefing.md)).
 - **블로그**: 정본 마크다운(blog-markup v1)과 앱 내 편집 창, 비공개 주석, 스티커, 음성 입력, 발행 요청·예약 공개 확인·웹훅, 댓글 기록([blog-workspace](blog-workspace.md), [markup-editor-integration](markup-editor-integration.md), [blog-voice-intake](blog-voice-intake.md)).

@@ -4,14 +4,14 @@ import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { briefingDraftCommand, briefingDraftUsage } from "../../src/agent/cli/offline/briefing-draft";
+import { commandUsage, runCommand, type Scope } from "../../src/agent/cli/command";
+import { briefingDraft, type BriefingDraftContext as Context } from "../../src/agent/cli/offline/briefing-draft";
 import { draftRevision } from "../../packages/briefing/model";
 import { CliError, failureDocument } from "../../src/agent/cli/outcome";
 
 // What a caller of `reels briefing-draft` sees when the work itself fails: every field of the error, in the
 // order it is printed. `trail` is what an interruption would report at each request to the site.
-type Context = Parameters<typeof briefingDraftCommand>[1];
-type Scope = Parameters<typeof briefingDraftCommand>[2];
+const putUsage = commandUsage(briefingDraft, "put");
 
 const cardId = "content:sample card";
 const origin = "https://briefing.example";
@@ -89,12 +89,12 @@ async function draft(args: string[], steps: Step[] = [], context: Partial<Contex
     return new Response(body === undefined ? null : JSON.stringify(body), { status });
   };
   const io: Context["io"] = { stdin: () => Readable.from([]), stdout() {}, stderr() {}, env, cwd: () => folder, script: at("nowhere/reels.mjs") };
-  const run = briefingDraftCommand(args, {
-    io, root: folder, media: media(), cacheDir: at("cache"), fetch: fetcher,
+  const run = runCommand(briefingDraft, args, scope, () => ({
+    io, scope, root: folder, media: media(), cacheDir: at("cache"), fetch: fetcher,
     credential: async () => ({ url: origin, token: "synthetic-key" }),
     agent: async () => { throw Object.assign(new Error("closed"), { code: "APP_OFFLINE" }); },
     ...context,
-  }, scope);
+  }));
   const result = await run.then(
     ({ data }) => ({ data }),
     (error: unknown) => {
@@ -117,58 +117,58 @@ const stored = (step: Step, ...rest: Step[]): Step[] => [notFound, "stored", ste
 type Case = [name: string, run: () => ReturnType<typeof draft>, expected: unknown, trail: string[]];
 const cases: Case[] = [
   ["video missing", () => draft(video("absent.mp4")),
-    { error: { code: "FILE_UNREADABLE", message: "--video: ENOENT: no such file or directory, stat '<folder>/absent.mp4'", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage } },
+    { error: { code: "FILE_UNREADABLE", message: "--video: ENOENT: no such file or directory, stat '<folder>/absent.mp4'", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage } },
     ["nothing pending"]],
   ["video is a folder", () => draft(video(".")),
-    { error: { code: "FILE_UNREADABLE", message: "--video is not a readable file: <folder>", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage } },
+    { error: { code: "FILE_UNREADABLE", message: "--video is not a readable file: <folder>", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage } },
     ["nothing pending"]],
   ["video empty", () => draft(video("empty")),
-    { error: { code: "FILE_UNREADABLE", message: "--video is not a readable file: <folder>/empty", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage } },
+    { error: { code: "FILE_UNREADABLE", message: "--video is not a readable file: <folder>/empty", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage } },
     ["nothing pending"]],
   ["video not an MP4", () => draft(video("not-video.mp4", "--transcode", "never"), [], { media: null }),
-    { error: { code: "UNSUPPORTED_MEDIA", message: "--video is not an MP4 file.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage, detail: "video" } },
+    { error: { code: "UNSUPPORTED_MEDIA", message: "--video is not an MP4 file.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage, detail: "video" } },
     ["nothing pending"]],
   ["video probe fails", () => draft(put(), [], { media: media({ probe: async () => { throw new Error("exit 1"); } }) }),
-    { error: { code: "UNSUPPORTED_MEDIA", message: "--video could not be read as a video (exit 1).", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage, detail: "video" } },
+    { error: { code: "UNSUPPORTED_MEDIA", message: "--video could not be read as a video (exit 1).", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage, detail: "video" } },
     ["nothing pending"]],
   ["video has no stream", () => draft(put(), [], { media: media({ probe: async () => ({ ...probed, video: null }) }) }),
-    { error: { code: "UNSUPPORTED_MEDIA", message: "--video has no video stream.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage, detail: "video" } },
+    { error: { code: "UNSUPPORTED_MEDIA", message: "--video has no video stream.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage, detail: "video" } },
     ["nothing pending"]],
   ["video refused by never", () => draft(put("--transcode", "never"), [], { media: media({ probe: async () => hevc }) }),
-    { error: { code: "UNSUPPORTED_MEDIA", message: "--video cannot be uploaded as it is: video codec hevc, not h264.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage, detail: "video", hint: "Leave out --transcode never to upload a converted copy (h264-540-v1)." } },
+    { error: { code: "UNSUPPORTED_MEDIA", message: "--video cannot be uploaded as it is: video codec hevc, not h264.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage, detail: "video", hint: "Leave out --transcode never to upload a converted copy (h264-540-v1)." } },
     ["nothing pending"]],
   ["video conversion fails", () => draft(put("--transcode", "always"), [], { cacheDir: at("cache-fails"), media: media({ transcode: async () => { throw new Error("exit 234"); } }) }),
     { error: { code: "TRANSCODE_FAILED", message: "FFmpeg could not convert --video (exit 234).", exitCode: 11, retry: "no", writeOutcome: "not_applied" } },
     ["nothing pending"]],
   ["video too large after conversion", () => draft(put("--transcode", "always"), [], { cacheDir: at("cache-large"), media: media({ transcode: async (_source, target) => writeFile(target, Buffer.alloc(32 * 1024 * 1024 + 1)) }) }),
-    { error: { code: "TOO_LARGE", message: "The converted video is 32.0 MiB; the limit is 32.0 MiB. Upload a shorter cut.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage, detail: "video" } },
+    { error: { code: "TOO_LARGE", message: "The converted video is 32.0 MiB; the limit is 32.0 MiB. Upload a shorter cut.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage, detail: "video" } },
     ["nothing pending"]],
   ["media tools missing", () => draft(put(), [], { media: undefined }),
     { error: { code: "MEDIA_TOOLS_MISSING", message: "ffprobe and FFmpeg are not available, so the video cannot be checked or converted.", exitCode: 11, retry: "no", writeOutcome: "not_applied", hint: "Run npm run build:editor in the repository, or set REELS_PREVIEW_FFMPEG and REELS_PREVIEW_FFPROBE to absolute paths. --transcode never uploads an MP4 without checking it." } },
     ["nothing pending"]],
   ["cover missing", () => draft(put("--cover", at("absent.jpg"))),
-    { error: { code: "FILE_UNREADABLE", message: "--cover: ENOENT: no such file or directory, stat '<folder>/absent.jpg'", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage } },
+    { error: { code: "FILE_UNREADABLE", message: "--cover: ENOENT: no such file or directory, stat '<folder>/absent.jpg'", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage } },
     ["nothing pending"]],
   ["cover too large", () => draft(put("--cover", at("big.jpg"))),
-    { error: { code: "TOO_LARGE", message: "--cover is 2.0 MiB; the limit is 2.0 MiB.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage, detail: "cover" } },
+    { error: { code: "TOO_LARGE", message: "--cover is 2.0 MiB; the limit is 2.0 MiB.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage, detail: "cover" } },
     ["nothing pending"]],
   ["cover of another type", () => draft(put("--cover", at("cover.gif"))),
-    { error: { code: "UNSUPPORTED_MEDIA", message: "--cover must be a JPEG, PNG or WebP image.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage, detail: "cover" } },
+    { error: { code: "UNSUPPORTED_MEDIA", message: "--cover must be a JPEG, PNG or WebP image.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage, detail: "cover" } },
     ["nothing pending"]],
   ["copy too large", () => draft(put("--copy-file", at("big.md"))),
-    { error: { code: "TOO_LARGE", message: "--copy-file is 0.1 MiB; the limit is 0.1 MiB.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage, detail: "copy-file" } },
+    { error: { code: "TOO_LARGE", message: "--copy-file is 0.1 MiB; the limit is 0.1 MiB.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage, detail: "copy-file" } },
     ["nothing pending"]],
   ["copy unreadable", () => draft(put("--copy-file", at("locked.md"))),
     { error: { code: "FILE_UNREADABLE", message: "--copy-file: EACCES: permission denied, open '<folder>/locked.md'", exitCode: 11, retry: "no", writeOutcome: "not_applied" } },
     ["nothing pending"]],
   ["copy not UTF-8", () => draft(put("--copy-file", at("latin1.md"))),
-    { error: { code: "UNSUPPORTED_MEDIA", message: "--copy-file is not UTF-8 text.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage, detail: "copy" } },
+    { error: { code: "UNSUPPORTED_MEDIA", message: "--copy-file is not UTF-8 text.", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage, detail: "copy" } },
     ["nothing pending"]],
   ["document missing", () => draft(put("--document", at("absent.md"))),
-    { error: { code: "FILE_UNREADABLE", message: "--document is not a file: <folder>/absent.md", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage } },
+    { error: { code: "FILE_UNREADABLE", message: "--document is not a file: <folder>/absent.md", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage } },
     ["nothing pending"]],
   ["card unknown to the app", () => draft(put(), [], app("CONTENT_NOT_FOUND")),
-    { error: { code: "UNKNOWN_CONTENT", message: "No dashboard card has the id content:sample card. A draft goes on an existing card; this command never creates one.", exitCode: 4, retry: "no", writeOutcome: "not_applied", next: ["reels list-projects"] } },
+    { error: { code: "UNKNOWN_CONTENT", message: "No dashboard card has the id content:sample card. A draft goes on an existing card; this command never creates one.", exitCode: 4, retry: "no", writeOutcome: "not_applied", next: ["reels list-projects --view summary"] } },
     ["nothing pending"]],
   ["app error with a code", () => draft(put(), [], app("DASHBOARD_BUSY")),
     { error: { code: "DASHBOARD_BUSY", message: "앱 오류", exitCode: 4, retry: "no", writeOutcome: "not_applied", next: ["reels status"] } },
@@ -210,7 +210,7 @@ const cases: Case[] = [
     { error: { code: "SITE_UNREACHABLE", message: "The briefing site could not be reached (connect ECONNREFUSED).", exitCode: 4, retry: "safe", writeOutcome: "not_applied" } },
     ["nothing pending", "nothing pending"]],
   ["site: unknown card", () => draft(put(), [{ status: 404, body: { error: "UNKNOWN_CONTENT" } }]),
-    { error: { code: "UNKNOWN_CONTENT", message: "The site's latest snapshot has no card content:sample card.", exitCode: 4, retry: "no", writeOutcome: "not_applied", next: ["reels list-projects"], hint: unknownCardHint } },
+    { error: { code: "UNKNOWN_CONTENT", message: "The site's latest snapshot has no card content:sample card.", exitCode: 4, retry: "no", writeOutcome: "not_applied", next: ["reels list-projects --view summary"], hint: unknownCardHint } },
     ["nothing pending", "nothing pending"]],
   ["site: answer not understood", () => draft(put(), [{ status: 200, body: { contentId: "other" } }]),
     { error: { code: "SITE_RESPONSE_INVALID", message: "The site answered a draft this version does not understand.", exitCode: 4, retry: "inspect_first", writeOutcome: "unknown" } },
@@ -228,7 +228,7 @@ const cases: Case[] = [
     { error: { code: "UPLOAD_UNCERTAIN", message: "The upload did not finish cleanly (socket hang up), so the site may or may not hold the new draft.", exitCode: 7, retry: "inspect_first", writeOutcome: "unknown", ...inspect } },
     ["nothing pending", "unknown", "unknown"]],
   ["upload: unknown card", () => draft(put(), [notFound, { status: 404, body: { error: "UNKNOWN_CONTENT" } }]),
-    { error: { code: "UNKNOWN_CONTENT", message: "The site's latest snapshot has no card content:sample card.", exitCode: 4, retry: "no", writeOutcome: "not_applied", next: ["reels list-projects"], hint: unknownCardHint } },
+    { error: { code: "UNKNOWN_CONTENT", message: "The site's latest snapshot has no card content:sample card.", exitCode: 4, retry: "no", writeOutcome: "not_applied", next: ["reels list-projects --view summary"], hint: unknownCardHint } },
     ["nothing pending", "unknown", "nothing pending"]],
   ["upload: old site", () => draft(put(), [notFound, notFound]),
     { error: { code: "DRAFTS_UNSUPPORTED", message: "The deployed site does not take drafts yet (its Worker predates this command).", exitCode: 4, retry: "no", writeOutcome: "not_applied", hint: "Deploy the current apps/mobile-briefing to the existing site, then run put again." } },
@@ -237,10 +237,10 @@ const cases: Case[] = [
     { error: { code: "REVISION_MISMATCH", message: "The card's draft changed on the site while this upload was prepared.", exitCode: 5, retry: "refresh_first", writeOutcome: "not_applied", next: inspect.next, hint: "Check which draft should stay, then run put again; it reads the current revision itself." } },
     ["nothing pending", "unknown", "nothing pending"]],
   ["upload: too large", () => draft(put(), [notFound, { status: 413, body: { error: "TOO_LARGE", field: "copy" } }]),
-    { error: { code: "TOO_LARGE", message: "The site refused the copy (TOO_LARGE).", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage, detail: "copy" } },
+    { error: { code: "TOO_LARGE", message: "The site refused the copy (TOO_LARGE).", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage, detail: "copy" } },
     ["nothing pending", "unknown", "nothing pending"]],
   ["upload: unsupported without a body", () => draft(put(), [notFound, { status: 415 }]),
-    { error: { code: "UNSUPPORTED_MEDIA", message: "The site refused the upload (415).", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: briefingDraftUsage } },
+    { error: { code: "UNSUPPORTED_MEDIA", message: "The site refused the upload (415).", exitCode: 2, retry: "fix_input", writeOutcome: "not_applied", usage: putUsage } },
     ["nothing pending", "unknown", "nothing pending"]],
   ["upload: 503", () => draft(put(), [notFound, { status: 503, body: { error: "RELAY_UNAVAILABLE" } }]),
     { error: { code: "SITE_ERROR", message: "The site answered 503 RELAY_UNAVAILABLE to the upload.", exitCode: 4, retry: "inspect_first", writeOutcome: "unknown", ...inspect } },
@@ -302,7 +302,8 @@ test("briefing-draft put passes an interruption on and has said that the upload 
   const scope: Scope = { signal: controller.signal };
   let requests = 0;
   await assert.rejects(
-    briefingDraftCommand(put("--no-link"), {
+    runCommand(briefingDraft, put("--no-link"), scope, () => ({
+      scope,
       io: { stdin: () => Readable.from([]), stdout() {}, stderr() {}, env: {}, cwd: () => folder },
       root: folder, media: media(), cacheDir: at("cache"), credential: async () => ({ url: origin, token: "synthetic-key" }),
       fetch: async () => {
@@ -310,7 +311,7 @@ test("briefing-draft put passes an interruption on and has said that the upload 
         controller.abort(new Error("stopped by the user"));
         throw new Error("aborted");
       },
-    }, scope),
+    })),
     (error: unknown) => !(error instanceof CliError) && error instanceof Error && error.message === "stopped by the user",
   );
   assert.equal(requests, 2);

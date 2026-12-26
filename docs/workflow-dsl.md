@@ -9,9 +9,9 @@ Use the [session skill](../skills/reels-workflow/SKILL.md). For blog production 
 Validate through `reels_workflow_validate-definition` or CLI:
 
 ```sh
-npm run --silent workflow -- validate-definition /absolute/path/to/definition-input.json
-npm run --silent workflow -- create /absolute/path/to/run-input.json
-npm run --silent workflow -- context <run-id>
+reels workflow validate-definition --input-file /absolute/path/to/definition-input.json
+reels workflow create --input-file /absolute/path/to/run-input.json
+reels workflow context <run-id>
 ```
 
 Definition input: `{"workspace":"/absolute/path/to/content","definitionFile":"workflow.yaml"}`, `{"workspace":"…","builtinDefinition":"blog","guideFile":"/absolute/path/to/workflows/blog.guides.yaml"}` or `{"workspace":"…","sharedDefinition":"blog"}` (exactly one of `definitionFile`/`builtinDefinition`/`sharedDefinition`; `guideFile` optional). With a guide the result has `guide: {file, sha256, base, steps}`, showing per step the documents (path and hash), instruction, skills and tools that will be attached. The result also carries `skippable: {skipped, startsAt}`, a dry run of the leading steps a new run would skip (see [Idempotent steps](#idempotent-steps--2026-11-13)).

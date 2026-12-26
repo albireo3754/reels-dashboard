@@ -274,8 +274,9 @@ export function attachPhotosBundle(
   stale: PhotosImportEntry[] = [],
 ): { dashboard: Dashboard; owners: Map<string, string> } {
   const target = current.projects.find((p) => p.id === projectId);
+  // The files are copied by now, so this is not the CONTENT_NOT_FOUND of a call that changed nothing.
   if (!target)
-    throw new Error("CONTENT_NOT_FOUND: 가져올 대상 콘텐츠 카드를 확인해주세요.");
+    throw new Error("PHOTOS_CARD_REMOVED: 가져오는 동안 콘텐츠 카드가 없어졌어요. 복사한 파일은 남아 있어서 다른 카드로 다시 가져오면 그대로 써요.");
   const owners = new Map<string, string>();
   const stalePaths = new Set(
     stale.flatMap((e) => [e.sourcePath, ...(e.pairedVideoPath ? [e.pairedVideoPath] : [])]),

@@ -30,34 +30,40 @@ const analysisRevision = z
   .describe("revision returned by search_analysis; stale revisions are rejected.");
 export const analysisStart = z.strictObject({
   projectId: z.string().min(1).max(160),
-  folder: z.string().startsWith("/").max(4096),
-  provider: z.string().min(1).max(80).default("codex"),
+  folder: z.string().startsWith("/").max(4096).describe("Absolute path of a folder linked to the card. Subfolders are not read."),
+  provider: z.string().min(1).max(80).default("codex").describe("The image analyzer."),
   request: z
     .string()
     .max(3000)
     .default(
       "장면 설명, 검색 태그, 화면 글자와 확인이 필요한 사항을 한국어로 분석해주세요.",
-    ),
-  context: analysisContext.optional(),
+    )
+    .describe("What to ask about each image."),
+  context: analysisContext
+    .optional()
+    .describe("Known facts of the visit. Replaces the saved ones and then needs expectedRevision. Omit to use the saved ones."),
   expectedRevision: analysisRevision.optional(),
-  model: z.string().min(1).max(160).optional(),
-  reasoning: z.enum(["minimal", "low", "medium", "high", "xhigh"]).optional(),
-  force: z.boolean().default(false),
+  model: z.string().min(1).max(160).optional().describe("Model for this run. Omit for the app's own choice."),
+  reasoning: z
+    .enum(["minimal", "low", "medium", "high", "xhigh"])
+    .optional()
+    .describe("Reasoning effort for this run. Omit for the app's own choice."),
+  force: z.boolean().default(false).describe("Analyze again what the same settings have analyzed before."),
   /** Comparison run: always calls the model, keeps results out of search/selection/reuse and leaves saved context untouched. */
-  isolated: z.boolean().default(false),
+  isolated: z.boolean().default(false).describe("Comparison run: its results never replace the ones in use."),
   /** Frames sent per model invocation; one call carries a large fixed prompt, so larger batches cost less per frame. */
-  batchImages: z.number().int().min(1).max(10).default(5),
-  maxFiles: z.number().int().min(1).max(200).default(100),
+  batchImages: z.number().int().min(1).max(10).default(5).describe("Images per model call; more cost less each."),
+  maxFiles: z.number().int().min(1).max(200).default(100).describe("Refuse a folder with more files than this."),
 });
 export const analysisQuery = z.strictObject({
   projectId: z.string().min(1).max(160),
-  query: z.string().max(300).default(""),
+  query: z.string().max(300).default("").describe("Text to look for. Empty returns everything."),
 });
 export const analysisCorrection = z.strictObject({
   projectId: z.string().min(1).max(160),
-  sampleId: z.string().min(1).max(100),
+  sampleId: z.string().min(1).max(100).describe("id of a sample from search_analysis."),
   expectedRevision: analysisRevision,
-  fields: analysisFields.partial(),
+  fields: analysisFields.partial().describe("The corrected fields. Fields left out keep the model's result."),
 });
 export interface AnalysisSample {
   id: string;

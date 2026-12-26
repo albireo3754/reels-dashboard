@@ -42,12 +42,12 @@ export function parseNaverPostUrl(value: string): { blogId: string; logNo: strin
 }
 
 const editable = {
-  postTitle: text(300).optional(),
+  postTitle: text(300).optional().describe("Title of the post."),
   reciprocity: text(500).optional().describe("What the blogger promised, e.g. '공감·댓글 반사, 서이웃'."),
-  status: blogCommentStatus.optional(),
+  status: blogCommentStatus.optional().describe("How far the comment and the blogger's answer to it are."),
   text: text(2000).optional().describe("The comment as actually posted (or the chosen draft)."),
   alternatives: z.array(text(2000)).max(5).optional().describe("Other drafts that were offered."),
-  note: text(1000).optional(),
+  note: text(1000).optional().describe("Anything else to remember."),
   postedAt: day.optional().describe("YYYY-MM-DD the comment was posted."),
 };
 
@@ -69,11 +69,11 @@ export const blogComment = z.strictObject({
 export type BlogComment = z.infer<typeof blogComment>;
 
 export const blogCommentList = z.strictObject({
-  blogId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
-  postUrl: z.string().max(2048).optional(),
-  status: blogCommentStatus.optional(),
+  blogId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional().describe("Only comments on this blog."),
+  postUrl: z.string().max(2048).optional().describe("Only the comment on this post."),
+  status: blogCommentStatus.optional().describe("Only comments with this status."),
   query: z.string().trim().min(1).max(200).optional().describe("Substring match on comment text, drafts, title and note."),
-  limit: z.number().int().min(1).max(500).default(50),
+  limit: z.number().int().min(1).max(500).default(50).describe("At most this many comments."),
 });
 export type BlogCommentListInput = z.infer<typeof blogCommentList>;
 
@@ -83,15 +83,16 @@ export const blogCommentCreate = z.strictObject({
 });
 export type BlogCommentCreateInput = z.infer<typeof blogCommentCreate>;
 
+const commentId = z.string().uuid().describe("id of a comment from list_blog_comments.");
 export const blogCommentUpdate = z.strictObject({
-  id: z.string().uuid(),
+  id: commentId,
   expectedUpdatedAt: iso.describe("updatedAt from list/create; stale revisions are rejected."),
   ...editable,
 });
 export type BlogCommentUpdateInput = z.infer<typeof blogCommentUpdate>;
 
 export const blogCommentDelete = z.strictObject({
-  id: z.string().uuid(),
-  expectedUpdatedAt: iso,
+  id: commentId,
+  expectedUpdatedAt: iso.describe("updatedAt from list/create; stale revisions are rejected."),
 });
 export type BlogCommentDeleteInput = z.infer<typeof blogCommentDelete>;

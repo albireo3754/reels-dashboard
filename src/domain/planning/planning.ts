@@ -76,14 +76,15 @@ export const planningSchema = z.strictObject({
 });
 export type Planning = z.infer<typeof planningSchema>;
 export const planningUpdateSchema = z.strictObject({
-  expectedUpdatedAt: z.string().datetime(),
-  weeklyTarget: z.number().int().min(1).max(30).optional(),
-  /** Only the channels given change; the others keep their current target. */
-  weeklyTargets: weeklyTargetsSchema.partial().optional(),
-  /** Change the first day of the goal week (0 = Sunday … 6 = Saturday). */
-  weekStartsOn: weekStartsOnSchema.optional(),
-  calendar: calendarImportSchema.optional(),
-  linear: linearImportSchema.optional(),
+  expectedUpdatedAt: z.string().datetime().describe("updatedAt from get_planning; stale revisions are rejected."),
+  weeklyTarget: z.number().int().min(1).max(30).optional().describe("The Naver Clip goal alone, from before weeklyTargets."),
+  weeklyTargets: weeklyTargetsSchema.partial().optional()
+    .describe("Posts per week by channel. Channels left out keep their goal."),
+  weekStartsOn: weekStartsOnSchema.optional()
+    .describe("First day of the goal week, 0 = Sunday to 6 = Saturday. Omit to keep it."),
+  calendar: calendarImportSchema.optional()
+    .describe("Replaces the saved Google Calendar snapshot. Omit to keep it."),
+  linear: linearImportSchema.optional().describe("Replaces the saved Linear snapshot. Omit to keep it."),
 }).refine(v => v.weeklyTarget !== undefined || (v.weeklyTargets !== undefined && Object.keys(v.weeklyTargets).length > 0) || v.weekStartsOn !== undefined || v.calendar !== undefined || v.linear !== undefined, "No update supplied");
 export type PlanningUpdate = z.infer<typeof planningUpdateSchema>;
 export interface PlanningBridge {

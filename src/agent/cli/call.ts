@@ -4,12 +4,13 @@ import {
   toolDefinitions,
   type ToolName,
 } from "../tools";
-import type { RenderJob } from "../../domain/editing/editor";
 import { callAgent } from "../../middleware/agent/agent-socket";
-import { guidance, idGuidance, stateRead } from "./call-guidance";
-import { requireTool, toolHelp } from "./call-tools";
+import { guidance, idGuidance, inFlight, olderApp } from "./call-guidance";
+import { requireTool } from "./call-tools";
 import { waitForJob } from "./call-wait";
+import type { JobWait } from "./command";
 import { checkOutputPath, saveImage } from "./image-output";
+import { smallerCall } from "./large-output";
 import {
   agentFailure,
   CliError,
@@ -31,12 +32,12 @@ import {
   wantsHelp,
   type CliIO,
 } from "./tool-command";
+import { toolPage } from "./tool-help";
 
 export type { BuiltinSummary } from "./call-tools";
 export {
   asText,
   runToolsCommand,
-  toolHelp,
   toolsHelp,
   toolsOptions,
   toolsUsage,
@@ -44,7 +45,6 @@ export {
 
 const defaultCallSeconds = 180;
 
-export type JobWait = ErrorDetails & { jobId: string; job: RenderJob };
 export type CallScope = {
   signal: AbortSignal;
   tool?: ToolName;
@@ -57,6 +57,8 @@ export type CallSuccess = {
   data: unknown;
   raw?: string;
   exitCode?: number;
+  /** The command to use instead when this answer turns out too long to read whole. */
+  smaller?: string;
 };
 
 type Input = Record<string, any>;
@@ -79,7 +81,7 @@ export async function runTool(
   const definition = toolDefinitions[name];
   scope.tool = name;
   scope.readOnly = definition.readOnly;
-  if (wantsHelp(args, toolArgOptions(name))) return showHelp(toolHelp(name));
+  if (wantsHelp(args, toolArgOptions(name))) return showHelp(toolPage(name));
   const parsed = parseToolArgs(name, args);
   const timeoutMs =
     secondsOption(parsed.timeout, "--timeout", maxCallSeconds) ??
@@ -104,21 +106,14 @@ export async function runTool(
         ...idGuidance(name, checked.error.issues),
       },
     );
-  const imageField = toolCliOption(name).imageField;
+  const { imageField, wait } = toolCliOption(name);
   const target =
     parsed.out === undefined
       ? undefined
       : await checkOutputPath(parsed.out, io);
   const root = profileRoot(io);
   const input = checked.data as Input;
-  scope.inFlight = definition.readOnly
-    ? { retry: "safe" }
-    : {
-        retry: "inspect_first",
-        writeOutcome: "unknown",
-        next: [stateRead(name, input)],
-        hint: "The app may still apply this write. Check its state before repeating it.",
-      };
+  scope.inFlight = inFlight(name, input);
   let data: unknown;
   try {
     data = await callAgent(root, name, input, {
@@ -126,11 +121,14 @@ export async function runTool(
       signal: scope.signal,
     });
   } catch (error) {
-    throw agentFailure(error, (code) => guidance(code, input, name));
+    throw agentFailure(error, (code) => olderApp(error, input) ?? guidance(code, input, name));
   }
   if (target && imageField) data = await saveImage(data, imageField, target);
-  if (parsed.wait)
+  if (parsed.wait && wait)
     data = await waitForJob(data, {
+      wait,
+      tool: name,
+      input,
       root,
       io,
       scope,
@@ -138,7 +136,7 @@ export async function runTool(
       waitLimitMs,
       applied: !definition.readOnly,
     });
-  return { tool: name, data: data ?? null };
+  return { tool: name, data: data ?? null, smaller: smallerCall(name, input) };
 }
 
 export function exitCodeHelp(plain: boolean): CallSuccess {

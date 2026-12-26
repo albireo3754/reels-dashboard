@@ -57,14 +57,13 @@ export const setPublicationSchema = z
   .strictObject({
     projectId: z.string().min(1).max(160),
     expectedUpdatedAt: dashboardRevision,
-    channel: z.enum(publicationChannels),
-    /** `none` removes the channel from this project's targets. */
-    status: z.enum(["none", ...publicationStatuses]),
-    url: publicationSchema.shape.url.optional(),
-    publishedAt: publicationSchema.shape.publishedAt,
-    scheduledAt: publicationSchema.shape.scheduledAt,
-    /** YouTube only. Omit to keep the stored format. */
-    format: publicationSchema.shape.format,
+    channel: z.enum(publicationChannels).describe("The one channel to record."),
+    status: z.enum(["none", ...publicationStatuses])
+      .describe("draft is saved on the channel but not public; none drops the channel from the card."),
+    url: publicationSchema.shape.url.optional().describe("Link of the post."),
+    publishedAt: publicationSchema.shape.publishedAt.describe("The day it went live. Only for published."),
+    scheduledAt: publicationSchema.shape.scheduledAt.describe("The booked time with its UTC offset. Required for scheduled, and only for it."),
+    format: publicationSchema.shape.format.describe("YouTube only. Omit to keep the stored one."),
   })
   .refine(
     (v) =>

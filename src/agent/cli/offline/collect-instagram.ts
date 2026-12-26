@@ -3,44 +3,17 @@ import {
   InstagramInsightsStore,
   instagramFailure,
 } from "../../../backend/insights/instagram-insights-store";
-import { CliError, type ErrorDetails } from "../outcome";
+import { actionOf, type CommandRecord, type Scope } from "../command";
+import { CliError } from "../outcome";
 import { profileRoot } from "../status";
-import { parseOptions, wantsHelp, type CliIO } from "../tool-command";
+import type { CliIO } from "../tool-input";
 
-export const collectInstagramOptions = { source: { type: "string" } } as const;
-export const collectInstagramUsage =
-  "reels collect-instagram-insights [--source manual|scheduled]";
-export const collectInstagramHelp = `Usage: ${collectInstagramUsage}
-Collects once directly into the app's private profile, even when the app is closed.
-Waits for completion. Nonzero exit on failure; no retries. Default source: manual.
-REELS_USER_DATA selects the same profile as the app. Never pass a token here.
-Example: reels collect-instagram-insights --source scheduled`;
+type CollectInstagramContext = { io: CliIO; scope: Scope };
 
-export type CollectInstagramScope = {
-  signal: AbortSignal;
-  readOnly?: boolean;
-  settle?: Promise<unknown>;
-  inFlight?: ErrorDetails;
-};
-
-export async function runCollectInstagramCommand(
-  args: string[],
-  io: CliIO,
-  scope: CollectInstagramScope,
+async function run(
+  { io, scope }: CollectInstagramContext,
+  { source = "manual" }: { source?: (typeof instagramCollectionSource.options)[number] },
 ) {
-  if (wantsHelp(args, collectInstagramOptions))
-    return { data: { help: collectInstagramHelp } };
-  const options = parseOptions(
-    args,
-    collectInstagramOptions,
-    collectInstagramUsage,
-  );
-  const checked = instagramCollectionSource.safeParse(
-    options.source ?? "manual",
-  );
-  if (!checked.success)
-    throw new CliError("USAGE", "--source must be manual or scheduled.");
-  scope.readOnly = false;
   if (io.env.REELS_DEMO === "1")
     throw new CliError(
       "UNSUPPORTED",
@@ -51,7 +24,7 @@ export async function runCollectInstagramCommand(
   scope.inFlight = { retry: "no", writeOutcome: "not_applied" };
   try {
     const pending = new InstagramInsightsStore(root).refresh(
-      checked.data,
+      source,
       scope.signal,
       (writeOutcome) => {
         scope.inFlight = {
@@ -93,3 +66,28 @@ export async function runCollectInstagramCommand(
     });
   }
 }
+
+export const collectInstagram: CommandRecord<CollectInstagramContext> = {
+  name: "collect-instagram-insights",
+  needsApp: false,
+  guide: "insights",
+  context: ({ io, scope }) => ({ io, scope }),
+  actions: {
+    "": actionOf<CollectInstagramContext>()({
+      summary: "Collect Instagram insights once and wait for them.",
+      notes: `Collects directly into the app's private profile, even when the app is closed. Nonzero exit on failure; no
+retries. REELS_USER_DATA selects the same profile as the app. Never pass a token here.`,
+      options: {
+        source: {
+          type: "string",
+          choices: instagramCollectionSource.options,
+          summary: "What started it, kept with the collection. Default: manual.",
+        },
+      },
+      readOnly: false,
+      effects: { openWorld: true },
+      examples: ["reels collect-instagram-insights --source scheduled"],
+      run,
+    }),
+  },
+};

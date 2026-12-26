@@ -117,7 +117,7 @@ test("identity, path precedence, links, source overlap and exclusive writer", ()
     const release = lock(f.dbPath);
     assert.throws(
       () => lock(f.dbPath),
-      (e) => (e as any).exitCode === 6,
+      (e) => (e as any).kind === "busy",
     );
     release();
     fs.writeFileSync(f.dbPath + ".lock", JSON.stringify({ pid: 2147483647 }));

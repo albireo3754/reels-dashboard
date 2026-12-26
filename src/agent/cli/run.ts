@@ -10,6 +10,7 @@ import {
   type Scope,
   type Success,
 } from "./builtins";
+import { largeOutput, largeOutputWarning } from "./large-output";
 import {
   CliError,
   exitCodes,
@@ -17,6 +18,7 @@ import {
   serialize,
 } from "./outcome";
 import { didYouMean, resolveTool, type CliIO } from "./tool-command";
+import { groupList, isToolGroup } from "./tool-groups";
 
 // The built-in table lives in builtins.ts; callers and tests still read it here.
 export { builtinCommands, builtins, helpTopics };
@@ -28,8 +30,7 @@ async function route(
   scope: Scope,
 ): Promise<Success> {
   const [command, ...rest] = argv;
-  if (command === undefined)
-    throw new CliError("USAGE", "Missing command.", { usage: "reels --help" });
+  if (command === undefined) return route(["--help"], io, scope);
   const builtin = builtinFor(command);
   if (builtin)
     return builtin.run(rest, {
@@ -42,6 +43,8 @@ async function route(
   throw new CliError("USAGE", `Unknown command: ${command}`, {
     didYouMean: didYouMean(command, builtinCommands),
     usage: "reels --help",
+    // The name of a tool group is no command, but agents try it as one.
+    ...(isToolGroup(command) ? { next: [groupList(command)] } : {}),
   });
 }
 
@@ -80,11 +83,10 @@ function watchSignals() {
 function interruption(signal: Interrupt, { wait, inFlight }: Scope) {
   const exitCode = interrupts[signal];
   if (wait)
-    return new CliError(
-      "INTERRUPTED",
-      "Stopped waiting; the render keeps running in the app.",
-      { ...wait, exitCode },
-    );
+    return new CliError("INTERRUPTED", wait.stopMessage, {
+      ...wait.details,
+      exitCode,
+    });
   if (inFlight)
     return new CliError("INTERRUPTED", "Stopped before the result was known.", {
       ...inFlight,
@@ -110,7 +112,7 @@ export async function run(argv: string[], io: CliIO): Promise<number> {
   };
   try {
     // The race ends the command even if what it was doing cannot be aborted.
-    const { tool, data, raw, exitCode } = await Promise.race([
+    const { tool, data, raw, exitCode, smaller } = await Promise.race([
       route(argv, io, scope),
       signals.raised,
     ]);
@@ -118,7 +120,13 @@ export async function run(argv: string[], io: CliIO): Promise<number> {
     if (exitCode !== undefined) return exitCode;
     // Text for people goes through the same writer, so a failed write still exits 11.
     if (raw !== undefined) io.stdout(raw.endsWith("\n") ? raw : raw + "\n");
-    else write({ ok: true, ...(tool ? { tool } : {}), data });
+    else {
+      const answer = { ok: true, ...(tool ? { tool } : {}) };
+      const { length } = serialize({ ...answer, data }).text;
+      // Before the data, so that a cut preview still shows it.
+      const warnings = length > largeOutput ? [largeOutputWarning(length, smaller)] : undefined;
+      write({ ...answer, ...(warnings ? { warnings } : {}), data });
+    }
     return exitCodes.ok;
   } catch (error) {
     signals.stop();

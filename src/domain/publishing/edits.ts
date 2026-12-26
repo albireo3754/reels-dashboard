@@ -19,7 +19,7 @@ export const editsSelector = z
     label: z.string().max(4096).optional(),
   })
   .refine((v) => Object.values(v).some(Boolean), "Specify a selector");
-const dryRun = z.boolean().default(false);
+const dryRun = z.boolean().default(false).describe("Check the call and report; nothing in Edits changes.");
 export const editsPressIntent = z.enum([
   "editor-control",
   "timeline-select",
@@ -36,6 +36,7 @@ export const editsValueIntent = z.enum([
   "duration",
 ]);
 const uuid = z.string().uuid();
+const clipId = uuid.describe("id of a clip from edits_clip_list.");
 const seconds = z.number().finite().nonnegative().max(86400);
 const text = z
   .string()
@@ -43,9 +44,10 @@ const text = z
   .max(10000)
   .refine((v) => !v.includes("\0"));
 const tree = {
-  depth: z.number().int().min(1).max(16).default(12),
-  maxNodes: z.number().int().min(1).max(4000).default(3000),
+  depth: z.number().int().min(1).max(16).default(12).describe("Levels of the tree to read."),
+  maxNodes: z.number().int().min(1).max(4000).default(3000).describe("Stop after this many nodes."),
 };
+const target = editsTarget.describe("The control, copied as is from edits_ax_tree or edits_ax_find.");
 const tool = <T extends z.ZodType>(
   description: string,
   input: T,
@@ -66,32 +68,35 @@ export const editsTools = {
   ),
   reels_edits_ax_find: tool(
     "Find Edits AX nodes by exact role/identifier/label, returning all matches; never silently choose an ambiguous control.",
-    z.strictObject({ selector: editsSelector, ...tree }),
+    z.strictObject({
+      selector: editsSelector.describe("Exact role, identifier or label; every one given has to match."),
+      ...tree,
+    }),
     true,
   ),
   reels_edits_ax_press: tool(
     "Press a concrete observed Edits AX target in an explicitly allowed intent/context. Unknown targets fail closed. Uncertain AX outcomes never trigger coordinate replay. Inspect verification and after state.",
     z.strictObject({
-      target: editsTarget,
-      intent: editsPressIntent,
-      action: z.enum(["AXPress", "Edit timecode"]).optional(),
-      allowCoordinateFallback: z.boolean().default(false),
+      target,
+      intent: editsPressIntent.describe("What the press is for. A control that does not fit it is refused."),
+      action: z.enum(["AXPress", "Edit timecode"]).optional().describe("The accessibility action. Default AXPress."),
+      allowCoordinateFallback: z.boolean().default(false).describe("Click the control's position where it has no press action."),
       dryRun,
     }),
   ),
   reels_edits_ax_set_value: tool(
     "Set an observed, settable Edits AX value in a permitted field/context and read it back. Unknown/secure fields fail closed. dryRun never writes.",
     z.strictObject({
-      target: editsTarget,
-      intent: editsValueIntent,
-      value: z.union([z.string().max(10000), z.number().finite(), z.boolean()]),
+      target,
+      intent: editsValueIntent.describe("What the value is for. A control that does not fit it is refused."),
+      value: z.union([z.string().max(10000), z.number().finite(), z.boolean()]).describe("The new value: text, a number or a boolean."),
       dryRun,
     }),
   ),
   reels_edits_menu: tool(
     "Run an allowed Edits menu path: File>Import Media, File>Close or Clip>Duration. No arbitrary menu automation or publishing.",
     z.strictObject({
-      path: z.enum(["File>Import Media", "File>Close", "Clip>Duration"]),
+      path: z.enum(["File>Import Media", "File>Close", "Clip>Duration"]).describe("The menu item to run."),
       dryRun,
     }),
   ),
@@ -105,7 +110,7 @@ export const editsTools = {
     z
       .strictObject({
         projectId: uuid.optional(),
-        name: text.optional(),
+        name: text.optional().describe("The project's exact name, instead of its id."),
         dryRun,
       })
       .refine((v) => !!(v.projectId || v.name), "Specify projectId or name"),
@@ -113,7 +118,7 @@ export const editsTools = {
   reels_edits_import_media: tool(
     "Import explicit local files into the currently linked Edits project. Verify chooser closure, a new persisted project Media alias and exact available source identity. Does not claim panel visibility. Originals stay untouched; no Photos access. An existing basename requires explicit source inspection.",
     z.strictObject({
-      paths: z.array(absolutePathSchema()).min(1).max(30),
+      paths: z.array(absolutePathSchema()).min(1).max(30).describe("Absolute paths of the files to import."),
       dryRun,
     }),
   ),
@@ -126,9 +131,9 @@ export const editsTools = {
     "Trim inward within an observed video clip using Edits timecode/Trim controls. Verify actual source in/out and timeline state from read-only metadata. Expansion is not silently approximated.",
     z
       .strictObject({
-        clipId: uuid,
-        inSeconds: seconds,
-        outSeconds: seconds,
+        clipId,
+        inSeconds: seconds.describe("New start, in seconds of the source file."),
+        outSeconds: seconds.describe("New end, in seconds of the source file."),
         dryRun,
       })
       .refine(
@@ -138,48 +143,56 @@ export const editsTools = {
   ),
   reels_edits_clip_mute: tool(
     "Mute/unmute a video through Clip volume (-infinity/0dB), preserving the Sound adjustments toggle. Verify actual volume after selection.",
-    z.strictObject({ clipId: uuid, muted: z.boolean().default(true), dryRun }),
+    z.strictObject({
+      clipId,
+      muted: z.boolean().default(true).describe("false unmutes the clip."),
+      dryRun,
+    }),
   ),
   reels_edits_text_add: tool(
     "Add text through Edits Text>Styles>None. Verify a new text object ID and its persisted exact body, not just an inspector field. Optional duration is verified on that object.",
     z.strictObject({
-      text,
-      durationSeconds: seconds.positive().optional(),
+      text: text.describe("The text to add."),
+      durationSeconds: seconds.positive().optional().describe("How long it stays on screen."),
       dryRun,
     }),
   ),
   reels_edits_text_set: tool(
     "Verify the target is text before selection, then verify that exact object's persisted body and any requested duration. Does not rewrite other overlays.",
     z.strictObject({
-      clipId: uuid,
-      text,
-      durationSeconds: seconds.positive().optional(),
+      clipId,
+      text: text.describe("The whole new text."),
+      durationSeconds: seconds.positive().optional().describe("How long it stays on screen. Omit to keep it."),
       dryRun,
     }),
   ),
   reels_edits_audio_search: tool(
     "Search Edits' own audio library. Return observed completion, explicit empty results or completion=unconfirmed when a fresh response cannot be established. Identical result lists are valid after observed completion. Match title, artist and version; no substitute/download.",
-    z.strictObject({ query: text, dryRun }),
+    z.strictObject({ query: text.describe("Title or artist to search for."), dryRun }),
   ),
   reels_edits_audio_add: tool(
     "Add an exact resultLabel returned by Edits audio search at timeline zero. Return the new music object and read-only library metadata. Preserve original video audio; no imported reference mix.",
-    z.strictObject({ resultLabel: text, dryRun }),
+    z.strictObject({ resultLabel: text.describe("The exact label of a result of edits_audio_search."), dryRun }),
   ),
   reels_edits_audio_volume: tool(
     "Require a music/audio object before selection or writes, set its Clip volume, and verify its UI dB and persisted gain. Refuse video/text IDs and keep original video audio independent.",
     z.strictObject({
-      trackId: uuid,
-      decibels: z.number().finite().min(-70).max(12),
+      trackId: clipId,
+      decibels: z.number().finite().min(-70).max(12).describe("Clip volume in dB; 0 is the original level."),
       dryRun,
     }),
   ),
   reels_edits_audio_segment: tool(
     "Adjust a music source in-point through Edits Slip, Trim, Roll; coordinate fallback is explicitly marked and exact source in/start/duration must be re-read before verified=true. Runtime support is reported honestly.",
-    z.strictObject({ trackId: uuid, inSeconds: seconds, dryRun }),
+    z.strictObject({
+      trackId: clipId,
+      inSeconds: seconds.describe("Where in the music it starts, in seconds."),
+      dryRun,
+    }),
   ),
   reels_edits_export: tool(
     "Start Edits' local Export, observe success and a new stable app output, then copy it to a NEW requested outputPath. Never overwrite, synthesize or Share to Instagram. A timeout means outcome unknown; inspect before retrying.",
-    z.strictObject({ outputPath: absolutePathSchema(), dryRun }),
+    z.strictObject({ outputPath: absolutePathSchema().describe("New absolute path for the exported file."), dryRun }),
   ),
 } as const;
 export type EditsToolName = keyof typeof editsTools;

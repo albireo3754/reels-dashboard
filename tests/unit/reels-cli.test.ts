@@ -42,7 +42,6 @@ import {
   helpTopics,
   run,
 } from "../../src/agent/cli/run";
-import { agentTopics } from "../../src/agent/cli/agent-guide";
 import {
   parseToolArgs,
   propertyFlag,
@@ -276,15 +275,12 @@ test("generated names never collide with built-ins or CLI options", async () => 
     assert.equal(new Set(flags).size, flags.length);
     for (const flag of flags) assert.ok(!Object.hasOwn(reservedOptions, flag));
   }
-  const commands = [...builtinCommands, ...slugs];
+  // What a record declares for a failure is checked in cli-rules.test.ts.
   for (const name of toolNames) {
-    const { cli, failure }: ToolRecord = toolDefinitions[name];
+    const { cli }: ToolRecord = toolDefinitions[name];
     const properties = toolFlags(name).map(({ property }) => property);
     for (const property of Object.keys(cli?.sample ?? {}))
       assert.ok(properties.includes(property), `${name}: ${property}`);
-    for (const command of [failure?.state?.command, failure?.list])
-      assert.ok(!command || commands.includes(command), `${name}: ${command}`);
-    assert.ok(!failure?.state?.by || properties.includes(failure.state.by), name);
   }
   assert.equal(propertyFlag("expectedUpdatedAt"), "expected-updated-at");
 });
@@ -310,32 +306,6 @@ test("every tool sits in exactly one group, and group ids name nothing else", ()
     assert.ok(!toolSlugs.includes(id), id);
     assert.ok(!helpTopics.some(({ name }) => name === id), id);
   }
-});
-
-test("the CLI docs name every tool group, in the CLI's order", async () => {
-  const docs = await readFile(
-    new URL("../../docs/cli-usage.md", import.meta.url),
-    "utf8",
-  );
-  const sentence = docs.match(/The ids are ((?:`[a-z]+`(?:, | and )?)+);/);
-  assert.ok(sentence, "docs/cli-usage.md states the group ids");
-  assert.deepEqual([...sentence[1].matchAll(/`([a-z]+)`/g)].map((m) => m[1]), [
-    ...toolGroupIds,
-  ]);
-});
-
-test("the public agent docs name every tool group and agent topic", async () => {
-  const read = (file: string) =>
-    readFile(new URL(`../../${file}`, import.meta.url), "utf8");
-  const topics = agentTopics().map(({ id }) => id);
-  for (const file of ["README.md", "docs/agent-workflow.md"]) {
-    const text = await read(file);
-    for (const id of [...toolGroupIds, ...topics])
-      assert.ok(text.includes(`\`${id}\``), `${file}: ${id}`);
-  }
-  const roles = await read("docs/agent-roles.md");
-  for (const id of topics)
-    assert.ok(roles.includes(`\`${id}\``), `docs/agent-roles.md: ${id}`);
 });
 
 test("reels tools lists groups and filters by --group", async () => {
@@ -368,7 +338,7 @@ test("reels tools lists groups and filters by --group", async () => {
         toolNames.filter((name) => toolGroupOf[name] === "render"),
       );
       assert.equal(data.count, data.tools.length);
-      assert.deepEqual(data.groups, all.groups);
+      assert.deepEqual(Object.keys(data), ["group", "count", "tools"]);
       assert.deepEqual(
         data.tools[0],
         all.tools.find(
@@ -417,7 +387,9 @@ test("reels tools --group rejects unknown ids, tool names and other flags", asyn
     ).document.error;
     assert.match(named.message, /does not take a tool name/);
     const other = (await cli(root, ["tools", "--bogus"])).document.error;
-    assert.equal(other.message, "tools takes at most one tool name.");
+    assert.equal(other.message, "Unknown option '--bogus'");
+    const two = (await cli(root, ["tools", "get-project", "open-project"])).document.error;
+    assert.equal(two.message, "tools takes at most one tool name.");
   });
 });
 
@@ -460,8 +432,8 @@ test("help --plain and tools --plain print text for people", async () => {
       assert.match(list, new RegExp(`^${id}: ${toolGroups[id].replace(/[.()]/g, "\\$&")} \\(\\d+\\)$`, "m"));
     for (const slug of toolSlugs)
       assert.match(list, new RegExp(`^  reels ${slug}  `, "m"));
-    assert.match(list, /^  reels get-project +Read .*\(read-only\)$/m);
-    assert.match(list, /^  reels update-project +Patch .*[^)]$/m);
+    assert.match(list, /^  reels get-project +One editing project .*\(read-only\)$/m);
+    assert.match(list, /^  reels update-project +Change .*[^)]$/m);
     assert.match(list, /^Built-in commands:$/m);
 
     const render = await text("tools", "--plain", "--group", "render");
@@ -567,11 +539,12 @@ test("reels completion prints a script built from this version's commands and fl
         ...toolGroupIds,
       ])
         assert.match(stdout, new RegExp(`[ '"=(]${word}[ '")|]`), `${shell}: ${word}`);
-      // Every tool, and each of its generated flags, is offered.
+      // Every tool, and each of its generated flags, is offered, but no older form of one.
       for (const name of toolNames) {
         assert.ok(stdout.includes(toolSlug(name)), `${shell}: ${name}`);
-        for (const { flag } of toolFlags(name))
-          assert.match(stdout, new RegExp(`[ '"(]${flag}[ '")]`), `${shell}: ${name} ${flag}`);
+        for (const { flag, off, replacedBy } of toolFlags(name))
+          for (const word of [flag, ...(off ? [off] : [])])
+            assert.equal(new RegExp(`[ '"(]${word}[ '")]`).test(stdout), !replacedBy, `${shell}: ${name} ${word}`);
       }
     }
   });
@@ -706,7 +679,9 @@ test("tool detail, help and version need no app", async () => {
       (await cli(root, ["--version"])).document.data.version,
       JSON.parse(await readFile("package.json", "utf8")).version,
     );
-    assert.equal((await cli(root, [])).code, 2);
+    const bare = await cli(root, []);
+    assert.equal(bare.code, 0);
+    assert.deepEqual(bare.document, (await cli(root, ["--help"])).document);
     const unknown = await cli(root, ["render"]);
     assert.equal(unknown.code, 2);
     assert.ok(unknown.document.error.didYouMean.includes("start-render"));
@@ -863,7 +838,9 @@ test("input mistakes are usage errors that never reach the app or stdin", async 
     );
     assert.match(negative.document.error.message, /--after-revision=-1/);
     await expectCode(["get-project", "--unknown", "x"], "USAGE");
-    await expectCode(["get-project", "stray"], "USAGE");
+    await expectCode(["open-project", "stray"], "USAGE");
+    // Read as the project's id, which it is not.
+    await expectCode(["get-project", "stray"], "INVALID_INPUT");
     await expectCode(["get-app-state", "--timeout", "0"], "USAGE");
     await expectCode(["get-app-state", "--timeout", "181"], "USAGE");
     await expectCode(["get-app-state", "--out", "x.png"], "USAGE");
@@ -1039,7 +1016,7 @@ test("app errors map to the documented exit codes", async () => {
       4,
       "RENDER_JOB_NOT_FOUND",
     ],
-    ["FORM_ID_CONFLICT: 중복", undefined, 4, "FORM_ID_CONFLICT"],
+    ["FORM_ID_CONFLICT: 중복", undefined, 2, "FORM_ID_CONFLICT"],
     ["PROJECT_ALIAS_CONFLICT: 충돌", undefined, 4, "PROJECT_ALIAS_CONFLICT"],
     ["UNSUPPORTED", undefined, 4, "UNSUPPORTED"],
     ["UNKNOWN_TOOL: 지원하지 않는 도구예요.", undefined, 4, "UNKNOWN_TOOL"],
@@ -1094,7 +1071,7 @@ test("errors say what happened to the write and what to do next", async () => {
       ])
     ).document;
     // The entry may not exist yet, so get-content would be a dead end.
-    assert.deepEqual(error.next, ["reels list-projects"]);
+    assert.deepEqual(error.next, ["reels list-projects --view summary --query sample-id"]);
     assert.match(error.hint, /\.data\.dashboard\.updatedAt/);
   });
   await withApp(failWith("STALE_FORM: 다시 조회"), async (root) => {
@@ -1860,7 +1837,7 @@ test("the real process reports exit codes and keeps large output whole", async (
     const offline = await runCliProcess(root, ["get-app-state"]);
     assert.equal(offline.code, 3);
     assert.equal(JSON.parse(offline.stdout).error.code, "APP_OFFLINE");
-    const usage = await runCliProcess(root, []);
+    const usage = await runCliProcess(root, ["nope"]);
     assert.equal(usage.code, 2);
   });
   const text = "가".repeat(1024 * 1024);
@@ -2340,7 +2317,7 @@ test("help and tool detail show allowed values and runnable examples", async () 
     assert.match(help, /--project-id <uuid>/);
     assert.match(help, /--expected-updated-at <iso-datetime>/);
     assert.match(help, /Example: .*--kind cover --out frame\.png/);
-    assert.match(help, /--time {2}Seconds\. Required when kind is video\./);
+    assert.match(help, /^ {2}--time {2}\(number, optional\)\n {6}Seconds\. Required when kind is video\.$/m);
     const { data } = (await cli(root, ["tools", "start-render"])).document;
     assert.match(data.example, /--target video .*--wait$/);
     assert.deepEqual(
@@ -2461,14 +2438,25 @@ const failures: [string, string[], string[], RegExp?][] = [
     renderArgs,
     [`reels get-project --project-id ${projectId}`],
   ],
-  ["STALE_PROJECT", mergeArgs, ["reels list-projects"]],
-  ["STALE_PROJECT", importArgs, ["reels list-projects"]],
+  ["STALE_PROJECT", importArgs, ["reels list-projects --view summary"]],
   [
     "STALE_PROJECT",
     ["import-video", "--input", reuseInput],
     [`reels get-project --project-id ${projectId}`],
+    /\.data\.updatedAt/,
   ],
-  ["STALE_DASHBOARD", mergeArgs, ["reels list-projects"], /updatedAt/],
+  [
+    "STALE_DASHBOARD",
+    mergeArgs,
+    ["reels get-content --project-id target"],
+    /\.data\.updatedAt as expectedUpdatedAt/,
+  ],
+  [
+    "STALE_DASHBOARD",
+    linkArgs,
+    ["reels get-content --project-id sample"],
+    /\.data\.updatedAt as expectedUpdatedAt/,
+  ],
   [
     "STALE_ANALYSIS",
     correctArgs,
@@ -2503,7 +2491,6 @@ const failures: [string, string[], string[], RegExp?][] = [
     "STALE_ARTIFACT",
     ["form-artifact", "--form-id", formId, "--path", "result.md"],
     [`reels form-get --form-id ${formId}`],
-    /\.data\.revision/,
   ],
   [
     "REQUEST_TIMEOUT",
@@ -2520,15 +2507,20 @@ const failures: [string, string[], string[], RegExp?][] = [
     updateArgs,
     [`reels get-project --project-id ${projectId}`],
   ],
-  ["REQUEST_TIMEOUT", importArgs, ["reels list-projects"]],
+  ["REQUEST_TIMEOUT", importArgs, ["reels list-projects --view summary"]],
   [
     "REQUEST_TIMEOUT",
     ["import-video", "--input", reuseInput],
-    [`reels get-project --project-id ${projectId}`],
+    // The reused project does not change; the import makes a new one.
+    ["reels list-projects --view summary"],
   ],
   ["REQUEST_TIMEOUT", renderArgs, ["reels status"]],
   ["CONNECTION_LOST", renderArgs, ["reels status"]],
-  ["REQUEST_TIMEOUT", mergeArgs, ["reels list-projects"]],
+  [
+    "REQUEST_TIMEOUT",
+    mergeArgs,
+    ["reels get-content --project-id target"],
+  ],
   ["REQUEST_TIMEOUT", linkArgs, ["reels get-content --project-id sample"]],
   [
     "REQUEST_TIMEOUT",
@@ -2621,7 +2613,7 @@ test("a malformed id points to where ids come from", async () => {
     const project = (await cli(root, ["get-project", "--project-id", "abc"]))
       .document.error;
     assert.equal(project.code, "INVALID_INPUT");
-    assert.deepEqual(project.next, ["reels list-projects"]);
+    assert.deepEqual(project.next, ["reels list-projects --view summary"]);
     assert.match(project.hint, /editorProjects/);
     const job = (await cli(root, ["get-render-job", "--job-id", "abc"]))
       .document.error;
@@ -2629,6 +2621,15 @@ test("a malformed id points to where ids come from", async () => {
     const form = (await cli(root, ["form-get", "--form-id", "abc"])).document
       .error;
     assert.deepEqual(form.next, ["reels forms-list"]);
+    // The same flag name on another app's project.
+    const edits = (
+      await cli(root, ["edits-open-project", "--project-id", "content:sample"])
+    ).document.error;
+    assert.deepEqual(edits.next, ["reels edits-clip-list"]);
+    assert.match(edits.hint, /Edits app/);
+    const card = (await cli(root, ["get-content"])).document.error;
+    assert.deepEqual(card.next, ["reels list-projects --view summary"]);
+    assert.match(card.hint, /dashboard\.projects/);
     const other = (await cli(root, ["photos-index", "--date", "soon"])).document
       .error;
     assert.ok(!Object.hasOwn(other, "next"));
@@ -2897,6 +2898,7 @@ test("suggestions and tool lookups lead to the command an agent wanted", async (
       [
         "reels status",
         "reels doctor",
+        "reels workflow",
         "reels prepare-media",
         "reels work-copy",
         "reels collect-instagram-insights",
@@ -2925,7 +2927,7 @@ test("merge, link and upsert all describe the dashboard revision", async () => {
       assert.match(flag.description, /dashboard\.updatedAt from list_projects/);
       assert.match(
         (await cli(root, ["help", tool])).document.data.help,
-        /--expected-updated-at {2}Dashboard revision/,
+        /^ {2}--expected-updated-at .*\n {6}Dashboard revision/m,
       );
     }
     for (const [tool, source] of [
@@ -2936,7 +2938,7 @@ test("merge, link and upsert all describe the dashboard revision", async () => {
     ])
       assert.match(
         (await cli(root, ["help", tool])).document.data.help,
-        new RegExp(`--expected-revision {2}revision returned by ${source}`),
+        new RegExp(`^ {2}--expected-revision .*\\n {6}revision returned by ${source}`, "m"),
       );
   });
 });

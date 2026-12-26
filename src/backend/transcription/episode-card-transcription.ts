@@ -4,11 +4,15 @@ import type { Dashboard } from "../../domain/content/project";
 import type { AgentSession } from "../../domain/editing/agent-session";
 import { isEpisodeVideo, isYoutubeEpisode } from "../../domain/transcription/episode-transcription";
 import type { TranscribeEpisodeInput, TranscribeEpisodeResult } from "../../domain/transcription/transcription";
+import { codedError } from "../../shared/lib/errors";
 import type { ContentLibrary } from "../content";
 import type { LocalStore } from "../storage/local-store";
 import { apiFiles, attachApiTranscript } from "./episode-api-transcript";
 import { episodeFiles, episodeWorkDir, transcribeEpisode } from "./episode-transcription";
 import type { MeetingNotes } from "./meeting-notes";
+
+/** What the card or the input is missing, found before anything is transcribed or written. */
+const refused = (message: string) => codedError("EPISODE_INPUT", message);
 
 type Transcribe = (file: string, context: string) => Promise<{ text: string }>;
 
@@ -79,11 +83,11 @@ export class EpisodeCardTranscription {
     this.running = true;
     try {
       const project = (await store.load()).projects.find(p => p.id === request.id);
-      if (!project || !isYoutubeEpisode(project)) throw new Error("유튜브 회차 카드를 선택해 주세요.");
+      if (!project || !isYoutubeEpisode(project)) throw refused("유튜브 회차 카드를 선택해 주세요.");
       let source: string;
       if (request.linkedSource !== undefined) {
         const checked = await content.resolveMedia(request.id, request.linkedSource);
-        if (checked.role !== "footage" || !checked.info.isFile()) throw new Error("연결된 촬영 원본을 선택해 주세요.");
+        if (checked.role !== "footage" || !checked.info.isFile()) throw refused("연결된 촬영 원본을 선택해 주세요.");
         source = checked.path;
       } else if (request.sourcePath !== undefined) {
         source = await realpath(request.sourcePath);
@@ -93,15 +97,15 @@ export class EpisodeCardTranscription {
         source = await realpath(picked);
       } else {
         const videos = (project.resources ?? []).filter(r => r.role === "footage" && isEpisodeVideo(r.path));
-        if (videos.length === 0) throw new Error("이 회차 카드에 연결된 영상 원본이 없어요. sourcePath를 지정하거나 원본을 먼저 연결해 주세요.");
-        if (videos.length > 1) throw new Error("이 회차 카드에 영상 원본이 여러 개예요. sourcePath를 지정해 주세요.");
+        if (videos.length === 0) throw refused("이 회차 카드에 연결된 영상 원본이 없어요. sourcePath를 지정하거나 원본을 먼저 연결해 주세요.");
+        if (videos.length > 1) throw refused("이 회차 카드에 영상 원본이 여러 개예요. sourcePath를 지정해 주세요.");
         source = await realpath(videos[0].path);
       }
-      if (!isEpisodeVideo(source)) throw new Error("MOV, MP4 또는 M4V 촬영 원본을 선택해 주세요.");
+      if (!isEpisodeVideo(source)) throw refused("MOV, MP4 또는 M4V 촬영 원본을 선택해 주세요.");
       let directory = request.workDirectory ? await realpath(request.workDirectory) : episodeWorkDir(source);
       if (!directory) {
         if (!request.interactive) {
-          throw new Error("작업 폴더를 자동으로 찾을 수 없어요(EPxx/source 구조가 아님). workDirectory를 지정해 주세요.");
+          throw refused("작업 폴더를 자동으로 찾을 수 없어요(EPxx/source 구조가 아님). workDirectory를 지정해 주세요.");
         }
         const picked = await this.options.chooseWorkDirectory(path.dirname(source));
         if (!picked) return null;

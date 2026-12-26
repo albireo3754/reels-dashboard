@@ -156,3 +156,89 @@ test("CLI accepts options before SQL, compact schema, and JSONL seed directory",
     f.cleanup();
   }
 });
+
+test("a refused event or reference says which fields are missing or wrong, never their values", async () => {
+  const f = fixture();
+  try {
+    const refused = async (args: string[], input = "") => {
+      const { exit, data } = await cli(f, ["warehouse", ...args], input);
+      assert.equal(exit, 2, args.join(" "));
+      const { error } = data();
+      assert.match(error.usage, new RegExp(`^reels warehouse ${args[0]} `), args.join(" "));
+      assert.deepEqual([error.retry, error.writeOutcome], ["fix_input", "not_applied"]);
+      return error;
+    };
+    for (const args of [["log-failure"], ["log-failure", "--tool", "x"]]) {
+      const error = await refused(args);
+      assert.equal(error.code, "INVALID_AGENT_EVENT");
+      assert.match(error.message, /--message: required, unless a recurrence key/);
+      assert.deepEqual(error.issues.map(({ path }: { path: string[] }) => path), [["--message"]]);
+    }
+    assert.match((await refused(["log-decision"])).message, /--issue: required/);
+    assert.match((await refused(["log-decision", "--issue", "x", "--reverts"])).message, /--supersedes: required/);
+    // Both at once, by the flags and not by the fields behind them.
+    const flags = await refused(["log-failure", "--message", "m", "--tool", "t".repeat(200), "--outcome", "nope"]);
+    assert.deepEqual(flags.issues.map(({ path }: { path: string[] }) => path[0]).sort(), ["--outcome", "--tool"]);
+    assert.match(flags.message, /\(\+1 more\)$/);
+    // JSON input has the names of its fields.
+    const json = await refused(["log-failure", "--stdin"], JSON.stringify({ message: "m", tool_or_component: 7, recurrence_key: "private-value" }));
+    assert.deepEqual(json.issues.map(({ path }: { path: string[] }) => path.join(".")).sort(), ["recurrence_key", "tool_or_component"]);
+    assert.doesNotMatch(JSON.stringify(json), /private-value/);
+    const row = reference();
+    const wrong = await refused(["ingest-ref", "--stdin"], JSON.stringify({ ...row, reference: { ...row.reference, collected_at: "private-value" } }));
+    assert.equal(wrong.code, "INVALID_REFERENCE");
+    assert.match(wrong.message, /reference\.collected_at: /);
+    assert.doesNotMatch(JSON.stringify(wrong), /private-value/);
+    assert.equal(fs.existsSync(f.dbPath), false);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("a schema too long to read whole names the short one", async () => {
+  const f = fixture();
+  try {
+    assert.equal((await cli(f, ["warehouse", "sync"])).exit, 0);
+    const [warning] = (await cli(f, ["warehouse", "schema"])).data().warnings;
+    assert.equal(warning.use, "reels warehouse schema --plain");
+    const other = path.join(f.root, "my other.sqlite");
+    fs.copyFileSync(f.dbPath, other);
+    assert.equal((await cli(f, ["warehouse", "schema", "--db", other])).data().warnings[0].use, `reels warehouse schema --plain --db '${other}'`);
+    assert.ok((await cli(f, ["warehouse", "schema", "--plain"])).out.length < 30_000);
+    assert.equal((await cli(f, ["warehouse", "schema", "--table", "dim_references"])).data().warnings, undefined);
+  } finally {
+    f.cleanup();
+  }
+});
+
+test("--json is taken and changes nothing, and --file - names --stdin", async () => {
+  const f = fixture();
+  try {
+    assert.equal((await cli(f, ["warehouse", "sync", "--json"])).exit, 0);
+    for (const args of [["status"], ["schema"], ["query", "SELECT 1 AS n"], ["search", "초밥"], ["lookup-failure", "--message", "x"]]) {
+      const [plain, json] = [await cli(f, ["warehouse", ...args]), await cli(f, ["warehouse", ...args, "--json"])];
+      assert.equal(json.exit, 0, json.out);
+      assert.deepEqual(Object.keys(json.data().data), Object.keys(plain.data().data), args[0]);
+    }
+    // An event is its other options; a JSON file goes without event options, and --json is none.
+    const log = (...args: string[]) => cli(f, ["warehouse", "log-decision", ...args, "--json"]);
+    const event = await log("--issue", "a", "--choice", "b");
+    assert.equal(event.exit, 0, event.out);
+    const file = path.join(f.root, "event.json");
+    fs.writeFileSync(file, JSON.stringify({ issue: "c", choice: "d" }));
+    const fromFile = await log("--file", file);
+    assert.equal(fromFile.exit, 0, fromFile.out);
+    // Taken, not advertised, and only here.
+    for (const action of ["sync", "query", "log-decision"])
+      assert.doesNotMatch((await cli(f, ["warehouse", action, "--help"])).out, /--json/);
+    assert.equal((await cli(f, ["store", "status", "--json"])).exit, 2);
+
+    for (const action of ["ingest-ref", "log-decision", "log-failure"]) {
+      const { error } = (await cli(f, ["warehouse", action, "--file", "-"])).data();
+      assert.equal(error.code, "USAGE", action);
+      assert.match(error.message, /--stdin/);
+    }
+  } finally {
+    f.cleanup();
+  }
+});

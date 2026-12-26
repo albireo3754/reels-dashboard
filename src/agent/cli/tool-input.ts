@@ -4,7 +4,7 @@ import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { agentRequestLimit } from "../../middleware/agent/agent-socket";
 import { errorMessage } from "../../shared/lib/errors";
 import { CliError } from "./outcome";
-import { reservedOptions } from "./tool-catalog";
+import { closestFlags, reservedOptions } from "./tool-catalog";
 
 export type CliIO = {
   stdin(): NodeJS.ReadableStream & { isTTY?: boolean };
@@ -39,17 +39,34 @@ export function wantsHelp(
   );
 }
 
-/** `parseArgs` in strict mode, plus the duplicate check it does not do itself. */
-export function parseOptions<T extends ParseArgsOptionsConfig>(
+/**
+ * `parseArgs` in strict mode, plus the duplicate check it does not do itself. `suggest` holds the names to offer for
+ * an unknown option, when some of `options` are not to be advertised.
+ */
+export function parseArguments<T extends ParseArgsOptionsConfig>(
   args: string[],
   options: T,
   usage: string,
+  {
+    allowPositionals,
+    suggest = Object.keys(options),
+  }: { allowPositionals: boolean; suggest?: readonly string[] },
 ) {
   let parsed;
   try {
-    parsed = parseArgs({ args, options, strict: true, tokens: true });
+    parsed = parseArgs({
+      args,
+      options,
+      strict: true,
+      tokens: true,
+      allowPositionals,
+    });
   } catch (error) {
-    throw new CliError("USAGE", usageMessage(error, args), { usage });
+    const unknown = /^Unknown option '(--[^']+)'/.exec(errorMessage(error))?.[1];
+    throw new CliError("USAGE", usageMessage(error, args, options), {
+      ...(unknown ? { didYouMean: closestFlags(unknown, suggest) } : {}),
+      usage,
+    });
   }
   const seen = new Set<string>();
   for (const token of parsed.tokens)
@@ -62,11 +79,40 @@ export function parseOptions<T extends ParseArgsOptionsConfig>(
         );
       seen.add(token.name);
     }
-  return parsed.values;
+  return parsed;
 }
 
-function usageMessage(error: unknown, args: string[]) {
+/** The options of a command that takes no other arguments. */
+export const parseOptions = <T extends ParseArgsOptionsConfig>(
+  args: string[],
+  options: T,
+  usage: string,
+) => parseArguments(args, options, usage, { allowPositionals: false }).values;
+
+/** A boolean takes no value, so the answer to one is the two flags that say the same. */
+export const onOrOff = (flag: string) =>
+  `${flag} takes no value. Write ${flag} to turn it on or ${flag.replace("--", "--no-")} to turn it off.`;
+
+/** The same for a switch without an off form. */
+const onOrLeave = (flag: string) =>
+  `${flag} takes no value and has no --no- form. Write ${flag} to turn it on, or leave it out.`;
+
+function usageMessage(
+  error: unknown,
+  args: string[],
+  options: ParseArgsOptionsConfig,
+) {
   const text = errorMessage(error);
+  const isSwitch = (name = "") => Object.hasOwn(options, name) && options[name].type === "boolean";
+  const valued = /^Option '--([\w-]+)' does not take an argument/.exec(text)?.[1];
+  const on = valued?.replace(/^no-/, "");
+  if (isSwitch(on) && isSwitch(`no-${on}`)) return onOrOff(`--${on}`);
+  const word = /^Unexpected argument '(true|false)'/.exec(text)?.[1];
+  const alone =
+    valued ??
+    /^Unknown option '--no-([\w-]+)'/.exec(text)?.[1] ??
+    (word && args[args.indexOf(word) - 1]?.replace(/^--/, ""));
+  if (isSwitch(alone)) return onOrLeave(`--${alone}`);
   const flag = /^Option '(?:-\w, )?(--[\w-]+)[^']*' argument is ambiguous/.exec(
     text,
   )?.[1];
@@ -126,13 +172,18 @@ export async function readInputFile(file: string, flag: string, io: CliIO) {
   }
 }
 
-export function parseJson(text: string, source: string): unknown {
+export function parseJson(
+  text: string,
+  source: string,
+  details?: { hint?: string },
+): unknown {
   try {
     return JSON.parse(text);
   } catch {
     throw new CliError(
       "INVALID_JSON",
       text.trim() ? `${source} is not valid JSON.` : `${source} is empty.`,
+      details,
     );
   }
 }

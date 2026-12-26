@@ -17,8 +17,8 @@ export type ToolCase = { tool: ToolName; input: Record<string, unknown> };
 export type ToolBehaviour = {
   /** Lock the MCP endpoint queues the call on. */
   lock: string | null;
-  /** The command a caller runs when the write is uncertain. */
-  read: string;
+  /** The command that shows what the call left behind; null when the tool declares none. */
+  read: string | null;
   connected: Outcome;
 } & Partial<Record<Exclude<Scenario, "connected">, Outcome>>;
 
@@ -55,6 +55,7 @@ function recordingPorts(scenario: Scenario, calls: unknown[][]) {
     }),
     "editor.list": () => [],
     "editor.activeJobs": () => [],
+    "slowmo.list": () => [],
     "editor.job": (id) => ({ id, state: "running" }),
     "downloads.list": () => ({ jobs: [], copies: [] }),
     "icloud.list": () => [],
@@ -63,7 +64,7 @@ function recordingPorts(scenario: Scenario, calls: unknown[][]) {
     "content.get": (id) => ({ id }),
   };
   /** Synchronous in the real port, so its reply is not a promise. */
-  const direct = new Set(["editor.activeJobs"]);
+  const direct = new Set(["editor.activeJobs", "slowmo.list"]);
   const port = (name: string, fixed: Record<string, unknown> = {}) =>
     new Proxy(fixed, {
       get(target, key) {
@@ -145,5 +146,5 @@ export async function replay(one: ToolCase): Promise<ToolBehaviour> {
     }
   }
   await guardedDispatch(async () => null, { locks: new Spy() })(one.tool, one.input);
-  return { lock, read: stateRead(one.tool, one.input), connected, ...others };
+  return { lock, read: stateRead(one.tool, one.input) ?? null, connected, ...others };
 }

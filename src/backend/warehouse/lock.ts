@@ -19,24 +19,24 @@ export function lock(db: string) {
       return fail(
         "WAREHOUSE_BUSY",
         "Unverifiable writer lock; inspect it before retrying.",
-        6,
+        "busy",
       );
     }
     if (!Number.isSafeInteger(owner.pid) || owner.pid <= 0)
-      fail("WAREHOUSE_BUSY", "Unverifiable writer lock.", 6);
+      fail("WAREHOUSE_BUSY", "Unverifiable writer lock.", "busy");
     try {
       process.kill(owner.pid, 0);
       return fail(
         "WAREHOUSE_BUSY",
         "Another writer owns the warehouse lock.",
-        6,
+        "busy",
       );
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ESRCH") throw err;
     }
     // Never reclaim a live/reused PID; compare inode before removing a dead owner's lock.
     if (fs.lstatSync(file).ino !== stat.ino)
-      fail("WAREHOUSE_BUSY", "Writer lock changed.", 6);
+      fail("WAREHOUSE_BUSY", "Writer lock changed.", "busy");
     fs.unlinkSync(file);
     fd = fs.openSync(file, "wx", 0o600);
   }

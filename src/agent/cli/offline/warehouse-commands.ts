@@ -15,22 +15,32 @@ import {
   type SourceOptions,
 } from "../../../backend/warehouse";
 import { CliError } from "../outcome";
-import { localPath, readStdin, type CliIO } from "../tool-command";
-import type { WarehouseValues } from "./warehouse-options";
+import { localPath, readStdin, type CliIO } from "../tool-input";
+import { shellArg } from "../tool-command";
+import { eventField } from "./warehouse-options";
+import type {
+  IngestReferenceValues,
+  LogDecisionValues,
+  LogFailureValues,
+  LookupFailureValues,
+  QueryValues,
+  SchemaValues,
+  SearchValues,
+  SyncValues,
+} from "./warehouse-options";
 import { runWorker } from "./warehouse-query-worker";
-
-/** What a warehouse command may touch beyond its options: the CLI router's scope. */
-export type WarehouseScope = { readOnly?: boolean; signal?: AbortSignal };
 
 const INPUT_LIMIT = 2 * 1024 * 1024;
 
 /** Reads JSON text from `--file` or stdin; both paths share the 2 MiB limit. */
 async function readInputText(
-  o: WarehouseValues,
+  o: { file?: string },
   io: CliIO,
   label: string,
 ): Promise<string> {
   let text: string;
+  if (o.file === "-")
+    throw new CliError("USAGE", "--file takes a path. Write --stdin to read standard input.");
   if (o.file) {
     const file = localPath(o.file, "--file", io);
     if (fs.statSync(file).size > INPUT_LIMIT)
@@ -47,13 +57,13 @@ function workerScript(io: CliIO): string {
     throw new WarehouseError(
       "QUERY_WORKER_FAILED",
       "CLI script location is unavailable.",
-      11,
+      "local_io",
     );
   return io.script;
 }
 
 export function syncWarehouseCommand(
-  o: WarehouseValues,
+  o: SyncValues,
   io: CliIO,
   root: string,
   dbPath: string,
@@ -76,7 +86,7 @@ export function syncWarehouseCommand(
   return syncWarehouse({ dbPath, profileRoot: root, ...sources });
 }
 
-export function schemaWarehouseCommand(o: WarehouseValues, dbPath: string) {
+export function schemaWarehouseCommand(o: SchemaValues, dbPath: string) {
   const db = readOnly(dbPath, true);
   try {
     const data = {
@@ -87,6 +97,14 @@ export function schemaWarehouseCommand(o: WarehouseValues, dbPath: string) {
     return {
       data,
       ...(o.plain ? { raw: plainCatalog(data) } : {}),
+      ...(o.table
+        ? {}
+        : {
+            smaller: [
+              "reels warehouse schema --plain",
+              ...(o.db ? [`--db ${shellArg(o.db)}`] : []),
+            ].join(" "),
+          }),
     };
   } finally {
     db.close();
@@ -94,42 +112,17 @@ export function schemaWarehouseCommand(o: WarehouseValues, dbPath: string) {
 }
 
 export async function queryWarehouseCommand(
-  command: "query" | "search",
-  o: WarehouseValues,
+  sql: string,
+  o: QueryValues,
   io: CliIO,
   dbPath: string,
-  positional: string | undefined,
-  scope: WarehouseScope,
+  signal: AbortSignal,
 ) {
-  if (!positional)
-    throw new CliError("USAGE", "A query or search text is required.");
   const data = await runWorker(
     workerScript(io),
-    command === "query"
-      ? {
-          dbPath,
-          kind: "query",
-          sql: positional,
-          limit: limitValue(o.limit),
-        }
-      : {
-          dbPath,
-          kind: "search",
-          text: positional,
-          options: {
-            channel: o.channel,
-            ownership: o.ownership,
-            entityType: o["entity-type"],
-            limit: limitValue(o.limit, 20, 100),
-            include: searchIncludes(
-              o.include === undefined
-                ? []
-                : o.include.split(",").map((v) => v.trim()),
-            ),
-          },
-        },
+    { dbPath, kind: "query", sql, limit: limitValue(o.limit) },
     io.env,
-    scope.signal,
+    signal,
   );
   return {
     data,
@@ -137,13 +130,42 @@ export async function queryWarehouseCommand(
   };
 }
 
-export async function lookupFailureWarehouseCommand(
-  o: WarehouseValues,
+export function searchWarehouseCommand(
+  text: string,
+  o: SearchValues,
   io: CliIO,
   dbPath: string,
-  scope: WarehouseScope,
+  signal: AbortSignal,
 ) {
-  if (!o.message) throw new CliError("USAGE", "--message is required.");
+  return runWorker(
+    workerScript(io),
+    {
+      dbPath,
+      kind: "search",
+      text,
+      options: {
+        channel: o.channel,
+        ownership: o.ownership,
+        entityType: o["entity-type"],
+        limit: limitValue(o.limit, 20, 100),
+        include: searchIncludes(
+          o.include === undefined
+            ? []
+            : o.include.split(",").map((v) => v.trim()),
+        ),
+      },
+    },
+    io.env,
+    signal,
+  );
+}
+
+export async function lookupFailureWarehouseCommand(
+  o: LookupFailureValues,
+  io: CliIO,
+  dbPath: string,
+  signal: AbortSignal,
+) {
   const script = workerScript(io);
   const exitCode =
     o["exit-code"] === undefined ? undefined : Number(o["exit-code"]);
@@ -167,13 +189,13 @@ export async function lookupFailureWarehouseCommand(
       },
     },
     io.env,
-    scope.signal,
+    signal,
   );
 }
 
 export async function logWarehouseEventCommand(
   command: "log-decision" | "log-failure",
-  o: WarehouseValues,
+  o: LogDecisionValues | LogFailureValues,
   io: CliIO,
   dbPath: string,
 ) {
@@ -192,15 +214,8 @@ export async function logWarehouseEventCommand(
     if (!input || typeof input !== "object" || Array.isArray(input))
       throw new CliError("INVALID_JSON", "Pass one JSON object.");
   } else {
-    const aliases: Record<string, string> = {
-      rollback: "rollback_plan",
-      tool: "tool_or_component",
-      repo: "repo_key",
-      provider: "recorded_by_provider",
-      "session-id": "source_session_id",
-    };
     for (const [k, v] of Object.entries(o))
-      if (k !== "db") input[aliases[k] ?? k.replaceAll("-", "_")] = v;
+      if (k !== "db") input[eventField(k)] = v;
   }
   if (input.run_dir !== undefined) {
     if (
@@ -218,7 +233,7 @@ export async function logWarehouseEventCommand(
 }
 
 export async function ingestReferenceCommand(
-  o: WarehouseValues,
+  o: IngestReferenceValues,
   io: CliIO,
   dbPath: string,
 ) {

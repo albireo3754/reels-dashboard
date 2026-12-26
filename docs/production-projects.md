@@ -81,7 +81,7 @@
 - `publications[].status: scheduled` + `scheduledAt`(오프셋 포함 ISO 시각, scheduled에만 필수): 채널에 공개 예약됨. 시각이 지나도 published로 바꾸지 않고 `scheduledPast`로 알린다.
 - 채널 `youtube` 추가.
 - `kind: operation`(생략 = content): 주간 업로드 큐, 시리즈 채택 결정, 신청, 자료 정리처럼 소재가 아닌 일.
-- 판정은 [project-state.ts](../src/domain/content/project-state.ts) 하나다. done → complete. 아직 갈 채널이 있고 전부 scheduled → scheduled(단계 무관). published에서 남은 채널이 planned·draft면 channel_pending, 없으면 complete. 그 밖은 review·in_progress. `needsUserReview`는 review와 channel_pending이다. 보드의 진행 중·완료 필터, 상단 요약, autopilot 큐(연결된 Linear 이슈 포함), `reels list-projects`의 `projectStates[]`가 모두 이 함수를 쓴다.
+- 판정은 [project-state.ts](../src/domain/content/project-state.ts) 하나다. done → complete. 아직 갈 채널이 있고 전부 scheduled → scheduled(단계 무관). published에서 남은 채널이 planned·draft면 channel_pending, 없으면 complete. 그 밖은 review·in_progress. `needsUserReview`는 review와 channel_pending이다. 보드의 진행 중·완료 필터, 상단 요약, autopilot 큐(연결된 Linear 이슈 포함), `reels list-projects`의 `projectStates[]`(요약에서는 카드의 `state`)가 모두 이 함수를 쓴다.
 - 단계·종류·날짜 기준 목록은 contracts.ts 상수 하나에서 저장 검증(data.ts)·CLI/MCP 입력(local-resources.ts)·JSON Schema 생성(scripts/write-project-schema.ts)이 가져간다.
 
 ### 작업 순번 — 2026-11-16 구현
@@ -124,7 +124,7 @@
 
 ## MCP
 
-- `reels_list_project_edits`: 저장된 편집과 대표 프로젝트 조회.
+- `reels_list_project_edits`: 저장된 편집과 대표 프로젝트 조회. `limit`·`offset`을 주면 `{total, nextOffset, edits}`로 일부만 준다.
 - `reels_link_project_edit`: projectId + edit(kind/id) + expectedUpdatedAt.
 - `reels_merge_projects`: targetId + sourceIds + expectedUpdatedAt. 결과에 dashboard와 backupPath 포함.
 

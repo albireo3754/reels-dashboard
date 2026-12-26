@@ -2,13 +2,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { ingestSchema, type ReferenceInput } from "../schema";
 import { hash, referenceIdentity } from "../identity";
-import { fail, iso, type DB, type Row } from "../types";
+import { fail, iso, refuseInput, type DB, type Row } from "../types";
 import { insert } from "../sqlite";
 import { walk, json, jsonl } from "./files";
 export function parseReference(input: unknown): ReferenceInput {
   const result = ingestSchema.safeParse(input);
   if (!result.success)
-    fail("INVALID_REFERENCE", "Reference input does not satisfy schema v1.");
+    refuseInput(
+      "INVALID_REFERENCE",
+      "Reference input does not satisfy schema v1.",
+      result.error,
+    );
   const value = result.data;
   validateDocumentSize(value.reference);
   referenceIdentity(value.reference.source_url, value.reference.platform);

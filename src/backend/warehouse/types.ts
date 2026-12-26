@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import type { ErrorKind } from "../../shared/lib/error-kind";
 export type Row = Record<string, any>;
 export type DB = DatabaseSync;
 export type SourceOptions = {
@@ -40,18 +41,29 @@ export type UsageEvent = {
   cost?: number;
   costStatus?: string;
 };
+/** The kind says what went wrong; the CLI alone gives it an exit code. */
 export class WarehouseError extends Error {
   constructor(
     readonly code: string,
     message: string,
-    readonly exitCode = 2,
+    readonly kind: ErrorKind = "invalid",
     readonly details?: Row,
   ) {
     super(message);
   }
 }
-export function fail(code: string, message: string, exitCode = 2): never {
-  throw new WarehouseError(code, message, exitCode);
+export function fail(code: string, message: string, kind?: ErrorKind): never {
+  throw new WarehouseError(code, message, kind);
+}
+/** Refuses input that does not fit its schema: which fields and why, without what they held. */
+export function refuseInput(
+  code: string,
+  message: string,
+  { issues }: { issues: readonly { path: PropertyKey[]; message: string }[] },
+): never {
+  throw new WarehouseError(code, message, "invalid", {
+    issues: issues.map(({ path, message }) => ({ path, message })),
+  });
 }
 export const hashable = (value: unknown): string =>
   JSON.stringify(value, (_key, v) =>

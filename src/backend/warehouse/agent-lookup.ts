@@ -211,7 +211,7 @@ export async function logAgentEvent(
           fail(
             "SCHEMA_VERSION",
             "Run sync with the matching CLI before logging agent events.",
-            5,
+            "mismatch",
           );
         verifyJournalPrefix(source, dbPath);
         verifyAgentJournalPrefix(source, dbPath);
@@ -265,7 +265,7 @@ export async function logAgentEvent(
         applied
           ? "Agent event is durable and warehouse was replaced; inspect status before retrying."
           : "Agent event is durable; run sync or retry this event to apply it.",
-        applied ? 7 : 11,
+        applied ? "uncertain" : "local_io",
         {
           durable: true,
           warehouseApplied: applied,

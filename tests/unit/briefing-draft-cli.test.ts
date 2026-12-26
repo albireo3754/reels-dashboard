@@ -6,10 +6,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
-import {
-  briefingDraftCommand,
-  type BriefingDraftContext,
-} from "../../src/agent/cli/offline/briefing-draft";
+import { runCommand } from "../../src/agent/cli/command";
+import { briefingDraft, type BriefingDraftContext } from "../../src/agent/cli/offline/briefing-draft";
 import { uploadBlocker } from "../../src/backend/briefing/briefing-draft-video";
 import { startsWithMoov, type PreviewTools, type VideoProbe } from "../../src/engine/media/preview-video";
 import { CliError, exitCodes, failureDocument } from "../../src/agent/cli/outcome";
@@ -203,7 +201,7 @@ const offline: NonNullable<BriefingDraftContext["agent"]> = async () => {
 async function draft(args: string[], context: Partial<BriefingDraftContext> = {}) {
   const scope: { signal: AbortSignal; readOnly?: boolean; inFlight?: any } = { signal: new AbortController().signal };
   try {
-    const result = await briefingDraftCommand(args, { io: io(), root: folder, media: media(), agent: offline, cacheDir: path.join(folder, "cache"), ...context }, scope);
+    const result = await runCommand(briefingDraft, args, scope, () => ({ io: io(), scope, root: folder, media: media(), agent: offline, cacheDir: path.join(folder, "cache"), ...context }));
     return { data: result.data as any, error: undefined, scope };
   } catch (error) {
     if (!(error instanceof CliError)) throw error;
@@ -322,7 +320,7 @@ test("briefing-draft put converts what does not fit, or refuses with --transcode
 test("briefing-draft put never creates a card and stops before the network on bad input", async () => {
   const { agent } = app();
   const unknown = await draft(["put", "--project-id", "content:missing", "--video", files.video], { agent });
-  assert.deepEqual([unknown.error.code, unknown.error.writeOutcome, unknown.error.next], ["UNKNOWN_CONTENT", "not_applied", ["reels list-projects"]]);
+  assert.deepEqual([unknown.error.code, unknown.error.writeOutcome, unknown.error.next], ["UNKNOWN_CONTENT", "not_applied", ["reels list-projects --view summary"]]);
   for (const [args, code, detail] of [
     [putArgs("--cover", files.big), "TOO_LARGE", "cover"],
     [putArgs("--cover", files.gif), "UNSUPPORTED_MEDIA", "cover"],
@@ -454,6 +452,8 @@ test("briefing-draft status reads the active draft and the command never prints 
     copyBytes: Buffer.byteLength(copyText), updatedAt: "",
   });
   assert.equal(await sha256Hex(site.drafts.get(cardId)!.copy!), await sha256Hex(Buffer.from(copyText)));
+
+  assert.deepEqual((await draft(["status", cardId])).data, data, "the id alone is the same call");
 
   // Through the real router: the built-in is listed, a failure is one JSON document, and no output carries the key.
   let stdout = "", stderr = "";

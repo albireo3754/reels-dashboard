@@ -2,11 +2,11 @@
 
 Editing projects in the app: read and patch place, caption and cover settings, preview a frame, render video or cover, make slow-motion copies.
 
-Tools: `reels tools --group editor` and `reels tools --group render`. Project ids here are the uuids of `.data.editorProjects[].id` of `reels list-projects`. The revision is `.data.updatedAt` of `get-project`.
+Tools: `reels tools --group editor` and `reels tools --group render`. Project ids here are the uuids of `.data.editorProjects[].id` of `reels list-projects --view summary`, which lists the 10 latest; `--query <part of the name>` finds an older one. The revision is `.data.updatedAt` of `get-project`.
 
 ## Before editing
 
-`reels get-app-state` shows the open project, unsaved changes, current time and render jobs. If the user or another agent has unsaved changes open, do not open another project over them; writes are refused with `EDITOR_BUSY` (exit 6) while work is protected.
+`reels get-app-state` shows the open project, unsaved changes, current time, render jobs and slow-motion jobs. If the user or another agent has unsaved changes open, do not open another project over them; writes are refused with `EDITOR_BUSY` (exit 6) while work is protected.
 
 ## Read and patch
 
@@ -15,7 +15,7 @@ reels get-project --project-id <uuid>        # .data.updatedAt is the revision
 reels update-project --project-id <uuid> --expected-updated-at <rev> --patch '{"cover":{"time":7.25}}'
 ```
 
-`update-project` patches only the fields you send, in separate `place`, `captions` and `cover` sections; omitted fields keep their values. Use the returned `updatedAt` for the next write. `reels list-templates` lists the templates the engine really supports with their current values; do not assume a template's size from its name. `set-cover-source` attaches a separate cover original (video or still) or detaches it with `remove:true`. `import-video` imports a local video without changing the source.
+`update-project` patches only the fields you send, in separate `place`, `captions` and `cover` sections; omitted fields keep their values. Use the returned `updatedAt` for the next write. `reels list-templates` lists the templates the engine really supports with their current values; do not assume a template's size from its name. `set-cover-source` attaches a separate cover original (video or still) or detaches it with `remove:true`. `import-video` imports a local video without changing the source, and `open-project` shows a project in the app.
 
 ## Preview
 
@@ -32,4 +32,4 @@ reels get-render-job --job-id <id> --wait    # attach later
 
 ## Slow motion and cover signature
 
-`start-slowmo` makes a slow-motion copy of a video file; follow it with `get-slowmo-job --job-id <id>` (the flag is `--job-id`) and stop it with `cancel-slowmo`. `get-cover-preferences` / `set-cover-preferences` read and save the profile's cover signature used by later previews and renders.
+`start-slowmo … --wait` makes a slow-motion copy of a video file and answers when it is finished, with the same exit codes as a render. `get-slowmo-job --job-id <id> --wait` attaches later (the flag is `--job-id`) and `cancel-slowmo` stops it. If the id was lost, `reels get-app-state` lists the jobs in `.data.slowmoJobs` with their `outputPath`; do not start it again before looking there. `get-cover-preferences` / `set-cover-preferences` read and save the profile's cover signature used by later previews and renders.

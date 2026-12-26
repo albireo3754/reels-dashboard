@@ -2,7 +2,7 @@
 
 Drive the Edits app through Dashboard and its native accessibility helper: open a project, import media, trim, mute, add text and music, export.
 
-Tools: `reels tools --group edits` (19 tools). Read `reels tools <name>` before each new call; every write checks an observed control and an allowed intent before acting.
+Tools: `reels tools --group edits`. Read `reels tools <name>` before each new call; every write checks an observed control and an allowed intent before acting.
 
 ## One app, many agents
 

@@ -9,6 +9,7 @@ import {
   slowmoStartInput,
   type SlowmoBridge,
   type SlowmoJob,
+  type SlowmoJobSummary,
 } from "../../../domain/editing/slowmo";
 import type { ExecutionLogs } from "../../../shared/node/execution-logs";
 import { loggedSpawn } from "../../../shared/node/logged-process";
@@ -56,8 +57,8 @@ export class SlowmoService implements SlowmoBridge {
     return structuredClone(job);
   }
 
-  list() {
-    return [...this.jobs.values()].map((job) => structuredClone(job));
+  list(): SlowmoJobSummary[] {
+    return [...this.jobs.values()].reverse().map(({ result: _, ...job }) => job);
   }
 
   async cancel(jobId: string) {

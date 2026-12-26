@@ -29,6 +29,26 @@ const answers = [
   },
   { questionId: "unknown", status: "unknown", text: "" },
 ];
+test("a list of forms can be read in parts, newest first", async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "form-pages-"));
+  const rt = await WorkflowRuntime.open(path.join(root, "db"));
+  try {
+    const ids: string[] = [];
+    for (const projectId of ["content:a", "content:b", "content:a", "content:a"])
+      ids.unshift((await rt.createForm({ workspace: root, projectId, form })).formId);
+    const page = (input: object) => {
+      const { forms, ...rest } = rt.listForms(input);
+      return { ...rest, ids: forms.map(({ formId }) => formId) };
+    };
+    assert.deepEqual(page({}), { ids });
+    assert.deepEqual(page({ limit: 3 }), { total: 4, nextOffset: 3, ids: ids.slice(0, 3) });
+    assert.deepEqual(page({ limit: 3, offset: 3 }), { total: 4, nextOffset: null, ids: ids.slice(3) });
+    assert.deepEqual(page({ projectId: "content:a", limit: 2 }), { total: 3, nextOffset: 2, ids: ids.slice(0, 2) });
+  } finally {
+    await rt.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
 test("session forms do not create workflows; IDs are idempotent, answers survive restart and bind to dashboard without copies", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "shared-forms-"));
   let rt = await WorkflowRuntime.open(path.join(root, "db"));

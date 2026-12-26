@@ -25,8 +25,10 @@ import { randomUUID } from "node:crypto";
 import { resolveFile, hashes, readWorkspaceJson } from "./files";
 import { InputFormService } from "./input-form-service";
 import { mediaSceneInputs, validateStoryMediaSubmission } from "./story-media";
+import { pageOf, wantsPage } from "../../shared/lib/page";
 import {
   formIdInput,
+  listFormsInput,
   saveFormInput,
   type InputFormRecord,
 } from "../../domain/workflow/input-forms";
@@ -1321,7 +1323,11 @@ export class WorkflowRuntime {
     });
   }
   listForms(raw: unknown) {
-    return { forms: this.forms.list(raw) };
+    const page = listFormsInput.parse(raw);
+    const forms = this.forms.list(raw);
+    if (!wantsPage(page)) return { forms };
+    const { items, ...rest } = pageOf(forms, page);
+    return { ...rest, forms: items };
   }
   getForm(raw: unknown) {
     return this.forms.get(formIdInput.parse(raw).formId);

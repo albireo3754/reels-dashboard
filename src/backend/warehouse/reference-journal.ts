@@ -30,7 +30,7 @@ export function readJournal(db: string) {
             payload.reference.platform,
           ).refId
       )
-        fail("JOURNAL_CORRUPT", "Reference journal checksum is invalid.", 11);
+        fail("JOURNAL_CORRUPT", "Reference journal checksum is invalid.", "local_io");
       return digest;
     },
   });

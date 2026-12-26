@@ -52,6 +52,8 @@
 
 `scripts/mobile-briefing/bridge.mjs`는 앱의 로컬 HTTP MCP(`REELS_MCP_URL`, 기본 `http://127.0.0.1:4319/mcp`)에 연결해 등록 자료를 읽어요. 인증정보는 macOS Keychain에 보관하고, `com.rosy.reels-mobile-bridge` 사용자 LaunchAgent가 로그인 세션에서 실행해요. 개인 경로와 기록은 앱 user-data의 `mobile-bridge` 아래에만 저장되며 사이트 소스에 커밋하지 않아요. 원본은 이동·복사하지 않아요.
 
+스냅숏은 `reels_list_projects`의 전체 보기로만 만들어요. 앱이 요약(`view: "summary"`)으로 답하면 자료·날짜·게시 링크가 빠진 스냅숏이 되므로, 브리지는 아무것도 올리지 않고 `The app answers list_projects with a summary by default`를 로그에 남긴 채 마지막 스냅숏을 유지해요. 지금 앱의 기본값은 전체 보기라 브리지는 빈 인자로 불러요. 확인: `sh scripts/test-unit.sh tests/unit/mobile-bridge-snapshot.test.ts`.
+
 `packages/icloud-object-sdk`는 등록 객체의 HeadObject/GetObject/ListObjects 형태 읽기 SDK예요. S3 HTTP/SigV4 호환 서버가 아니에요. Sites 전용 터널을 등록하는 도구가 없어, 준비한 파일 전송 경로는 요청 큐와 R2를 통한 인증된 outbound HTTPS 중계예요.
 
 ### 저화질 영상 미리보기

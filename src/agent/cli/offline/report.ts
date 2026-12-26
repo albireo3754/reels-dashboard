@@ -9,29 +9,13 @@ import { LocalStore, StoreUnreadable } from "../../../backend/storage/local-stor
 import { buildStatusReport, renderStatusReportHtml, statusReportMarker } from "../../../domain/reporting";
 import { finishedBlogsFromServer } from "../../../backend/workflow/client";
 import { CliError } from "../outcome";
-import { localPath, parseOptions, wantsHelp, type CliIO } from "../tool-command";
+import { actionOf, type CommandRecord } from "../command";
+import { profileRoot } from "../status";
+import { localPath, type CliIO } from "../tool-input";
 
-export const reportOptions = { out: { type: "string" }, now: { type: "string" } } as const;
-export const reportUsage = "reels report [--out <path>] [--now <iso-datetime>]";
-export const reportHelp = `Usage: ${reportUsage}
-Writes the current progress as one HTML file for people and other sessions: today's pick,
-counts by state, weekly goals and the two-week video queue, the work order, what waits for
-review or a channel, and posts from the last 14 days. Works without the app; reads only.
-The same report is embedded as JSON in <script id="reels-status-report">.
---out  Where to write. Default: <profile>/reports/status.html. An existing file is replaced
-       only when this command wrote it; anything else exits 2 (OUTPUT_EXISTS).
---now  Report as of this time (ISO 8601 with offset), for a reproducible copy. Default: now.
-Leaves out local paths, notes, resources and calendar links; live post links stay.
-Example: reels report
-Example: reels report --out ./status.html`;
-export const reportFileName = "status.html";
+const reportFileName = "status.html";
 
-export interface ReportContext {
-  root: string;
-  io: CliIO;
-  /** Test seam; the CLI passes the real clock. */
-  now?: () => Date;
-}
+type ReportContext = { root: string; io: CliIO };
 
 /** Only a regular file that carries the marker is ours to replace. */
 async function ownedOrMissing(target: string) {
@@ -60,24 +44,21 @@ async function outputPath(out: string | undefined, root: string, io: CliIO) {
   const target = localPath(out, "--out", io);
   const parent = await stat(path.dirname(target)).catch(() => null);
   if (!parent?.isDirectory())
-    throw new CliError("USAGE", `--out parent folder does not exist: ${path.dirname(target)}`, { usage: reportUsage });
+    throw new CliError("USAGE", `--out parent folder does not exist: ${path.dirname(target)}`);
   await ownedOrMissing(target);
   return target;
 }
 
-function parseNow(value: string | undefined, fallback: () => Date) {
-  if (value === undefined) return fallback();
+function parseNow(value: string | undefined) {
+  if (value === undefined) return new Date();
   const at = new Date(value);
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(value) || !Number.isFinite(at.getTime()))
-    throw new CliError("USAGE", "--now must be an ISO 8601 date-time with an offset, such as 2026-11-17T09:00:00+09:00.", { usage: reportUsage });
+    throw new CliError("USAGE", "--now must be an ISO 8601 date-time with an offset, such as 2026-11-17T09:00:00+09:00.");
   return at;
 }
 
-/** `reels report`: reads dashboard.json, planning.json and autopilot/, writes one HTML file. Never touches app state. */
-export async function reportCommand(args: string[], { root, io, now = () => new Date() }: ReportContext) {
-  if (wantsHelp(args, reportOptions)) return { data: { help: reportHelp } };
-  const options = parseOptions(args, reportOptions, reportUsage);
-  const at = parseNow(options.now, now);
+async function writeReport({ root, io }: ReportContext, options: { out?: string; now?: string }) {
+  const at = parseNow(options.now);
   const target = await outputPath(options.out, root, io);
 
   let dashboard, planning;
@@ -105,7 +86,8 @@ export async function reportCommand(args: string[], { root, io, now = () => new 
   try {
     await writeFileAtomic(target, html, { mode: 0o600 });
   } catch (error) {
-    throw new CliError("OUTPUT_WRITE_FAILED", `Could not write ${target}: ${errorMessage(error)}`);
+    // The new report goes to a temporary file first, so an earlier one is still whole.
+    throw new CliError("OUTPUT_WRITE_FAILED", `Could not write ${target}: ${errorMessage(error)}`, { writeOutcome: "not_applied" });
   }
   const week = report.goals.thisWeek.totals;
   return {
@@ -120,3 +102,34 @@ export async function reportCommand(args: string[], { root, io, now = () => new 
     },
   };
 }
+
+/** `reels report`: reads dashboard.json, planning.json and autopilot/, writes one HTML file. Never touches app state. */
+export const report: CommandRecord<ReportContext> = {
+  name: "report",
+  needsApp: false,
+  context: ({ io }) => ({ root: profileRoot(io), io }),
+  actions: {
+    "": actionOf<ReportContext>()({
+      summary: "Write the current progress as one HTML file to share.",
+      notes: `It has today's pick, counts by state, weekly goals and the two-week video queue, the work order, what waits
+for review or a channel, and posts from the last 14 days, with the same report as JSON in
+<script id="reels-status-report">. Local paths, notes, resources and calendar links are left out; live post
+links stay. The app's data is only read, and running it again replaces the report it wrote.`,
+      options: {
+        out: {
+          type: "string",
+          value: "path",
+          summary: "Where to write. Default: <profile>/reports/status.html. An existing file is replaced only when this command wrote it; anything else exits 2 (OUTPUT_EXISTS).",
+        },
+        now: {
+          type: "string",
+          value: "iso-datetime",
+          summary: "Report as of this time (ISO 8601 with offset), for a reproducible copy. Default: now.",
+        },
+      },
+      readOnly: false,
+      examples: ["reels report", "reels report --out ./status.html"],
+      run: writeReport,
+    }),
+  },
+};

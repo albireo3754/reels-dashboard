@@ -83,7 +83,7 @@ export interface AgentPorts {
   content: {
     merge?(input: MergeProjectsInput): Promise<unknown>;
     linkEdit?(input: LinkEditInput): Promise<unknown>;
-    listEdits?(): Promise<unknown>;
+    listEdits?(): Promise<readonly unknown[]>;
     scanOrphanEdits?(): Promise<unknown>;
     get(projectId: string): Promise<unknown>;
     upsert(content: ContentInput, expectedUpdatedAt: string): Promise<unknown>;
