@@ -9,7 +9,7 @@ import {BlogRecallProjects} from './BlogRecallProjects';
 import type {WorkflowRun} from '../../../../domain/workflow/workflow';
 import type {ProgressSnapshot} from '../../../../domain/content/project-progress';
 import {workflowCall} from '../../../../middleware/ipc/workflow-client';
-import {recallRunsByProject} from '../model/recall-runs';
+import {recallRunsByProject} from '../../../../domain/content/recall-runs';
 import {importSpec} from '../model/import-spec';
 import {blogTerminalContext} from '../model/terminal-context';
 import {BlogTerminal} from './BlogTerminal';
