@@ -54,6 +54,13 @@
 
 스냅숏은 `reels_list_projects`의 전체 보기로만 만들어요. 앱이 요약(`view: "summary"`)으로 답하면 자료·날짜·게시 링크가 빠진 스냅숏이 되므로, 브리지는 아무것도 올리지 않고 `The app answers list_projects with a summary by default`를 로그에 남긴 채 마지막 스냅숏을 유지해요. 브리지는 앱의 기본값과 상관없이 `{"view":"full"}`로 불러요. `view`를 모르는 옛 앱은 이 호출을 거절하므로, 앱을 옛 버전으로 되돌리려면 브리지를 먼저 되돌려요. 확인: `sh scripts/test-unit.sh tests/unit/mobile-bridge-snapshot.test.ts`.
 
+**기본값이 요약인 앱을 처음 설치할 때는 브리지를 먼저 다시 띄워요.** 떠 있는 브리지는 main 폴더를 pull해도 옛 코드 그대로 빈 인자를 보내요. 앱만 바꾸면 요약을 받아 동기화가 멈추고, 사이트에는 마지막 스냅숏이 남아요. 지금 떠 있는 앱이 `view`를 받으면(`reels list-projects --view summary --limit 1`이 성공하면) 브리지를 먼저 바꿔도 거절되지 않아요.
+
+1. main 폴더에서 pull과 `npm ci`를 마쳐요.
+2. `launchctl kickstart -k "gui/$(id -u)/com.rosy.reels-mobile-bridge"`로 브리지를 다시 띄워요. Tailnet 호스트를 쓰고 있으면 같은 `bridge.mjs`를 자식으로 띄우므로 `com.rosy.reels-tailnet-briefing`도 [Tailscale 직접 연결](#tailscale-직접-연결--2026-12-09)의 절차로 다시 띄워요.
+3. `mobile-bridge/status.json`에서 `codeRevision`이 main 폴더의 HEAD이고, `projectedAt`이 다시 띄운 뒤의 시각이며, `localRevision`과 `acceptedRevision`이 같은지 확인해요. 동기화는 약 1분 간격이에요. 맞지 않으면 앱을 설치하지 않아요.
+4. 새 앱을 설치하고, `projectedAt`이 설치 뒤의 시각으로 바뀌는지와 두 revision이 같은지 다시 확인해요.
+
 `packages/icloud-object-sdk`는 등록 객체의 HeadObject/GetObject/ListObjects 형태 읽기 SDK예요. S3 HTTP/SigV4 호환 서버가 아니에요. Sites 전용 터널을 등록하는 도구가 없어, 준비한 파일 전송 경로는 요청 큐와 R2를 통한 인증된 outbound HTTPS 중계예요.
 
 ### 저화질 영상 미리보기
