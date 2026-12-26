@@ -2,7 +2,9 @@ import { BriefingDraftFailed, type UploadState } from "../../../backend/briefing
 import { bridgeAgent } from "../../../backend/briefing/bridge-credential";
 import { PREVIEW_PRESET } from "../../../engine/media/preview-preset.mjs";
 import { CliError, exitCodes, type ErrorDetails } from "../outcome";
-import { briefingDraftUsage, statusCommand } from "./briefing-draft-options";
+import { shellArg } from "../tool-command";
+
+const statusCommand = (projectId: string) => "reels briefing-draft status --project-id " + shellArg(projectId);
 
 /** What to do once an upload may have changed the draft. */
 export const uploadDetails = (upload: UploadState, projectId: string): ErrorDetails => ({
@@ -48,7 +50,7 @@ function siteDetails(code: string, status: number | undefined, projectId: string
   }
 }
 
-function details({ code, failure }: BriefingDraftFailed, projectId: string): ErrorDetails {
+function details({ code, failure }: BriefingDraftFailed, projectId: string, usage: string): ErrorDetails {
   switch (failure.by) {
     case "input": {
       // A file over its limit is named by its option, anything else by the part of the draft.
@@ -56,7 +58,7 @@ function details({ code, failure }: BriefingDraftFailed, projectId: string): Err
       return {
         exitCode: exitCodes.usage,
         retry: "fix_input",
-        usage: briefingDraftUsage,
+        usage,
         ...(detail === undefined ? {} : { detail }),
         ...(failure.convertible ? { hint: "Leave out --transcode never to upload a converted copy (" + PREVIEW_PRESET + ")." } : {}),
       };
@@ -73,14 +75,14 @@ function details({ code, failure }: BriefingDraftFailed, projectId: string): Err
 }
 
 /** What the CLI reports for an error of the briefing draft services. Any other error is returned as it is. */
-export function briefingDraftFailure(error: unknown, projectId: string): unknown {
+export function briefingDraftFailure(error: unknown, projectId: string, usage: string): unknown {
   if (!(error instanceof BriefingDraftFailed)) return error;
   const { upload } = error.failure;
   return new CliError(error.code, error.message, {
     exitCode: exitCodes.toolError,
     retry: "no",
     writeOutcome: "not_applied",
-    ...details(error, projectId),
+    ...details(error, projectId, usage),
     ...(upload ? uploadDetails(upload, projectId) : {}),
   });
 }

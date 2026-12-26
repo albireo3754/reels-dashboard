@@ -23,13 +23,7 @@ import {
   blogOutreachValueWords,
   blogOutreachWords,
 } from "./offline/blog-outreach";
-import {
-  briefingDraftCommand,
-  briefingDraftHelp,
-  briefingDraftUsage,
-  briefingDraftValueWords,
-  briefingDraftWords,
-} from "./offline/briefing-draft";
+import { briefingDraft } from "./offline/briefing-draft";
 import {
   asText,
   callHelp,
@@ -61,7 +55,7 @@ import {
   statusOptions,
   statusUsage,
 } from "./status";
-import { storeCommand, storeHelp, storeUsage, storeWords } from "./offline/store";
+import { store } from "./offline/store";
 import {
   completionHelp,
   completionShells,
@@ -197,17 +191,6 @@ const blogOutreachBuiltin = {
     return "exitCode" in result ? { data: null, exitCode: result.exitCode } : result;
   },
 } satisfies Builtin;
-const briefingDraftBuiltin = {
-  name: "briefing-draft",
-  usage: briefingDraftUsage,
-  help: briefingDraftHelp,
-  summary:
-    "Upload one card's web draft (video, cover, copy) to the mobile briefing site so it plays in the card's page, and link the files to that card. The upload works without the app.",
-  completions: briefingDraftWords,
-  completionValues: briefingDraftValueWords,
-  run: (args, { io, scope }) =>
-    briefingDraftCommand(args, { io, root: profileRoot(io) }, scope),
-} satisfies Builtin;
 const warehouseBuiltin = {
   name: "warehouse",
   usage: warehouseUsage,
@@ -218,15 +201,6 @@ const warehouseBuiltin = {
   completionValues: () => valueWords(warehouseOptions),
   run: (args, { io, scope }) =>
     warehouseCommand(args, { root: profileRoot(io), io }, scope),
-} satisfies Builtin;
-const storeBuiltin = {
-  name: "store",
-  usage: storeUsage,
-  help: storeHelp,
-  summary:
-    "Unified store: migrate dashboard.json and workflow records into reels.sqlite (dry-run, apply, verify), status, link-run. Works without the app.",
-  completions: () => storeWords,
-  run: (args, { io, scope }) => storeCommand(args, { root: profileRoot(io), io }, scope),
 } satisfies Builtin;
 export const helpTopics: readonly HelpTopic[] = [
   { name: "exit-codes", run: exitCodeHelp },
@@ -327,9 +301,9 @@ export const builtins: readonly Builtin[] = [
   defineCommand(collectInstagram),
   autopilotBuiltin,
   blogOutreachBuiltin,
-  briefingDraftBuiltin,
+  defineCommand(briefingDraft),
   defineCommand(report),
-  storeBuiltin,
+  defineCommand(store),
   warehouseBuiltin,
   helpCommand,
   completionCommand,

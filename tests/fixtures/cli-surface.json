@@ -200,35 +200,52 @@
     "blog-outreach neighbor-sync": "same as blog-outreach",
     "briefing-draft": {
       "text": [
-        "Usage: reels briefing-draft put --project-id <id> --video <file> [options]",
-        "       reels briefing-draft status --project-id <id>",
-        "The web draft of one existing content card on the mobile briefing site: the video plays inside the",
-        "card's page (data.url) without a download, with the Mac off too. One active draft per card; put",
-        "replaces it. Never creates a card, never makes another site, and the site stays owner-only.",
-        "put:",
-        "  --project-id       The dashboard card id (reels list-projects), e.g. content:sample.",
-        "  --video            Local video. Uploaded as H.264 MP4 within 540x960 (h264-540-v1), at most 32 MiB.",
-        "  --cover            JPEG, PNG or WebP poster, at most 2 MiB.",
-        "  --copy-file        UTF-8 text shown under the video (caption, comment drafts), at most 64 KiB.",
-        "  --document         A document to link to the card with the video and cover; it is not uploaded.",
-        "  --transcode        auto (default): upload the file as it is when it already fits, else a converted",
-        "                     copy. always: convert. never: upload as it is or fail. The copy of a source file",
-        "                     is kept in the user cache, so the same file gives the same revision again.",
-        "  --no-link          Upload only. Otherwise the video, cover and --document are linked to the card",
-        "                     (roles draft, cover, document) when they are not linked yet; this needs the app.",
-        "  --dry-run          Check everything and print what would happen; no upload and no link.",
-        "  --verify-download  After the upload, download the video and cover again and compare their hashes.",
-        "status: the card's active draft on the site (data.draft is null when there is none). Reads only.",
+        "Usage: reels briefing-draft <put|status> [options]",
+        "One card's web draft (video, cover, copy) on the mobile briefing site: upload it so it plays in the card's page, and read it back.",
+        "Commands, each explained by reels briefing-draft <command> --help:",
+        "  put --project-id <id> --video <file> [--cover <file>] [--copy-file <file>] [--document <file>] [--transcode <auto|always|never>] [--no-link] [--dry-run] [--verify-download]",
+        "      Upload the draft of one existing content card, check it, and link the files to the card. (destructive, open-world)",
+        "  status --project-id <id>",
+        "      The card's active draft on the site; data.draft is null when there is none. (read-only, open-world)",
+        "One active draft per card; put replaces it. Never creates a card, never makes another site, and the site stays",
+        "owner-only. The site address and key are the bridge's own (Keychain); never pass a key here.",
+        "Works without the app; only linking the files to the card needs it.",
+        "Example: reels briefing-draft put --project-id content:sample --video ./draft.mp4 --cover ./cover.jpg --copy-file ./copy.md",
+        "Example: reels briefing-draft status --project-id content:sample",
+        "Guide: reels help agent delivery"
+      ]
+    },
+    "briefing-draft put": {
+      "text": [
+        "Usage: reels briefing-draft put --project-id <id> --video <file> [--cover <file>] [--copy-file <file>] [--document <file>] [--transcode <auto|always|never>] [--no-link] [--dry-run] [--verify-download]",
+        "Upload the draft of one existing content card, check it, and link the files to the card. (destructive, open-world)",
+        "The video plays inside the card's page (data.url) without a download, with the Mac off too.",
         "The same files give the same data.revision, so repeating put is safe: it answers unchanged true.",
         "data.link.state is linked, already, skipped (--no-link), offline (app closed: upload done, link not)",
         "or failed (data.link.code says why); the upload result stands in every case.",
-        "The site address and key are the bridge's own (Keychain); never pass a key here. Works without the app.",
+        "  --project-id <id>  The dashboard card id (reels list-projects), e.g. content:sample.",
+        "  --video <file>  Local video. Uploaded as H.264 MP4 within 540x960 (h264-540-v1), at most 32 MiB.",
+        "  --cover <file>  JPEG, PNG or WebP poster, at most 2 MiB.",
+        "  --copy-file <file>  UTF-8 text shown under the video (caption, comment drafts), at most 64 KiB.",
+        "  --document <file>  A document to link to the card with the video and cover; it is not uploaded.",
+        "  --transcode <auto|always|never>  auto (default): upload the file as it is when it already fits, else a converted copy. always: convert. never: upload as it is or fail. The copy of a source file is kept in the user cache, so the same file gives the same revision again.",
+        "  --no-link  Upload only. Otherwise the video, cover and --document are linked to the card (roles draft, cover, document) when they are not linked yet; this needs the app.",
+        "  --dry-run  Check everything and print what would happen; no upload and no link.",
+        "  --verify-download  After the upload, download the video and cover again and compare their hashes.",
         "Example: reels briefing-draft put --project-id content:sample --video ./draft.mp4 --cover ./cover.jpg --copy-file ./copy.md",
-        "Example: reels briefing-draft status --project-id content:sample"
+        "Example: reels briefing-draft put --project-id content:sample --video ./draft.mp4 --dry-run",
+        "Guide: reels help agent delivery"
       ]
     },
-    "briefing-draft put": "same as briefing-draft",
-    "briefing-draft status": "same as briefing-draft",
+    "briefing-draft status": {
+      "text": [
+        "Usage: reels briefing-draft status --project-id <id>",
+        "The card's active draft on the site; data.draft is null when there is none. (read-only, open-world)",
+        "  --project-id <id>  The dashboard card id (reels list-projects), e.g. content:sample.",
+        "Example: reels briefing-draft status --project-id content:sample",
+        "Guide: reels help agent delivery"
+      ]
+    },
     "report": {
       "text": [
         "Usage: reels report [--out <path>] [--now <iso-datetime>]",
@@ -246,37 +263,63 @@
     },
     "store": {
       "text": [
-        "Usage: reels store migrate (--dry-run|--apply|--verify) [--link <runId>=<projectId>]... [--accept-missing-run <runId>]... [--workflow-data <dir>] | reels store status | reels store link-run <runId> <projectId>",
+        "Usage: reels store <migrate|status|link-run> [options]",
+        "Unified store: migrate dashboard.json and workflow records into reels.sqlite, check it, and tie a run to its card.",
+        "Commands, each explained by reels store <command> --help:",
+        "  migrate (--dry-run|--apply|--verify) [--link <runId>=<projectId>]... [--accept-missing-run <runId>]... [--workflow-data <dir>]",
+        "      Create reels.sqlite from the files used before it, or report or check that.",
+        "  status",
+        "      Whether the profile uses the store, its schema version, row counts, unlinked runs and each card's run progress. (read-only)",
+        "  link-run <runId> <projectId>",
+        "      Tie a run, for example an unlinked migrated one, to a card. Its forms move with it.",
         "The unified store (<profile>/reels.sqlite) holds content cards, their channel outputs, workflow",
         "run records, input forms and blog reference folders for the app, MCP, CLI, mobile bridge and",
-        "autopilot. See docs/unified-store.md.",
-        "",
-        "migrate --dry-run  Read every source and report what would be written. Writes nothing.",
-        "migrate --apply    Back the sources up to <profile>/store-backups/<time>/, then create",
-        "                   reels.sqlite. Sources are never changed or removed. Running it again with",
-        "                   the same sources changes nothing; a store that already differs is refused.",
-        "migrate --verify   Compare every stored row and field with a store built from the sources now,",
-        "                   and the sources with the hash apply recorded (run right after --apply).",
-        "                   Reuses apply's --link and --accept-missing-run when none are given.",
-        "  --link <runId>=<projectId>   Owner for a run whose projectId names no card (repeatable).",
-        "                               A run ID that is not in the sources is an error.",
-        "  --accept-missing-run <runId> Leave out a run listed in runs.sqlite whose checkpoint cannot be",
-        "                               read (repeatable). Without it such a run fails apply and verify.",
-        "  --workflow-data <dir>        Workflow data folder. Default: REELS_WORKFLOW_DATA or",
-        "                               ~/.local/share/reels-dashboard/workflows.",
-        "Every migrate mode refuses while the app or a workflow server (embedded or npm run",
-        "start:server) is running for this profile, and while another migration holds its lock.",
-        "Apply also refuses source card fields it cannot keep as written (UNPRESERVABLE_FIELDS).",
-        "status             Whether the profile uses the store, its schema version and row counts.",
-        "link-run           Tie a run (for example an unlinked migrated one) to a card.",
-        "REELS_USER_DATA selects the profile.",
+        "autopilot. See docs/unified-store.md. REELS_USER_DATA selects the profile.",
+        "Works without the app.",
+        "Example: reels store status",
         "Example: reels store migrate --dry-run",
-        "Example: reels store migrate --apply && reels store migrate --verify"
+        "Guide: reels help agent store"
       ]
     },
-    "store migrate": "same as store",
-    "store status": "same as store",
-    "store link-run": "same as store",
+    "store migrate": {
+      "text": [
+        "Usage: reels store migrate (--dry-run|--apply|--verify) [--link <runId>=<projectId>]... [--accept-missing-run <runId>]... [--workflow-data <dir>]",
+        "Create reels.sqlite from the files used before it, or report or check that.",
+        "Choose exactly one of --dry-run, --apply and --verify. Each refuses while the app or a workflow server",
+        "(embedded or npm run start:server) is running for this profile, and while another migration holds its lock.",
+        "Apply also refuses source card fields it cannot keep as written (UNPRESERVABLE_FIELDS).",
+        "  --dry-run  Read every source and report what would be written. Writes nothing.",
+        "  --apply  Back the sources up to <profile>/store-backups/<time>/, then create reels.sqlite. Sources are never changed or removed. Running it again with the same sources changes nothing; a store that already differs is refused.",
+        "  --verify  Compare every stored row and field with a store built from the sources now, and the sources with the hash apply recorded (run right after --apply). Reuses apply's --link and --accept-missing-run when none are given.",
+        "  --link <runId=projectId>  Owner for a run whose projectId names no card. A run ID that is not in the sources is an error. Repeatable.",
+        "  --accept-missing-run <runId>  Leave out a run listed in runs.sqlite whose checkpoint cannot be read. Without it such a run fails apply and verify. Repeatable.",
+        "  --workflow-data <dir>  Workflow data folder. Default: REELS_WORKFLOW_DATA or ~/.local/share/reels-dashboard/workflows.",
+        "Works without the app.",
+        "Example: reels store migrate --dry-run",
+        "Example: reels store migrate --apply && reels store migrate --verify",
+        "Guide: reels help agent store"
+      ]
+    },
+    "store status": {
+      "text": [
+        "Usage: reels store status",
+        "Whether the profile uses the store, its schema version, row counts, unlinked runs and each card's run progress. (read-only)",
+        "Works without the app.",
+        "Example: reels store status",
+        "Guide: reels help agent store"
+      ]
+    },
+    "store link-run": {
+      "text": [
+        "Usage: reels store link-run <runId> <projectId>",
+        "Tie a run, for example an unlinked migrated one, to a card. Its forms move with it.",
+        "  <runId>  From .data.unlinkedRuns[] of reels store status.",
+        "  <projectId>  The dashboard card id: reels prepare-media --list.",
+        "Works without the app.",
+        "Example: reels store link-run sample-run content:sample",
+        "Guide: reels help agent store"
+      ]
+    },
     "warehouse": {
       "text": [
         "Usage: reels warehouse <sync|status|schema|query|search|ingest-ref|log-decision|log-failure|lookup-failure> [--db PATH]",
@@ -2051,7 +2094,7 @@
       },
       {
         "command": "reels briefing-draft",
-        "summary": "Upload one card's web draft (video, cover, copy) to the mobile briefing site so it plays in the card's page, and link the files to that card. The upload works without the app."
+        "summary": "One card's web draft (video, cover, copy) on the mobile briefing site: upload it so it plays in the card's page, and read it back."
       },
       {
         "command": "reels report",
@@ -2059,7 +2102,7 @@
       },
       {
         "command": "reels store",
-        "summary": "Unified store: migrate dashboard.json and workflow records into reels.sqlite (dry-run, apply, verify), status, link-run. Works without the app."
+        "summary": "Unified store: migrate dashboard.json and workflow records into reels.sqlite, check it, and tie a run to its card."
       },
       {
         "command": "reels warehouse",
@@ -4553,9 +4596,6 @@
           "--no-link",
           "--dry-run",
           "--verify-download",
-          "auto",
-          "always",
-          "never",
           "--help"
         ],
         "values": ["--project-id","--video","--cover","--copy-file","--document","--transcode"]
@@ -4571,9 +4611,10 @@
           "--verify",
           "--link",
           "--accept-missing-run",
-          "--workflow-data"
+          "--workflow-data",
+          "--help"
         ],
-        "values": []
+        "values": ["--link","--accept-missing-run","--workflow-data"]
       },
       "warehouse": {
         "words": [
@@ -6350,22 +6391,23 @@
       "ok": false,
       "error": {
         "code": "USAGE",
-        "message": "Unknown briefing-draft command 'nope'. Use put or status.",
+        "message": "Unknown briefing-draft command: nope. Commands: put, status.",
         "exitCode": 2,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "usage": "reels briefing-draft put --project-id <id> --video <file> [--cover <file>] [--copy-file <file>] [--document <file>] [--transcode auto|always|never] [--no-link] [--dry-run] [--verify-download] | reels briefing-draft status --project-id <id>"
+        "didYouMean": [],
+        "usage": "reels briefing-draft <put|status> [options]"
       }
     },
     "reels briefing-draft put": {
       "ok": false,
       "error": {
         "code": "USAGE",
-        "message": "put needs --project-id.",
+        "message": "put needs --project-id and --video.",
         "exitCode": 2,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "usage": "reels briefing-draft put --project-id <id> --video <file> [--cover <file>] [--copy-file <file>] [--document <file>] [--transcode auto|always|never] [--no-link] [--dry-run] [--verify-download] | reels briefing-draft status --project-id <id>"
+        "usage": "reels briefing-draft put --project-id <id> --video <file> [--cover <file>] [--copy-file <file>] [--document <file>] [--transcode <auto|always|never>] [--no-link] [--dry-run] [--verify-download]"
       }
     },
     "reels collect-instagram-insights --source nope": {
@@ -6401,26 +6443,17 @@
         "usage": "reels report [--out <path>] [--now <iso-datetime>]"
       }
     },
-    "reels store": {
-      "ok": false,
-      "error": {
-        "code": "USAGE",
-        "message": "Use reels store migrate, status or link-run.",
-        "exitCode": 2,
-        "retry": "fix_input",
-        "writeOutcome": "not_applied",
-        "usage": "reels store migrate (--dry-run|--apply|--verify) [--link <runId>=<projectId>]... [--accept-missing-run <runId>]... [--workflow-data <dir>] | reels store status | reels store link-run <runId> <projectId>"
-      }
-    },
+    "reels store": {"exitCode":0,"answer":"help"},
     "reels store nope": {
       "ok": false,
       "error": {
         "code": "USAGE",
-        "message": "Use reels store migrate, status or link-run.",
+        "message": "Unknown store command: nope. Commands: migrate, status, link-run.",
         "exitCode": 2,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "usage": "reels store migrate (--dry-run|--apply|--verify) [--link <runId>=<projectId>]... [--accept-missing-run <runId>]... [--workflow-data <dir>] | reels store status | reels store link-run <runId> <projectId>"
+        "didYouMean": [],
+        "usage": "reels store <migrate|status|link-run> [options]"
       }
     },
     "reels store migrate": {
@@ -6431,28 +6464,29 @@
         "exitCode": 2,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "usage": "reels store migrate (--dry-run|--apply|--verify) [--link <runId>=<projectId>]... [--accept-missing-run <runId>]... [--workflow-data <dir>] | reels store status | reels store link-run <runId> <projectId>"
+        "usage": "reels store migrate (--dry-run|--apply|--verify) [--link <runId>=<projectId>]... [--accept-missing-run <runId>]... [--workflow-data <dir>]"
       }
     },
     "reels store link-run sample": {
       "ok": false,
       "error": {
         "code": "USAGE",
-        "message": "link-run needs <runId> <projectId>.",
+        "message": "link-run needs <projectId>.",
         "exitCode": 2,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "usage": "reels store migrate (--dry-run|--apply|--verify) [--link <runId>=<projectId>]... [--accept-missing-run <runId>]... [--workflow-data <dir>] | reels store status | reels store link-run <runId> <projectId>"
+        "usage": "reels store link-run <runId> <projectId>"
       }
     },
     "reels store link-run run card": {
       "ok": false,
       "error": {
         "code": "STORE_MISSING",
-        "message": "/nonexistent/reels/reels.sqlite does not exist; run reels store migrate --apply first.",
+        "message": "/nonexistent/reels/reels.sqlite does not exist, so there is no run to link yet.",
         "exitCode": 2,
         "retry": "fix_input",
-        "writeOutcome": "not_applied"
+        "writeOutcome": "not_applied",
+        "next": ["reels store migrate --dry-run"]
       }
     },
     "reels warehouse": {

@@ -6,10 +6,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
-import {
-  briefingDraftCommand,
-  type BriefingDraftContext,
-} from "../../src/agent/cli/offline/briefing-draft";
+import { runCommand } from "../../src/agent/cli/command";
+import { briefingDraft, type BriefingDraftContext } from "../../src/agent/cli/offline/briefing-draft";
 import { uploadBlocker } from "../../src/backend/briefing/briefing-draft-video";
 import { startsWithMoov, type PreviewTools, type VideoProbe } from "../../src/engine/media/preview-video";
 import { CliError, exitCodes, failureDocument } from "../../src/agent/cli/outcome";
@@ -203,7 +201,7 @@ const offline: NonNullable<BriefingDraftContext["agent"]> = async () => {
 async function draft(args: string[], context: Partial<BriefingDraftContext> = {}) {
   const scope: { signal: AbortSignal; readOnly?: boolean; inFlight?: any } = { signal: new AbortController().signal };
   try {
-    const result = await briefingDraftCommand(args, { io: io(), root: folder, media: media(), agent: offline, cacheDir: path.join(folder, "cache"), ...context }, scope);
+    const result = await runCommand(briefingDraft, args, scope, () => ({ io: io(), scope, root: folder, media: media(), agent: offline, cacheDir: path.join(folder, "cache"), ...context }));
     return { data: result.data as any, error: undefined, scope };
   } catch (error) {
     if (!(error instanceof CliError)) throw error;
