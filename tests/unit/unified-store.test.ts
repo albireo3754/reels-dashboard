@@ -727,6 +727,43 @@ test("should 3: the backup manifest names WAL side files, and an unused --link i
   }
 });
 
+test("should 4: the backup restores — every manifest hash matches its copy and the copied SQLite files open with the same runs", async () => {
+  const f = await legacyProfile();
+  try {
+    const applied = await migrate(f, "apply");
+    const dir = applied.backup!;
+    const manifest = JSON.parse(await readFile(path.join(dir, "manifest.json"), "utf8")) as { files: Record<string, string> };
+    const restored = new Map<string, Buffer>();
+    for (const [name, hash] of Object.entries(manifest.files)) {
+      const copy = await readFile(path.join(dir, name));
+      assert.equal(createHash("sha256").update(copy).digest("hex"), hash, `${name}: manifest hash`);
+      restored.set(name, copy);
+    }
+    assert.deepEqual(JSON.parse(restored.get("dashboard.json")!.toString("utf8")), f.dashboard);
+    // Opening the copies is the restore drill: the runs and their form records come back from the backup alone.
+    const runs = new (sqlite().DatabaseSync)(path.join(dir, "workflows", "runs.sqlite"), { readOnly: true });
+    try {
+      assert.equal((runs.prepare("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check, "ok");
+      const ids = (runs.prepare("SELECT id FROM runs ORDER BY id").all() as { id: string }[]).map((row) => row.id);
+      assert.deepEqual(ids, Object.values(f.runs).sort());
+      assert.ok(runs.prepare("SELECT 1 FROM experience_records WHERE run_id = ?").get("form-ghost"), "the form record is in the copy");
+    } finally {
+      runs.close();
+    }
+    const checkpoints = new (sqlite().DatabaseSync)(path.join(dir, "workflows", "checkpoints.sqlite"), { readOnly: true });
+    try {
+      assert.equal((checkpoints.prepare("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check, "ok");
+      const tables = (checkpoints.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((row) => row.name);
+      assert.ok(tables.includes("checkpoints"), `missing checkpoints table: ${tables.join(", ")}`);
+    } finally {
+      checkpoints.close();
+    }
+  } finally {
+    closeProfileStores();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
 test("round 2 A-1: a card save that started before a migration lands in the store, never in dashboard.json", async () => {
   const f = await legacyProfile();
   try {
