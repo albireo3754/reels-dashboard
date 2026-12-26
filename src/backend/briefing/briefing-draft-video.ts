@@ -1,12 +1,10 @@
-import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, utimes } from "node:fs/promises";
 import path from "node:path";
-import { pipeline } from "node:stream/promises";
 import { draftLimits, looksLikeMp4 } from "../../../packages/briefing/model";
 import { PREVIEW_PRESET } from "../../engine/media/preview-preset.mjs";
 import { isHdr, previewBlocker, startsWithMoov, type PreviewTools, type VideoProbe } from "../../engine/media/preview-video";
 import { errorMessage } from "../../shared/lib/errors";
+import { sha256File } from "../../shared/node/hash";
 import { badInput, localFailure } from "./briefing-draft-error";
 import { mib, readGivenFile, type GivenFile } from "./briefing-draft-files";
 
@@ -21,10 +19,9 @@ const keptConversions = 6;
  * under the source's sha256 and the preset; only the newest few stay.
  */
 async function convertOnce({ path: source, label }: GivenFile, hdr: boolean, media: PreviewTools, cacheDir: string, signal: AbortSignal) {
-  const hash = createHash("sha256");
-  await pipeline(createReadStream(source), hash, { signal });
+  const digest = await sha256File(source, { signal });
   await mkdir(cacheDir, { recursive: true, mode: 0o700 });
-  const name = hash.digest("hex") + "-" + PREVIEW_PRESET + ".mp4";
+  const name = digest + "-" + PREVIEW_PRESET + ".mp4";
   const kept = path.join(cacheDir, name);
   const cached = await readFile(kept).catch(() => null);
   if (cached?.byteLength && looksLikeMp4(cached)) {

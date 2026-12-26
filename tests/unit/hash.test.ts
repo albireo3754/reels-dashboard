@@ -32,3 +32,18 @@ test("sha256File handles an empty file and rejects a missing one", async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("sha256File supports abort signals", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "reels-hash-"));
+  try {
+    const file = path.join(dir, "signal.bin");
+    await writeFile(file, "hello");
+    const active = new AbortController();
+    assert.equal(await sha256File(file, { signal: active.signal }), sha256Hex("hello"));
+    const aborted = new AbortController();
+    aborted.abort();
+    await assert.rejects(sha256File(file, { signal: aborted.signal }), { name: "AbortError" });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

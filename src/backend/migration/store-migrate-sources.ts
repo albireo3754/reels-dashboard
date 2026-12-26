@@ -9,6 +9,7 @@ import { emptyDashboard } from "../../domain/content/project";
 import { validateDashboard } from "../../domain/content/data";
 import { processAlive } from "../autopilot/autopilot-store";
 import { errorMessage } from "../../shared/lib/errors";
+import { sha256File } from "../../shared/node/hash";
 import { sqlite } from "../storage/sqlite";
 import { unknownProjectFields } from "../storage/unified-store";
 import type { WorkflowRun } from "../../domain/workflow/workflow";
@@ -258,19 +259,18 @@ export async function backup(options: MigrateOptions, now: Date) {
   const dir = path.join(options.profile, "store-backups", stamp);
   await mkdir(path.join(dir, "workflows"), { recursive: true, mode: 0o700 });
   const files: Record<string, string> = {};
-  const sha = async (file: string) => createHash("sha256").update(await readFile(file)).digest("hex");
   for (const name of [...SOURCE_JSON, "blog-comments.json"]) {
     const file = path.join(options.profile, name);
     if (!existsSync(file)) continue;
     await copyFile(file, path.join(dir, name));
-    files[name] = await sha(file);
+    files[name] = await sha256File(file);
   }
   // A SQLite file is restored with its WAL side files, so the manifest names those too.
   for (const name of ["runs.sqlite", "checkpoints.sqlite"]) {
     const copied = await copySqlite(path.join(options.workflowRoot, name), path.join(dir, "workflows"));
     if (!copied) continue;
     for (const suffix of SQLITE_SUFFIXES)
-      if (existsSync(copied + suffix)) files[`workflows/${name}${suffix}`] = await sha(copied + suffix);
+      if (existsSync(copied + suffix)) files[`workflows/${name}${suffix}`] = await sha256File(copied + suffix);
   }
   await writeFile(
     path.join(dir, "manifest.json"),
