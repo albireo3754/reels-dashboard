@@ -39,7 +39,7 @@
 
 **R10. 봉투는 `ok`, `tool`, `warnings`, `data` 또는 `error`다.** `warnings`는 할 말이 있을 때만 `data` 앞에 둔다. 잘린 미리보기에서도 보여야 한다. 검사: `tests/unit/cli-contract.test.ts`, `tests/unit/project-list.test.ts`.
 
-**R11. 목록은 기본이 작아야 한다.** 30,000자 미만이 목표다. 넘을 수 있으면 `--limit`·`--query`·요약 보기와 전체 개수를 주고, 더 짧은 호출을 도구는 레코드의 `cli.smaller`에 적고 그 밖의 명령은 `smaller`로 돌려준다. 그 호출이 다른 보기면 도구의 예시도 그것을 쓴다. 에이전트의 셸 도구는 약 30,000자에서 출력을 자른다 [8][10]. `list-projects`의 기본값은 부르는 쪽을 옮길 때까지 전체 보기이고, 그때까지 경고가 요약 보기를 권한다. 검사: `tests/unit/project-list.test.ts`(큰 합성 프로필의 요약), `tests/unit/cli-rules.test.ts`(`reels tools` 28,000자, `cli.smaller`와 예시), `tests/unit/warehouse-cli.test.ts`(`warehouse schema`).
+**R11. 목록은 기본이 작아야 한다.** 30,000자 미만이 목표다. 넘을 수 있으면 `--limit`·`--query`·요약 보기와 전체 개수를 주고, 더 짧은 호출을 도구는 레코드의 `cli.smaller`에 적고 그 밖의 명령은 `smaller`로 돌려준다. 그 호출이 다른 보기면 그 보기가 기본값이고, 도구의 예시에도 적는다. 에이전트의 셸 도구는 약 30,000자에서 출력을 자른다 [8][10]. `list-projects`는 요약이 기본이고, 모든 필드는 `--view full`로 이름을 대고 받는다. 검사: `tests/unit/project-list.test.ts`(기본값이 요약인지, 큰 합성 프로필의 요약), `tests/unit/cli-rules.test.ts`(`reels tools` 28,000자, `cli.smaller`와 예시), `tests/unit/warehouse-cli.test.ts`(`warehouse schema`).
 
 ## 실패
 

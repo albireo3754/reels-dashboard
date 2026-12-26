@@ -237,15 +237,18 @@ test("a shorter form of a long answer is a call the tool accepts", () => {
   }
 });
 
-test("the example of a tool whose answer can be too long asks for the shorter one", () => {
+test("a tool with a shorter view answers with it by default, and its example names it", () => {
   let checked = 0;
   for (const name of toolNames) {
     const [first] = record(name).cli?.smaller ?? [];
     // A page is the caller's choice; another view of the same list is what to copy.
     if (!first || Object.keys(first).every((key) => key === "limit")) continue;
     checked++;
-    const example = toolExample(name).split(" ").slice(2);
-    assert.equal(smallerCall(name, {}), `reels ${toolSlug(name)} ${example.join(" ")}`, name);
+    const flags = Object.entries(first).map(([key, value]) => `--${propertyFlag(key)} ${value}`).join(" ");
+    assert.equal(toolExample(name), `reels ${toolSlug(name)} ${flags}`, name);
+    // A call that names no view has the short one, so what is left to add is a page. The view is named with it, for an
+    // app that still answers in full.
+    assert.ok(smallerCall(name, {})?.startsWith(`reels ${toolSlug(name)} ${flags} --`), name);
   }
   assert.ok(checked >= 1);
 });

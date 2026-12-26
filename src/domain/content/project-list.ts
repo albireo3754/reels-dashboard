@@ -12,7 +12,7 @@ export const projectListInput = z.strictObject({
   view: z
     .enum(["summary", "full"])
     .optional()
-    .describe("summary: what tells cards apart and where they stand, for finding and judging. full: every stored field. Omitted means full."),
+    .describe("summary: what tells cards apart and where they stand, for finding and judging. full: every stored field. Omitted means summary."),
   query: z
     .string()
     .trim()
@@ -42,7 +42,7 @@ function matcher(query: string | undefined) {
   return (...texts: string[]) => texts.some((text) => folded(text).includes(wanted));
 }
 
-/** Every stored field. Without a query or a page this is everything, in the stored order. */
+/** Every stored field, for a caller that asks for it. Without a query or a page this is everything, in the stored order. */
 export function fullProjectList<Reels>(lists: Lists<Reels>, input: ProjectListInput, now: Date) {
   const { dashboard, editorProjects, projectProgress } = lists;
   const matches = matcher(input.query);

@@ -99,7 +99,7 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
   reels_list_projects: defineTool({
     summary: "Cards, editing projects and recent Reels.",
     description:
-      "List production cards, saved editing projects and the connected owner's Instagram Reels. view:\"summary\" is enough to find a card, judge where it stands and get the revision (dashboard.updatedAt); view:\"full\", the default, has every stored field and can pass 400,000 characters. A card's state is complete, scheduled, channel_pending, review or in_progress, plus needsUserReview: read it from dashboard.projects[].state in a summary and from projectStates[] in full, instead of judging stage alone. stage done means the work is finished, not that anything was posted. priority is the user's working order (1 first); rank by state, then priority. A summary has 100 cards unless limit says otherwise, unfinished ones first, with dashboard.total and nextOffset, and the 10 latest editorProjects and Reels with their totals. To see whether a card already exists use query instead of reading the list: a card missing from one page may be on the next. Resource paths, post URLs and dates of a card are in get_content; the whole Reels list, including mobile posts without cards, is instagramReels.items of view:\"full\". Check status and asOf before inferring publication; projectIds are exact link matches. Editing tools take editorProjects[].id; content tools take dashboard.projects[].id. Content prose remains in the content workspace.",
+      "List production cards, saved editing projects and the connected owner's Instagram Reels. view:\"summary\", the default, is enough to find a card, judge where it stands and get the revision (dashboard.updatedAt); view:\"full\" has every stored field and can pass 400,000 characters. A card's state is complete, scheduled, channel_pending, review or in_progress, plus needsUserReview: read it from dashboard.projects[].state in a summary and from projectStates[] in full, instead of judging stage alone. stage done means the work is finished, not that anything was posted. priority is the user's working order (1 first); rank by state, then priority. A summary has 100 cards unless limit says otherwise, unfinished ones first, with dashboard.total and nextOffset, and the 10 latest editorProjects and Reels with their totals. To see whether a card already exists use query instead of reading the list: a card missing from one page may be on the next. Resource paths, post URLs and dates of a card are in get_content; the whole Reels list, including mobile posts without cards, is instagramReels.items of view:\"full\". Check status and asOf before inferring publication; projectIds are exact link matches. Editing tools take editorProjects[].id; content tools take dashboard.projects[].id. Content prose remains in the content workspace.",
     input: projectListInput,
     readOnly: true,
     cli: { sample: { view: "summary" }, smaller: [{ view: "summary" }, { limit: 50 }] },
@@ -112,7 +112,7 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
         editorProjects: await ports.editor.list(),
         projectProgress: await progressList(ports),
       };
-      return input.view === "summary" ? projectListSummary(lists, input, now) : fullProjectList(lists, input, now);
+      return input.view === "full" ? fullProjectList(lists, input, now) : projectListSummary(lists, input, now);
     },
   }),
   reels_get_project: defineTool({

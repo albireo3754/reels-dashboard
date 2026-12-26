@@ -53,7 +53,7 @@ Commands that work without the app: <!-- cli:offline -->`prepare-media`, `work-c
 - `.data.editorProjects[].id` (`<uuid>`): editing projects, for `get-project`, `update-project`, `preview-frame`, `start-render`.
 - `.data.dashboard.projects[].id` (`<string>`): content cards, for `get-content`, `upsert-content`, `set-publication` and the other content tools.
 
-Find one with `--query <part of the title or id>`: the summary has 100 cards and the 10 latest editing projects, with `total`, `nextOffset` and `editorProjectsTotal` for the rest. Without `--view summary` the answer is every stored field, over 400,000 characters.
+Find one with `--query <part of the title or id>`: the summary has 100 cards and the 10 latest editing projects, with `total`, `nextOffset` and `editorProjectsTotal` for the rest. The summary is the default; `--view full` is every stored field, over 400,000 characters.
 
 The help of a tool (`reels <command> --help`) says which kind its `--project-id` takes. For a content card, `--content-id` is the same flag.
 

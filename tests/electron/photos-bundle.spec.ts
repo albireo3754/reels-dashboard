@@ -81,7 +81,7 @@ test.describe("Photos bundle import over MCP", () => {
     const copies = (await readdir(sources)).length;
     expect(copies).toBe(photos + videos);
 
-    const listed = await call("reels_list_projects");
+    const listed = await call("reels_list_projects", { view: "full" });
     // No card per video: the target card is the only one.
     expect(listed.dashboard.projects.map((p: any) => p.id)).toEqual(["content:bundle-qa"]);
     const card = listed.dashboard.projects[0];
@@ -104,14 +104,14 @@ test.describe("Photos bundle import over MCP", () => {
       expectedUpdatedAt: project.updatedAt,
       patch: { place: { name: "예시 장소", description: "묶음 QA" } },
     });
-    const edited = (await call("reels_list_projects")).dashboard.projects;
+    const edited = (await call("reels_list_projects", { view: "full" })).dashboard.projects;
     expect(edited.map((p: any) => p.id)).toEqual(["content:bundle-qa"]);
     expect(edited[0].resources).toHaveLength(card.resources.length);
 
     const second = await call("reels_import_photos_bundle", input);
     expect(second.counts).toMatchObject({ imported: 0, "already-imported": photos + videos, failed: 0 });
     expect((await readdir(sources)).length).toBe(copies);
-    const after = (await call("reels_list_projects")).dashboard.projects;
+    const after = (await call("reels_list_projects", { view: "full" })).dashboard.projects;
     expect(after).toHaveLength(1);
     expect(after[0].resources).toEqual(edited[0].resources);
   });
