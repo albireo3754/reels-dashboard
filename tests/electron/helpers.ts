@@ -212,3 +212,8 @@ export function editorRuntime(): string {
       )
     : resolve("native/editor-engine/.build/runtime");
 }
+
+export const boardCardMedia = (page: Page, title: string) =>
+  page.getByRole("button", { name: title + " 미디어 보기" });
+export const bringBoardCardOnScreen = (page: Page, title: string) =>
+  boardCardMedia(page, title).scrollIntoViewIfNeeded();

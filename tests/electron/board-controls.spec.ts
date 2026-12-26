@@ -48,11 +48,9 @@ test("packaged board filters and remembers the view without changing stored cont
     await expect(page.locator(".project-card h3").first()).toHaveText(
       "합성 영상 검토",
     );
-    // Panels above the board can push it below the fold; the search box and the first card must still fit one screen.
-    await page.getByRole("searchbox", { name: "콘텐츠 검색" }).scrollIntoViewIfNeeded();
-    await expect(
-      page.getByRole("searchbox", { name: "콘텐츠 검색" }),
-    ).toBeInViewport();
+    const search = page.getByRole("searchbox", { name: "콘텐츠 검색" });
+    await search.scrollIntoViewIfNeeded();
+    await expect(search).toBeInViewport();
     await expect(page.locator(".project-card").first()).toBeInViewport();
     await page
       .getByRole("button", { name: "검토 대기 보기", exact: true })

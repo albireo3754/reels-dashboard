@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { copyFile, writeFile, readFile, realpath, mkdir, unlink, readdir, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { editorRuntime, launchApp, makeProfile, closeApp, cleanProfile } from "./helpers";
+import { boardCardMedia, bringBoardCardOnScreen, editorRuntime, launchApp, makeProfile, closeApp, cleanProfile } from "./helpers";
 import { newCardPlan } from "../../src/domain/editing/card-news-model";
 const execute = promisify(execFile);
 test("packaged board previews actual images, plays/seek videos, browses folders and reports missing media", async ({}, info) => {
@@ -99,10 +99,8 @@ test("packaged board previews actual images, plays/seek videos, browses folders 
         .getByRole("region", { name: "진행 중인 작업" })
         .getByRole("heading", { name: "합성 촬영 콘텐츠", exact: true }),
     ).toBeVisible();
-    // A card reads its media only once it is on screen, and panels above the board can push it below the fold.
-    await page.getByRole("button", { name: "합성 촬영 콘텐츠 미디어 보기" }).scrollIntoViewIfNeeded();
-    const poster = page.getByRole("button", { name: "합성 촬영 콘텐츠 미디어 보기" })
-      .getByRole("img", { name: "표지 이미지 썸네일" });
+    await bringBoardCardOnScreen(page, "합성 촬영 콘텐츠");
+    const poster = boardCardMedia(page, "합성 촬영 콘텐츠").getByRole("img", { name: "표지 이미지 썸네일" });
     await expect(poster).toBeVisible();
     const imageRatio = (node: HTMLElement) => {
       const { naturalWidth, naturalHeight } = node as HTMLImageElement;
