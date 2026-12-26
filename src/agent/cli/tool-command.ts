@@ -3,15 +3,19 @@ import { type ToolName } from "../tools";
 import { agentRequestLimit } from "../../middleware/agent/agent-socket";
 import { CliError } from "./outcome";
 import {
+  currentFlags,
   reservedOptions,
   toolCliOption,
   toolFlags,
+  toolOptionDocs,
+  toolSlug,
   toolUsage,
   type ToolFlag,
 } from "./tool-catalog";
 import {
+  onOrOff,
+  parseArguments,
   parseJson,
-  parseOptions,
   readInputFile,
   readStdin,
   tooLarge,
@@ -20,6 +24,7 @@ import {
 
 export {
   closest,
+  currentFlags,
   didYouMean,
   effectMarks,
   issueSummary,
@@ -27,6 +32,7 @@ export {
   propertyFlag,
   reservedOptions,
   resolveTool,
+  showsOff,
   toolCliOption,
   toolExample,
   toolFlags,
@@ -56,25 +62,89 @@ function flagValue(flag: ToolFlag, value: string | boolean) {
   return parseJson(value, flag.flag);
 }
 
+/** Every option name that sets a schema field, and whether it is the one that turns the field off. */
+const spellings = (name: ToolName) =>
+  new Map(
+    toolFlags(name).flatMap((flag) =>
+      [flag.flag, ...(flag.aliases ?? []), ...(flag.off ? [flag.off] : [])].map(
+        (word) => [word.slice(2), { flag, off: word === flag.off }] as const,
+      ),
+    ),
+  );
+
 export const toolArgOptions = (name: ToolName): ParseArgsOptionsConfig => ({
   ...Object.fromEntries(
-    toolFlags(name).map(({ flag, type }) => [
-      flag.slice(2),
-      { type: type === "boolean" ? ("boolean" as const) : ("string" as const) },
+    [...spellings(name)].map(([word, { flag }]) => [
+      word,
+      { type: flag.type === "boolean" ? ("boolean" as const) : ("string" as const) },
     ]),
   ),
   ...reservedOptions,
 });
 
+/** `written` is the flag or the lone value as the caller wrote it. */
+type Given = { flag: ToolFlag; value: string | boolean; written: string };
+/** The schema fields an argv sets, by whichever name, with the ones a tool does not take refused. */
+function givenFlags(
+  name: ToolName,
+  tokens: ReturnType<typeof parseArguments>["tokens"],
+  fail: (message: string) => CliError,
+) {
+  const words = spellings(name);
+  const given: Given[] = [];
+  const strays: string[] = [];
+  let alone = toolFlags(name).find(({ positional }) => positional);
+  let before: ToolFlag | undefined;
+  for (const token of tokens) {
+    const word = token.kind === "option" ? words.get(token.name) : undefined;
+    if (token.kind === "option" && word)
+      given.push({ flag: word.flag, value: word.off ? false : (token.value ?? true), written: `--${token.name}` });
+    if (token.kind === "positional") {
+      if (before?.off && /^(true|false)$/.test(token.value)) throw fail(onOrOff(before.flag));
+      if (alone) given.push({ flag: alone, value: token.value, written: `'${token.value}'` });
+      else strays.push(token.value);
+      alone = undefined;
+    }
+    before = word?.flag;
+  }
+  if (strays.length) throw fail(strayMessage(name, strays[0], given));
+  for (const [index, { flag }] of given.entries())
+    if (given.findIndex((other) => other.flag.flag === flag.flag) !== index) {
+      const written = given.filter((other) => other.flag.flag === flag.flag).map((other) => other.written);
+      throw fail(`${flag.flag} was given more than once${new Set(written).size > 1 ? `: ${written.join(" and ")} mean the same flag` : ""}.`);
+    }
+  return given;
+}
+
+/** A word that belongs to no flag: the id of a tool that does not take it alone, or the rest of an unquoted value. */
+function strayMessage(name: ToolName, word: string, given: Given[]) {
+  if (given.some(({ flag, written }) => flag.positional && !written.startsWith("--")))
+    return `Unexpected argument '${word}'. ${toolSlug(name)} reads one id per call.`;
+  const id = toolFlags(name).find(
+    ({ flag, aliases, required }) => required && (flag === "--id" || aliases?.includes("--id")),
+  );
+  const hint =
+    id && !given.some(({ flag }) => flag.flag === id.flag)
+      ? `Write the id as ${id.flag} ${shellArg(word)}.`
+      : given.length
+        ? "Quote a value that has spaces."
+        : "A value goes after its flag.";
+  return `Unexpected argument '${word}'. ${hint}`;
+}
+
 /** Parses a tool's arguments. Reads no input, so option errors never touch stdin. */
 export function parseToolArgs(name: ToolName, args: string[]) {
-  const flags = toolFlags(name);
   const usage = toolUsage(name);
-  const values = parseOptions(args, toolArgOptions(name), usage) as Record<
-    string,
-    string | boolean | undefined
-  >;
-  const given = flags.filter(({ flag }) => values[flag.slice(2)] !== undefined);
+  const fail = (message: string) => new CliError("USAGE", message, { usage });
+  const { values, tokens } = parseArguments(args, toolArgOptions(name), usage, {
+    allowPositionals: true,
+    suggest: [
+      ...currentFlags(name).flatMap(({ flag, off }) => (off ? [flag, off] : [flag])),
+      ...toolOptionDocs(name).map(({ flag }) => flag),
+      "--help",
+    ].map((flag) => flag.slice(2)),
+  });
+  const given = givenFlags(name, tokens, fail);
   const {
     input,
     "input-file": inputFile,
@@ -87,12 +157,11 @@ export function parseToolArgs(name: ToolName, args: string[]) {
     wait?: boolean;
   };
   const waitTimeout = values["wait-timeout"] as string | undefined;
-  const fail = (message: string) => new CliError("USAGE", message, { usage });
   if (input !== undefined && inputFile !== undefined)
     throw fail("Use only one of --input and --input-file.");
   if ((input !== undefined || inputFile !== undefined) && given.length)
     throw fail(
-      `--input and --input-file replace schema flags; remove ${given[0].flag}.`,
+      `--input and --input-file replace schema flags; remove ${given[0].written}.`,
     );
   const { imageField, wait: waitable } = toolCliOption(name);
   if (out !== undefined && !imageField)
@@ -103,7 +172,7 @@ export function parseToolArgs(name: ToolName, args: string[]) {
   if (waitTimeout !== undefined && !wait)
     throw fail("--wait-timeout needs --wait.");
   return {
-    given: given.map((flag) => [flag, values[flag.flag.slice(2)]!] as const),
+    given: given.map(({ flag, value }) => [flag, value] as const),
     input,
     inputFile,
     out,
@@ -121,6 +190,14 @@ export function shellArg(value: unknown) {
     : `'${text.replaceAll("'", `'\\''`)}'`;
 }
 
+/** Text that is a path and not JSON was meant for the other option. */
+function inputFileHint(text: string) {
+  const file = text.trim().replace(/^@/, "");
+  return /^[^\s{["][^\n]*$/.test(file) && (file.includes("/") || file.endsWith(".json"))
+    ? { hint: `--input takes the JSON itself. For a file write --input-file ${shellArg(file)}` }
+    : undefined;
+}
+
 export async function readToolInput(
   parsed: ReturnType<typeof parseToolArgs>,
   io: CliIO,
@@ -128,7 +205,7 @@ export async function readToolInput(
   if (parsed.input === "-") return parseJson(await readStdin(io), "stdin");
   if (parsed.input !== undefined) {
     if (Buffer.byteLength(parsed.input) > agentRequestLimit) throw tooLarge();
-    return parseJson(parsed.input, "--input");
+    return parseJson(parsed.input, "--input", inputFileHint(parsed.input));
   }
   if (parsed.inputFile !== undefined)
     return parseJson(

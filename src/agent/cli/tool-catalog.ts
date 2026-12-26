@@ -2,10 +2,12 @@ import { type ParseArgsOptionsConfig } from "node:util";
 import { z } from "zod";
 import {
   toolDefinitions,
+  type IdKind,
   type ToolEffects,
   type ToolName,
   type ToolRecord,
 } from "../tools";
+import { toolGroupOf } from "./tool-groups";
 
 /** The CLI side of a tool's record: its example values, `--wait`, and the result field that `--out` saves. */
 export function toolCliOption(name: ToolName) {
@@ -76,24 +78,51 @@ function editDistance(from: string, to: string) {
   return row[to.length];
 }
 
+/** Commands near `value`. A tool also goes by its group: `edits-publish` is publish-instagram. */
 export function didYouMean(value: string, extra: string[] = []) {
-  return closest(value, [...extra, ...slugs.keys()]);
+  const groupOf = (slug: string) => {
+    const name = slugs.get(slug);
+    return name && toolGroupOf[name];
+  };
+  return closest(value, [...extra, ...slugs.keys()], groupOf);
 }
 
-/** Up to three candidates near `value`, nearest first. */
-export function closest(value: string, candidates: readonly string[]) {
+/** Flags near a mistyped one. One that turns something off is offered only for one that does. */
+export function closestFlags(value: string, names: readonly string[]) {
+  const off = (name: string) => name.startsWith("no-");
+  const word = value.replace(/^--/, "");
+  return closest(word, names.filter((name) => off(name) === off(word))).map((name) => `--${name}`);
+}
+
+/** The words of a name in the singular, so `get-forms` has those of form-get. */
+const wordsOf = (name: string) => name.split("-").map((word) => word.replace(/(?<=..)s$/, ""));
+
+/**
+ * Up to three candidates near `value`, nearest first: close spelling, one inside the other, or all of its words in
+ * any order. `extraWord` gives a candidate one more word to be known by.
+ */
+export function closest(
+  value: string,
+  candidates: readonly string[],
+  extraWord?: (name: string) => string | undefined,
+) {
   if (value.startsWith("-")) return [];
   const query = toolSlug(value.toLowerCase());
+  const words = wordsOf(query);
+  const allIn = (known: string[]) => words.length > 1 && words.every((word) => known.includes(word));
   const limit = Math.min(3, Math.max(1, Math.floor(query.length / 3)));
   const contains = (name: string) =>
     query.length >= 3 && (name.includes(query) || query.includes(name));
+  const distance = (name: string) => {
+    if (contains(name) || allIn(wordsOf(name))) return 0;
+    // Known by its extra word: after the names that hold every word themselves.
+    if (allIn([...wordsOf(name), ...wordsOf(extraWord?.(name) ?? "")])) return 0.5;
+    return editDistance(query, name);
+  };
   const prefix = (name: string) => Number(name.startsWith(query));
   const gap = (name: string) => Math.abs(name.length - query.length);
   return candidates
-    .map((name) => ({
-      name,
-      distance: contains(name) ? 0 : editDistance(query, name),
-    }))
+    .map((name) => ({ name, distance: distance(name) }))
     .filter(({ distance }) => distance <= limit)
     .sort(
       (a, b) =>
@@ -132,6 +161,16 @@ export type ToolFlag = {
   pattern?: string;
   description?: string;
   default?: unknown;
+  /** What the id names. */
+  idKind?: IdKind;
+  /** Other flags with the same meaning. Usage has only `flag`. */
+  aliases?: string[];
+  /** The flag that sets a boolean to false. */
+  off?: string;
+  /** The value may also stand alone, without a flag. */
+  positional?: true;
+  /** The flag to use instead of this older one. */
+  replacedBy?: string;
 };
 const patternNames: Record<string, string> = {
   "^\\/.*": "abs-path",
@@ -144,8 +183,18 @@ const flagFormat = (value: { format?: string; pattern?: string }) =>
   (value.format === "starts_with" ? undefined : value.format);
 export function toolFlags(name: ToolName): ToolFlag[] {
   const schema = toolSchema(name) as JsonSchema;
-  return Object.entries(schema.properties ?? {}).map(([property, value]) => {
+  const { cli }: ToolRecord = toolDefinitions[name];
+  const ids = cli?.ids as Record<string, IdKind> | undefined;
+  const replacedBy = cli?.replacedBy as Record<string, string> | undefined;
+  const properties = Object.entries(schema.properties ?? {});
+  const oneId = onlyId(schema);
+  return properties.map(([property, value]) => {
     const format = flagFormat(value);
+    const aliases = [
+      // The word the content tools, their answers and the guides use for a card.
+      ...(property === "projectId" && ids?.[property] === "content-card" ? ["--content-id"] : []),
+      ...(property === oneId ? ["--id"] : []),
+    ];
     return {
       flag: `--${propertyFlag(property)}`,
       property,
@@ -156,9 +205,25 @@ export function toolFlags(name: ToolName): ToolFlag[] {
       ...(value.pattern && !value.format ? { pattern: value.pattern } : {}),
       ...(value.description ? { description: value.description } : {}),
       ...(value.default !== undefined ? { default: value.default } : {}),
+      ...(ids?.[property] ? { idKind: ids[property] } : {}),
+      ...(aliases.length ? { aliases } : {}),
+      ...(value.type === "boolean" ? { off: `--no-${propertyFlag(property)}` } : {}),
+      ...(cli?.positional === property ? { positional: true as const } : {}),
+      ...(replacedBy?.[property] ? { replacedBy: `--${propertyFlag(replacedBy[property])}` } : {}),
     };
   });
 }
+
+/** The field `--id` can only mean: the one id among the required fields, where no field is called `id` itself. */
+function onlyId({ properties = {}, required = [] }: JsonSchema) {
+  const [property, ...more] = required.filter((name) => /Ids?$/.test(name));
+  return property && !more.length && !properties.id && properties[property].type === "string" ? property : undefined;
+}
+
+/** The flags usage and completion offer: all but the older forms. */
+export const currentFlags = (name: ToolName) => toolFlags(name).filter(({ replacedBy }) => !replacedBy);
+/** Whether the flag that turns it off is worth showing: not where off is what it is without a flag. */
+export const showsOff = ({ off, default: value }: ToolFlag) => off !== undefined && value !== false;
 
 const placeholder = ({ type, enum: values, format }: ToolFlag) =>
   type === "boolean"
@@ -186,7 +251,7 @@ export function toolExample(name: ToolName) {
   ].join(" ");
 }
 export function toolUsage(name: ToolName) {
-  const flags = toolFlags(name);
+  const flags = currentFlags(name);
   const { imageField, wait } = toolCliOption(name);
   return [
     `reels ${toolSlug(name)}`,
@@ -196,7 +261,7 @@ export function toolUsage(name: ToolName) {
     ...(imageField ? ["--out <path>"] : []),
     ...flags
       .filter((flag) => !flag.required)
-      .map((flag) => `[${flag.flag}${placeholder(flag)}]`),
+      .map((flag) => `[${flag.flag}${showsOff(flag) ? `|${flag.off}` : placeholder(flag)}]`),
     ...(wait ? ["[--wait [--wait-timeout <s>]]"] : []),
   ].join(" ");
 }

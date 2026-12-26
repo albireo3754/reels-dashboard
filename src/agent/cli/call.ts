@@ -7,7 +7,7 @@ import {
 import type { RenderJob } from "../../domain/editing/editor";
 import { callAgent } from "../../middleware/agent/agent-socket";
 import { guidance, idGuidance, inFlight } from "./call-guidance";
-import { requireTool, toolHelp } from "./call-tools";
+import { requireTool } from "./call-tools";
 import { waitForJob } from "./call-wait";
 import { checkOutputPath, saveImage } from "./image-output";
 import {
@@ -31,12 +31,12 @@ import {
   wantsHelp,
   type CliIO,
 } from "./tool-command";
+import { toolPage } from "./tool-help";
 
 export type { BuiltinSummary } from "./call-tools";
 export {
   asText,
   runToolsCommand,
-  toolHelp,
   toolsHelp,
   toolsOptions,
   toolsUsage,
@@ -79,7 +79,7 @@ export async function runTool(
   const definition = toolDefinitions[name];
   scope.tool = name;
   scope.readOnly = definition.readOnly;
-  if (wantsHelp(args, toolArgOptions(name))) return showHelp(toolHelp(name));
+  if (wantsHelp(args, toolArgOptions(name))) return showHelp(toolPage(name));
   const parsed = parseToolArgs(name, args);
   const timeoutMs =
     secondsOption(parsed.timeout, "--timeout", maxCallSeconds) ??

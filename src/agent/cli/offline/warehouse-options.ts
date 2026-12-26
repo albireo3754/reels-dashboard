@@ -3,8 +3,11 @@ import type { Options, Values } from "../command";
 const text = (value: string, summary: string) => ({ type: "string", value, summary }) as const;
 const flag = (summary: string) => ({ type: "boolean", summary }) as const;
 
-/** Every action takes it. */
-const db = { db: text("path", "The warehouse file. Default: REELS_WAREHOUSE_PATH, else <profile>/warehouse.sqlite.") };
+/** Every action takes them. */
+const common = {
+  db: text("path", "The warehouse file. Default: REELS_WAREHOUSE_PATH, else <profile>/warehouse.sqlite."),
+  json: { ...flag("The output is JSON without it."), ignored: true },
+} as const;
 const plain = (summary: string) => ({ plain: flag(summary) });
 const jsonInput = {
   file: text("json", "File with one JSON object, at most 2 MiB."),
@@ -19,7 +22,7 @@ const origin = {
 };
 
 export const syncOptions = {
-  ...db,
+  ...common,
   "reels-db": text("path", "The app's reels.sqlite."),
   "lake-db": text("path", "The lake database of observed posts."),
   "refs-dir": text("dir", "Folder of reference JSONL files."),
@@ -29,28 +32,28 @@ export const syncOptions = {
   "agent-runs-dir": { ...text("dir", "Herdr run folders."), multiple: true },
   "agy-dir": text("dir", "agy session logs."),
 } as const satisfies Options;
-export const statusOptions = db;
+export const statusOptions = common;
 export const schemaOptions = {
-  ...db,
+  ...common,
   table: text("name", "Only this table or view, with every column's type, unit and meaning."),
   ...plain("Text for people instead of JSON."),
 } as const satisfies Options;
 export const queryOptions = {
-  ...db,
+  ...common,
   limit: text("n", "At most this many rows, up to 1000. Default: 100."),
   ...plain("Indented JSON of the result alone."),
 } as const satisfies Options;
 export const searchOptions = {
-  ...db,
+  ...common,
   channel: text("reels|blog|naver-clip|youtube|card-news|project|agent", "Only this channel."),
   ownership: text("owned|reference|agent", "Only these. Agent records are left out unless asked for."),
   "entity-type": text("type", "Only this kind of record, such as reference_reel."),
   limit: text("n", "At most this many hits, up to 100. Default: 20."),
   include: text("metadata,metrics,cost", "Details to add to each hit, separated by commas. Default: none."),
 } as const satisfies Options;
-export const ingestReferenceOptions = { ...db, ...jsonInput } as const satisfies Options;
+export const ingestReferenceOptions = { ...common, ...jsonInput } as const satisfies Options;
 export const logDecisionOptions = {
-  ...db,
+  ...common,
   ...jsonInput,
   issue: text("text", "What had to be decided."),
   choice: text("text", "What was chosen."),
@@ -65,7 +68,7 @@ export const logDecisionOptions = {
   ...origin,
 } as const satisfies Options;
 export const logFailureOptions = {
-  ...db,
+  ...common,
   ...jsonInput,
   message: text("text", "The error as printed. Secrets and personal details are masked before it is stored."),
   tool: text("name", "The tool or component that failed."),
@@ -80,7 +83,7 @@ export const logFailureOptions = {
   ...origin,
 } as const satisfies Options;
 export const lookupFailureOptions = {
-  ...db,
+  ...common,
   message: { ...text("text", "The error at hand."), required: true },
   tool: text("name", "Only failures of this tool."),
   repo: text("name", "Only failures seen in this repository."),

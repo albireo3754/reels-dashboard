@@ -68,7 +68,7 @@ export const contentGroup = toolGroup({ summary: "Production dashboard entries, 
       "Read a production content entry, current dashboard revision and availability of linked local resources. Does not create an edit or read media contents.",
     input: z.strictObject({ projectId: z.string().min(1).max(160) }),
     readOnly: true,
-    cli: { ids },
+    cli: { ids, positional: "projectId" },
     run: async (ports, input) => {
       const content = await ports.content.get(input.projectId);
       const progress = (await progressList(ports)).find((p) => p.projectId === input.projectId);
@@ -121,7 +121,7 @@ export const contentGroup = toolGroup({ summary: "Production dashboard entries, 
       "Read one content card's source board and current dashboard revision. An absent board is null.",
     input: getSourceBoardSchema,
     readOnly: true,
-    cli: { ids },
+    cli: { ids, positional: "projectId" },
     run: async (ports, input) => {
       const dashboard = await ports.dashboard();
       const project = dashboard.projects.find((p) => p.id === input.projectId);

@@ -37,6 +37,8 @@ async function readInputText(
   label: string,
 ): Promise<string> {
   let text: string;
+  if (o.file === "-")
+    throw new CliError("USAGE", "--file takes a path. Write --stdin to read standard input.");
   if (o.file) {
     const file = localPath(o.file, "--file", io);
     if (fs.statSync(file).size > INPUT_LIMIT)

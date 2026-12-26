@@ -43,8 +43,8 @@ Commands that work without the app: `prepare-media`, `work-copy`, `report`, `aut
 ## Discover
 
 - `reels tools [--group <id>]`: every tool with its command, summary, group and effects: `readOnly`, `destructive` (replaces or removes something) and `openWorld` (reaches outside this Mac). An effect describes the tool; it is not the user's approval. The groups are `editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription` and `scheduler`.
-- `reels tools <name>`: input schema, generated flags, an example. Read it before calling a tool the first time; do not guess field names (`get-slowmo-job` takes `--job-id`, not `--id`).
-- A tool can be named `reels_get_project`, `get_project` or `get-project`. Flags come from the schema: `expectedUpdatedAt` is `--expected-updated-at`. Objects and arrays take JSON. A value starting with a dash needs `=`. For a whole input use `--input <json|->` or `--input-file <path>`, one input source only.
+- `reels tools <name>`: input schema, generated flags, an example. Read it before calling a tool the first time; do not guess field names.
+- A tool can be named `reels_get_project`, `get_project` or `get-project`. Flags come from the schema: `expectedUpdatedAt` is `--expected-updated-at`. Objects and arrays take JSON. A boolean flag has no value: `--enabled` turns it on, `--no-enabled` off. A value starting with a dash needs `=`. A tool that reads one thing also takes its id alone (`reels get-content <id>`); a write takes flags only. For a whole input use `--input <json|->` or `--input-file <path>`, one input source only.
 
 ## Ids
 
@@ -53,7 +53,7 @@ Commands that work without the app: `prepare-media`, `work-copy`, `report`, `aut
 - `.data.editorProjects[].id` (`<uuid>`): editing projects, for `get-project`, `update-project`, `preview-frame`, `start-render`.
 - `.data.dashboard.projects[].id` (`<string>`): content cards, for `get-content`, `upsert-content`, `set-publication` and the other content tools.
 
-The usage line of a tool (`reels <command> --help`) shows which kind its `--project-id` takes.
+The help of a tool (`reels <command> --help`) says which kind its `--project-id` takes. For a content card, `--content-id` is the same flag.
 
 ## Revisions: read before every write
 

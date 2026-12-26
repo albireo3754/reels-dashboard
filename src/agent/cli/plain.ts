@@ -1,14 +1,6 @@
-import { toolDefinitions, type ToolName } from "../tools";
+import type { ToolName } from "../tools";
 import { CliError } from "./outcome";
-import {
-  effectMarks,
-  toolExample,
-  toolFlags,
-  toolOptionDocs,
-  toolSlug,
-  toolUsage,
-  type ToolFlag,
-} from "./tool-command";
+import { effectMarks, toolSlug } from "./tool-command";
 import { toolGroupIds, toolGroupOf, toolGroups } from "./tool-groups";
 
 /**
@@ -27,7 +19,8 @@ export function takePlain(args: string[], usage?: string) {
   return { plain: rest.length !== args.length, rest };
 }
 
-const padded = (rows: string[][], indent = "  ") => {
+/** Rows of cells in columns of equal width. */
+export const padded = (rows: string[][], indent = "  ") => {
   const widths = rows[0].map((_, column) =>
     Math.max(...rows.map((row) => (row[column] ?? "").length)),
   );
@@ -77,52 +70,6 @@ export function plainToolList(
     );
   }
   return lines.join("\n");
-}
-
-const flagType = (flag: ToolFlag) => {
-  const parts = [
-    flag.enum ? `one of ${flag.enum.join("|")}` : flag.type,
-    ...(flag.format ? [flag.format] : []),
-    ...(flag.pattern ? [`pattern ${flag.pattern}`] : []),
-    flag.required ? "required" : "optional",
-    ...(flag.default !== undefined
-      ? [`default ${JSON.stringify(flag.default)}`]
-      : []),
-  ];
-  return parts.join(", ");
-};
-
-/** `reels tools --plain <name>`: usage, flags with types and allowed values, example and group. */
-export function plainToolDetail(name: ToolName) {
-  const definition = toolDefinitions[name];
-  const group = toolGroupOf[name];
-  const flags = toolFlags(name);
-  return [
-    `reels ${toolSlug(name)}${effectMarks(name)}`,
-    `Tool: ${name}`,
-    `Group: ${group} (reels tools --plain --group ${group})`,
-    "",
-    definition.description,
-    "",
-    `Usage: ${toolUsage(name)}`,
-    `Example: ${toolExample(name)}`,
-    "",
-    "Flags:",
-    ...(flags.length
-      ? flags.flatMap((flag) => [
-          `  ${flag.flag}  (${flagType(flag)})`,
-          ...(flag.description ? [`      ${flag.description}`] : []),
-        ])
-      : ["  (none)"]),
-    "",
-    "CLI options:",
-    ...padded(
-      toolOptionDocs(name).map(({ flag, value, summary }) => [
-        `${flag}${value ? ` ${value}` : ""}`,
-        summary,
-      ]),
-    ),
-  ].join("\n");
 }
 
 /** `reels help --plain exit-codes`. */

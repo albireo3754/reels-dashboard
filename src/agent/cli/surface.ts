@@ -51,6 +51,7 @@ const mistakes: readonly (readonly string[])[] = [
   ["help", "agent", "transcription"],
   ["tools", "blog"],
   ["tools", "nope"],
+  ["tools", "--grup", "render"],
   ["tools", "prepare-media"],
   ["tools", "--group", "editing"],
   ["status", "--plain"],
@@ -65,6 +66,9 @@ const mistakes: readonly (readonly string[])[] = [
   ["get-content", "sample"],
   ["get-content", "--content-id", "sample"],
   ["get-content", "--id", "sample"],
+  ["get-content", "sample", "--content-id", "sample"],
+  ["get-content", "sample", "other"],
+  ["get-content", "--projct-id", "sample"],
   ["get-content", "--input", "/abs/input.json"],
   ["set-publication", "sample"],
   ["get-project", "--project-id", "content:sample"],
@@ -74,6 +78,7 @@ const mistakes: readonly (readonly string[])[] = [
   ["set-schedule", "--id", "sample", "--enabled=false"],
   ["set-schedule", "--id", "sample", "--enabled", "false"],
   ["set-schedule", "--no-enabled"],
+  ["set-schedule", "--id", "sample", "--no-enabled"],
   ["start-icloud-download", "--paths", "/abs/folder"],
   ["start-slowmo", "--source-path", "/abs/in.mov", "--output-path", "/abs/out.mov", "--wait"],
   ["preview-frame", "--project-id", "sample", "--expected-updated-at", "sample", "--kind", "cover"],
@@ -99,6 +104,7 @@ const mistakes: readonly (readonly string[])[] = [
   ["warehouse", "schema"],
   ["warehouse", "status", "--limit", "3"],
   ["warehouse", "query", "SELECT 1", "--json"],
+  ["warehouse", "search", "sample", "--chanel", "blog"],
   ["warehouse", "ingest-ref"],
   ["warehouse", "ingest-ref", "--file", "-"],
   ["work-copy"],
@@ -158,8 +164,6 @@ async function help() {
       const own = await helpPage([name, action, "--help"]);
       pages[`${name} ${action}`] = same(own, page) ? `same as ${name}` : own;
     }
-    // A tool's plain page is a fuller text of its own; its flags are under `tools`.
-    if (!builtinCommands.includes(name)) continue;
     const { exitCode, stdout } = await call(["help", "--plain", name]);
     if (exitCode !== 0) pages[`help --plain ${name}`] = await helpPage(["help", "--plain", name]);
     else if (stdout.trimEnd() !== page.text.join("\n"))

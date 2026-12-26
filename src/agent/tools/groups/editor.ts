@@ -115,7 +115,7 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
       "Read a saved project and its updatedAt revision before editing or rendering. Does not change the selected UI project.",
     input: z.strictObject({ projectId: id }),
     readOnly: true,
-    cli: { ids },
+    cli: { ids, positional: "projectId" },
     run: ({ editor }, input) => editor.load(input.projectId),
   }),
   reels_open_project: defineTool({

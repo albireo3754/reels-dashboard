@@ -43,7 +43,7 @@ The launcher carries the line `# reels-dashboard-managed-cli`. The app writes `~
 | `reels help <group>` | no | The tools of one [group](#tool-groups), as `reels tools --group <group>` prints them. |
 | `reels help exit-codes` | no | The exit codes as text and as `data.exitCodes`, for when this file is out of reach. |
 | `reels help agent [<topic>]` | no | The [agent guide](#agent-guide) for this version as `data.guide` (Markdown), with `data.name`, `data.version` and the topic list `data.topics`; with a topic, the guide for that job. |
-| `reels help --plain [<topic\|command\|tool>]` | no | The same help as [text for people](#text-for-people) instead of JSON. A tool shows the detail of `reels tools --plain <tool>`. |
+| `reels help --plain [<topic\|command\|tool>]` | no | The same help as [text for people](#text-for-people) instead of JSON. For a tool, `reels tools --plain <tool>` prints the same page. |
 | `reels tools --plain [<name\|slug> \| --group <id>]` | no | The tool list grouped by domain, or one tool's usage, flags, example and group, as [text for people](#text-for-people). |
 | `reels completion <bash\|zsh\|fish>` | no | A [shell completion](#shell-completion) script as text. Installs nothing. |
 
@@ -67,7 +67,7 @@ A tool can be named as `reels_get_project`, `get_project` (the form the guidance
 `--plain` is not a global option, so a tool flag such as `reels photos-search --text` keeps its meaning. It belongs to `reels help` and `reels tools`; `reels warehouse schema` and `reels warehouse query` have [their own](#local-analytics-warehouse), and on any other command it is a usage error (exit 2). The exceptions are `--help` and `--version`, which are read before anything else: `reels --help --plain`, `reels --version --plain` and `reels status --help --plain` ignore `--plain` and print their JSON with exit 0. For help as text use `reels help --plain [<command>]`. Agents should keep reading the JSON forms.
 
 - `reels help --plain`: the top-level help. `reels help --plain <command>` prints that command's help text; `--plain` may come before or after the name.
-- `reels help --plain <tool>` and `reels tools --plain <tool>`: usage, every flag with its type, allowed values, format and whether it is required, the CLI options, an example and the group.
+- `reels help --plain <tool>` and `reels tools --plain <tool>`: the page `reels <tool> --help` has as JSON. It has the usage, an example, every flag with its type, allowed values, format, default and whether it is required, what an id names and where to read one, the CLI options and the group.
 - `reels tools --plain [--group <id>]`: the built-in commands, then each group as `<id>: <summary> (<count>)` followed by `  reels <slug>  <summary>` lines, each ending in its marks: `(read-only)`, `(destructive)`, `(open-world)`.
 - `reels help --plain <group>`: that group's part of `reels tools --plain`.
 - `reels help --plain exit-codes`: the exit code table with names. `reels help --plain agent`: the Markdown guide as it is.
@@ -91,7 +91,7 @@ A missing or unknown shell exits 2 with `didYouMean` and the valid shells. The b
 
 Every tool belongs to one domain group, so an agent can read a short list instead of all of them: `reels tools --group render`. Groups are a filter of `reels tools`, not commands: a group tried as one (`reels render`) exits 2 with the list as `next`. The MCP tool definitions do not carry them. The ids are `editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription` and `scheduler`; `data.groups` lists each with its summary and tool count, and `reels <slug> --help` ends with the tool's group. A unit test fails when this sentence and the CLI's group list disagree. An unknown id exits 2 with `didYouMean` and the valid ids in the message. `--group` does not combine with a tool name, and `reels tools` still rejects any other option with exit 2.
 
-Flags come from the tool's input schema: `expectedUpdatedAt` is `--expected-updated-at`. Strings and enums pass through, numbers are converted, a boolean is a flag without a value, and objects and arrays take JSON. A value starting with a dash needs `=`, as in `--after-revision=-1`. Repeating a flag is an error. `--help` and `-h` mean help only as options of their own: as the value of another option they are a usage error, so `--patch --help` exits 2 and never reads as a successful write. Usage lines and `reels tools <name>` show allowed values and formats, as in `--kind <video|cover>`, `--project-id <uuid>`, `--folder <abs-path>` and `--date <YYYY-MM-DD>`. In `flags`, a format that has no name of its own keeps its regular expression in `pattern`. `inputSchema` is the MCP schema unchanged, so it still carries Zod's `starts_with`.
+Flags come from the tool's input schema: `expectedUpdatedAt` is `--expected-updated-at`. Strings and enums pass through, numbers are converted, and objects and arrays take JSON. A boolean is a flag without a value: `--enabled` is true and `--no-enabled` false. `--enabled=false` and `--enabled false` are refused with those two in the message. A value starting with a dash needs `=`, as in `--after-revision=-1`. Repeating a flag is an error. `--help` and `-h` mean help only as options of their own: as the value of another option they are a usage error, so `--patch --help` exits 2 and never reads as a successful write. Usage lines and `reels tools <name>` show allowed values and formats, as in `--kind <video|cover>`, `--project-id <uuid>`, `--folder <abs-path>` and `--date <YYYY-MM-DD>`. In `flags`, a format that has no name of its own keeps its regular expression in `pattern`. `inputSchema` is the MCP schema unchanged, so it still carries Zod's `starts_with`.
 
 Read `.data.instagramReels` in `reels list-projects` for the connected owner's latest cached Reels, newest first. The MCP equivalent is `reels_list_projects` → `instagramReels`. For a compact view run:
 
@@ -100,6 +100,14 @@ reels list-projects | jq '.data.instagramReels | {status, asOf, mayBePartial, to
 ```
 
 Each item has a shortcode, permalink, publication time, caption head, display title and matching production project IDs. An empty `projectIds` array includes mobile posts without a linked card. Multiple IDs indicate duplicate links. Match by shortcode across public URLs and published Instagram links. The list never creates a card. Only `available` has counts. `no_snapshot`, `unavailable` and `read_error` leave the board usable with unknown counts. Check `asOf` and `mayBePartial` before drawing conclusions from missing posts. This read does not refresh Instagram or read a token file.
+
+A flag has one name, the one in usage, and a few more ways to give an id:
+
+- `--content-id` is `--project-id` where that is a content card.
+- `--id` is the id flag of a tool with exactly one required id, such as `--job-id` of `get-render-job`.
+- A tool that reads one thing also takes its id alone: `reels get-content <id>`. These are `get-content`, `get-source-board`, `get-project`, `get-render-job`, `get-slowmo-job`, `get-icloud-download-job`, `get-icloud-delivery`, `get-publish-readiness`, `form-get`, `form-results`, `search-analysis` and `get-analysis-selection`. A write takes flags only and answers a lone word with exit 2.
+
+They are the same input field, so two of them together count as a repeated flag. `flags` of `reels tools <name>` lists them for each flag as `aliases`, `off` (the `--no-` form) and `positional`, with `idKind` for what an id names and `replacedBy` on an older form that usage leaves out (`--weekly-target` of `sync-planning`).
 
 `--project-id` covers two kinds of id, and the flag shows which one a tool takes. `<uuid>` is an editing project: `.data.editorProjects[].id` of `reels list-projects`. `<string>` is a dashboard entry: `.data.dashboard.projects[].id` of the same command, or the `id` from `reels prepare-media --list`.
 
@@ -126,7 +134,7 @@ The only exceptions are opt-in: `reels help --plain ...`, `reels tools --plain .
 {"ok":false,"tool":"reels_update_project","error":{"code":"INVALID_INPUT","message":"--project-id (projectId): Invalid UUID","exitCode":2,"retry":"fix_input","writeOutcome":"not_applied","issues":[{"path":["projectId"],"message":"Invalid UUID"}],"usage":"reels update-project --project-id <uuid> …"}}
 ```
 
-`data` is the app's result unchanged, or `null` when there is none. Errors may also carry `reason`, `issues`, `usage`, `didYouMean`, `next`, `hint`, `jobId` and `job`. For `INVALID_INPUT` the message names the first failed field and how many more follow; `issues` lists them all.
+`data` is the app's result unchanged, or `null` when there is none. Errors may also carry `reason`, `issues`, `usage`, `didYouMean`, `next`, `hint`, `jobId` and `job`. `didYouMean` has up to three near names for an unknown command, tool, group, topic or flag, and is empty when nothing is near. For a command the order of the words does not matter, and a tool also goes by its group: `list-forms` finds `forms-list` and `edits-publish` finds `publish-instagram`. Nothing guessed is ever run. For `INVALID_INPUT` the message names the first failed field and how many more follow; `issues` lists them all.
 
 The commands that work without the app read their arguments one way: options come after the action word, each at most once unless its help says repeatable, and a mistake names the option or argument and answers with the `usage` of that action. An unknown action lists the ones there are, with the near ones in `didYouMean`. `blog-outreach` checks only its action word; the Bun program judges the rest.
 
@@ -321,7 +329,7 @@ The collection command refuses `REELS_DEMO=1`. Failures before snapshot persiste
 
 ## Built-in schedules
 
-`reels get-schedules`, `reels set-schedule --input '<json>'`, `reels run-schedule-now --id <id>` and `reels get-schedule-runs [--id <id>]` (group `scheduler`) read and change the desktop app's built-in schedules. They need the running app (`APP_OFFLINE` otherwise). There is no daily limit: each manual run request queues a run, and one requested while the schedule runs ends `skipped/already-running`. Pausing uses `--input '{"id":"<id>","enabled":false}'`, because a boolean flag can only be set to true. Contract, catch-up rules and verdicts: [docs/scheduler.md](scheduler.md).
+`reels get-schedules`, `reels set-schedule --input '<json>'`, `reels run-schedule-now --id <id>` and `reels get-schedule-runs [--id <id>]` (group `scheduler`) read and change the desktop app's built-in schedules. They need the running app (`APP_OFFLINE` otherwise). There is no daily limit: each manual run request queues a run, and one requested while the schedule runs ends `skipped/already-running`. Pause with `reels set-schedule --id <id> --no-enabled` and resume with `--enabled`. Contract, catch-up rules and verdicts: [docs/scheduler.md](scheduler.md).
 
 ## Find a video by date and length
 
@@ -346,6 +354,7 @@ Find registered copy IDs in `.data.icloudDownloads.copies`. For `JOB_NOT_FOUND` 
 ## Local analytics warehouse
 
 `reels warehouse <sync|status|schema|query|search|ingest-ref|log-decision|log-failure|lookup-failure>` works without the app or MCP.
+Its output is JSON already; `--json` is taken and changes nothing.
 Use `status` to check freshness, `schema --plain` for the AGENTS data map, then bounded
 `search`/`query`. `ingest-ref` durably journals validated reference JSON, `log-decision` and `log-failure` journal agent
 events, and `lookup-failure --message TEXT` reads recorded failures. See

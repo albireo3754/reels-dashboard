@@ -62,7 +62,7 @@ test("every reels command a guide writes exists, with flags the tool takes", () 
           problems.push(`${file}: unknown command reels ${word}`);
           continue;
         }
-        const flags = new Set([...toolFlags(tool).map(({ flag }) => flag), ...reserved]);
+        const flags = new Set([...toolFlags(tool).flatMap(({ flag, off }) => (off ? [flag, off] : [flag])), ...reserved]);
         for (const [flag] of rest.matchAll(/--[a-z][a-z-]*/g))
           if (!flags.has(flag)) problems.push(`${file}: reels ${word} has no ${flag}`);
       }

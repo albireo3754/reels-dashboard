@@ -414,7 +414,9 @@ test("reels tools --group rejects unknown ids, tool names and other flags", asyn
     ).document.error;
     assert.match(named.message, /does not take a tool name/);
     const other = (await cli(root, ["tools", "--bogus"])).document.error;
-    assert.equal(other.message, "tools takes at most one tool name.");
+    assert.equal(other.message, "Unknown option '--bogus'");
+    const two = (await cli(root, ["tools", "get-project", "open-project"])).document.error;
+    assert.equal(two.message, "tools takes at most one tool name.");
   });
 });
 
@@ -564,11 +566,12 @@ test("reels completion prints a script built from this version's commands and fl
         ...toolGroupIds,
       ])
         assert.match(stdout, new RegExp(`[ '"=(]${word}[ '")|]`), `${shell}: ${word}`);
-      // Every tool, and each of its generated flags, is offered.
+      // Every tool, and each of its generated flags, is offered, but no older form of one.
       for (const name of toolNames) {
         assert.ok(stdout.includes(toolSlug(name)), `${shell}: ${name}`);
-        for (const { flag } of toolFlags(name))
-          assert.match(stdout, new RegExp(`[ '"(]${flag}[ '")]`), `${shell}: ${name} ${flag}`);
+        for (const { flag, off, replacedBy } of toolFlags(name))
+          for (const word of [flag, ...(off ? [off] : [])])
+            assert.equal(new RegExp(`[ '"(]${word}[ '")]`).test(stdout), !replacedBy, `${shell}: ${name} ${word}`);
       }
     }
   });
@@ -862,7 +865,9 @@ test("input mistakes are usage errors that never reach the app or stdin", async 
     );
     assert.match(negative.document.error.message, /--after-revision=-1/);
     await expectCode(["get-project", "--unknown", "x"], "USAGE");
-    await expectCode(["get-project", "stray"], "USAGE");
+    await expectCode(["open-project", "stray"], "USAGE");
+    // Read as the project's id, which it is not.
+    await expectCode(["get-project", "stray"], "INVALID_INPUT");
     await expectCode(["get-app-state", "--timeout", "0"], "USAGE");
     await expectCode(["get-app-state", "--timeout", "181"], "USAGE");
     await expectCode(["get-app-state", "--out", "x.png"], "USAGE");
@@ -2339,7 +2344,7 @@ test("help and tool detail show allowed values and runnable examples", async () 
     assert.match(help, /--project-id <uuid>/);
     assert.match(help, /--expected-updated-at <iso-datetime>/);
     assert.match(help, /Example: .*--kind cover --out frame\.png/);
-    assert.match(help, /--time {2}Seconds\. Required when kind is video\./);
+    assert.match(help, /^ {2}--time {2}\(number, optional\)\n {6}Seconds\. Required when kind is video\.$/m);
     const { data } = (await cli(root, ["tools", "start-render"])).document;
     assert.match(data.example, /--target video .*--wait$/);
     assert.deepEqual(
@@ -2948,7 +2953,7 @@ test("merge, link and upsert all describe the dashboard revision", async () => {
       assert.match(flag.description, /dashboard\.updatedAt from list_projects/);
       assert.match(
         (await cli(root, ["help", tool])).document.data.help,
-        /--expected-updated-at {2}Dashboard revision/,
+        /^ {2}--expected-updated-at .*\n {6}Dashboard revision/m,
       );
     }
     for (const [tool, source] of [
@@ -2959,7 +2964,7 @@ test("merge, link and upsert all describe the dashboard revision", async () => {
     ])
       assert.match(
         (await cli(root, ["help", tool])).document.data.help,
-        new RegExp(`--expected-revision {2}revision returned by ${source}`),
+        new RegExp(`^ {2}--expected-revision .*\\n {6}revision returned by ${source}`, "m"),
       );
   });
 });

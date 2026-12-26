@@ -4,7 +4,7 @@ import { parseArgs, type ParseArgsOptionsConfig } from "node:util";
 import { agentRequestLimit } from "../../middleware/agent/agent-socket";
 import { errorMessage } from "../../shared/lib/errors";
 import { CliError } from "./outcome";
-import { reservedOptions } from "./tool-catalog";
+import { closestFlags, reservedOptions } from "./tool-catalog";
 
 export type CliIO = {
   stdin(): NodeJS.ReadableStream & { isTTY?: boolean };
@@ -39,12 +39,18 @@ export function wantsHelp(
   );
 }
 
-/** `parseArgs` in strict mode, plus the duplicate check it does not do itself. */
+/**
+ * `parseArgs` in strict mode, plus the duplicate check it does not do itself. `suggest` holds the names to offer for
+ * an unknown option, when some of `options` are not to be advertised.
+ */
 export function parseArguments<T extends ParseArgsOptionsConfig>(
   args: string[],
   options: T,
   usage: string,
-  allowPositionals: boolean,
+  {
+    allowPositionals,
+    suggest = Object.keys(options),
+  }: { allowPositionals: boolean; suggest?: readonly string[] },
 ) {
   let parsed;
   try {
@@ -56,7 +62,11 @@ export function parseArguments<T extends ParseArgsOptionsConfig>(
       allowPositionals,
     });
   } catch (error) {
-    throw new CliError("USAGE", usageMessage(error, args), { usage });
+    const unknown = /^Unknown option '(--[^']+)'/.exec(errorMessage(error))?.[1];
+    throw new CliError("USAGE", usageMessage(error, args, options), {
+      ...(unknown ? { didYouMean: closestFlags(unknown, suggest) } : {}),
+      usage,
+    });
   }
   const seen = new Set<string>();
   for (const token of parsed.tokens)
@@ -77,10 +87,21 @@ export const parseOptions = <T extends ParseArgsOptionsConfig>(
   args: string[],
   options: T,
   usage: string,
-) => parseArguments(args, options, usage, false).values;
+) => parseArguments(args, options, usage, { allowPositionals: false }).values;
 
-function usageMessage(error: unknown, args: string[]) {
+/** A boolean takes no value, so the answer to one is the two flags that say the same. */
+export const onOrOff = (flag: string) =>
+  `${flag} takes no value. Write ${flag} to turn it on or ${flag.replace("--", "--no-")} to turn it off.`;
+
+function usageMessage(
+  error: unknown,
+  args: string[],
+  options: ParseArgsOptionsConfig,
+) {
   const text = errorMessage(error);
+  const valued = /^Option '--(?:no-)?([\w-]+)' does not take an argument/.exec(text)?.[1];
+  if (valued && Object.hasOwn(options, `no-${valued}`) && Object.hasOwn(options, valued))
+    return onOrOff(`--${valued}`);
   const flag = /^Option '(?:-\w, )?(--[\w-]+)[^']*' argument is ambiguous/.exec(
     text,
   )?.[1];
@@ -140,13 +161,18 @@ export async function readInputFile(file: string, flag: string, io: CliIO) {
   }
 }
 
-export function parseJson(text: string, source: string): unknown {
+export function parseJson(
+  text: string,
+  source: string,
+  details?: { hint?: string },
+): unknown {
   try {
     return JSON.parse(text);
   } catch {
     throw new CliError(
       "INVALID_JSON",
       text.trim() ? `${source} is not valid JSON.` : `${source} is empty.`,
+      details,
     );
   }
 }

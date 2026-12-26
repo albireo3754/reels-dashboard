@@ -1,7 +1,7 @@
 import { CliError } from "./outcome";
 import {
   closest,
-  toolFlags,
+  currentFlags,
   toolNames,
   toolOptionDocs,
   toolSlug,
@@ -219,12 +219,12 @@ export function buildCompletionSpec(
       ...toolNames.map((name) => ({
         names: [toolSlug(name), name],
         words: [
-          ...toolFlags(name).map(({ flag }) => flag),
+          ...currentFlags(name).flatMap(({ flag, off }) => (off ? [flag, off] : [flag])),
           ...toolOptionDocs(name).map(({ flag }) => flag),
           "--help",
         ],
         values: [
-          ...toolFlags(name)
+          ...currentFlags(name)
             .filter(({ type }) => type !== "boolean")
             .map(({ flag }) => flag),
           ...toolOptionDocs(name).flatMap(({ flag, value }) =>

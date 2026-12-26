@@ -8,15 +8,10 @@ import {
 import type { CallScope, CallSuccess } from "./call";
 import type { Builtin, EffectSummary } from "./command";
 import { CliError } from "./outcome";
-import {
-  plainToolDetail,
-  plainToolList,
-  takePlain,
-} from "./plain";
+import { plainToolList, takePlain } from "./plain";
 import {
   closest,
   didYouMean,
-  effectMarks,
   parseOptions,
   resolveTool,
   toolExample,
@@ -25,7 +20,6 @@ import {
   toolOptionDocs,
   toolSchema,
   toolSlug,
-  toolUsage,
   wantsHelp,
 } from "./tool-command";
 import {
@@ -36,6 +30,7 @@ import {
   toolGroups,
   type ToolGroup,
 } from "./tool-groups";
+import { toolPage } from "./tool-help";
 
 export type BuiltinSummary = {
   command: string;
@@ -79,7 +74,9 @@ const isGroupFlag = (arg: string) =>
 /** `--group <id>`, or undefined when the list is not filtered. */
 function groupFilter(args: string[]): ToolGroup | undefined {
   if (!args.some(isGroupFlag)) {
-    if (args.length > 1 || args[0]?.startsWith("-"))
+    // Refuses the first option it does not know, with the near one.
+    parseOptions(args.filter((arg) => arg.startsWith("-")), toolsOptions, toolsUsage);
+    if (args.length > 1)
       throw new CliError("USAGE", "tools takes at most one tool name.", {
         usage: toolsUsage,
       });
@@ -153,7 +150,7 @@ export function runToolsCommand(
     };
   }
   const name = requireTool(args[0], context.builtinCommands);
-  if (plain) return { data: null, raw: plainToolDetail(name) };
+  if (plain) return { data: null, raw: toolPage(name) };
   return {
     data: {
       name,
@@ -182,22 +179,3 @@ export function requireTool(value: string, builtinCommands: readonly string[]) {
     next: [isToolGroup(value) ? groupList(value) : "reels tools"],
   });
 }
-
-export function toolHelp(name: ToolName) {
-  return [
-    `reels ${toolSlug(name)}${effectMarks(name)}`,
-    toolDefinitions[name].description,
-    `Usage: ${toolUsage(name)}`,
-    `Example: ${toolExample(name)}`,
-    ...toolFlags(name).flatMap(({ flag, description }) =>
-      description ? [`  ${flag}  ${description}`] : [],
-    ),
-    ...toolOptionDocs(name).map(
-      ({ flag, value, summary }) =>
-        `  ${flag}${value ? ` ${value}` : ""}  ${summary}`,
-    ),
-    `Schema: reels tools ${toolSlug(name)}`,
-    `Group: ${toolGroupOf[name]} (${groupList(toolGroupOf[name])})`,
-  ].join("\n");
-}
-

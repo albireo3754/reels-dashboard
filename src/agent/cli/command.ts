@@ -50,6 +50,8 @@ export type OptionRecord = {
   required?: true;
   /** May be repeated; the values arrive as a list. */
   multiple?: true;
+  /** Taken for callers that add it by habit, and dropped: no page lists it and the action never sees it. */
+  ignored?: true;
   summary: string;
 };
 export type Options = Record<string, OptionRecord>;
@@ -160,9 +162,10 @@ const flagText = (name: string, { type, value, choices }: OptionRecord) =>
   `--${name}${type === "boolean" ? "" : ` <${choices?.join("|") ?? value ?? "text"}>`}`;
 const positionalText = ({ name, choices, words = [], rest }: PositionalRecord) =>
   `<${(choices ?? [name, ...words]).join("|")}>${rest ? "..." : ""}`;
+const listedOptions = (options: Options) => Object.entries(options).filter(([, { ignored }]) => !ignored);
 function argumentText({ usage, options, positionals = [] }: ActionText<Options>) {
   if (usage !== undefined) return usage;
-  const flags = Object.entries(options);
+  const flags = listedOptions(options);
   return [
     ...flags.filter(([, { required }]) => required).map(([name, option]) => flagText(name, option)),
     ...positionals.map(positionalText),
@@ -210,7 +213,7 @@ function actionPage(record: AnyRecord, name: string) {
     ...(notes ? [notes] : []),
     ...(single && record.notes ? [record.notes] : []),
     ...positionals.flatMap((positional) => (positional.summary ? [`  ${positionalText(positional)}  ${positional.summary}`] : [])),
-    ...Object.entries({ ...options, ...record.globalOptions }).map(
+    ...listedOptions({ ...options, ...record.globalOptions }).map(
       ([flag, option]) => `  ${flagText(flag, option)}  ${option.summary}${option.multiple ? " Repeatable." : ""}`,
     ),
     ...aliases.map((alias) => `Alias: reels ${record.name} ${alias}`),
@@ -262,7 +265,11 @@ function parseAction(record: AnyRecord, name: string, args: string[]) {
   const usage = commandUsage(record, name);
   const label = name || record.name;
   const refuse = (message: string) => new CliError("USAGE", message, { usage });
-  const { values, positionals } = parseArguments(args, parseConfig(options), usage, places.length > 0);
+  const { values, positionals } = parseArguments(args, parseConfig(options), usage, {
+    allowPositionals: places.length > 0,
+    suggest: listedOptions(options).map(([flag]) => flag),
+  });
+  for (const [flag, { ignored }] of Object.entries(options)) if (ignored) delete values[flag];
   const extra = positionals[places.length];
   if (extra !== undefined && !places.at(-1)?.rest)
     throw refuse(`Unexpected argument '${extra}': ${label} takes ${places.map(positionalText).join(" ")}. Quote a value that has spaces.`);
@@ -363,7 +370,7 @@ export function defineCommand<Context>(record: CommandRecord<Context> | Passthro
     completions: () => [
       ...(single ? [] : actionWords(text)),
       ...shown.flatMap(([, { positionals = [] }]) => positionals.flatMap(({ choices = [], words = [] }) => [...choices, ...words])),
-      ...Object.keys(options).map((name) => `--${name}`),
+      ...listedOptions(options).map(([name]) => `--${name}`),
       "--help",
     ],
     completionValues: () =>

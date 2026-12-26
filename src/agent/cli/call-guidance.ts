@@ -13,6 +13,7 @@ import {
 import type { ErrorDetails, Guidance } from "./outcome";
 import { openApp } from "./status";
 import { propertyFlag, shellArg, toolFlags } from "./tool-command";
+import { idGuidanceFor } from "./tool-ids";
 
 type Input = Record<string, any>;
 
@@ -64,41 +65,10 @@ export function inFlight(tool: ToolName, input: Input): ErrorDetails {
   };
 }
 
-/** Where an id of each kind comes from: the read that lists them and the field to take. */
-const idSources: Record<IdKind, Guidance> = {
-  "editor-project": {
-    next: ["reels list-projects"],
-    hint: "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id.",
-  },
-  "content-card": {
-    next: ["reels list-projects"],
-    hint: "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id.",
-  },
-  "edits-project": {
-    next: ["reels edits-clip-list"],
-    hint: "This flag takes a project id of the Edits app: .data.project.id of the project open there. No id from list-projects works.",
-  },
-  "render-job": { next: ["reels status"], hint: "Use a render job id from .data.app.jobs[].id." },
-  // The app lists no slow-motion jobs, so there is nothing to run.
-  "slowmo-job": {
-    hint: "Only the answer of start-slowmo has this id, and the app forgets it when it quits. If the job is gone, look for the file at its outputPath.",
-  },
-  "download-job": {
-    next: ["reels get-app-state"],
-    hint: "Use a jobId from .data.icloudDownloads.jobs.",
-  },
-  "download-copy": {
-    next: ["reels get-app-state"],
-    hint: "Use a copyId from .data.icloudDownloads.copies.",
-  },
-  "delivery-job": { next: ["reels get-app-state"], hint: "Use an id from .data.deliveries." },
-  form: { next: ["reels forms-list"] },
-  schedule: { next: ["reels get-schedules"] },
-};
 function idSource(tool: ToolName, field: string): Guidance | undefined {
   const { cli }: ToolRecord = toolDefinitions[tool];
   const kind = (cli?.ids as Record<string, IdKind> | undefined)?.[field];
-  return kind && idSources[kind];
+  return kind && idGuidanceFor(kind);
 }
 /** Where to find a real id after the app found nothing under the one it got: by its kind, or in what a read lists. */
 const missingIds: Record<NotFoundCode, IdKind | { read?: string; field: string }> = {
@@ -121,7 +91,7 @@ const missingIds: Record<NotFoundCode, IdKind | { read?: string; field: string }
 };
 function missingGuidance(code: NotFoundCode, tool: ToolName, input: Input): Guidance {
   const source = missingIds[code];
-  if (typeof source === "string") return idSources[source];
+  if (typeof source === "string") return idGuidanceFor(source);
   const read = source.read ? `reels ${source.read}` : stateRead(tool, input);
   return read ? { next: [read], hint: `Use a value from .data${source.field}.` } : {};
 }

@@ -46,7 +46,7 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
       "Read a slow-motion job: state, percent, result or error. A running job is not completion. Jobs are kept in memory until the app quits.",
     input: slowmoJobInput,
     readOnly: true,
-    cli: { ids: slowmoJob },
+    cli: { ids: slowmoJob, positional: "jobId" },
     run: (ports, input) => requirePort(ports, "slowmo").get(input.jobId),
   }),
   reels_cancel_slowmo: defineTool({
@@ -111,7 +111,7 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
       "Read actual render progress, terminal state, errors, output paths and style manifest paths. A running job is not completion.",
     input: z.strictObject({ jobId: id }),
     readOnly: true,
-    cli: { ids: renderJob, wait: true },
+    cli: { ids: renderJob, wait: true, positional: "jobId" },
     run: ({ editor }, input) => editor.job(input.jobId),
   }),
   reels_cancel_render: defineTool({

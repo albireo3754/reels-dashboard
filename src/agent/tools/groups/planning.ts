@@ -32,7 +32,11 @@ export const planningGroup = toolGroup({ summary: "Calendar and Linear snapshots
     input: planningUpdateSchema,
     readOnly: false,
     effects: { openWorld: true },
-    cli: { sample: { weeklyTargets: `'{"blog":2,"naver-clip":3,"instagram":2,"youtube":1}'` } },
+    cli: {
+      sample: { weeklyTargets: `'{"blog":2,"naver-clip":3,"instagram":2,"youtube":1}'` },
+      // The Naver Clip target alone, from before each channel had one.
+      replacedBy: { weeklyTarget: "weeklyTargets" },
+    },
     failure: {
       state: { command: "get-planning" },
       revision: { command: "get-planning", field: "updatedAt" },

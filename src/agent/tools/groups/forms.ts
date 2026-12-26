@@ -71,7 +71,7 @@ export const sharedFormTools = {
       "Read the same versioned form and answers used by the dashboard, including workflow binding and application history.",
     input: formIdInput,
     readOnly: true,
-    cli: { ids },
+    cli: { ids, positional: "formId" },
   }),
   reels_form_save: formTool({
     action: "form-save",
@@ -88,7 +88,7 @@ export const sharedFormTools = {
       "Read structured responses in question order with original text, unknown/omit states, sources, exports and application results.",
     input: formIdInput,
     readOnly: true,
-    cli: { ids },
+    cli: { ids, positional: "formId" },
   }),
   reels_form_media: formTool({
     action: "form-media",

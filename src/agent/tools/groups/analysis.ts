@@ -15,7 +15,7 @@ export const analysisGroup = toolGroup({ summary: "Image and frame analysis of a
     description: "Read independent candidate, group/representative and actual-use records.",
     input: selectionQuery,
     readOnly: true,
-    cli: { ids },
+    cli: { ids, positional: "projectId" },
     run: (ports, input) => requirePort(ports, "analysisSelection").search(input),
   }),
   reels_run_analysis_selection: defineTool({
@@ -52,7 +52,7 @@ export const analysisGroup = toolGroup({ summary: "Image and frame analysis of a
       "Search project image/frame descriptions, tags, OCR and human corrections; includes run progress/errors and source timestamps.",
     input: analysisQuery,
     readOnly: true,
-    cli: { ids },
+    cli: { ids, positional: "projectId" },
     run: (ports, input) => requirePort(ports, "analysis").search(input),
   }),
   reels_correct_analysis: defineTool({

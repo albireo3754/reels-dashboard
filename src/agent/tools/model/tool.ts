@@ -56,6 +56,10 @@ type ToolCli<Input> = {
   wait?: true;
   /** The kind of each id in the input, by field or by path (`reuse.projectId`). A refused id then says where to find one. */
   ids?: Partial<Record<Extract<keyof Input, string> | `${string}.${string}`, IdKind>>;
+  /** The required id that may also stand alone, as in `reels get-content <id>`. Only a tool that reads has one. */
+  positional?: string;
+  /** Older fields by the field to use instead. They still work; usage and completion leave them out. */
+  replacedBy?: Partial<Record<Extract<keyof Input, string>, Extract<keyof Input, string>>>;
 };
 
 /** An input field and the other command's flag that takes its value. A field alone goes to the flag of the same name. */

@@ -35,10 +35,7 @@ import { store } from "./offline/store";
 import { warehouse } from "./offline/warehouse";
 import { workCopy } from "./offline/work-copy";
 import { CliError } from "./outcome";
-import {
-  plainToolDetail,
-  takePlain,
-} from "./plain";
+import { takePlain } from "./plain";
 import {
   doctorHelp,
   doctorUsage,
@@ -50,12 +47,10 @@ import {
 } from "./status";
 import {
   closest,
-  resolveTool,
   toolNames,
   toolSlug,
 } from "./tool-command";
 import { isToolGroup, toolGroupGuide, toolGroupIds } from "./tool-groups";
-
 export type { Scope, Success };
 
 const showHelp = (text: string): Success => ({ data: { help: text } });
@@ -212,9 +207,6 @@ const helpCommand = {
     if (topic) return topic.run(plain, args.slice(1));
     if (args.length === 1 && isToolGroup(args[0]))
       return route(["tools", "--group", args[0], ...(plain ? ["--plain"] : [])]);
-    // People asking about one tool get the full detail of `reels tools --plain <tool>`.
-    const tool = plain && args.length === 1 ? resolveTool(args[0]) : undefined;
-    if (tool) return { data: null, raw: plainToolDetail(tool) };
     const result = await route(args.length ? [...args, "--help"] : ["--help"]);
     return asText(result, plain, helpUsage);
   },

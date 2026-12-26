@@ -156,3 +156,35 @@ test("CLI accepts options before SQL, compact schema, and JSONL seed directory",
     f.cleanup();
   }
 });
+
+test("--json is taken and changes nothing, and --file - names --stdin", async () => {
+  const f = fixture();
+  try {
+    assert.equal((await cli(f, ["warehouse", "sync", "--json"])).exit, 0);
+    for (const args of [["status"], ["schema"], ["query", "SELECT 1 AS n"], ["search", "초밥"], ["lookup-failure", "--message", "x"]]) {
+      const [plain, json] = [await cli(f, ["warehouse", ...args]), await cli(f, ["warehouse", ...args, "--json"])];
+      assert.equal(json.exit, 0, json.out);
+      assert.deepEqual(Object.keys(json.data().data), Object.keys(plain.data().data), args[0]);
+    }
+    // An event is its other options; a JSON file goes without event options, and --json is none.
+    const log = (...args: string[]) => cli(f, ["warehouse", "log-decision", ...args, "--json"]);
+    const event = await log("--issue", "a", "--choice", "b");
+    assert.equal(event.exit, 0, event.out);
+    const file = path.join(f.root, "event.json");
+    fs.writeFileSync(file, JSON.stringify({ issue: "c", choice: "d" }));
+    const fromFile = await log("--file", file);
+    assert.equal(fromFile.exit, 0, fromFile.out);
+    // Taken, not advertised, and only here.
+    for (const action of ["sync", "query", "log-decision"])
+      assert.doesNotMatch((await cli(f, ["warehouse", action, "--help"])).out, /--json/);
+    assert.equal((await cli(f, ["store", "status", "--json"])).exit, 2);
+
+    for (const action of ["ingest-ref", "log-decision", "log-failure"]) {
+      const { error } = (await cli(f, ["warehouse", action, "--file", "-"])).data();
+      assert.equal(error.code, "USAGE", action);
+      assert.match(error.message, /--stdin/);
+    }
+  } finally {
+    f.cleanup();
+  }
+});

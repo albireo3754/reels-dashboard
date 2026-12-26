@@ -38,8 +38,7 @@ test("every command prints its help as JSON, and as text only under help --plain
     assert.deepEqual((await json("help", name)).document, document, name);
     const plain = await text("help", "--plain", name);
     assert.equal(plain.code, 0, `help --plain ${name}`);
-    // A tool's plain page is the fuller one of `reels tools --plain <tool>`.
-    if (builtinCommands.includes(name)) assert.equal(plain.stdout, `${help}\n`, name);
+    assert.equal(plain.stdout, `${help}\n`, name);
     // Words such as `tick` or `migrate`; a value like `posts` in that place still asks for help.
     for (const word of ["tools", "help", "call", "completion"].includes(name) ? [] : (builtinFor(name)?.completions?.() ?? []))
       if (!word.startsWith("-")) assert.equal(typeof (await json(name, word, "--help")).document.data?.help, "string", `${name} ${word}`);

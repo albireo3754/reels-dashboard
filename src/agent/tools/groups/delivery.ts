@@ -63,7 +63,7 @@ export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copie
     description: "Read a paged Drive download job, per-file hydration, copy progress and failures.",
     input: downloadGetInput,
     readOnly: true,
-    cli: { ids: downloadJob },
+    cli: { ids: downloadJob, positional: "jobId" },
     run: (ports, input) => requirePort(ports, "downloads").get(input),
   }),
   reels_cancel_icloud_download: defineTool({
@@ -111,7 +111,7 @@ export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copie
       "Check whether a project can be posted to Instagram from the phone now: its saved iCloud outbound folder must hold final video, cover and post text (caption·pinned comment·reply) at the delivered sizes, all uploaded to iCloud. States: published, ready, uploading, upload-failed, changed, incomplete, not-delivered. Read-only; no copies, hashing, waiting or posting.",
     input: publishReadinessInput,
     readOnly: true,
-    cli: { ids },
+    cli: { ids, positional: "projectId" },
     run: (ports, input) => requirePort(ports, "icloud").readiness(input),
   }),
   reels_get_icloud_delivery: defineTool({
@@ -119,7 +119,7 @@ export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copie
       "Read a delivery job; after copying, refresh its native iCloud upload state once. Jobs last for this app instance; receipt and output files persist. After reconnect use the same job ID, never blindly repeat start. No blocking upload wait.",
     input: z.strictObject({ jobId: z.string().uuid() }),
     readOnly: true,
-    cli: { ids: { jobId: "delivery-job" } },
+    cli: { ids: { jobId: "delivery-job" }, positional: "jobId" },
     run: (ports, input) => requirePort(ports, "icloud").get(input.jobId),
   }),
 });
