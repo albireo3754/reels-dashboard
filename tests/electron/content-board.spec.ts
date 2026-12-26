@@ -99,6 +99,8 @@ test("packaged board previews actual images, plays/seek videos, browses folders 
         .getByRole("region", { name: "진행 중인 작업" })
         .getByRole("heading", { name: "합성 촬영 콘텐츠", exact: true }),
     ).toBeVisible();
+    // A card reads its media only once it is on screen, and panels above the board can push it below the fold.
+    await page.getByRole("button", { name: "합성 촬영 콘텐츠 미디어 보기" }).scrollIntoViewIfNeeded();
     const poster = page.getByRole("button", { name: "합성 촬영 콘텐츠 미디어 보기" })
       .getByRole("img", { name: "표지 이미지 썸네일" });
     await expect(poster).toBeVisible();

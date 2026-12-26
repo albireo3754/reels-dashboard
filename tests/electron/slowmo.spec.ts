@@ -50,6 +50,8 @@ test("board video becomes a GPU slow-motion copy through the UI and the real MCP
   try {
     const page = await app.firstWindow();
     await expect(page.getByRole("region", { name: "진행 중인 작업" }).getByRole("heading", { name: "합성 슬로우 영상", exact: true })).toBeVisible();
+    // A card reads its media only once it is on screen, and panels above the board can push it below the fold.
+    await page.getByRole("button", { name: "합성 슬로우 영상 미디어 보기" }).scrollIntoViewIfNeeded();
     await page.getByRole("button", { name: "거리 영상 미리보기", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByLabel("거리 영상 재생")).toBeVisible({ timeout: 30_000 });

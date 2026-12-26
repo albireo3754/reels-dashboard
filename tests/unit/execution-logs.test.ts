@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, readFile, stat } from "node:fs/promises";
+import { mkdtemp, rm, readFile, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -36,16 +36,20 @@ test("registered child reports real progress, output, exit and survives reopenin
       process.execPath,
       [
         "-e",
-        'console.log(JSON.stringify({type:"progress",percent:45})); setTimeout(()=>{console.error("완료 진단");},1400)',
+        // The child holds until the test has read its progress, so a slow start cannot outrun the checks.
+        'console.log(JSON.stringify({type:"progress",percent:45})); const fs=require("fs"); const t=setInterval(()=>{ if(fs.existsSync(process.argv[1])){ clearInterval(t); console.error("완료 진단"); } },20)',
+        path.join(f.root, "release-child"),
       ],
       { stdio: ["ignore", "pipe", "pipe"] },
     );
     try {
       assert.equal(f.logs.list().length, 1);
       assert.equal(f.logs.list()[0].pid, child.pid);
-      await new Promise((r) => setTimeout(r, 1200));
+      for (let i = 0; i < 500 && f.logs.list()[0].progress !== 45; i++)
+        await new Promise((r) => setTimeout(r, 20));
       assert.equal(f.logs.list()[0].status, "running");
       assert.equal(f.logs.list()[0].progress, 45);
+      await writeFile(path.join(f.root, "release-child"), "");
       await new Promise((r) => child.once("close", r));
       const done = f.logs.list()[0];
       assert.equal(done.status, "completed");
