@@ -6,6 +6,7 @@ import {
   type ToolName,
 } from "../tools";
 import type { CallScope, CallSuccess } from "./call";
+import type { Builtin, EffectSummary } from "./command";
 import { CliError } from "./outcome";
 import {
   plainToolDetail,
@@ -36,7 +37,12 @@ import {
   type ToolGroup,
 } from "./tool-groups";
 
-export type BuiltinSummary = { command: string; summary: string };
+export type BuiltinSummary = {
+  command: string;
+  summary: string;
+  needsApp?: false | "partial";
+  actions?: Builtin["actions"];
+} & Partial<EffectSummary>;
 
 const showHelp = (text: string): CallSuccess => ({ data: { help: text } });
 
@@ -44,6 +50,7 @@ export const toolsUsage = "reels tools [<name|slug> | --group <id>]";
 export const toolsOptions = { group: { type: "string" } } as const;
 export const toolsHelp = `Usage: ${toolsUsage}
 Lists every tool and built-in command, or prints one tool's input schema and flags.
+needsApp: false works with the app closed; partial does more with it open.
 Marks: readOnly only reads; destructive replaces or removes what was there; openWorld reaches outside this Mac. A mark is not permission to call the tool.
 --group <id>  Only the tools in one domain group. Groups: ${toolGroupIds.join(", ")}.
 --plain       Text for people instead of JSON; failures stay JSON. Also: reels help --plain [<name>].

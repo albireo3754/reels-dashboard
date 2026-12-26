@@ -46,6 +46,55 @@ test("every command prints its help as JSON, and as text only under help --plain
   }
 });
 
+test("a command with actions explains itself, each action, and what was wrong with a call", async () => {
+  assert.deepEqual(await json(), await json("--help"));
+  const actions: Record<string, [action: string, near: string, option: string]> = {
+    autopilot: ["tick", "tikc", "--refresh-only"],
+    "blog-outreach": ["neighbor-sync", "neighbour-sync", "--only"],
+    "briefing-draft": ["put", "putt", "--verify-download"],
+    store: ["migrate", "migrat", "--accept-missing-run"],
+    warehouse: ["search", "serach", "--entity-type"],
+  };
+  for (const [name, [action, near, option]] of Object.entries(actions)) {
+    const page = (await json(name, "--help")).document.data.help;
+    const bare = await json(name);
+    assert.equal(bare.code, 0, `reels ${name}`);
+    assert.equal(bare.document.data.help, page);
+    for (const args of [[name, action, "--help"], [name, action, "-h"], ["help", name, action]]) {
+      const { code, document } = await json(...args);
+      assert.equal(code, 0, args.join(" "));
+      assert.ok(document.data.help.startsWith(`Usage: reels ${name} ${action} `), args.join(" "));
+      assert.match(document.data.help, new RegExp(`^ {2}${option}( |$)`, "m"));
+    }
+    const { code, document } = await json(name, near, "foo");
+    assert.equal(code, 2, near);
+    assert.deepEqual(document.error.didYouMean, [action]);
+    assert.ok(document.error.message.startsWith(`Unknown ${name} command: ${near}. Commands: `), document.error.message);
+  }
+  // The internal executor is in neither the list nor the suggestions.
+  assert.doesNotMatch((await json("autopilot")).document.data.help, /execute/);
+  assert.deepEqual((await json("autopilot", "exeute")).document.error.didYouMean, []);
+  // The message names the wrong option, and usage is that of the action.
+  const wrong = await json("warehouse", "search", "x", "--chanel", "blog");
+  assert.match(wrong.document.error.message, /--chanel/);
+  assert.match(wrong.document.error.usage, /^reels warehouse search <text> /);
+});
+
+test("reels tools says which commands need the app and what their actions change", async () => {
+  const { builtins } = (await json("tools")).document.data;
+  const entry = (name: string) => builtins.find(({ command }: { command: string }) => command === `reels ${name}`);
+  for (const { command, needsApp, readOnly, actions } of builtins) {
+    assert.equal(needsApp, command === "reels briefing-draft" ? "partial" : false, command);
+    assert.equal(typeof readOnly === "boolean", actions === undefined, `${command}: its own effects or its actions'`);
+  }
+  assert.deepEqual(entry("store").actions, [
+    { name: "migrate", readOnly: false },
+    { name: "status", readOnly: true },
+    { name: "link-run", readOnly: false },
+  ]);
+  assert.deepEqual(entry("briefing-draft").actions[0], { name: "put", readOnly: false, destructive: true, openWorld: true });
+});
+
 test("a tool group's name opens the agent guide that covers its tools", async () => {
   const topics = agentTopics();
   for (const group of toolGroupIds) {

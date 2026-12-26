@@ -703,7 +703,9 @@ test("tool detail, help and version need no app", async () => {
       (await cli(root, ["--version"])).document.data.version,
       JSON.parse(await readFile("package.json", "utf8")).version,
     );
-    assert.equal((await cli(root, [])).code, 2);
+    const bare = await cli(root, []);
+    assert.equal(bare.code, 0);
+    assert.deepEqual(bare.document, (await cli(root, ["--help"])).document);
     const unknown = await cli(root, ["render"]);
     assert.equal(unknown.code, 2);
     assert.ok(unknown.document.error.didYouMean.includes("start-render"));
@@ -1857,7 +1859,7 @@ test("the real process reports exit codes and keeps large output whole", async (
     const offline = await runCliProcess(root, ["get-app-state"]);
     assert.equal(offline.code, 3);
     assert.equal(JSON.parse(offline.stdout).error.code, "APP_OFFLINE");
-    const usage = await runCliProcess(root, []);
+    const usage = await runCliProcess(root, ["nope"]);
     assert.equal(usage.code, 2);
   });
   const text = "가".repeat(1024 * 1024);

@@ -82,7 +82,7 @@ On exit 5 (`STALE_*`) someone else wrote first: run the `next` read, check that 
 
 ## Output contract
 
-stdout is one line of JSON, including errors and help. stderr is for people. No prompts or colors. The exceptions: `blog-outreach` prints its records' own lines (see `reels help agent blog-outreach`), and `reels help --plain`, `reels tools --plain`, `reels warehouse schema --plain` and `reels completion` print text, and `reels warehouse query --plain` prints indented JSON.
+stdout is one line of JSON, including errors and help. `reels <command> --help` shows a command, and `reels <command> <action> --help` one action of `autopilot`, `blog-outreach`, `briefing-draft`, `store` or `warehouse`. stderr is for people. No prompts or colors. The exceptions: `blog-outreach` prints its records' own lines (see `reels help agent blog-outreach`), and `reels help --plain`, `reels tools --plain`, `reels warehouse schema --plain` and `reels completion` print text, and `reels warehouse query --plain` prints indented JSON.
 
 - Success: `{"ok":true,"tool":"…","data":…}`.
 - Failure: `{"ok":false,"error":{"code","message","exitCode","retry","writeOutcome",…}}`, sometimes with `next`, `hint`, `issues`, `usage` or `didYouMean`.

@@ -24,14 +24,8 @@ import {
   type CliIO,
 } from "./tool-command";
 
-/** Commands with subcommands, whose help is recorded one by one, and the words they complete that are values. */
-const parents = ["autopilot", "blog-outreach", "briefing-draft", "store", "warehouse"];
-const valueWords = ["posts", "actions", "dry-run", "manual", "auto", "always", "never"];
-function subcommands(name: string) {
-  if (!parents.includes(name)) return [];
-  const words = builtinFor(name)?.completions?.() ?? [];
-  return words.filter((word) => !word.startsWith("-") && !valueWords.includes(word));
-}
+/** The action words of a command, whose help is recorded one by one. */
+const subcommands = (name: string) => (builtinFor(name)?.actions ?? []).map((action) => action.name);
 
 /** Calls an agent plausibly gets wrong. None of them may get far enough to write or to send. */
 const mistakes: readonly (readonly string[])[] = [

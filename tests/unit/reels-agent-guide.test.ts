@@ -7,7 +7,7 @@ import {
   agentTopics,
   agentTopicsPath,
 } from "../../src/agent/cli/agent-guide";
-import { warehouseUsage } from "../../src/agent/cli/offline/warehouse";
+import { builtinFor } from "../../src/agent/cli/builtins";
 import { builtinCommands, builtins } from "../../src/agent/cli/run";
 import {
   reservedOptions,
@@ -146,7 +146,7 @@ test("the other documents list every tool group, CLI-only tool and warehouse com
   const cliOnly = Object.entries<ToolRecord>(toolDefinitions).flatMap(([name, tool]) => (tool.cliOnly ? [name] : []));
   const named = await passage("docs/agent-interface.md", /\(plus the CLI-only (.+?)\)/);
   assert.deepEqual([...named.matchAll(/`(reels_[a-z_]+)`/g)].map(([, name]) => name).sort(), cliOnly.sort());
-  const commands = /<(.+?)>/.exec(warehouseUsage)?.[1].split("|");
+  const commands = /<(.+?)>/.exec(builtinFor("warehouse")!.usage!)?.[1].split("|");
   const usage = await readFile("docs/cli-usage.md", "utf8");
   const listed = [...usage.matchAll(/reels warehouse <(.+?)>/g)].map(([, list]) => list.replaceAll("\\", "").split("|"));
   assert.ok(listed.length > 0);

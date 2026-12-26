@@ -1,23 +1,7 @@
 // The built-in commands and global flags `reels` routes, with the help topics
 // and the lookups `reels tools` and unknown-command suggestions read.
-import {
-  warehouseCommand,
-  warehouseHelp,
-  warehouseUsage,
-  warehouseWords,
-  warehouseOptions,
-} from "./offline/warehouse";
 import { version } from "../../../package.json";
 import { agentGuide, agentTopics } from "./agent-guide";
-import { autopilot } from "./offline/autopilot";
-import {
-  blogOutreachCommand,
-  blogOutreachHelp,
-  blogOutreachUsage,
-  blogOutreachValueWords,
-  blogOutreachWords,
-} from "./offline/blog-outreach";
-import { briefingDraft } from "./offline/briefing-draft";
 import {
   asText,
   callHelp,
@@ -29,10 +13,6 @@ import {
   toolsOptions,
   toolsUsage,
 } from "./call";
-import { collectInstagram } from "./offline/collect-instagram";
-import { prepareMedia } from "./offline/prepare-media";
-import { workCopy } from "./offline/work-copy";
-import { report } from "./offline/report";
 import {
   defineCommand,
   type Builtin,
@@ -40,34 +20,41 @@ import {
   type Success,
 } from "./command";
 import {
+  completionHelp,
+  completionShells,
+  completionUsage,
+  runCompletionCommand,
+} from "./completion";
+import { autopilot } from "./offline/autopilot";
+import { blogOutreach } from "./offline/blog-outreach";
+import { briefingDraft } from "./offline/briefing-draft";
+import { collectInstagram } from "./offline/collect-instagram";
+import { prepareMedia } from "./offline/prepare-media";
+import { report } from "./offline/report";
+import { store } from "./offline/store";
+import { warehouse } from "./offline/warehouse";
+import { workCopy } from "./offline/work-copy";
+import { CliError } from "./outcome";
+import {
+  plainToolDetail,
+  takePlain,
+} from "./plain";
+import {
   doctorHelp,
   doctorUsage,
-  profileRoot,
   runDoctorCommand,
   runStatusCommand,
   statusHelp,
   statusOptions,
   statusUsage,
 } from "./status";
-import { store } from "./offline/store";
-import {
-  completionHelp,
-  completionShells,
-  completionUsage,
-  runCompletionCommand,
-} from "./completion";
-import {
-  plainToolDetail,
-  takePlain,
-} from "./plain";
-import { CliError } from "./outcome";
-import { isToolGroup, toolGroupGuide, toolGroupIds } from "./tool-groups";
 import {
   closest,
   resolveTool,
   toolNames,
   toolSlug,
 } from "./tool-command";
+import { isToolGroup, toolGroupGuide, toolGroupIds } from "./tool-groups";
 
 export type { Scope, Success };
 
@@ -119,6 +106,8 @@ const statusCommand = {
   usage: statusUsage,
   help: statusHelp,
   summary: "Whether the app can be called.",
+  needsApp: false,
+  effects: { readOnly: true },
   completions: () => optionWords(statusOptions),
   completionValues: () => valueWords(statusOptions),
   run: (args, { io, scope }) => runStatusCommand(args, io, scope),
@@ -128,6 +117,8 @@ const doctorCommand = {
   usage: doctorUsage,
   help: doctorHelp,
   summary: "Read-only checks of runtime, profile, app, launcher and PATH.",
+  needsApp: false,
+  effects: { readOnly: true },
   completions: () => optionWords(statusOptions),
   completionValues: () => valueWords(statusOptions),
   run: (args, { io, scope }) => runDoctorCommand(args, io, scope),
@@ -151,35 +142,6 @@ const callCommand = {
   completions: toolSlugs,
   run: (args, { io, scope }) =>
     runCallCommand(args, io, scope, builtinCommands),
-} satisfies Builtin;
-const blogOutreachBuiltin = {
-  name: "blog-outreach",
-  usage: blogOutreachUsage,
-  help: blogOutreachHelp,
-  summary:
-    "Blog neighbor outreach (SQLite via bun): records, plus the scheduled start/vote run. Works without the app.",
-  completions: blogOutreachWords,
-  completionValues: blogOutreachValueWords,
-  run: async (args, { io, scope }): Promise<Success> => {
-    const result = await blogOutreachCommand(args, {
-      env: io.env,
-      script: io.script,
-      execPath: process.execPath,
-      execArgv: process.execArgv,
-    }, scope);
-    return "exitCode" in result ? { data: null, exitCode: result.exitCode } : result;
-  },
-} satisfies Builtin;
-const warehouseBuiltin = {
-  name: "warehouse",
-  usage: warehouseUsage,
-  help: warehouseHelp,
-  summary:
-    "Private analytics warehouse: sync, status, schema, bounded query/search and durable reference ingest. No app required.",
-  completions: () => warehouseWords,
-  completionValues: () => valueWords(warehouseOptions),
-  run: (args, { io, scope }) =>
-    warehouseCommand(args, { root: profileRoot(io), io }, scope),
 } satisfies Builtin;
 export const helpTopics: readonly HelpTopic[] = [
   { name: "exit-codes", run: exitCodeHelp },
@@ -267,7 +229,10 @@ const completionCommand = {
     runCompletionCommand(args, scope, version, builtins),
 } satisfies Builtin;
 
-/** Every built-in. The order of commands is the order of suggestions and of data.builtins. */
+/**
+ * Every built-in. The order of commands is the order of suggestions and of data.builtins. A command
+ * that works without the app is a record in offline/ (see command.ts), listed here.
+ */
 export const builtins: readonly Builtin[] = [
   helpFlag,
   versionFlag,
@@ -279,11 +244,11 @@ export const builtins: readonly Builtin[] = [
   defineCommand(workCopy),
   defineCommand(collectInstagram),
   defineCommand(autopilot),
-  blogOutreachBuiltin,
+  defineCommand(blogOutreach),
   defineCommand(briefingDraft),
   defineCommand(report),
   defineCommand(store),
-  warehouseBuiltin,
+  defineCommand(warehouse),
   helpCommand,
   completionCommand,
 ];
@@ -291,8 +256,10 @@ export const builtins: readonly Builtin[] = [
 export const builtinCommands = builtins
   .map(({ name }) => name)
   .filter((name) => !name.startsWith("-"));
-const builtinSummaries = builtins.flatMap(({ name, summary }) =>
-  summary ? [{ command: `reels ${name}`, summary }] : [],
+const builtinSummaries = builtins.flatMap(({ name, summary, needsApp, effects, actions }) =>
+  summary
+    ? [{ command: `reels ${name}`, summary, needsApp, ...effects, ...(actions ? { actions } : {}) }]
+    : [],
 );
 
 const builtinsByName = new Map(

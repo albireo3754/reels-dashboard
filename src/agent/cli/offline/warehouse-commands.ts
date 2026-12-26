@@ -15,18 +15,24 @@ import {
   type SourceOptions,
 } from "../../../backend/warehouse";
 import { CliError } from "../outcome";
-import { localPath, readStdin, type CliIO } from "../tool-command";
-import type { WarehouseValues } from "./warehouse-options";
+import { localPath, readStdin, type CliIO } from "../tool-input";
+import type {
+  IngestReferenceValues,
+  LogDecisionValues,
+  LogFailureValues,
+  LookupFailureValues,
+  QueryValues,
+  SchemaValues,
+  SearchValues,
+  SyncValues,
+} from "./warehouse-options";
 import { runWorker } from "./warehouse-query-worker";
-
-/** What a warehouse command may touch beyond its options: the CLI router's scope. */
-export type WarehouseScope = { readOnly?: boolean; signal?: AbortSignal };
 
 const INPUT_LIMIT = 2 * 1024 * 1024;
 
 /** Reads JSON text from `--file` or stdin; both paths share the 2 MiB limit. */
 async function readInputText(
-  o: WarehouseValues,
+  o: { file?: string },
   io: CliIO,
   label: string,
 ): Promise<string> {
@@ -53,7 +59,7 @@ function workerScript(io: CliIO): string {
 }
 
 export function syncWarehouseCommand(
-  o: WarehouseValues,
+  o: SyncValues,
   io: CliIO,
   root: string,
   dbPath: string,
@@ -76,7 +82,7 @@ export function syncWarehouseCommand(
   return syncWarehouse({ dbPath, profileRoot: root, ...sources });
 }
 
-export function schemaWarehouseCommand(o: WarehouseValues, dbPath: string) {
+export function schemaWarehouseCommand(o: SchemaValues, dbPath: string) {
   const db = readOnly(dbPath, true);
   try {
     const data = {
@@ -94,42 +100,17 @@ export function schemaWarehouseCommand(o: WarehouseValues, dbPath: string) {
 }
 
 export async function queryWarehouseCommand(
-  command: "query" | "search",
-  o: WarehouseValues,
+  sql: string,
+  o: QueryValues,
   io: CliIO,
   dbPath: string,
-  positional: string | undefined,
-  scope: WarehouseScope,
+  signal: AbortSignal,
 ) {
-  if (!positional)
-    throw new CliError("USAGE", "A query or search text is required.");
   const data = await runWorker(
     workerScript(io),
-    command === "query"
-      ? {
-          dbPath,
-          kind: "query",
-          sql: positional,
-          limit: limitValue(o.limit),
-        }
-      : {
-          dbPath,
-          kind: "search",
-          text: positional,
-          options: {
-            channel: o.channel,
-            ownership: o.ownership,
-            entityType: o["entity-type"],
-            limit: limitValue(o.limit, 20, 100),
-            include: searchIncludes(
-              o.include === undefined
-                ? []
-                : o.include.split(",").map((v) => v.trim()),
-            ),
-          },
-        },
+    { dbPath, kind: "query", sql, limit: limitValue(o.limit) },
     io.env,
-    scope.signal,
+    signal,
   );
   return {
     data,
@@ -137,13 +118,42 @@ export async function queryWarehouseCommand(
   };
 }
 
-export async function lookupFailureWarehouseCommand(
-  o: WarehouseValues,
+export function searchWarehouseCommand(
+  text: string,
+  o: SearchValues,
   io: CliIO,
   dbPath: string,
-  scope: WarehouseScope,
+  signal: AbortSignal,
 ) {
-  if (!o.message) throw new CliError("USAGE", "--message is required.");
+  return runWorker(
+    workerScript(io),
+    {
+      dbPath,
+      kind: "search",
+      text,
+      options: {
+        channel: o.channel,
+        ownership: o.ownership,
+        entityType: o["entity-type"],
+        limit: limitValue(o.limit, 20, 100),
+        include: searchIncludes(
+          o.include === undefined
+            ? []
+            : o.include.split(",").map((v) => v.trim()),
+        ),
+      },
+    },
+    io.env,
+    signal,
+  );
+}
+
+export async function lookupFailureWarehouseCommand(
+  o: LookupFailureValues,
+  io: CliIO,
+  dbPath: string,
+  signal: AbortSignal,
+) {
   const script = workerScript(io);
   const exitCode =
     o["exit-code"] === undefined ? undefined : Number(o["exit-code"]);
@@ -167,13 +177,13 @@ export async function lookupFailureWarehouseCommand(
       },
     },
     io.env,
-    scope.signal,
+    signal,
   );
 }
 
 export async function logWarehouseEventCommand(
   command: "log-decision" | "log-failure",
-  o: WarehouseValues,
+  o: LogDecisionValues | LogFailureValues,
   io: CliIO,
   dbPath: string,
 ) {
@@ -218,7 +228,7 @@ export async function logWarehouseEventCommand(
 }
 
 export async function ingestReferenceCommand(
-  o: WarehouseValues,
+  o: IngestReferenceValues,
   io: CliIO,
   dbPath: string,
 ) {

@@ -2,7 +2,7 @@
 
 The outreach records (collected chat messages, scored posts, picks and their outcomes), the scheduled outreach run and the weekly neighbor-list sync, in one private SQLite file. Works without the app.
 
-`reels blog-outreach <command>` keeps its records in `<profile>/blog-outreach/outreach.sqlite` (`--db` or `REELS_OUTREACH_DB` for another file) and runs with `bun` (`REELS_BUN`, then `PATH`, then `~/.bun/bin/bun`; `BUN_NOT_FOUND` exits 11). `reels blog-outreach --help` and `reels blog-outreach <command> --help` list every option.
+`reels blog-outreach <command>` keeps its records in `<profile>/blog-outreach/outreach.sqlite` (`--db` or `REELS_OUTREACH_DB` for another file) and runs with `bun` (`REELS_BUN`, then `PATH`, then `~/.bun/bin/bun`; `BUN_NOT_FOUND` exits 11). `reels blog-outreach --help` lists the commands and `reels blog-outreach <command> --help` every option of one.
 
 ## Output is not a reels document
 

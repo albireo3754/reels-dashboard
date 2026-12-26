@@ -40,8 +40,7 @@ async function route(
   scope: Scope,
 ): Promise<Success> {
   const [command, ...rest] = argv;
-  if (command === undefined)
-    throw new CliError("USAGE", "Missing command.", { usage: "reels --help" });
+  if (command === undefined) return route(["--help"], io, scope);
   const builtin = builtinFor(command);
   if (builtin)
     return builtin.run(rest, {
