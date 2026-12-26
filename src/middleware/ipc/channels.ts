@@ -4,6 +4,7 @@
 /** Calls from the window, grouped as in DashboardBridge under the domain whose file registers them. */
 export const channels = {
   operations: { read: "operations:read" },
+  monitoring: { read: "monitoring:read" },
   // content
   dashboard: { load: "loadDashboard", save: "saveDashboard", revealResource: "revealResource" },
   projects: {
