@@ -117,38 +117,147 @@
     },
     "autopilot": {
       "text": [
-        "Usage: reels autopilot <status|inbox|tick|run|today|resolve|pause|resume|refresh-linear|connect-linear|disconnect-linear|execute> [options]",
-        "After-work autopilot: Linear/Dashboard queue, at most 3 automatic reservations, one item for after work.",
-        "  status                          Queue, occupancy, automatic slots, freshness, pause and last tick. Read-only.",
-        "  inbox                           Every review item in queue order: what holds it, where it closes, what resolve leaves. Read-only.",
+        "Usage: reels autopilot <status|inbox|tick|run|today|resolve|pause|resume|refresh-linear|connect-linear|disconnect-linear> [options]",
+        "After-work queue: at most 3 automatic reservations, manual runs, and one item for today.",
+        "Commands, each explained by reels autopilot <command> --help:",
+        "  status",
+        "      Queue, occupancy, automatic slots, freshness, pause and last tick. (read-only)",
+        "  inbox",
+        "      Every review item in queue order: what holds it, where it closes, what resolve leaves. (read-only)",
         "  tick [--dry-run] [--refresh-only] [--now <iso>]",
-        "                                  The automatic path a scheduler runs. --dry-run changes nothing and starts nothing.",
-        "                                  --refresh-only renews the Linear copy and today.md only, at any hour; it never reserves work.",
-        "  run --manual <key>...           Start named items now. Ignores the slot limit; refused when REELS_AUTOPILOT_AUTOMATED=1.",
-        "  today                           Print the one item to look at and write <profile>/autopilot/today.md.",
-        "  resolve <key>                   Close an awaiting_review reservation.",
-        "  pause [--reason <text>]         Stop automatic ticks from starting work.",
-        "  resume                          Allow them again (also after a limit pause).",
-        "  refresh-linear [--dry-run]      Model-free Linear read (Keychain key): counts and states only. Saves the copy unless --dry-run.",
-        "  connect-linear                  Terminal only. Stores the Linear API key in the Keychain; macOS asks for it, never an argument.",
-        "  disconnect-linear               Deletes that Keychain item only.",
-        "  execute --run <id>              Internal: the executor a tick or manual run starts.",
-        "Works without the app. REELS_USER_DATA selects the profile. Never prints credentials.",
-        "Example: reels autopilot tick --dry-run"
+        "      The automatic path a scheduler runs: renew the Linear copy, then reserve and start work. (open-world)",
+        "  run --manual <key>...",
+        "      Start named items now. Ignores the slot limit; refused when REELS_AUTOPILOT_AUTOMATED=1. (open-world)",
+        "  today",
+        "      Print the one item to look at and write <profile>/autopilot/today.md.",
+        "  resolve <key>",
+        "      Close an awaiting_review reservation.",
+        "  pause [--reason <text>]",
+        "      Stop automatic ticks from starting work.",
+        "  resume",
+        "      Allow them again, also after a limit pause.",
+        "  refresh-linear [--dry-run]",
+        "      Model-free Linear read (Keychain key) that saves the copy; prints counts and states only. (open-world)",
+        "  connect-linear",
+        "      Terminal only. Stores the Linear API key in the Keychain; macOS asks for it, never an argument. (open-world)",
+        "  disconnect-linear",
+        "      Deletes that Keychain item only. (destructive)",
+        "REELS_USER_DATA selects the profile. Never prints credentials.",
+        "Works without the app.",
+        "Example: reels autopilot status",
+        "Example: reels autopilot tick --dry-run",
+        "Guide: reels help agent autopilot"
       ]
     },
-    "autopilot status": "same as autopilot",
-    "autopilot inbox": "same as autopilot",
-    "autopilot tick": "same as autopilot",
-    "autopilot run": "same as autopilot",
-    "autopilot today": "same as autopilot",
-    "autopilot resolve": "same as autopilot",
-    "autopilot pause": "same as autopilot",
-    "autopilot resume": "same as autopilot",
-    "autopilot refresh-linear": "same as autopilot",
-    "autopilot connect-linear": "same as autopilot",
-    "autopilot disconnect-linear": "same as autopilot",
-    "autopilot execute": "same as autopilot",
+    "autopilot status": {
+      "text": [
+        "Usage: reels autopilot status",
+        "Queue, occupancy, automatic slots, freshness, pause and last tick. (read-only)",
+        "Works without the app.",
+        "Example: reels autopilot status",
+        "Guide: reels help agent autopilot"
+      ]
+    },
+    "autopilot inbox": {
+      "text": [
+        "Usage: reels autopilot inbox",
+        "Every review item in queue order: what holds it, where it closes, what resolve leaves. (read-only)",
+        "Works without the app.",
+        "Example: reels autopilot inbox",
+        "Guide: reels help agent autopilot"
+      ]
+    },
+    "autopilot tick": {
+      "text": [
+        "Usage: reels autopilot tick [--dry-run] [--refresh-only] [--now <iso>]",
+        "The automatic path a scheduler runs: renew the Linear copy, then reserve and start work. (open-world)",
+        "A tick that is held back says why in result and reason and still exits 0.",
+        "  --dry-run  Change nothing and start nothing.",
+        "  --refresh-only  Renew the Linear copy and today.md only, at any hour; it never reserves work.",
+        "  --now <iso>  Decide as of this time. Default: now.",
+        "Works without the app.",
+        "Example: reels autopilot tick --dry-run",
+        "Example: reels autopilot tick --refresh-only",
+        "Guide: reels help agent autopilot"
+      ]
+    },
+    "autopilot run": {
+      "text": [
+        "Usage: reels autopilot run --manual <key>...",
+        "Start named items now. Ignores the slot limit; refused when REELS_AUTOPILOT_AUTOMATED=1. (open-world)",
+        "  <key>...  Keys from .data.queue of reels autopilot status.",
+        "  --manual  Required: a person named these items. Automatic work starts from tick.",
+        "Works without the app.",
+        "Example: reels autopilot run --manual linear:sample",
+        "Guide: reels help agent autopilot"
+      ]
+    },
+    "autopilot today": {
+      "text": [
+        "Usage: reels autopilot today",
+        "Print the one item to look at and write <profile>/autopilot/today.md.",
+        "Works without the app.",
+        "Example: reels autopilot today",
+        "Guide: reels help agent autopilot"
+      ]
+    },
+    "autopilot resolve": {
+      "text": [
+        "Usage: reels autopilot resolve <key>",
+        "Close an awaiting_review reservation.",
+        "  <key>  From reels autopilot inbox.",
+        "Works without the app.",
+        "Example: reels autopilot resolve linear:sample",
+        "Guide: reels help agent autopilot"
+      ]
+    },
+    "autopilot pause": {
+      "text": [
+        "Usage: reels autopilot pause [--reason <text>]",
+        "Stop automatic ticks from starting work.",
+        "  --reason <text>  Shown by status. Default: manual.",
+        "Works without the app.",
+        "Example: reels autopilot pause --reason \"travel\"",
+        "Guide: reels help agent autopilot"
+      ]
+    },
+    "autopilot resume": {
+      "text": [
+        "Usage: reels autopilot resume",
+        "Allow them again, also after a limit pause.",
+        "Works without the app.",
+        "Example: reels autopilot resume",
+        "Guide: reels help agent autopilot"
+      ]
+    },
+    "autopilot refresh-linear": {
+      "text": [
+        "Usage: reels autopilot refresh-linear [--dry-run]",
+        "Model-free Linear read (Keychain key) that saves the copy; prints counts and states only. (open-world)",
+        "  --dry-run  Read and count only; the saved copy stays as it is.",
+        "Works without the app.",
+        "Example: reels autopilot refresh-linear --dry-run",
+        "Guide: reels help agent autopilot"
+      ]
+    },
+    "autopilot connect-linear": {
+      "text": [
+        "Usage: reels autopilot connect-linear",
+        "Terminal only. Stores the Linear API key in the Keychain; macOS asks for it, never an argument. (open-world)",
+        "Works without the app.",
+        "Example: reels autopilot connect-linear",
+        "Guide: reels help agent autopilot"
+      ]
+    },
+    "autopilot disconnect-linear": {
+      "text": [
+        "Usage: reels autopilot disconnect-linear",
+        "Deletes that Keychain item only. (destructive)",
+        "Works without the app.",
+        "Example: reels autopilot disconnect-linear",
+        "Guide: reels help agent autopilot"
+      ]
+    },
     "blog-outreach": {
       "text": [
         "Usage: reels blog-outreach <init|ingest|candidates|score|select|result|neighbor|export|start|grade|vote|neighbor-sync> [options]",
@@ -2086,7 +2195,7 @@
       },
       {
         "command": "reels autopilot",
-        "summary": "After-work queue: status, tick with at most 3 automatic reservations, manual runs, one item for today. Works without the app."
+        "summary": "After-work queue: at most 3 automatic reservations, manual runs, and one item for today."
       },
       {
         "command": "reels blog-outreach",
@@ -4520,16 +4629,14 @@
           "refresh-linear",
           "connect-linear",
           "disconnect-linear",
-          "execute",
           "--dry-run",
           "--refresh-only",
           "--now",
           "--manual",
           "--reason",
-          "--run",
           "--help"
         ],
-        "values": ["--now","--reason","--run"]
+        "values": ["--now","--reason"]
       },
       "blog-outreach": {
         "words": [
@@ -6281,25 +6388,12 @@
       "ok": false,
       "error": {
         "code": "USAGE",
-        "message": "Unknown autopilot command: nope",
+        "message": "Unknown autopilot command: nope. Commands: status, inbox, tick, run, today, resolve, pause, resume, refresh-linear, connect-linear, disconnect-linear.",
         "exitCode": 2,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "usage": "reels autopilot <status|inbox|tick|run|today|resolve|pause|resume|refresh-linear|connect-linear|disconnect-linear|execute> [options]",
-        "didYouMean": [
-          "status",
-          "inbox",
-          "tick",
-          "run",
-          "today",
-          "resolve",
-          "pause",
-          "resume",
-          "refresh-linear",
-          "connect-linear",
-          "disconnect-linear",
-          "execute"
-        ]
+        "didYouMean": [],
+        "usage": "reels autopilot <status|inbox|tick|run|today|resolve|pause|resume|refresh-linear|connect-linear|disconnect-linear> [options]"
       }
     },
     "reels autopilot tick --limit 3": {
@@ -6310,7 +6404,7 @@
         "exitCode": 2,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "usage": "reels autopilot <status|inbox|tick|run|today|resolve|pause|resume|refresh-linear|connect-linear|disconnect-linear|execute> [options]"
+        "usage": "reels autopilot tick [--dry-run] [--refresh-only] [--now <iso>]"
       }
     },
     "reels autopilot run sample": {
@@ -6321,18 +6415,18 @@
         "exitCode": 2,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "usage": "reels autopilot <status|inbox|tick|run|today|resolve|pause|resume|refresh-linear|connect-linear|disconnect-linear|execute> [options]"
+        "usage": "reels autopilot run --manual <key>..."
       }
     },
     "reels autopilot execute": {
       "ok": false,
       "error": {
         "code": "USAGE",
-        "message": "execute needs --run <id>.",
+        "message": "execute needs --run.",
         "exitCode": 2,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "usage": "reels autopilot <status|inbox|tick|run|today|resolve|pause|resume|refresh-linear|connect-linear|disconnect-linear|execute> [options]"
+        "usage": "reels autopilot execute --run <id>"
       }
     },
     "reels blog-outreach nope": {

@@ -17,7 +17,7 @@ import { linearImportSchema } from "../../src/domain/planning/planning";
 import { execute } from "../../src/backend/autopilot/autopilot-execute";
 import type { AutopilotDeps, ModelRun } from "../../src/backend/autopilot/autopilot-shared";
 import { tick } from "../../src/backend/autopilot/autopilot-tick";
-import { autopilotCommand } from "../../src/agent/cli/offline/autopilot";
+import { autopilotCommand } from "./autopilot-command";
 import { runManual } from "../../src/agent/cli/offline/autopilot-commands";
 import type { AutopilotCommandContext } from "../../src/agent/cli/offline/autopilot-linear-key";
 import { CliError } from "../../src/agent/cli/outcome";

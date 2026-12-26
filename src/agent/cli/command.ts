@@ -317,7 +317,8 @@ export async function runCommand<Context>(
   try {
     return await run(ready, values, positionals);
   } catch (error) {
-    if (error instanceof CliError && error.code === "USAGE" && !error.details.usage)
+    // A refusal that says no retry is not about the arguments, so usage would mislead.
+    if (error instanceof CliError && error.code === "USAGE" && !error.details.usage && !error.details.retry)
       throw new CliError(error.code, error.message, { usage, ...error.details });
     throw record.failure ? record.failure(error, { action, values, readOnly: scope.readOnly, usage }) : error;
   }

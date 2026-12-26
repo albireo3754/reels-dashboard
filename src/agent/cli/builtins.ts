@@ -9,13 +9,7 @@ import {
 } from "./offline/warehouse";
 import { version } from "../../../package.json";
 import { agentGuide, agentTopics } from "./agent-guide";
-import {
-  autopilotCommand,
-  autopilotHelp,
-  autopilotUsage,
-  autopilotValueWords,
-  autopilotWords,
-} from "./offline/autopilot";
+import { autopilot } from "./offline/autopilot";
 import {
   blogOutreachCommand,
   blogOutreachHelp,
@@ -158,21 +152,6 @@ const callCommand = {
   run: (args, { io, scope }) =>
     runCallCommand(args, io, scope, builtinCommands),
 } satisfies Builtin;
-const autopilotBuiltin = {
-  name: "autopilot",
-  usage: autopilotUsage,
-  help: autopilotHelp,
-  summary:
-    "After-work queue: status, tick with at most 3 automatic reservations, manual runs, one item for today. Works without the app.",
-  completions: autopilotWords,
-  completionValues: autopilotValueWords,
-  run: (args, { io, scope }) =>
-    autopilotCommand(
-      args,
-      { root: profileRoot(io), env: io.env, script: io.script, interactive: Boolean(io.stdin().isTTY) && Boolean(process.stdout.isTTY) },
-      scope,
-    ),
-} satisfies Builtin;
 const blogOutreachBuiltin = {
   name: "blog-outreach",
   usage: blogOutreachUsage,
@@ -299,7 +278,7 @@ export const builtins: readonly Builtin[] = [
   defineCommand(prepareMedia),
   defineCommand(workCopy),
   defineCommand(collectInstagram),
-  autopilotBuiltin,
+  defineCommand(autopilot),
   blogOutreachBuiltin,
   defineCommand(briefingDraft),
   defineCommand(report),

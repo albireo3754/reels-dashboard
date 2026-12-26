@@ -16,7 +16,7 @@ import type { Project, Stage } from "../../src/domain/content/project";
 import { execute, outerPrompt, spillLongInput, workflowInput } from "../../src/backend/autopilot/autopilot-execute";
 import type { AutopilotContext, AutopilotDeps, ModelRun } from "../../src/backend/autopilot/autopilot-shared";
 import { tick } from "../../src/backend/autopilot/autopilot-tick";
-import { autopilotCommand } from "../../src/agent/cli/offline/autopilot";
+import { autopilotCommand } from "./autopilot-command";
 import { resolveKey, runManual, status } from "../../src/agent/cli/offline/autopilot-commands";
 import { CliError } from "../../src/agent/cli/outcome";
 import { run as runCli } from "../../src/agent/cli/run";
@@ -667,7 +667,7 @@ test("8. the CLI builtin works without the app and keeps its exit codes", async 
   assert.equal(posing.code, 2);
   assert.equal(posing.document.error.code, "USAGE");
   assert.equal((await cli(["autopilot", "run", "linear:i1"])).code, 2, "run needs --manual");
-  assert.equal((await cli(["autopilot", "nope"])).document.error.didYouMean.includes("tick"), true);
+  assert.deepEqual((await cli(["autopilot", "tikc"])).document.error.didYouMean, ["tick"]);
   assert.equal((await cli(["autopilot", "tick", "--now", "x"])).code, 2);
   await assert.rejects(stat(path.join(root, "autopilot", "state.json")), "read-only commands wrote nothing");
 });

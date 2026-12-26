@@ -11,7 +11,8 @@ import { emptyPlanning, linearImportSchema, type Planning } from "../../src/doma
 import type { Project, Stage } from "../../src/domain/content/project";
 import { AutopilotStore } from "../../src/backend/autopilot/autopilot-store";
 import type { AutopilotContext, AutopilotDeps } from "../../src/backend/autopilot/autopilot-shared";
-import { autopilotCommand, type CommandScope } from "../../src/agent/cli/offline/autopilot";
+import { autopilotCommand } from "./autopilot-command";
+import type { Scope } from "../../src/agent/cli/command";
 import { resolveKey } from "../../src/agent/cli/offline/autopilot-commands";
 import { run as runCli } from "../../src/agent/cli/run";
 
@@ -373,7 +374,7 @@ test("inbox 12b. no Keychain, network, model or launch is reached, and the scope
     launch: refuse("launch"), runModel: refuse("runModel"), refreshPlanning: refuse("refreshPlanning"),
     linear: { runner: refuse("keychain"), fetch: refuse("fetch") },
   } as unknown as AutopilotDeps;
-  const scope: CommandScope = {};
+  const scope: Pick<Scope, "readOnly" | "inFlight"> = {};
   const ctx: AutopilotContext = { root, env: { REELS_USER_DATA: root } };
   const { data } = await autopilotCommand(["inbox"], ctx, scope, deps) as { data: { items: unknown[] } };
   assert.equal(scope.readOnly, true);
