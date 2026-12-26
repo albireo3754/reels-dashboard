@@ -11,7 +11,8 @@ type Input = Record<string, unknown>;
 
 /**
  * The call with the first of the tool's shorter forms that it does not have yet. A list is short by default, so a view
- * the call does not name is the short one already; a limit it does not name is still to be set.
+ * the call does not name does not hold up the next form, but the result names it: an app from before that default
+ * answers a call without a view in full.
  */
 export function smallerCall(name: ToolName, input: Input) {
   const { cli }: ToolRecord = toolDefinitions[name];
@@ -20,11 +21,13 @@ export function smallerCall(name: ToolName, input: Input) {
     if (typeof value === "number") return typeof given !== "number" || given > value;
     return given !== undefined && given !== value;
   };
-  const step = (cli?.smaller as readonly Input[] | undefined)?.find((values) =>
-    Object.entries(values).some(([key, value]) => shorter(key, value)),
-  );
+  const steps = (cli?.smaller ?? []) as readonly Input[];
+  const step =
+    steps.find((values) => Object.entries(values).some(([key, value]) => shorter(key, value))) ??
+    steps.find((values) => Object.keys(values).some((key) => input[key] === undefined));
   if (!step) return undefined;
-  const flags = Object.entries({ ...input, ...step }).map(
+  const before: Input = Object.assign({}, ...steps.slice(0, steps.indexOf(step)));
+  const flags = Object.entries({ ...before, ...input, ...step }).map(
     ([key, value]) => `--${propertyFlag(key)} ${shellArg(typeof value === "string" ? value : JSON.stringify(value))}`,
   );
   return ["reels", toolSlug(name), ...flags].join(" ");

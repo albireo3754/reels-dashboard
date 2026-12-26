@@ -246,8 +246,9 @@ test("a tool with a shorter view answers with it by default, and its example nam
     checked++;
     const flags = Object.entries(first).map(([key, value]) => `--${propertyFlag(key)} ${value}`).join(" ");
     assert.equal(toolExample(name), `reels ${toolSlug(name)} ${flags}`, name);
-    // A call that names no view has the short one, so what is left to add is a page.
-    assert.ok(!smallerCall(name, {})?.includes(flags), name);
+    // A call that names no view has the short one, so what is left to add is a page. The view is named with it, for an
+    // app that still answers in full.
+    assert.ok(smallerCall(name, {})?.startsWith(`reels ${toolSlug(name)} ${flags} --`), name);
   }
   assert.ok(checked >= 1);
 });

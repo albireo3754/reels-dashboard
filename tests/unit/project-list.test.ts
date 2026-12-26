@@ -229,7 +229,7 @@ test("an answer too long for a shell tool says so first and names a call that is
   // What the call already asked for stays; a summary that is still too long gets a page.
   const [full] = (await reels("list-projects", "--view", "full", "--limit", "200")).document.warnings;
   assert.equal(full.use, "reels list-projects --view summary --limit 200");
-  for (const [view, use] of [[["--view", "summary"], "reels list-projects --view summary --limit 50"], [[], "reels list-projects --limit 50"]] as const) {
+  for (const [view, use] of [[["--view", "summary"], "reels list-projects --view summary --limit 50"], [[], "reels list-projects --view summary --limit 50"]] as const) {
     const [wide] = (await reels("list-projects", ...view, "--limit", "300")).document.warnings;
     assert.equal(wide.use, use);
     assert.ok(!Object.hasOwn((await reels(...argv(wide.use))).document, "warnings"));
@@ -238,6 +238,19 @@ test("an answer too long for a shell tool says so first and names a call that is
   sent.length = 0;
   await reels("list-projects");
   assert.deepEqual(sent, [{}]);
+});
+
+test("an app that still answers with the full list gets the summary from the call in use", async (t) => {
+  // The CLI is replaced before the app: until the app is, a call without a view is answered in full.
+  const dispatch = dispatcher();
+  const { reels } = await openApp(t, (name, args) => dispatch(name, { view: "full", ...args }));
+  for (const page of [[], ["--limit", "50"], ["--limit", "300"]]) {
+    const { document } = await reels("list-projects", ...page);
+    assert.ok(!Object.hasOwn(document.data, "view"));
+    const next = (await reels(...argv(document.warnings[0].use))).document;
+    assert.equal(next.data.view, "summary", document.warnings[0].use);
+    assert.ok(!Object.hasOwn(next, "warnings"));
+  }
 });
 
 test("a long answer of a tool with no shorter form still warns, and a failure has no warnings", async (t) => {

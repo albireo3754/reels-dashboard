@@ -83,7 +83,7 @@ type ToolCli<Input> = {
   replacedBy?: Partial<Record<Extract<keyof Input, string>, Extract<keyof Input, string>>>;
   /**
    * Values that make a long answer shorter, best first. The first one a call does not have yet is what it is told to
-   * add. A value other than a number has to be the field's default.
+   * add. A value other than a number has to be the field's default, and is named with the later ones.
    */
   smaller?: readonly Partial<Input>[];
 };
