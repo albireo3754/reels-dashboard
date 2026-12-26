@@ -1,4 +1,3 @@
-import {createHash} from "node:crypto";
 import {mkdir,readFile,writeFile,realpath} from "node:fs/promises";
 import path from "node:path";
 import {z} from "zod";
@@ -7,8 +6,9 @@ import {fingerprint} from "../../backend/blog/blog-markup-source";
 import {replaceStickers,stickerPlan,stickerAnchors,STICKER_PRESETS} from "../../domain/blog/blog-stickers";
 import {MarkupStore} from "../../backend/blog/markup-store";
 import type {EditorConfig} from "../../backend/blog/store";
+import {sha256Hex} from "../../shared/node/hash";
 
-const sha=(bytes:Buffer)=>createHash("sha256").update(bytes).digest("hex");
+const sha=sha256Hex;
 const json=async(file:string)=>JSON.parse(await readFile(file,"utf8"));
 const writeJson=(file:string,value:unknown)=>writeFile(file,JSON.stringify(value,null,2)+"\n");
 const placement=z.strictObject({id:z.string(),preset:z.enum(STICKER_PRESETS.map(p=>p.id)),bundleId:z.string(),before:z.number().int().nonnegative(),note:z.string().max(120).optional()});

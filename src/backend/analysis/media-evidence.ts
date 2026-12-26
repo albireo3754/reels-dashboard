@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto";
 import { readJsonFile, writeJsonAtomic } from "../../shared/node/fs";
-import { sha256File } from "../../shared/node/hash";
+import { sha256File, sha256Hex } from "../../shared/node/hash";
 import { mkdir, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -52,8 +51,7 @@ export type PreparedEvidence = {
   captures: (EvidenceManifest["captures"][number] & { version: FileVersion })[];
   images: (EvidenceManifest["images"][number] & { sha256: string })[];
 };
-const digest = (value: string) =>
-  createHash("sha256").update(value).digest("hex");
+const digest = sha256Hex;
 async function fileVersion(file: string): Promise<FileVersion> {
   const value = await stat(file);
   if (!value.isFile()) throw new Error(`Not a file: ${file}`);

@@ -1,5 +1,5 @@
 import { readFile, stat, realpath } from "node:fs/promises";
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../shared/node/hash";
 import path from "node:path";
 import { parseDocument } from "yaml";
 import {
@@ -70,8 +70,7 @@ function parseYaml(source: string, label: string) {
   return doc.toJS({ maxAliasCount: 0 });
 }
 
-const sha256 = (source: string) =>
-  createHash("sha256").update(source).digest("hex");
+const sha256 = sha256Hex;
 
 /** The app-owned definition text for `name`, validated like a YAML file. */
 export function builtinDefinition(
