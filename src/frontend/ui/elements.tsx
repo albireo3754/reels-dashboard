@@ -9,6 +9,8 @@ export const asStrings = (v: unknown): string[] =>
 const iconPaths: Record<string, string> = {
   shorts: "M7 2h10v20H7z M10 8l5 4-5 4z",
   insights: "M4 3v18h17 M8 17v-5 M13 17V7 M18 17V4",
+  // A pulse line: numbers over time.
+  monitoring: "M3 12h4l3-7 4 14 3-7h4",
   calendar: "M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 18h2",
   dashboard: "M3 3h7v7H3z M14 3h7v5h-7z M14 12h7v9h-7z M3 14h7v7H3z",
   library: "M4 5h16v15H4z M8 2h8 M4 15l5-5 4 4 3-2 4 4",

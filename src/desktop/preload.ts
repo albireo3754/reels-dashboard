@@ -26,6 +26,7 @@ const callShorts: NonNullable<DashboardBridge["callShorts"]> = process.platform 
   : pipeline;
 const bridge: DashboardBridge = {
   operations: { read: () => invoke(channels.operations.read) },
+  monitoring: { read: (input) => invoke(channels.monitoring.read, input) },
   ...(!process.argv.includes("--reels-demo") ? {
     ...(process.platform === "darwin" ? { muse: {
       paired: () => invoke(channels.muse.paired),

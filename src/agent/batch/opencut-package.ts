@@ -1,5 +1,4 @@
 import path from "node:path";
-import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import {
   ContentLibrary,
@@ -14,9 +13,9 @@ import {
 import { contentInputSchema } from "../../domain/content/local-resources";
 import { LocalStore } from "../../backend/storage/local-store";
 import { callAgent } from "../../middleware/agent/agent-socket";
+import { sha256Hex } from "../../shared/node/hash";
 
-const digest = (text: string) =>
-  createHash("sha256").update(text).digest("hex");
+const digest = sha256Hex;
 const stamp = (seconds: number) => {
   const ms = Math.round(seconds * 1000);
   return `${String(Math.floor(ms / 3600000)).padStart(2, "0")}:${String(Math.floor(ms / 60000) % 60).padStart(2, "0")}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")},${String(ms % 1000).padStart(3, "0")}`;

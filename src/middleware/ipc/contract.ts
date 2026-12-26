@@ -9,6 +9,7 @@ export interface OpenDocument {
 }
 export interface DashboardBridge {
   readonly operations?: import("../../domain/scheduler/operations").OperationsBridge;
+  readonly monitoring?: import("../../domain/insights/monitoring").MonitoringBridge;
   readonly muse?: import("../../domain/workbench/muse-chat").MuseBridge;
   readonly episodeTranscription?: import("../../domain/transcription/episode-transcription").EpisodeTranscriptionBridge;
   readonly callShorts?: import("../../domain/transcription/call-shorts").CallShortsBridge;

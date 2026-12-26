@@ -3,6 +3,7 @@ import type { DashboardBridge } from "../../middleware/ipc/contract";
 import { BlogWorkspace } from "../features/blog-workspace";
 import { CardNews } from "../features/card-news";
 import { InstagramInsights } from "../features/instagram-insights";
+import { MonitoringScreen } from "../features/monitoring/MonitoringScreen";
 import { PublicationCalendar } from "../features/publication-calendar";
 import { YoutubeMetrics } from "../features/youtube-metrics";
 import { Editor } from "../screens/editor/Editor";
@@ -69,6 +70,10 @@ export const tabs: Record<Tab, ShellTab> = {
         <YoutubeMetrics api={bridge.youtubeMetrics} />
       </>
     ),
+  },
+  monitoring: {
+    available: (bridge) => !!bridge.monitoring,
+    body: ({ bridge }) => bridge.monitoring && <MonitoringScreen api={bridge.monitoring} />,
   },
   library: {
     body: (shell) =>
@@ -170,13 +175,14 @@ export const tabs: Record<Tab, ShellTab> = {
 /** The left menu, top to bottom; ⌘1-9 count along it. Settings is opened from the toolbar. */
 const menuOrder: Tab[] = [
   "dashboard", "calendar", "insights", "library", "editor", "cards", "blog", "transfers", "logs", "shorts",
+  "monitoring",
 ];
 export const menuTabs = (bridge: DashboardBridge) => menuOrder.filter((id) => tabs[id].available?.(bridge) ?? true);
 
 /** The order of the bodies in the page. The terminal drawer sits between the two groups. */
 export const bodiesBeforeTerminal: Tab[] = ["dashboard", "library"];
 export const bodiesAfterTerminal: Tab[] = [
-  "editor", "cards", "blog", "calendar", "insights", "logs", "transfers", "settings",
+  "editor", "cards", "blog", "calendar", "insights", "monitoring", "logs", "transfers", "settings",
 ];
 
 export function TabBodies({ order, shell }: { order: Tab[]; shell: Shell }) {

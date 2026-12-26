@@ -99,10 +99,12 @@ node scripts/audit-public.mjs --worktree
 - **CI**: `mobile-briefing`(`.github/workflows/mobile-briefing.yml`, Linux)은 `check:architecture`와 사이트 빌드·built/card-draft/preview 검사를 PR에서만 돌린다. `call-shorts`는 그 파이프라인만 PR과 main push에서 검사한다.
 - **Mac 전용 검증**(Photos·Keychain·LaunchAgent·서명·실제 앱·브리지)은 리모트/Linux에서 하지 않고 PR 본문에 "Mac 검증 필요"로 남긴다. 합성 데이터와 fixture 성공을 실제 Photos 접근의 증거로 쓰지 않는다.
 - **버그 수정은 재현부터.** 고치기 전 코드에서 실패하는 회귀 테스트(또는 재현 명령)를 먼저 세운다. 재현이 이미 통과하면 코드를 바꾸지 않고 "이미 해결됨"으로 보고한다. 테스트와 코드를 같은 에이전트가 함께 쓰면 초록불은 둘이 서로 맞다는 말일 뿐이므로, 새 테스트가 고치기 전 커밋에서 실제로 실패하는지 확인한다.
+- **고친 버그는 검사로 되돌려 놓는다.** 같은 부류가 다시 들어오지 않도록 회귀 테스트나 결정적 검사(`scripts/check-architecture.mjs`, `scripts/check-env.mjs`, `scripts/audit-public.mjs`, `.githooks`)의 규칙 한 줄로 박아 둔다. 이 문서의 주의 문장은 매번 읽히지 않지만 검사는 매번 돈다.
 - 토큰·Keychain 값·개인 경로·운영 데이터는 지시·커밋·PR에 넣지 않는다. 커밋 전 `node scripts/audit-public.mjs --worktree`, PR 전 이력까지 본다.
 
 ## 리모트 세션에 넘길 때
 
 - 지시문에 "`docs/agent-workflow.md`를 먼저 읽고, develop 기반 브랜치에서 작업해 develop으로 PR"을 적는다.
+- **지시문은 결과·지킬 선·완료 기준으로 적는다.** 단계를 1·2·3으로 잘게 지정하면 모델이 더 나은 순서를 못 찾는다. 무엇을 끝내면 되는지, 건드리면 안 되는 것, 끝났다고 볼 기준(테스트·검증 명령)을 적고 순서는 맡긴다.
 - Mac 전용 검증(Photos, Keychain, LaunchAgent, 서명, 실제 앱·브리지)은 리모트에서 하지 않고 PR 본문에 "Mac 검증 필요"로 남긴다.
 - 토큰·Keychain 값·개인 경로·운영 데이터는 지시·커밋·PR에 넣지 않는다. 커밋 전 `npm run audit:public`.

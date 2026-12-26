@@ -118,12 +118,39 @@ test("complete needs Aside's flag, the logged-in account and both totals shown",
 test("checks tell a value Aside did not give from a different one, without the account id", () => {
   const full = { mutual: ["a"], requested: ["a", "b"], account: "me", mutual_total_shown: 1, requested_total_shown: 2, complete: true };
   const checks = (data: Record<string, unknown>) => parseSync(line(data), "me")[5];
-  expect(checks(full)).toEqual({ account: "ok", mutual_total_shown: 1, mutual_read: 1, requested_total_shown: 2, requested_read: 2 });
-  expect(checks({ ...full, account: null, requested_total_shown: null })).toEqual({ account: "missing", mutual_total_shown: 1, mutual_read: 1, requested_total_shown: null, requested_read: 2 });
+  expect(checks(full)).toEqual({ account: "ok", mutual_total_shown: 1, mutual_read: 1, requested_total_shown: 2, requested_read: 2, requested_total: 2, requested_total_source: "shown" });
+  expect(checks({ ...full, account: null, requested_total_shown: null })).toEqual({ account: "missing", mutual_total_shown: 1, mutual_read: 1, requested_total_shown: null, requested_read: 2, requested_total: null, requested_total_source: null });
   expect(checks({ ...full, account: undefined, requested_total_shown: undefined }).account).toBe("missing");
   const other = checks({ ...full, account: "someone_else", requested_total_shown: 5 });
-  expect(other).toEqual({ account: "mismatch", mutual_total_shown: 1, mutual_read: 1, requested_total_shown: 5, requested_read: 2 });
+  expect(other).toEqual({ account: "mismatch", mutual_total_shown: 1, mutual_read: 1, requested_total_shown: 5, requested_read: 2, requested_total: 5, requested_total_source: "shown" });
   expect(JSON.stringify(other)).not.toContain("someone_else");
+});
+
+test("with no total shown, a requested list read to its confirmed last page is counted, and checks name the source", () => {
+  const full = { mutual: ["a"], requested: ["a", "b"], account: "me", mutual_total_shown: 1, requested_total_shown: null, complete: true };
+  const read = (data: Record<string, unknown>) => parseSync(line(data), "me");
+  const end = read({ ...full, requested_list_end: true });
+  expect(end.slice(2, 5)).toEqual([true, "", []]);
+  expect(end[5]).toEqual({ account: "ok", mutual_total_shown: 1, mutual_read: 1, requested_total_shown: null, requested_read: 2, requested_total: 2, requested_total_source: "list_end" });
+  // Only a literal true confirms the last page; anything else leaves the total unknown and the read incomplete.
+  for (const listEnd of [false, "true", 1, null, undefined]) {
+    const [, , complete, , unverified, checks] = read({ ...full, requested_list_end: listEnd });
+    expect([complete, unverified, checks.requested_total, checks.requested_total_source]).toEqual([false, ["requested_total"], null, null]);
+  }
+  // A total shown on screen wins: the last page does not hide a short list.
+  const shown = read({ ...full, requested_total_shown: 5, requested_list_end: true });
+  expect([shown[2], shown[4], shown[5].requested_total, shown[5].requested_total_source]).toEqual([false, ["requested_total"], 5, "shown"]);
+  // The last page does not stand in for the account or the mutual total.
+  expect(read({ ...full, account: null, requested_list_end: true }).slice(4, 5)).toEqual([["account"]]);
+  expect(read({ ...full, mutual_total_shown: null, requested_list_end: true }).slice(4, 5)).toEqual([["mutual_total"]]);
+});
+
+test("the task reads the logged-in account from the my-blog redirect and asks whether the sent list ended", () => {
+  const task = neighborTask("example_owner");
+  expect(task).toContain("0) 먼저 https://blog.naver.com/MyBlog.naver 를 연다.");
+  expect(task).toContain("account는 0)에서 확인한");
+  expect(task).toContain('"requested_list_end":true/false');
+  expect(task).toContain("아무것도 누르지 않고 신청·취소·삭제·수락하지 않는다.");
 });
 
 test("--only changes no other blog; a row updated after the read started is not lowered", () => {
@@ -205,8 +232,17 @@ test("a complete read from a file updates statuses, and lowers those no longer l
   const result = await sync({ fromFile: file });
   expect(result).toEqual({
     code: 0,
-    out: { ok: true, dry_run: false, complete: true, seen: { mutual: 2, requested: 1 }, changes: { mutual: 1, requested: 1, none: 1 }, to_none: ["c_req"], to_requested: ["e_new"], note: "끝까지 읽음", unverified: [], to_mutual: ["b_req"], checks: { account: "ok", mutual_total_shown: 2, mutual_read: 2, requested_total_shown: 1, requested_read: 1 } },
+    out: { ok: true, dry_run: false, complete: true, seen: { mutual: 2, requested: 1 }, changes: { mutual: 1, requested: 1, none: 1 }, to_none: ["c_req"], to_requested: ["e_new"], note: "끝까지 읽음", unverified: [], to_mutual: ["b_req"], checks: { account: "ok", mutual_total_shown: 2, mutual_read: 2, requested_total_shown: 1, requested_read: 1, requested_total: 1, requested_total_source: "shown" } },
   });
+  expect(statuses()).toEqual({ a_mutual: "mutual", b_req: "mutual", c_req: "none", d_none: "none", e_new: "requested" });
+  expect(calls).toEqual([]);
+});
+
+test("a file read with the account and a sent list read to its end, but no total shown, lowers and records list_end", async () => {
+  const file = saved(line({ mutual: ["a_mutual", "b_req"], requested: ["e_new"], account: "example_owner", mutual_total_shown: 2, requested_total_shown: null, requested_list_end: true, complete: true, note: "끝까지 읽음" }));
+  const result = await sync({ fromFile: file });
+  expect([result.code, result.out.complete, result.out.unverified, result.out.to_none]).toEqual([0, true, [], ["c_req"]]);
+  expect(result.out.checks).toEqual({ account: "ok", mutual_total_shown: 2, mutual_read: 2, requested_total_shown: null, requested_read: 1, requested_total: 1, requested_total_source: "list_end" });
   expect(statuses()).toEqual({ a_mutual: "mutual", b_req: "mutual", c_req: "none", d_none: "none", e_new: "requested" });
   expect(calls).toEqual([]);
 });
@@ -214,7 +250,7 @@ test("a complete read from a file updates statuses, and lowers those no longer l
 test("an incomplete read only raises; a dry run stores nothing", async () => {
   const file = saved(line({ mutual: ["b_req"], requested: [], complete: false, note: "2페이지에서 멈춤" }));
   const dry = await sync({ fromFile: file, dryRun: true });
-  expect(dry.out).toEqual({ ok: true, dry_run: true, complete: false, seen: { mutual: 1, requested: 0 }, changes: { mutual: 1, requested: 0, none: 0 }, to_none: [], to_requested: [], note: "2페이지에서 멈춤", unverified: ["complete", "account", "mutual_total", "requested_total"], to_mutual: ["b_req"], checks: { account: "missing", mutual_total_shown: null, mutual_read: 1, requested_total_shown: null, requested_read: 0 } });
+  expect(dry.out).toEqual({ ok: true, dry_run: true, complete: false, seen: { mutual: 1, requested: 0 }, changes: { mutual: 1, requested: 0, none: 0 }, to_none: [], to_requested: [], note: "2페이지에서 멈춤", unverified: ["complete", "account", "mutual_total", "requested_total"], to_mutual: ["b_req"], checks: { account: "missing", mutual_total_shown: null, mutual_read: 1, requested_total_shown: null, requested_read: 0, requested_total: null, requested_total_source: null } });
   expect(statuses().b_req).toBe("requested");
   await sync({ fromFile: file });
   expect(statuses()).toEqual({ a_mutual: "mutual", b_req: "mutual", c_req: "requested", d_none: "none" });
@@ -225,7 +261,7 @@ test("Aside reads the lists with the configured account, and its failures are re
   expect((await sync({})).out.changes).toEqual({ mutual: 0, requested: 0, none: 0 });
   expect(calls).toEqual([["/fake/aside", "--permission", "full-access", "exec", "--profile", "profile", "-m", "test-model", neighborTask("example_owner")]]);
   expect(calls[0].includes("--account")).toBe(false);
-  expect(neighborTask("example_owner")).toStartWith("읽기 전용. example_owner로 로그인된 네이버 블로그의 이웃관리");
+  expect(neighborTask("example_owner")).toStartWith("읽기 전용. example_owner로 로그인된 네이버 블로그의 내 블로그 바로가기와 이웃관리");
   answer = { code: 2, stdout: new Uint8Array(), stderr: new Uint8Array() };
   expect(await sync({})).toEqual({ code: 1, out: { ok: false, error: "ValueError: Aside 실행 실패" } });
   const missing = await sync({}, { asideProfile: undefined, file: "/cfg.json" });
@@ -267,7 +303,7 @@ test("the CLI takes neighbor_sync.py's options and prints its JSON line", () => 
   const file = saved(line({ mutual: ["z_new"], requested: [], complete: false, note: "" }));
   const run = (...args: string[]) => spawnSync(process.execPath, [path.join(here, "cli.ts"), "--db", dbFile, "neighbor-sync", ...args], { encoding: "utf8", env: { ...process.env, REELS_USER_DATA: root } });
   const dry = run("--dry", "--from-file", file);
-  expect([dry.status, dry.stdout, dry.stderr]).toEqual([0, '{"ok": true, "dry_run": true, "complete": false, "seen": {"mutual": 1, "requested": 0}, "changes": {"mutual": 1, "requested": 0, "none": 0}, "to_none": [], "to_requested": [], "note": "", "unverified": ["complete", "account", "mutual_total", "requested_total"], "to_mutual": ["z_new"], "checks": {"account": "missing", "mutual_total_shown": null, "mutual_read": 1, "requested_total_shown": null, "requested_read": 0}}\n', ""]);
+  expect([dry.status, dry.stdout, dry.stderr]).toEqual([0, '{"ok": true, "dry_run": true, "complete": false, "seen": {"mutual": 1, "requested": 0}, "changes": {"mutual": 1, "requested": 0, "none": 0}, "to_none": [], "to_requested": [], "note": "", "unverified": ["complete", "account", "mutual_total", "requested_total"], "to_mutual": ["z_new"], "checks": {"account": "missing", "mutual_total_shown": null, "mutual_read": 1, "requested_total_shown": null, "requested_read": 0, "requested_total": null, "requested_total_source": null}}\n', ""]);
   const wrong = run("--from-file");
   expect([wrong.status, wrong.stderr.split("\n")[1]]).toEqual([2, "blog-outreach: error: argument --from-file: expected one argument"]);
   // --lock-wait-min is an int; with --from-file it is never used.
