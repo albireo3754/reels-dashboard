@@ -19,7 +19,7 @@ import { MediaAnalysis } from "../backend/analysis/media-analysis";
 import { BlogLibrary } from "../backend/blog/blog-library";
 import { runnersByKind, Scheduler, schedulerEnabled } from "../backend/scheduler/scheduler";
 import { PhotosSync, PhotosSyncRunner } from "../backend/photos/photos-sync";
-import { AsideRunner, asideEnv, resolveAsideBin } from "../backend/scheduler/scheduler-aside";
+import { AsideRunner, asideEnv, asideSkillsDir, resolveAsideBin } from "../backend/scheduler/scheduler-aside";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
@@ -160,7 +160,7 @@ export async function createServices(root: string, host: ServiceHost) {
           aside: new AsideRunner({
             root,
             asideBin: resolveAsideBin(process.env, home),
-            skillsDir: path.join(home, ".aside/u/0/skills/user"),
+            skillsDir: asideSkillsDir(home),
             reelsCli: path.join(home, ".local/bin/reels"),
             env: asideEnv(process.env, home),
             comments: blogComments,

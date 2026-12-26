@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { AsideRunner, asideEnv, resolveAsideBin } from "../../src/backend/scheduler/scheduler-aside";
+import { AsideRunner, asideEnv, asideSkillsDir, resolveAsideBin } from "../../src/backend/scheduler/scheduler-aside";
 import { Scheduler } from "../../src/backend/scheduler/scheduler";
 import { ScheduleFileStore, SchedulerDb, type RunRow } from "../../src/backend/scheduler/scheduler-store";
 import { dayIn } from "../../src/backend/scheduler/rules";
@@ -182,6 +182,8 @@ test("a missing aside executable fails the start before anything runs", async (t
 test("aside path: ~/.local/bin by default, REELS_ASIDE_BIN override; PATH gains the user bin folders", () => {
   assert.equal(resolveAsideBin({}, "/Users/example"), "/Users/example/.local/bin/aside");
   assert.equal(resolveAsideBin({ REELS_ASIDE_BIN: "/tmp/fake-aside" }, "/Users/example"), "/tmp/fake-aside");
+  // The CLI runs as u2; checking u0 let a missing skill through and spent a model turn every day.
+  assert.equal(asideSkillsDir("/Users/example"), "/Users/example/.aside/u/2/skills/user");
   assert.match(asideEnv({ PATH: "/usr/bin" }, "/Users/example").PATH!, /^\/opt\/homebrew\/bin:\/usr\/local\/bin:\/Users\/example\/\.local\/bin:\/usr\/bin$/);
 });
 
