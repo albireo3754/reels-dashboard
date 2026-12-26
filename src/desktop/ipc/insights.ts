@@ -3,12 +3,16 @@ import os from "node:os";
 import path from "node:path";
 import { instagramConnectionInput } from "../../domain/insights/instagram-insights";
 import { emptyYoutubeState } from "../../domain/insights/youtube-metrics";
+import { readMonitoring } from "../../backend/insights/monitoring";
 import { channels } from "../../middleware/ipc/channels";
 import type { Handle, IpcContext } from "./register";
 
 export function registerInsights(handle: Handle, {
-  activity, demo, instagramInsights, youtubeMetrics, youtube, refreshInstagramInsights, fixture, window,
+  activity, demo, instagramInsights, youtubeMetrics, youtube, refreshInstagramInsights, fixture, window, root, backgroundQA,
 }: IpcContext) {
+  // Read-only: the warehouse is rebuilt by `reels warehouse sync`, never from this screen.
+  handle(channels.monitoring.read, (input: unknown) =>
+    readMonitoring(root, { days: (input as { days?: unknown } | undefined)?.days, demo: fixture || backgroundQA }));
   handle(channels.youtube.get, (input: unknown) => youtube.get(input));
   handle(channels.youtube.refresh, () => youtube.refresh());
   handle(channels.youtube.watch, (watch: unknown) => youtube.setWatch(watch));

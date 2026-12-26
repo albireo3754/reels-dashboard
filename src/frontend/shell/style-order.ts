@@ -10,6 +10,7 @@ import "../features/weekly-goals";
 import "../features/topic-selection";
 import "../features/instagram-insights";
 import "../features/youtube-metrics";
+import "../features/monitoring/MonitoringScreen";
 import "./ExecutionLogs";
 import "../features/blog-workspace";
 import "../features/card-news";
