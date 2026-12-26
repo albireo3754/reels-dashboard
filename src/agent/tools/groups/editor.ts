@@ -73,9 +73,9 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
     description:
       "List one explicitly selected local folder with pagination. Returns media files and subfolders only; no recursion, symlink traversal or content reads. Use returned paths to connect footage and finished materials.",
     input: z.strictObject({
-      directory: localPathSchema,
-      offset: z.number().int().min(0).default(0),
-      limit: z.number().int().min(1).max(200).default(100),
+      directory: localPathSchema.describe("Absolute path of the folder to list."),
+      offset: z.number().int().min(0).default(0).describe("Entries to skip."),
+      limit: z.number().int().min(1).max(200).default(100).describe("At most this many entries."),
     }),
     readOnly: true,
     run: ({ content }, input) => content.listFolder(input.directory, input.offset, input.limit),
@@ -147,10 +147,11 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
     description:
       "Import an explicitly selected local video without changing its source. Optionally reuse settings from a revision-checked project; creates a new project, not an overwrite. The original plays directly; no playback copy is made on import.",
     input: z.strictObject({
-      sourcePath: absolutePath,
+      sourcePath: absolutePath.describe("Video file to import. Never modified."),
       reuse: z
         .strictObject({ projectId: id, expectedUpdatedAt: revision })
-        .optional(),
+        .optional()
+        .describe("Start with the settings of this project, at the revision you read."),
     }),
     readOnly: false,
     lock: "editor",
@@ -176,7 +177,7 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
     input: z.strictObject({
       projectId: id,
       expectedUpdatedAt: revision,
-      patch: settingsPatchSchema,
+      patch: settingsPatchSchema.describe("Only the fields to change, under place, captions and cover."),
     }),
     readOnly: false,
     lock: "editor",
@@ -195,8 +196,8 @@ export const editorGroup = toolGroup({ summary: "Editing projects in the app: st
       .strictObject({
         projectId: id,
         expectedUpdatedAt: revision,
-        sourcePath: absolutePath.optional(),
-        remove: z.boolean().optional(),
+        sourcePath: absolutePath.optional().describe("Video or image to use as the cover original."),
+        remove: z.boolean().optional().describe("Detach the cover original instead."),
       })
       .refine(
         (value) => (value.sourcePath !== undefined) !== (value.remove === true),

@@ -253,7 +253,7 @@ test("a tool has one help page, with every flag, its type and which id it takes"
   // The older form of --weekly-targets still works; only its help line says so.
   const planning = JSON.parse(await page("sync-planning", "--help")).data.help;
   assert.doesNotMatch(/^Usage: .*$/m.exec(planning)![0], /--weekly-target /);
-  assert.match(planning, /^  --weekly-target  .*\n.*use --weekly-targets/m);
+  assert.match(planning, /^  --weekly-target  .*\n(?: {6}.*\n)* {6}.*use --weekly-targets\.$/m);
 });
 
 test("no two flags of a tool answer to the same name", () => {

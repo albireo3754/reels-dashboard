@@ -178,6 +178,7 @@
 - [x] `reels completion <bash|zsh|fish>`: 현재 버전 표에서 만든 정적 스크립트, 설치하지 않음. 리뷰 반영으로 경로·값을 받는 플래그 뒤에서는 파일 이름 완성 유지(bash `complete -o default`, zsh `_files`, fish는 명령·그룹 위치만 `-f`). macOS `/bin/bash` 3.2용으로 `eval "$(reels completion bash)"` 안내.
 - [x] 검증: typecheck, check:architecture, `npm test` 603개(598 통과·5 건너뜀·실패 0, fish 미설치 skip 포함), `npm run build`, `npm run test:cli` 4개, `npm run test:workflow` 82개 통과. 생성 스크립트 `bash -n`(3.2)·`zsh -n` 통과. 기존 명령 출력 캡처 비교에서 completion·도움말 예시·agent 안내 외 변화 없음.
 - [x] 2026-12-26: `reels workflow <동작>` 추가. 없는 이 명령을 부른 세션이 되풀이돼 하지 않기로 한 결정을 바꿨다. 워크플로 서버에 HTTP로 직접 요청하고 `npm run workflow`는 남긴다([CLI](docs/cli-usage.md#production-workflows)).
+- [x] 2026-12-26: [CLI 규칙](docs/cli-rules.md) 20개와 검사, 문서의 명령·그룹·주제·오류 표를 레코드에서 만드는 `npm run cli:docs`, 모든 도구 플래그의 설명.
 - [ ] 의도적으로 하지 않음: `serve`·`blog:editor`(장시간 서버), `reels editor ...` 같은 그룹 하위 명령, doctor의 앱 버전(앱이 CLI에 버전을 알리지 않음), help의 `writeOutcome` 통일(기존 `help <unknown>` 출력이 바뀜).
 - 제한: 실행 중 앱·실제 `~/.local/bin/reels`·셸 설정 파일은 건드리지 않음. 패키징·push 안 함.
 

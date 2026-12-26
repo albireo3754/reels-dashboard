@@ -10,7 +10,7 @@ export const blogPublishRequest = z.discriminatedUnion("mode", [
 
 export const blogPublishCliInput = z.strictObject({
   projectId: z.string().min(1).max(160),
-  mode: z.enum(["now", "scheduled"]),
+  mode: z.enum(["now", "scheduled"]).describe("now publishes at once, scheduled books the time in scheduledAt."),
   scheduledAt: seoulTime.optional().describe("Required for scheduled mode. Include the +09:00 offset."),
 }).refine(({ mode, scheduledAt }) => (mode === "scheduled") === (scheduledAt !== undefined), {
   message: "예약 발행을 요청할 때만 한국 시간(+09:00)으로 예약 시각을 입력해주세요.",

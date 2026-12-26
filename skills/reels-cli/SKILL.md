@@ -30,7 +30,7 @@ This file is the part every agent needs. Each job has its own short guide, print
 | YAML production workflows | `workflow` |
 | Local content evidence, reference search and AI usage warehouse | `warehouse` |
 
-For warehouse-only analysis, use the [warehouse topic](topics/warehouse.md); app status is not required.
+For warehouse-only analysis go straight to `reels help agent warehouse`; app status is not required.
 
 ## Start
 
@@ -38,11 +38,11 @@ For warehouse-only analysis, use the [warehouse topic](topics/warehouse.md); app
 2. `reels doctor` when something is off: read-only checks of runtime, profile, app, the `~/.local/bin/reels` launcher and `PATH`, each with a `fix` the CLI never applies.
 3. `REELS_USER_DATA` selects the app profile. Leave it unset to use the app's normal profile; set it only when you were told to use another one.
 
-Commands that work without the app: `prepare-media`, `work-copy`, `report`, `autopilot`, `blog-outreach`, `briefing-draft`, `store`, `warehouse`, `collect-instagram-insights`. So do `status`, `doctor`, `tools`, `help` and `completion`. Every tool needs the app, and `reels workflow` needs the workflow server that the app runs.
+Commands that work without the app: <!-- cli:offline -->`prepare-media`, `work-copy`, `collect-instagram-insights`, `autopilot`, `blog-outreach`, `briefing-draft`, `report`, `store`, `warehouse`<!-- /cli -->. So do `status`, `doctor`, `tools`, `help` and `completion`. Every tool needs the app, and `reels workflow` needs the workflow server that the app runs.
 
 ## Discover
 
-- `reels tools [--group <id>]`: every tool with its command, summary, group and effects: `readOnly`, `destructive` (replaces or removes something) and `openWorld` (reaches outside this Mac). An effect describes the tool; it is not the user's approval. The groups are `editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription` and `scheduler`.
+- `reels tools [--group <id>]`: every tool with its command, summary, group and effects: `readOnly`, `destructive` (replaces or removes something) and `openWorld` (reaches outside this Mac). An effect describes the tool; it is not the user's approval. The groups are <!-- cli:groups -->`editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription`, `scheduler`<!-- /cli -->.
 - `reels tools <name>`: input schema, generated flags, an example. Read it before calling a tool the first time; do not guess field names.
 - A tool can be named `reels_get_project`, `get_project` or `get-project`. Flags come from the schema: `expectedUpdatedAt` is `--expected-updated-at`. Objects and arrays take JSON. A boolean flag has no value: `--enabled` turns it on, `--no-enabled` off. A value starting with a dash needs `=`. A tool that reads one thing also takes its id alone (`reels get-content <id>`); a write takes flags only. For a whole input use `--input <json|->` or `--input-file <path>`, one input source only.
 

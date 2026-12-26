@@ -13,6 +13,12 @@ const dateIndex = { command: "photos-groups --level coarse" };
 const indexRun = { ...dateIndex, field: "indexRunID" };
 const savedDay: ToolFailure = { state: { command: "photos-catalog", by: "localDate" } };
 
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const localDate = day.describe("A saved capture date, from photos_catalog.");
+const groupId = nativeID.describe("id of a group of the current index.");
+const indexRunId = nativeID.describe("The index run the group was read from; an older run is rejected.");
+const candidates = z.number().int().min(1).max(10).default(5).describe("Items to scan in one call.");
+
 // Swift Codable omits nil optionals; expose an explicit terminal cursor in MCP.
 function searchPage(value: unknown) {
   const page = value as Record<string, unknown>;
@@ -43,11 +49,14 @@ export const photosGroup = toolGroup({ summary: "Read-only Photos search, index 
     description:
       "Search Photos without knowing a capture date. Filter by GPS center/radius, OCR text, or both. Optional inclusive dates narrow the library. Creates a temporary candidate snapshot without replacing the current date index. OCR examines photo/video preview images, not every video frame; misses are possible. Returns scanned count, failures and nextOffset; continue pages even when matches is empty. No Photos changes.",
     input: z.strictObject({
-      text: z.string().trim().min(1).max(100).optional(),
-      location: z.strictObject({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180), radiusMeters: z.number().min(1).max(100000) }).optional(),
-      startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-      endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-      pageSize: z.number().int().min(1).max(10).default(5),
+      text: z.string().trim().min(1).max(100).optional().describe("Text to find in the image."),
+      location: z
+        .strictObject({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180), radiusMeters: z.number().min(1).max(100000) })
+        .optional()
+        .describe("Only items taken within radiusMeters of this point."),
+      startDate: day.optional().describe("First capture date to look at."),
+      endDate: day.optional().describe("Last capture date to look at."),
+      pageSize: candidates,
     }).refine(value => !!value.text || !!value.location, "Provide OCR text or location"),
     readOnly: true,
     cli: { sample: { text: "cafe" } },
@@ -72,7 +81,11 @@ export const photosGroup = toolGroup({ summary: "Read-only Photos search, index 
     summary: "Next page of a Photos search.",
     description:
       "Continue a Photos search snapshot using its searchId and nextOffset. Offset counts candidates scanned, not matches. Snapshots expire after 30 minutes or helper restart. OCR failures are reported separately. Does not change the current date index.",
-    input: z.strictObject({ searchId: nativeID, offset: z.number().int().min(0), pageSize: z.number().int().min(1).max(10).default(5) }),
+    input: z.strictObject({
+      searchId: nativeID.describe("searchId of the photos_search answer."),
+      offset: z.number().int().min(0).describe("nextOffset of the page before."),
+      pageSize: candidates,
+    }),
     readOnly: true,
     run: async (ports, input) =>
       searchPage(
@@ -87,7 +100,7 @@ export const photosGroup = toolGroup({ summary: "Read-only Photos search, index 
     summary: "Index one capture date from Photos.",
     description:
       "Index an explicitly requested local capture date through the Photos helper. Requires existing Photos permission and returns index-run identifiers used by subsequent tools.",
-    input: z.strictObject({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
+    input: z.strictObject({ date: day.describe("Local capture date to index.") }),
     readOnly: false,
     lock: "photos-index",
     failure: { state: dateIndex },
@@ -97,14 +110,16 @@ export const photosGroup = toolGroup({ summary: "Read-only Photos search, index 
     summary: "Groups of the indexed date.",
     description:
       "List groups from the current Photos index. Index-run identifiers are temporary, not persistent editing project IDs.",
-    input: z.strictObject({ level: z.enum(["coarse", "fine"]) }),
+    input: z.strictObject({
+      level: z.enum(["coarse", "fine"]).describe("coarse joins items up to 2 hours and 500 m apart, about one visit; fine up to 30 minutes and 200 m."),
+    }),
     readOnly: true,
     run: (ports, input) => ports.photos("groups.list", { level: input.level }),
   }),
   reels_photos_group: defineTool({
     summary: "Items of one group, with metadata.",
     description: "Read assets and metadata in one current Photos group.",
-    input: z.strictObject({ groupId: nativeID, indexRunId: nativeID }),
+    input: z.strictObject({ groupId, indexRunId }),
     readOnly: true,
     failure: { revision: indexRun },
     run: (ports, input) => ports.photos("groups.show", { id: input.groupId, "index-run": input.indexRunId }),
@@ -114,10 +129,10 @@ export const photosGroup = toolGroup({ summary: "Read-only Photos search, index 
     description:
       "Generate one bounded evidence page with sample paths, OCR and privacy flags. Does not move or delete Photos assets.",
     input: z.strictObject({
-      groupId: nativeID,
-      indexRunId: nativeID,
-      page: z.number().int().min(1),
-      pageSize: z.number().int().min(1).max(10),
+      groupId,
+      indexRunId,
+      page: z.number().int().min(1).describe("Page number, from 1."),
+      pageSize: z.number().int().min(1).max(10).describe("Items on one page."),
     }),
     readOnly: true,
     failure: { revision: indexRun },
@@ -135,8 +150,8 @@ export const photosGroup = toolGroup({ summary: "Read-only Photos search, index 
     description:
       "Read the saved Photos capture list: every date indexed through this app, its groups, asset counts, included/excluded choices and linked edit projects. Survives app and helper restarts, so a different date can be inspected without re-indexing. With localDate, returns that day's saved view; includeAssets adds per-asset metadata and review state (bounded by the saved list). Reads the app profile only: no Photos access, no originals copied. Use photos_catalog_verify before trusting a saved list for new work.",
     input: z.strictObject({
-      localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-      includeAssets: z.boolean().default(false),
+      localDate: localDate.optional().describe("Read this day. Omit for the list of saved dates."),
+      includeAssets: z.boolean().default(false).describe("Add each item with its metadata and review state."),
     }),
     readOnly: true,
     run: (ports, input) =>
@@ -149,9 +164,9 @@ export const photosGroup = toolGroup({ summary: "Read-only Photos search, index 
     description:
       "Record the review decision (included, excluded or undecided) for assets of one saved capture date, so it is restored after restart and visible to the desktop UI. Only the saved list changes: Photos originals, albums and metadata stay untouched. Asset IDs the saved list does not know are reported as unknownAssetIds and ignored. Nothing is exported, moved or deleted.",
     input: z.strictObject({
-      localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-      assetIds: z.array(nativeID).min(1).max(500),
-      state: z.enum(photoReviewStates),
+      localDate,
+      assetIds: z.array(nativeID).min(1).max(500).describe("ids of items of that date."),
+      state: z.enum(photoReviewStates).describe("The decision for all of them; undecided takes it back."),
     }),
     readOnly: false,
     cli: { sample: { state: "included" } },
@@ -162,9 +177,7 @@ export const photosGroup = toolGroup({ summary: "Read-only Photos search, index 
     summary: "Compare a saved date with Photos now.",
     description:
       "Compare a saved Photos capture date with what Photos holds now. Re-indexes that date only when it is not the current in-memory index (this replaces the current date index, like photos_find), then records the new run and reports added and missing assets, index-run and permission changes, and which reviewed assets disappeared. A limited permission is reported as permission-limited, not as deletion. Reads Photos metadata only; no original is copied, moved or deleted, and an export or move must not be planned from the saved list before this passes.",
-    input: z.strictObject({
-      localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    }),
+    input: z.strictObject({ localDate }),
     readOnly: false,
     failure: savedDay,
     run: (ports, input) => requirePort(ports, "photosCatalog").verify({ localDate: input.localDate }),
@@ -183,8 +196,8 @@ export const photosGroup = toolGroup({ summary: "Read-only Photos search, index 
       "Default way to bring one visit's Photos material to the dashboard: copy every photo and video of a current Photos group (or only the listed assetIds) into app storage and attach them all to one existing content card. Videos become edit projects linked to that card (no separate card per video, no merge needed); photos and Live Photo motion videos become footage resources on the card. Photos originals stay untouched: read and copy only, no deletion, move, album or metadata change. Idempotent: assets imported before are reused, not copied again, so rerunning after a partial failure is safe. A video already linked to another card stays there and is reported as linked-elsewhere with ownerId. Per-asset failures are reported, not retried. A large group or iCloud download can outlast one call; the import keeps running in the app, and repeating the same call later returns the result without copying again. Split very large groups with assetIds.",
     input: z.strictObject({
       projectId: z.string().min(1).max(160).describe("Existing content card ID, e.g. content:example."),
-      groupId: nativeID,
-      indexRunId: nativeID,
+      groupId,
+      indexRunId,
       assetIds: z.array(nativeID).min(1).max(500).optional().describe("Subset of the group; omit to import the whole group."),
     }),
     readOnly: false,
@@ -203,9 +216,9 @@ export const photosGroup = toolGroup({ summary: "Read-only Photos search, index 
     description:
       "Import a selected video from the current Photos index into a new edit project. Copies the original into app storage through the checked materialization service; the Photos original stays untouched (no deletion, move, album or metadata change). Use this to put Photos videos on the dashboard.",
     input: z.strictObject({
-      groupId: nativeID,
-      indexRunId: nativeID,
-      assetId: nativeID,
+      groupId,
+      indexRunId,
+      assetId: nativeID.describe("id of a video in the group."),
     }),
     readOnly: false,
     failure: { list: projectSummary, revision: indexRun },

@@ -8,10 +8,11 @@ import {
 export const formIdInput = z.strictObject({ formId: z.string().uuid() });
 export const createFormInput = z.strictObject({
   formId: z.string().uuid().optional(),
-  workspace: z.string().min(1),
+  workspace: z.string().min(1).describe("Existing folder that holds the images and gets the answer files."),
   projectId: z.string().max(160).default(""),
-  form: experienceFormSchema,
-  sourceFiles: z.array(z.string().min(1)).max(100).default([]),
+  form: experienceFormSchema.describe("Title, introduction, facts and questions. Image paths are relative to workspace."),
+  sourceFiles: z.array(z.string().min(1)).max(100).default([])
+    .describe("Files in workspace the questions rest on. A change to one refuses the submission."),
 });
 export const listFormsInput = z.strictObject({
   projectId: z.string().max(160).optional(),
@@ -25,24 +26,26 @@ const formRevision = z
 export const saveFormInput = z.strictObject({
   formId: z.string().uuid(),
   expectedRevision: formRevision,
-  answers: z.array(experienceAnswerSchema).max(30),
-  submit: z.boolean().default(false),
-  fillMissing: z.boolean().optional(),
+  answers: z.array(experienceAnswerSchema).max(30)
+    .describe("Every answer of the form: without fillMissing they replace the saved ones."),
+  submit: z.boolean().default(false).describe("Submit the form. A submitted form takes no more answers."),
+  fillMissing: z.boolean().optional().describe("Add these answers to a draft and keep the ones it has."),
 });
 export const formMediaInput = z.strictObject({
   formId: z.string().uuid(),
-  questionId: z.string().min(1),
-  imageIndex: z.number().int().min(0).max(3),
+  questionId: z.string().min(1).describe("id of a question of the form."),
+  imageIndex: z.number().int().min(0).max(3).describe("Which image of the question, from 0."),
 });
 export const applyFormInput = z.strictObject({
   formId: z.string().uuid(),
   expectedRevision: formRevision,
-  summary: z.string().trim().min(1).max(10000),
-  evidence: z.array(z.string().min(1)).min(1).max(100),
+  summary: z.string().trim().min(1).max(10000).describe("What was done with the answers."),
+  evidence: z.array(z.string().min(1)).min(1).max(100).describe("Files in the form's workspace that show it."),
 });
 export const openFormInput = z.strictObject({
   formId: z.string().uuid(),
-  surface: z.enum(["link", "desktop"]).default("link"),
+  surface: z.enum(["link", "desktop"]).default("link")
+    .describe("link returns the address only; desktop also opens the window in the app."),
 });
 export interface InputFormRecord extends ExperienceRecord {
   schemaVersion: 1;
@@ -111,10 +114,10 @@ export const formResultsSchema = z.strictObject({
 export type InputFormResults = z.infer<typeof formResultsSchema>;
 export const formArtifactInput = z.strictObject({
   formId: z.string().uuid(),
-  path: z.string().min(1).max(1000),
+  path: z.string().min(1).max(1000).describe("A path the form lists in exports or in the evidence of an application."),
 });
 export const waitFormInput = z.strictObject({
   formId: z.string().uuid(),
-  afterRevision: z.number().int().min(-1),
-  timeoutMs: z.number().int().min(0).max(60000).default(30000),
+  afterRevision: z.number().int().min(-1).describe("The revision you have; the call returns when the form is past it."),
+  timeoutMs: z.number().int().min(0).max(60000).default(30000).describe("Give up waiting after this many milliseconds."),
 });

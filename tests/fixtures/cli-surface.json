@@ -4,19 +4,19 @@
       "text": [
         "reels - Reels Dashboard agent CLI. stdout: one JSON document. Diagnostics: stderr.",
         "Start:   reels status     (setup problems: reels doctor)",
-        "Find:    reels tools | reels tools update-project | reels help update-project   (text: --plain)",
-        "List:    reels list-projects --view summary [--query <text>]     (.data.editorProjects[].id for editing, .data.dashboard.projects[].id for content)",
-        "Read:    reels get-project --project-id <id>     (.data.updatedAt is the revision)",
-        "Edit:    reels update-project --project-id <id> --expected-updated-at <rev> --patch '{\"cover\":{\"time\":7.25}}'",
-        "Preview: reels preview-frame --project-id <id> --expected-updated-at <rev> --kind cover --out cover.png",
-        "Render:  reels start-render --project-id <id> --expected-updated-at <rev> --target video --output-path /abs/new.mov --wait",
-        "Resume:  reels get-render-job --job-id <id> --wait",
+        "Agents:  reels help agent (core guide and topic list), then reels help agent <topic> for your job.",
+        "Tools:   reels tools --group <editor|render|content|photos|delivery|forms|analysis|blog|planning|edits|insights|transcription|scheduler>",
+        "Detail:  reels tools update-project | reels help update-project   (text: --plain)",
+        "Find:    reels list-projects --view summary [--query <text>]     (.data.dashboard.projects[].id for content, .data.editorProjects[].id for editing)",
+        "Card:    reels get-content --project-id <id>     (.data.updatedAt is the revision)",
+        "Video:   reels get-project --project-id <id>     (.data.updatedAt is the revision)",
+        "Write:   reels update-project --project-id <id> --expected-updated-at <rev> --patch '{\"cover\":{\"time\":7.25}}'",
+        "Job:     reels start-render --project-id <id> --expected-updated-at <rev> --target video --output-path /abs/new.mov --wait",
         "Any:     reels call <tool> --input - < input.json",
-        "More:    reels workflow --help (YAML production runs) | reels prepare-media --help | reels work-copy --help",
-        "No app:  reels report | autopilot | blog-outreach | briefing-draft | store | warehouse | prepare-media | work-copy | collect-instagram-insights   (each: --help)",
+        "No app:  reels prepare-media | work-copy | collect-instagram-insights | autopilot | blog-outreach | briefing-draft | report | store | warehouse   (each: --help)",
+        "Server:  reels workflow     (YAML production runs, on the server the app runs: --help)",
         "Env:     REELS_USER_DATA selects the app profile.",
-        "Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first.",
-        "Agents: reels help agent (core guide and topic list), then reels help agent <topic> for your job."
+        "Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first."
       ]
     },
     "help exit-codes": {
@@ -1033,19 +1033,19 @@
       "text": [
         "reels - Reels Dashboard agent CLI. stdout: one JSON document. Diagnostics: stderr.",
         "Start:   reels status     (setup problems: reels doctor)",
-        "Find:    reels tools | reels tools update-project | reels help update-project   (text: --plain)",
-        "List:    reels list-projects --view summary [--query <text>]     (.data.editorProjects[].id for editing, .data.dashboard.projects[].id for content)",
-        "Read:    reels get-project --project-id <id>     (.data.updatedAt is the revision)",
-        "Edit:    reels update-project --project-id <id> --expected-updated-at <rev> --patch '{\"cover\":{\"time\":7.25}}'",
-        "Preview: reels preview-frame --project-id <id> --expected-updated-at <rev> --kind cover --out cover.png",
-        "Render:  reels start-render --project-id <id> --expected-updated-at <rev> --target video --output-path /abs/new.mov --wait",
-        "Resume:  reels get-render-job --job-id <id> --wait",
+        "Agents:  reels help agent (core guide and topic list), then reels help agent <topic> for your job.",
+        "Tools:   reels tools --group <editor|render|content|photos|delivery|forms|analysis|blog|planning|edits|insights|transcription|scheduler>",
+        "Detail:  reels tools update-project | reels help update-project   (text: --plain)",
+        "Find:    reels list-projects --view summary [--query <text>]     (.data.dashboard.projects[].id for content, .data.editorProjects[].id for editing)",
+        "Card:    reels get-content --project-id <id>     (.data.updatedAt is the revision)",
+        "Video:   reels get-project --project-id <id>     (.data.updatedAt is the revision)",
+        "Write:   reels update-project --project-id <id> --expected-updated-at <rev> --patch '{\"cover\":{\"time\":7.25}}'",
+        "Job:     reels start-render --project-id <id> --expected-updated-at <rev> --target video --output-path /abs/new.mov --wait",
         "Any:     reels call <tool> --input - < input.json",
-        "More:    reels workflow --help (YAML production runs) | reels prepare-media --help | reels work-copy --help",
-        "No app:  reels report | autopilot | blog-outreach | briefing-draft | store | warehouse | prepare-media | work-copy | collect-instagram-insights   (each: --help)",
+        "No app:  reels prepare-media | work-copy | collect-instagram-insights | autopilot | blog-outreach | briefing-draft | report | store | warehouse   (each: --help)",
+        "Server:  reels workflow     (YAML production runs, on the server the app runs: --help)",
         "Env:     REELS_USER_DATA selects the app profile.",
-        "Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first.",
-        "Agents: reels help agent (core guide and topic list), then reels help agent <topic> for your job."
+        "Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first."
       ]
     },
     "completion": {
@@ -1081,7 +1081,9 @@
         "Example: reels edits-ax-tree",
         "Flags:",
         "  --depth  (integer, optional, default 12)",
+        "      Levels of the tree to read.",
         "  --max-nodes  (integer, optional, default 3000)",
+        "      Stop after this many nodes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1098,8 +1100,11 @@
         "Example: reels edits-ax-find --selector '{\"identifier\":\"editor.timecode\"}'",
         "Flags:",
         "  --selector  (object, required)",
+        "      Exact role, identifier or label; every one given has to match.",
         "  --depth  (integer, optional, default 12)",
+        "      Levels of the tree to read.",
         "  --max-nodes  (integer, optional, default 3000)",
+        "      Stop after this many nodes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1116,10 +1121,15 @@
         "Example: reels edits-ax-press --target '{\"pid\":1,\"root\":\"application\",\"path\":[0],\"fingerprint\":\"observed-target\"}' --intent editor-control",
         "Flags:",
         "  --target  (object, required)",
+        "      The control, copied as is from edits_ax_tree or edits_ax_find.",
         "  --intent  (one of editor-control|timeline-select|library-result|import-confirm|duration-confirm, required)",
+        "      What the press is for. A control that does not fit it is refused.",
         "  --action  (one of AXPress|Edit timecode, optional)",
+        "      The accessibility action. Default AXPress.",
         "  --allow-coordinate-fallback  (boolean, optional, default false)",
+        "      Click the control's position where it has no press action.",
         "  --dry-run  (boolean, optional, default false)",
+        "      Check the call and report; nothing in Edits changes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1136,9 +1146,13 @@
         "Example: reels edits-ax-set-value --target '{\"pid\":1,\"root\":\"application\",\"path\":[0],\"fingerprint\":\"observed-target\"}' --intent clip-volume --value 0",
         "Flags:",
         "  --target  (object, required)",
+        "      The control, copied as is from edits_ax_tree or edits_ax_find.",
         "  --intent  (one of timecode|audio-search|clip-volume|text-content|import-path|duration, required)",
+        "      What the value is for. A control that does not fit it is refused.",
         "  --value  (json, required)",
+        "      The new value: text, a number or a boolean.",
         "  --dry-run  (boolean, optional, default false)",
+        "      Check the call and report; nothing in Edits changes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1155,7 +1169,9 @@
         "Example: reels edits-menu --path 'File>Import Media'",
         "Flags:",
         "  --path  (one of File>Import Media|File>Close|Clip>Duration, required)",
+        "      The menu item to run.",
         "  --dry-run  (boolean, optional, default false)",
+        "      Check the call and report; nothing in Edits changes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1191,7 +1207,9 @@
         "  --project-id  (string, uuid, optional)",
         "      The id of a project of the Edits app: .data.project.id of reels edits-clip-list.",
         "  --name  (string, optional)",
+        "      The project's exact name, instead of its id.",
         "  --dry-run  (boolean, optional, default false)",
+        "      Check the call and report; nothing in Edits changes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1208,7 +1226,9 @@
         "Example: reels edits-import-media --paths '<json>'",
         "Flags:",
         "  --paths  (array, required)",
+        "      Absolute paths of the files to import.",
         "  --dry-run  (boolean, optional, default false)",
+        "      Check the call and report; nothing in Edits changes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1242,10 +1262,14 @@
         "Example: reels edits-clip-trim --clip-id <uuid> --in-seconds 0 --out-seconds 1",
         "Flags:",
         "  --clip-id  (string, uuid, required)",
+        "      id of a clip from edits_clip_list.",
         "      Also: --id.",
         "  --in-seconds  (number, required)",
+        "      New start, in seconds of the source file.",
         "  --out-seconds  (number, required)",
+        "      New end, in seconds of the source file.",
         "  --dry-run  (boolean, optional, default false)",
+        "      Check the call and report; nothing in Edits changes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1262,10 +1286,13 @@
         "Example: reels edits-clip-mute --clip-id <uuid>",
         "Flags:",
         "  --clip-id  (string, uuid, required)",
+        "      id of a clip from edits_clip_list.",
         "      Also: --id.",
         "  --muted  (boolean, optional, default true)",
+        "      false unmutes the clip.",
         "      --no-muted turns it off.",
         "  --dry-run  (boolean, optional, default false)",
+        "      Check the call and report; nothing in Edits changes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1282,8 +1309,11 @@
         "Example: reels edits-text-add --text <string>",
         "Flags:",
         "  --text  (string, required)",
+        "      The text to add.",
         "  --duration-seconds  (number, optional)",
+        "      How long it stays on screen.",
         "  --dry-run  (boolean, optional, default false)",
+        "      Check the call and report; nothing in Edits changes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1300,10 +1330,14 @@
         "Example: reels edits-text-set --clip-id <uuid> --text <string>",
         "Flags:",
         "  --clip-id  (string, uuid, required)",
+        "      id of a clip from edits_clip_list.",
         "      Also: --id.",
         "  --text  (string, required)",
+        "      The whole new text.",
         "  --duration-seconds  (number, optional)",
+        "      How long it stays on screen. Omit to keep it.",
         "  --dry-run  (boolean, optional, default false)",
+        "      Check the call and report; nothing in Edits changes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1320,7 +1354,9 @@
         "Example: reels edits-audio-search --query <string>",
         "Flags:",
         "  --query  (string, required)",
+        "      Title or artist to search for.",
         "  --dry-run  (boolean, optional, default false)",
+        "      Check the call and report; nothing in Edits changes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1337,7 +1373,9 @@
         "Example: reels edits-audio-add --result-label <string>",
         "Flags:",
         "  --result-label  (string, required)",
+        "      The exact label of a result of edits_audio_search.",
         "  --dry-run  (boolean, optional, default false)",
+        "      Check the call and report; nothing in Edits changes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1354,9 +1392,12 @@
         "Example: reels edits-audio-volume --track-id <uuid> --decibels <number>",
         "Flags:",
         "  --track-id  (string, uuid, required)",
+        "      id of a clip from edits_clip_list.",
         "      Also: --id.",
         "  --decibels  (number, required)",
+        "      Clip volume in dB; 0 is the original level.",
         "  --dry-run  (boolean, optional, default false)",
+        "      Check the call and report; nothing in Edits changes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1373,9 +1414,12 @@
         "Example: reels edits-audio-segment --track-id <uuid> --in-seconds <number>",
         "Flags:",
         "  --track-id  (string, uuid, required)",
+        "      id of a clip from edits_clip_list.",
         "      Also: --id.",
         "  --in-seconds  (number, required)",
+        "      Where in the music it starts, in seconds.",
         "  --dry-run  (boolean, optional, default false)",
+        "      Check the call and report; nothing in Edits changes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1392,7 +1436,9 @@
         "Example: reels edits-export --output-path <abs-path>",
         "Flags:",
         "  --output-path  (string, abs-path, required)",
+        "      New absolute path for the exported file.",
         "  --dry-run  (boolean, optional, default false)",
+        "      Check the call and report; nothing in Edits changes.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1409,6 +1455,7 @@
         "Example: reels get-youtube-metrics",
         "Flags:",
         "  --snapshot-id  (string, uuid, optional)",
+        "      An older record, by its id in history. Default: the latest.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1441,6 +1488,7 @@
         "Example: reels set-youtube-watch --videos '[{\"label\":\"EP05\",\"videoId\":null}]'",
         "Flags:",
         "  --videos  (array, required)",
+        "      The whole new list; videoId is null until the upload exists.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1457,6 +1505,7 @@
         "Example: reels get-instagram-insights",
         "Flags:",
         "  --snapshot-id  (string, uuid, optional)",
+        "      An older snapshot, by its id in history. Default: the latest.",
         "  --limit  (integer, optional)",
         "      At most this many entries.",
         "  --offset  (integer, optional)",
@@ -1493,6 +1542,7 @@
         "Example: reels set-instagram-topics --topics '{\"123\":\"Example topic\"}'",
         "Flags:",
         "  --topics  (object, required)",
+        "      Label by media id of the latest snapshot. Posts left out keep theirs; an empty label clears it.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1541,12 +1591,18 @@
         "Example: reels sync-planning --expected-updated-at <iso-datetime> --weekly-targets '{\"blog\":2,\"naver-clip\":3,\"instagram\":2,\"youtube\":1}'",
         "Flags:",
         "  --expected-updated-at  (string, date-time, required)",
+        "      updatedAt from get_planning; stale revisions are rejected.",
         "  --weekly-target  (integer, optional)",
+        "      The Naver Clip goal alone, from before weeklyTargets.",
         "      An older form; use --weekly-targets.",
         "  --weekly-targets  (object, optional)",
+        "      Posts per week by channel. Channels left out keep their goal.",
         "  --week-starts-on  (integer, optional)",
+        "      First day of the goal week, 0 = Sunday to 6 = Saturday. Omit to keep it.",
         "  --calendar  (object, optional)",
+        "      Replaces the saved Google Calendar snapshot. Omit to keep it.",
         "  --linear  (object, optional)",
+        "      Replaces the saved Linear snapshot. Omit to keep it.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1579,6 +1635,7 @@
         "Example: reels set-cover-preferences --signature <string>",
         "Flags:",
         "  --signature  (string, pattern ^@?[A-Za-z0-9_.]{1,30}(?: 🌹)?$, required)",
+        "      Account name, with or without @ and a rose at the end: @your_account 🌹",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1600,8 +1657,11 @@
         "  --expected-updated-at  (string, date-time, required)",
         "      Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected.",
         "  --video-path  (string, abs-path, optional)",
+        "      Registered video to copy. Needed when the card has several candidates.",
         "  --cover-path  (string, abs-path, optional)",
+        "      Registered cover to copy. Needed when the card has several candidates.",
         "  --description  (string, required)",
+        "      Post text, written to the bundle exactly as given.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1727,7 +1787,9 @@
         "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --expected-updated-at  (string, date-time, required)",
+        "      updatedAt from get_content; stale revisions are rejected.",
         "  --directory  (string, abs-path, required)",
+        "      The iCloud Drive folder for every delivery of this card. It cannot be changed later.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1744,8 +1806,11 @@
         "Example: reels start-icloud-download --paths '[\"/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/clip.mov\"]' --wait",
         "Flags:",
         "  --paths  (array, required)",
+        "      Absolute paths of the iCloud Drive files or folders.",
         "  --recursive  (boolean, optional, default false)",
+        "      Include the subfolders of a folder.",
         "  --local-copy  (object, optional)",
+        "      Also copy the files out of iCloud Drive, for analysis: {} for a folder of its own under Movies, or {directory}.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1767,7 +1832,9 @@
         "      The id of a download job: .data.icloudDownloads.jobs[].jobId of reels get-app-state.",
         "      Also: --id, or the value alone, as in reels get-icloud-download-job <id>.",
         "  --offset  (integer, optional, default 0)",
+        "      Files to skip.",
         "  --limit  (integer, optional, default 50)",
+        "      At most this many files.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1822,6 +1889,7 @@
         "Example: reels icloud-status --paths '<json>'",
         "Flags:",
         "  --paths  (array, required)",
+        "      Absolute paths of delivered files to check.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1841,7 +1909,9 @@
         "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --expected-updated-at  (string, date-time, required)",
+        "      updatedAt from get_content; stale revisions are rejected.",
         "  --files  (array, required)",
+        "      The complete set of files: where each is now, its name in the folder and its role.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1861,6 +1931,7 @@
         "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id, or the value alone, as in reels get-publish-readiness <id>.",
         "  --channel  (one of instagram, optional, default \"instagram\")",
+        "      Where the card would be posted.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1898,7 +1969,9 @@
         "      The id of a form: .data.forms[].formId of reels forms-list.",
         "      Also: --id.",
         "  --after-revision  (integer, required)",
+        "      The revision you have; the call returns when the form is past it.",
         "  --timeout-ms  (integer, optional, default 30000)",
+        "      Give up waiting after this many milliseconds.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1918,6 +1991,7 @@
         "      The id of a form: .data.forms[].formId of reels forms-list.",
         "      Also: --id.",
         "  --path  (string, required)",
+        "      A path the form lists in exports or in the evidence of an application.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1958,11 +2032,14 @@
         "  --form-id  (string, uuid, optional)",
         "      The id of a form: .data.forms[].formId of reels forms-list.",
         "  --workspace  (string, required)",
+        "      Existing folder that holds the images and gets the answer files.",
         "  --project-id  (string, optional, default \"\")",
         "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id.",
         "  --form  (object, required)",
+        "      Title, introduction, facts and questions. Image paths are relative to workspace.",
         "  --source-files  (array, optional, default [])",
+        "      Files in workspace the questions rest on. A change to one refuses the submission.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2002,8 +2079,11 @@
         "  --expected-revision  (integer, required)",
         "      revision returned by form_get; stale revisions are rejected.",
         "  --answers  (array, required)",
+        "      Every answer of the form: without fillMissing they replace the saved ones.",
         "  --submit  (boolean, optional, default false)",
+        "      Submit the form. A submitted form takes no more answers.",
         "  --fill-missing  (boolean, optional)",
+        "      Add these answers to a draft and keep the ones it has.",
         "      --no-fill-missing turns it off.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
@@ -2041,7 +2121,9 @@
         "  --form-id  (string, uuid, required)",
         "      The id of a form: .data.forms[].formId of reels forms-list.",
         "  --question-id  (string, required)",
+        "      id of a question of the form.",
         "  --image-index  (integer, required)",
+        "      Which image of the question, from 0.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2064,7 +2146,9 @@
         "  --expected-revision  (integer, required)",
         "      revision returned by form_get; stale revisions are rejected.",
         "  --summary  (string, required)",
+        "      What was done with the answers.",
         "  --evidence  (array, required)",
+        "      Files in the form's workspace that show it.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2084,6 +2168,7 @@
         "      The id of a form: .data.forms[].formId of reels forms-list.",
         "      Also: --id.",
         "  --surface  (one of link|desktop, optional, default \"link\")",
+        "      link returns the address only; desktop also opens the window in the app.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2157,6 +2242,7 @@
         "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --expected-revision  (integer, required)",
+        "      revision returned by get_analysis_selection; stale revisions are rejected.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2176,9 +2262,13 @@
         "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --expected-revision  (integer, required)",
+        "      revision returned by get_analysis_selection; stale revisions are rejected.",
         "  --candidate  (object, optional)",
+        "      Whether one sample is usable, and why. Give one of candidate, representative and usage.",
         "  --representative  (object, optional)",
+        "      The sample that stands for a group, and why.",
         "  --usage  (object, optional)",
+        "      Whether a content card, or one of its edits, uses a sample.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2198,17 +2288,27 @@
         "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --folder  (string, abs-path, required)",
+        "      Absolute path of a folder linked to the card. Subfolders are not read.",
         "  --provider  (string, optional, default \"codex\")",
+        "      The image analyzer.",
         "  --request  (string, optional, default \"장면 설명, 검색 태그, 화면 글자와 확인이 필요한 사항을 한국어로 분석해주세요.\")",
+        "      What to ask about each image.",
         "  --context  (object, optional)",
+        "      Known facts of the visit. Replaces the saved ones and then needs expectedRevision. Omit to use the saved ones.",
         "  --expected-revision  (integer, optional)",
         "      revision returned by search_analysis; stale revisions are rejected.",
         "  --model  (string, optional)",
+        "      Model for this run. Omit for the app's own choice.",
         "  --reasoning  (one of minimal|low|medium|high|xhigh, optional)",
+        "      Reasoning effort for this run. Omit for the app's own choice.",
         "  --force  (boolean, optional, default false)",
+        "      Analyze again what the same settings have analyzed before.",
         "  --isolated  (boolean, optional, default false)",
+        "      Comparison run: its results never replace the ones in use.",
         "  --batch-images  (integer, optional, default 5)",
+        "      Images per model call; more cost less each.",
         "  --max-files  (integer, optional, default 100)",
+        "      Refuse a folder with more files than this.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2228,6 +2328,7 @@
         "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id, or the value alone, as in reels search-analysis <id>.",
         "  --query  (string, optional, default \"\")",
+        "      Text to look for. Empty returns everything.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2247,9 +2348,11 @@
         "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id.",
         "  --sample-id  (string, required)",
+        "      id of a sample from search_analysis.",
         "  --expected-revision  (integer, required)",
         "      revision returned by search_analysis; stale revisions are rejected.",
         "  --fields  (object, required)",
+        "      The corrected fields. Fields left out keep the model's result.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2270,12 +2373,14 @@
         "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --mode  (one of status|check|now, optional, default \"status\")",
+        "      status reads the last receipt, check validates, now publishes.",
         "  --dry-run  (boolean, optional)",
         "      Prepare the real share sheet for review. Never press Share, even with mode now.",
         "      --no-dry-run turns it off.",
         "  --edits-project-id  (string, uuid, optional)",
         "      The id of a project of the Edits app: .data.project.id of reels edits-clip-list.",
         "  --account  (string, pattern ^@?[A-Za-z0-9._]{1,30}$, optional)",
+        "      Instagram account the share window has to show. Required except for status.",
         "  --caption  (string, optional)",
         "      Exact caption. Omit to use the card's linked caption.",
         "  --resume-export-path  (string, ends_with, optional)",
@@ -2301,6 +2406,7 @@
         "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --mode  (one of now|scheduled, required)",
+        "      now publishes at once, scheduled books the time in scheduledAt.",
         "  --scheduled-at  (string, date-time, optional)",
         "      Required for scheduled mode. Include the +09:00 offset.",
         "CLI options:",
@@ -2356,6 +2462,7 @@
         "Example: reels link-blog-reference --directory <abs-path>",
         "Flags:",
         "  --directory  (string, abs-path, required)",
+        "      The folder that holds reference-structures.json.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2372,6 +2479,7 @@
         "Example: reels unlink-blog-reference --id <hex64>",
         "Flags:",
         "  --id  (string, hex64, pattern ^[a-f0-9]{64}$, required)",
+        "      id of a folder from list_blog_references.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2388,11 +2496,15 @@
         "Example: reels list-blog-comments",
         "Flags:",
         "  --blog-id  (string, pattern ^[A-Za-z0-9_-]{1,64}$, optional)",
+        "      Only comments on this blog.",
         "  --post-url  (string, optional)",
+        "      Only the comment on this post.",
         "  --status  (one of draft|posted|reciprocated|no_reply|neighbor, optional)",
+        "      Only comments with this status.",
         "  --query  (string, optional)",
         "      Substring match on comment text, drafts, title and note.",
         "  --limit  (integer, optional, default 50)",
+        "      At most this many comments.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2411,14 +2523,17 @@
         "  --post-url  (string, required)",
         "      Naver blog post URL; the blog id and post number are read from it.",
         "  --post-title  (string, optional)",
+        "      Title of the post.",
         "  --reciprocity  (string, optional)",
         "      What the blogger promised, e.g. '공감·댓글 반사, 서이웃'.",
         "  --status  (one of draft|posted|reciprocated|no_reply|neighbor, optional)",
+        "      How far the comment and the blogger's answer to it are.",
         "  --text  (string, optional)",
         "      The comment as actually posted (or the chosen draft).",
         "  --alternatives  (array, optional)",
         "      Other drafts that were offered.",
         "  --note  (string, optional)",
+        "      Anything else to remember.",
         "  --posted-at  (string, YYYY-MM-DD, pattern ^\\d{4}-\\d{2}-\\d{2}$, optional)",
         "      YYYY-MM-DD the comment was posted.",
         "CLI options:",
@@ -2437,17 +2552,21 @@
         "Example: reels update-blog-comment --id <uuid> --expected-updated-at <iso-datetime>",
         "Flags:",
         "  --id  (string, uuid, required)",
+        "      id of a comment from list_blog_comments.",
         "  --expected-updated-at  (string, date-time, required)",
         "      updatedAt from list/create; stale revisions are rejected.",
         "  --post-title  (string, optional)",
+        "      Title of the post.",
         "  --reciprocity  (string, optional)",
         "      What the blogger promised, e.g. '공감·댓글 반사, 서이웃'.",
         "  --status  (one of draft|posted|reciprocated|no_reply|neighbor, optional)",
+        "      How far the comment and the blogger's answer to it are.",
         "  --text  (string, optional)",
         "      The comment as actually posted (or the chosen draft).",
         "  --alternatives  (array, optional)",
         "      Other drafts that were offered.",
         "  --note  (string, optional)",
+        "      Anything else to remember.",
         "  --posted-at  (string, YYYY-MM-DD, pattern ^\\d{4}-\\d{2}-\\d{2}$, optional)",
         "      YYYY-MM-DD the comment was posted.",
         "CLI options:",
@@ -2466,7 +2585,9 @@
         "Example: reels remove-blog-comment --id <uuid> --expected-updated-at <iso-datetime>",
         "Flags:",
         "  --id  (string, uuid, required)",
+        "      id of a comment from list_blog_comments.",
         "  --expected-updated-at  (string, date-time, required)",
+        "      updatedAt from list/create; stale revisions are rejected.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2503,14 +2624,18 @@
         "      Stable id; a new id creates the schedule.",
         "      The id of a schedule: .data.schedules[].id of reels get-schedules.",
         "  --name  (string, optional)",
+        "      Name the app shows.",
         "  --enabled  (boolean, optional)",
         "      false pauses, true resumes (and clears pausedReason).",
         "      --no-enabled turns it off.",
         "  --trigger  (object, optional)",
         "      Default for a new schedule: {\"expr\":\"10 18 * * *\",\"timezone\":\"Asia/Seoul\"}. A changed trigger restarts its catch-up cursor at now.",
         "  --misfire  (object, optional)",
+        "      How many minutes after a missed time the run may still start.",
         "  --limits  (object, optional)",
+        "      timeoutMinutes ends a run that takes longer; maxRunsPerDay is ignored.",
         "  --action  (object, optional)",
+        "      What a run does. A new aside schedule needs skill.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2546,7 +2671,9 @@
         "  --id  (string, pattern ^[a-z0-9-]{3,40}$, optional)",
         "      The id of a schedule: .data.schedules[].id of reels get-schedules.",
         "  --status  (one of pending|running|ok|partial|failed|blocked|missed|skipped|interrupted, optional)",
+        "      Only runs with this status.",
         "  --limit  (integer, optional, default 20)",
+        "      At most this many runs.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2587,6 +2714,7 @@
         "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id, --id.",
         "  --edit  (object, required)",
+        "      The saved edit, by kind and id from list_project_edits.",
         "  --expected-updated-at  (string, date-time, required)",
         "      Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected.",
         "CLI options:",
@@ -2658,6 +2786,7 @@
         "Example: reels upsert-content --content '<json>' --expected-updated-at <iso-datetime>",
         "Flags:",
         "  --content  (object, required)",
+        "      The whole entry, not a patch: start from project of get_content and keep the fields named here. A new id makes a new card.",
         "  --expected-updated-at  (string, date-time, required)",
         "      Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected.",
         "CLI options:",
@@ -2681,11 +2810,17 @@
         "  --expected-updated-at  (string, date-time, required)",
         "      Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected.",
         "  --channel  (one of instagram|naver-clip|blog|youtube, required)",
+        "      The one channel to record.",
         "  --status  (one of none|planned|draft|scheduled|published, required)",
+        "      draft is saved on the channel but not public; none drops the channel from the card.",
         "  --url  (string, optional)",
+        "      Link of the post.",
         "  --published-at  (string, YYYY-MM-DD, pattern ^\\d{4}-\\d{2}-\\d{2}$, optional)",
+        "      The day it went live. Only for published.",
         "  --scheduled-at  (string, date-time, optional)",
+        "      The booked time with its UTC offset. Required for scheduled, and only for it.",
         "  --format  (one of long|shorts, optional)",
+        "      YouTube only. Omit to keep the stored one.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2741,6 +2876,7 @@
         "  --expected-updated-at  (string, date-time, required)",
         "      Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected.",
         "  --board  (json, required)",
+        "      The whole new board; null removes the one that is there.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2762,6 +2898,7 @@
         "  --expected-updated-at  (string, date-time, required)",
         "      Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected.",
         "  --pitches  (array, required)",
+        "      The card's whole new list, at most 8. An empty list removes them.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2781,7 +2918,9 @@
         "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id.",
         "  --pitch-id  (string, pattern ^[a-z0-9][a-z0-9-]{0,39}$, required)",
+        "      id of a pitch from get_topic_board.",
         "  --decision  (one of proposed|picked|dropped, required)",
+        "      picked to make it, dropped to take it off the board, proposed to undo either.",
         "  --expected-updated-at  (string, date-time, required)",
         "      Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected.",
         "CLI options:",
@@ -2800,8 +2939,11 @@
         "Example: reels list-local-media --directory <abs-path>",
         "Flags:",
         "  --directory  (string, abs-path, required)",
+        "      Absolute path of the folder to list.",
         "  --offset  (integer, optional, default 0)",
+        "      Entries to skip.",
         "  --limit  (integer, optional, default 100)",
+        "      At most this many entries.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2893,7 +3035,9 @@
         "Example: reels import-video --source-path <abs-path>",
         "Flags:",
         "  --source-path  (string, abs-path, required)",
+        "      Video file to import. Never modified.",
         "  --reuse  (object, optional)",
+        "      Start with the settings of this project, at the revision you read.",
         "      projectId: The id of an editing project: .data.editorProjects[].id of reels list-projects --view summary.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
@@ -2916,6 +3060,7 @@
         "  --expected-updated-at  (string, date-time, required)",
         "      updatedAt returned by get_project; stale revisions are rejected.",
         "  --patch  (object, required)",
+        "      Only the fields to change, under place, captions and cover.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -2937,7 +3082,9 @@
         "  --expected-updated-at  (string, date-time, required)",
         "      updatedAt returned by get_project; stale revisions are rejected.",
         "  --source-path  (string, abs-path, optional)",
+        "      Video or image to use as the cover original.",
         "  --remove  (boolean, optional)",
+        "      Detach the cover original instead.",
         "      --no-remove turns it off.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
@@ -2960,6 +3107,7 @@
         "  --expected-updated-at  (string, date-time, required)",
         "      updatedAt returned by get_project; stale revisions are rejected.",
         "  --kind  (one of video|cover, required)",
+        "      A frame of the video at time, or the cover.",
         "  --time  (number, optional)",
         "      Seconds. Required when kind is video.",
         "CLI options:",
@@ -2984,7 +3132,9 @@
         "  --expected-updated-at  (string, date-time, required)",
         "      updatedAt returned by get_project; stale revisions are rejected.",
         "  --target  (one of video|cover|both, required)",
+        "      What to render.",
         "  --output-path  (string, abs-path, required)",
+        "      New absolute path in an existing folder. Never overwrites.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -3073,10 +3223,15 @@
         "Example: reels photos-find --date 2026-01-15 --media-kind video --min-duration 90 --max-duration 150",
         "Flags:",
         "  --date  (string, date, required)",
+        "      Local capture date.",
         "  --media-kind  (one of all|video|photo, optional, default \"video\")",
+        "      Which items to return.",
         "  --min-duration  (number, optional)",
+        "      Shortest length of a video in seconds.",
         "  --max-duration  (number, optional)",
+        "      Longest length of a video in seconds.",
         "  --filename  (string, optional)",
+        "      A part of the file name.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -3093,10 +3248,15 @@
         "Example: reels photos-search --text cafe",
         "Flags:",
         "  --text  (string, optional)",
+        "      Text to find in the image.",
         "  --location  (object, optional)",
+        "      Only items taken within radiusMeters of this point.",
         "  --start-date  (string, YYYY-MM-DD, pattern ^\\d{4}-\\d{2}-\\d{2}$, optional)",
+        "      First capture date to look at.",
         "  --end-date  (string, YYYY-MM-DD, pattern ^\\d{4}-\\d{2}-\\d{2}$, optional)",
+        "      Last capture date to look at.",
         "  --page-size  (integer, optional, default 5)",
+        "      Items to scan in one call.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -3113,9 +3273,12 @@
         "Example: reels photos-search-page --search-id <string> --offset <integer>",
         "Flags:",
         "  --search-id  (string, required)",
+        "      searchId of the photos_search answer.",
         "      Also: --id.",
         "  --offset  (integer, required)",
+        "      nextOffset of the page before.",
         "  --page-size  (integer, optional, default 5)",
+        "      Items to scan in one call.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -3132,6 +3295,7 @@
         "Example: reels photos-index --date <YYYY-MM-DD>",
         "Flags:",
         "  --date  (string, YYYY-MM-DD, pattern ^\\d{4}-\\d{2}-\\d{2}$, required)",
+        "      Local capture date to index.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -3148,6 +3312,7 @@
         "Example: reels photos-groups --level coarse",
         "Flags:",
         "  --level  (one of coarse|fine, required)",
+        "      coarse joins items up to 2 hours and 500 m apart, about one visit; fine up to 30 minutes and 200 m.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -3164,7 +3329,9 @@
         "Example: reels photos-group --group-id <string> --index-run-id <string>",
         "Flags:",
         "  --group-id  (string, required)",
+        "      id of a group of the current index.",
         "  --index-run-id  (string, required)",
+        "      The index run the group was read from; an older run is rejected.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -3181,9 +3348,13 @@
         "Example: reels photos-inspect --group-id <string> --index-run-id <string> --page <integer> --page-size <integer>",
         "Flags:",
         "  --group-id  (string, required)",
+        "      id of a group of the current index.",
         "  --index-run-id  (string, required)",
+        "      The index run the group was read from; an older run is rejected.",
         "  --page  (integer, required)",
+        "      Page number, from 1.",
         "  --page-size  (integer, required)",
+        "      Items on one page.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -3200,7 +3371,9 @@
         "Example: reels photos-catalog",
         "Flags:",
         "  --local-date  (string, YYYY-MM-DD, pattern ^\\d{4}-\\d{2}-\\d{2}$, optional)",
+        "      Read this day. Omit for the list of saved dates.",
         "  --include-assets  (boolean, optional, default false)",
+        "      Add each item with its metadata and review state.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -3217,8 +3390,11 @@
         "Example: reels photos-catalog-select --local-date <YYYY-MM-DD> --asset-ids '<json>' --state included",
         "Flags:",
         "  --local-date  (string, YYYY-MM-DD, pattern ^\\d{4}-\\d{2}-\\d{2}$, required)",
+        "      A saved capture date, from photos_catalog.",
         "  --asset-ids  (array, required)",
+        "      ids of items of that date.",
         "  --state  (one of undecided|included|excluded, required)",
+        "      The decision for all of them; undecided takes it back.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -3235,6 +3411,7 @@
         "Example: reels photos-catalog-verify --local-date <YYYY-MM-DD>",
         "Flags:",
         "  --local-date  (string, YYYY-MM-DD, pattern ^\\d{4}-\\d{2}-\\d{2}$, required)",
+        "      A saved capture date, from photos_catalog.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -3272,7 +3449,9 @@
         "      The id of a content card: .data.dashboard.projects[].id of reels list-projects --view summary.",
         "      Also: --content-id.",
         "  --group-id  (string, required)",
+        "      id of a group of the current index.",
         "  --index-run-id  (string, required)",
+        "      The index run the group was read from; an older run is rejected.",
         "  --asset-ids  (array, optional)",
         "      Subset of the group; omit to import the whole group.",
         "CLI options:",
@@ -3291,8 +3470,11 @@
         "Example: reels import-photos-video --group-id <string> --index-run-id <string> --asset-id <string>",
         "Flags:",
         "  --group-id  (string, required)",
+        "      id of a group of the current index.",
         "  --index-run-id  (string, required)",
+        "      The index run the group was read from; an older run is rejected.",
         "  --asset-id  (string, required)",
+        "      id of a video in the group.",
         "CLI options:",
         "  --input <json|->     Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -3594,8 +3776,22 @@
         "group": "edits",
         "example": "reels edits-ax-tree",
         "flags": [
-          {"flag":"--depth","property":"depth","type":"integer","required":false,"default":12},
-          {"flag":"--max-nodes","property":"maxNodes","type":"integer","required":false,"default":3000}
+          {
+            "flag": "--depth",
+            "property": "depth",
+            "type": "integer",
+            "required": false,
+            "description": "Levels of the tree to read.",
+            "default": 12
+          },
+          {
+            "flag": "--max-nodes",
+            "property": "maxNodes",
+            "type": "integer",
+            "required": false,
+            "description": "Stop after this many nodes.",
+            "default": 3000
+          }
         ]
       },
       "reels_edits_ax_find": {
@@ -3605,9 +3801,29 @@
         "group": "edits",
         "example": "reels edits-ax-find --selector '{\"identifier\":\"editor.timecode\"}'",
         "flags": [
-          {"flag":"--selector","property":"selector","type":"object","required":true},
-          {"flag":"--depth","property":"depth","type":"integer","required":false,"default":12},
-          {"flag":"--max-nodes","property":"maxNodes","type":"integer","required":false,"default":3000}
+          {
+            "flag": "--selector",
+            "property": "selector",
+            "type": "object",
+            "required": true,
+            "description": "Exact role, identifier or label; every one given has to match."
+          },
+          {
+            "flag": "--depth",
+            "property": "depth",
+            "type": "integer",
+            "required": false,
+            "description": "Levels of the tree to read.",
+            "default": 12
+          },
+          {
+            "flag": "--max-nodes",
+            "property": "maxNodes",
+            "type": "integer",
+            "required": false,
+            "description": "Stop after this many nodes.",
+            "default": 3000
+          }
         ]
       },
       "reels_edits_ax_press": {
@@ -3617,20 +3833,35 @@
         "group": "edits",
         "example": "reels edits-ax-press --target '{\"pid\":1,\"root\":\"application\",\"path\":[0],\"fingerprint\":\"observed-target\"}' --intent editor-control",
         "flags": [
-          {"flag":"--target","property":"target","type":"object","required":true},
+          {
+            "flag": "--target",
+            "property": "target",
+            "type": "object",
+            "required": true,
+            "description": "The control, copied as is from edits_ax_tree or edits_ax_find."
+          },
           {
             "flag": "--intent",
             "property": "intent",
             "type": "string",
             "required": true,
-            "enum": ["editor-control","timeline-select","library-result","import-confirm","duration-confirm"]
+            "enum": ["editor-control","timeline-select","library-result","import-confirm","duration-confirm"],
+            "description": "What the press is for. A control that does not fit it is refused."
           },
-          {"flag":"--action","property":"action","type":"string","required":false,"enum":["AXPress","Edit timecode"]},
+          {
+            "flag": "--action",
+            "property": "action",
+            "type": "string",
+            "required": false,
+            "enum": ["AXPress","Edit timecode"],
+            "description": "The accessibility action. Default AXPress."
+          },
           {
             "flag": "--allow-coordinate-fallback",
             "property": "allowCoordinateFallback",
             "type": "boolean",
             "required": false,
+            "description": "Click the control's position where it has no press action.",
             "default": false,
             "off": "--no-allow-coordinate-fallback"
           },
@@ -3639,6 +3870,7 @@
             "property": "dryRun",
             "type": "boolean",
             "required": false,
+            "description": "Check the call and report; nothing in Edits changes.",
             "default": false,
             "off": "--no-dry-run"
           }
@@ -3651,20 +3883,34 @@
         "group": "edits",
         "example": "reels edits-ax-set-value --target '{\"pid\":1,\"root\":\"application\",\"path\":[0],\"fingerprint\":\"observed-target\"}' --intent clip-volume --value 0",
         "flags": [
-          {"flag":"--target","property":"target","type":"object","required":true},
+          {
+            "flag": "--target",
+            "property": "target",
+            "type": "object",
+            "required": true,
+            "description": "The control, copied as is from edits_ax_tree or edits_ax_find."
+          },
           {
             "flag": "--intent",
             "property": "intent",
             "type": "string",
             "required": true,
-            "enum": ["timecode","audio-search","clip-volume","text-content","import-path","duration"]
+            "enum": ["timecode","audio-search","clip-volume","text-content","import-path","duration"],
+            "description": "What the value is for. A control that does not fit it is refused."
           },
-          {"flag":"--value","property":"value","type":"json","required":true},
+          {
+            "flag": "--value",
+            "property": "value",
+            "type": "json",
+            "required": true,
+            "description": "The new value: text, a number or a boolean."
+          },
           {
             "flag": "--dry-run",
             "property": "dryRun",
             "type": "boolean",
             "required": false,
+            "description": "Check the call and report; nothing in Edits changes.",
             "default": false,
             "off": "--no-dry-run"
           }
@@ -3682,13 +3928,15 @@
             "property": "path",
             "type": "string",
             "required": true,
-            "enum": ["File>Import Media","File>Close","Clip>Duration"]
+            "enum": ["File>Import Media","File>Close","Clip>Duration"],
+            "description": "The menu item to run."
           },
           {
             "flag": "--dry-run",
             "property": "dryRun",
             "type": "boolean",
             "required": false,
+            "description": "Check the call and report; nothing in Edits changes.",
             "default": false,
             "off": "--no-dry-run"
           }
@@ -3717,12 +3965,19 @@
             "format": "uuid",
             "idKind": "edits-project"
           },
-          {"flag":"--name","property":"name","type":"string","required":false},
+          {
+            "flag": "--name",
+            "property": "name",
+            "type": "string",
+            "required": false,
+            "description": "The project's exact name, instead of its id."
+          },
           {
             "flag": "--dry-run",
             "property": "dryRun",
             "type": "boolean",
             "required": false,
+            "description": "Check the call and report; nothing in Edits changes.",
             "default": false,
             "off": "--no-dry-run"
           }
@@ -3735,12 +3990,19 @@
         "group": "edits",
         "example": "reels edits-import-media --paths '<json>'",
         "flags": [
-          {"flag":"--paths","property":"paths","type":"array","required":true},
+          {
+            "flag": "--paths",
+            "property": "paths",
+            "type": "array",
+            "required": true,
+            "description": "Absolute paths of the files to import."
+          },
           {
             "flag": "--dry-run",
             "property": "dryRun",
             "type": "boolean",
             "required": false,
+            "description": "Check the call and report; nothing in Edits changes.",
             "default": false,
             "off": "--no-dry-run"
           }
@@ -3770,14 +4032,35 @@
         "group": "edits",
         "example": "reels edits-clip-trim --clip-id <uuid> --in-seconds 0 --out-seconds 1",
         "flags": [
-          {"flag":"--clip-id","property":"clipId","type":"string","required":true,"format":"uuid","aliases":["--id"]},
-          {"flag":"--in-seconds","property":"inSeconds","type":"number","required":true},
-          {"flag":"--out-seconds","property":"outSeconds","type":"number","required":true},
+          {
+            "flag": "--clip-id",
+            "property": "clipId",
+            "type": "string",
+            "required": true,
+            "format": "uuid",
+            "description": "id of a clip from edits_clip_list.",
+            "aliases": ["--id"]
+          },
+          {
+            "flag": "--in-seconds",
+            "property": "inSeconds",
+            "type": "number",
+            "required": true,
+            "description": "New start, in seconds of the source file."
+          },
+          {
+            "flag": "--out-seconds",
+            "property": "outSeconds",
+            "type": "number",
+            "required": true,
+            "description": "New end, in seconds of the source file."
+          },
           {
             "flag": "--dry-run",
             "property": "dryRun",
             "type": "boolean",
             "required": false,
+            "description": "Check the call and report; nothing in Edits changes.",
             "default": false,
             "off": "--no-dry-run"
           }
@@ -3790,13 +4073,30 @@
         "group": "edits",
         "example": "reels edits-clip-mute --clip-id <uuid>",
         "flags": [
-          {"flag":"--clip-id","property":"clipId","type":"string","required":true,"format":"uuid","aliases":["--id"]},
-          {"flag":"--muted","property":"muted","type":"boolean","required":false,"default":true,"off":"--no-muted"},
+          {
+            "flag": "--clip-id",
+            "property": "clipId",
+            "type": "string",
+            "required": true,
+            "format": "uuid",
+            "description": "id of a clip from edits_clip_list.",
+            "aliases": ["--id"]
+          },
+          {
+            "flag": "--muted",
+            "property": "muted",
+            "type": "boolean",
+            "required": false,
+            "description": "false unmutes the clip.",
+            "default": true,
+            "off": "--no-muted"
+          },
           {
             "flag": "--dry-run",
             "property": "dryRun",
             "type": "boolean",
             "required": false,
+            "description": "Check the call and report; nothing in Edits changes.",
             "default": false,
             "off": "--no-dry-run"
           }
@@ -3809,13 +4109,20 @@
         "group": "edits",
         "example": "reels edits-text-add --text <string>",
         "flags": [
-          {"flag":"--text","property":"text","type":"string","required":true},
-          {"flag":"--duration-seconds","property":"durationSeconds","type":"number","required":false},
+          {"flag":"--text","property":"text","type":"string","required":true,"description":"The text to add."},
+          {
+            "flag": "--duration-seconds",
+            "property": "durationSeconds",
+            "type": "number",
+            "required": false,
+            "description": "How long it stays on screen."
+          },
           {
             "flag": "--dry-run",
             "property": "dryRun",
             "type": "boolean",
             "required": false,
+            "description": "Check the call and report; nothing in Edits changes.",
             "default": false,
             "off": "--no-dry-run"
           }
@@ -3828,14 +4135,29 @@
         "group": "edits",
         "example": "reels edits-text-set --clip-id <uuid> --text <string>",
         "flags": [
-          {"flag":"--clip-id","property":"clipId","type":"string","required":true,"format":"uuid","aliases":["--id"]},
-          {"flag":"--text","property":"text","type":"string","required":true},
-          {"flag":"--duration-seconds","property":"durationSeconds","type":"number","required":false},
+          {
+            "flag": "--clip-id",
+            "property": "clipId",
+            "type": "string",
+            "required": true,
+            "format": "uuid",
+            "description": "id of a clip from edits_clip_list.",
+            "aliases": ["--id"]
+          },
+          {"flag":"--text","property":"text","type":"string","required":true,"description":"The whole new text."},
+          {
+            "flag": "--duration-seconds",
+            "property": "durationSeconds",
+            "type": "number",
+            "required": false,
+            "description": "How long it stays on screen. Omit to keep it."
+          },
           {
             "flag": "--dry-run",
             "property": "dryRun",
             "type": "boolean",
             "required": false,
+            "description": "Check the call and report; nothing in Edits changes.",
             "default": false,
             "off": "--no-dry-run"
           }
@@ -3848,12 +4170,19 @@
         "group": "edits",
         "example": "reels edits-audio-search --query <string>",
         "flags": [
-          {"flag":"--query","property":"query","type":"string","required":true},
+          {
+            "flag": "--query",
+            "property": "query",
+            "type": "string",
+            "required": true,
+            "description": "Title or artist to search for."
+          },
           {
             "flag": "--dry-run",
             "property": "dryRun",
             "type": "boolean",
             "required": false,
+            "description": "Check the call and report; nothing in Edits changes.",
             "default": false,
             "off": "--no-dry-run"
           }
@@ -3866,12 +4195,19 @@
         "group": "edits",
         "example": "reels edits-audio-add --result-label <string>",
         "flags": [
-          {"flag":"--result-label","property":"resultLabel","type":"string","required":true},
+          {
+            "flag": "--result-label",
+            "property": "resultLabel",
+            "type": "string",
+            "required": true,
+            "description": "The exact label of a result of edits_audio_search."
+          },
           {
             "flag": "--dry-run",
             "property": "dryRun",
             "type": "boolean",
             "required": false,
+            "description": "Check the call and report; nothing in Edits changes.",
             "default": false,
             "off": "--no-dry-run"
           }
@@ -3884,13 +4220,28 @@
         "group": "edits",
         "example": "reels edits-audio-volume --track-id <uuid> --decibels <number>",
         "flags": [
-          {"flag":"--track-id","property":"trackId","type":"string","required":true,"format":"uuid","aliases":["--id"]},
-          {"flag":"--decibels","property":"decibels","type":"number","required":true},
+          {
+            "flag": "--track-id",
+            "property": "trackId",
+            "type": "string",
+            "required": true,
+            "format": "uuid",
+            "description": "id of a clip from edits_clip_list.",
+            "aliases": ["--id"]
+          },
+          {
+            "flag": "--decibels",
+            "property": "decibels",
+            "type": "number",
+            "required": true,
+            "description": "Clip volume in dB; 0 is the original level."
+          },
           {
             "flag": "--dry-run",
             "property": "dryRun",
             "type": "boolean",
             "required": false,
+            "description": "Check the call and report; nothing in Edits changes.",
             "default": false,
             "off": "--no-dry-run"
           }
@@ -3903,13 +4254,28 @@
         "group": "edits",
         "example": "reels edits-audio-segment --track-id <uuid> --in-seconds <number>",
         "flags": [
-          {"flag":"--track-id","property":"trackId","type":"string","required":true,"format":"uuid","aliases":["--id"]},
-          {"flag":"--in-seconds","property":"inSeconds","type":"number","required":true},
+          {
+            "flag": "--track-id",
+            "property": "trackId",
+            "type": "string",
+            "required": true,
+            "format": "uuid",
+            "description": "id of a clip from edits_clip_list.",
+            "aliases": ["--id"]
+          },
+          {
+            "flag": "--in-seconds",
+            "property": "inSeconds",
+            "type": "number",
+            "required": true,
+            "description": "Where in the music it starts, in seconds."
+          },
           {
             "flag": "--dry-run",
             "property": "dryRun",
             "type": "boolean",
             "required": false,
+            "description": "Check the call and report; nothing in Edits changes.",
             "default": false,
             "off": "--no-dry-run"
           }
@@ -3922,12 +4288,20 @@
         "group": "edits",
         "example": "reels edits-export --output-path <abs-path>",
         "flags": [
-          {"flag":"--output-path","property":"outputPath","type":"string","required":true,"format":"abs-path"},
+          {
+            "flag": "--output-path",
+            "property": "outputPath",
+            "type": "string",
+            "required": true,
+            "format": "abs-path",
+            "description": "New absolute path for the exported file."
+          },
           {
             "flag": "--dry-run",
             "property": "dryRun",
             "type": "boolean",
             "required": false,
+            "description": "Check the call and report; nothing in Edits changes.",
             "default": false,
             "off": "--no-dry-run"
           }
@@ -3939,7 +4313,16 @@
         "summary": "Stored YouTube video metrics.",
         "group": "insights",
         "example": "reels get-youtube-metrics",
-        "flags": [{"flag":"--snapshot-id","property":"snapshotId","type":"string","required":false,"format":"uuid"}]
+        "flags": [
+          {
+            "flag": "--snapshot-id",
+            "property": "snapshotId",
+            "type": "string",
+            "required": false,
+            "format": "uuid",
+            "description": "An older record, by its id in history. Default: the latest."
+          }
+        ]
       },
       "reels_refresh_youtube_metrics": {
         "command": "reels refresh-youtube-metrics",
@@ -3956,7 +4339,15 @@
         "summary": "Replace the list of watched episodes.",
         "group": "insights",
         "example": "reels set-youtube-watch --videos '[{\"label\":\"EP05\",\"videoId\":null}]'",
-        "flags": [{"flag":"--videos","property":"videos","type":"array","required":true}]
+        "flags": [
+          {
+            "flag": "--videos",
+            "property": "videos",
+            "type": "array",
+            "required": true,
+            "description": "The whole new list; videoId is null until the upload exists."
+          }
+        ]
       },
       "reels_get_instagram_insights": {
         "command": "reels get-instagram-insights",
@@ -3965,7 +4356,14 @@
         "group": "insights",
         "example": "reels get-instagram-insights",
         "flags": [
-          {"flag":"--snapshot-id","property":"snapshotId","type":"string","required":false,"format":"uuid"},
+          {
+            "flag": "--snapshot-id",
+            "property": "snapshotId",
+            "type": "string",
+            "required": false,
+            "format": "uuid",
+            "description": "An older snapshot, by its id in history. Default: the latest."
+          },
           {
             "flag": "--limit",
             "property": "limit",
@@ -3997,7 +4395,15 @@
         "summary": "Label Instagram posts with topics.",
         "group": "insights",
         "example": "reels set-instagram-topics --topics '{\"123\":\"Example topic\"}'",
-        "flags": [{"flag":"--topics","property":"topics","type":"object","required":true}]
+        "flags": [
+          {
+            "flag": "--topics",
+            "property": "topics",
+            "type": "object",
+            "required": true,
+            "description": "Label by media id of the latest snapshot. Posts left out keep theirs; an empty label clears it."
+          }
+        ]
       },
       "reels_get_planning": {
         "command": "reels get-planning",
@@ -4028,19 +4434,45 @@
             "property": "expectedUpdatedAt",
             "type": "string",
             "required": true,
-            "format": "date-time"
+            "format": "date-time",
+            "description": "updatedAt from get_planning; stale revisions are rejected."
           },
           {
             "flag": "--weekly-target",
             "property": "weeklyTarget",
             "type": "integer",
             "required": false,
+            "description": "The Naver Clip goal alone, from before weeklyTargets.",
             "replacedBy": "--weekly-targets"
           },
-          {"flag":"--weekly-targets","property":"weeklyTargets","type":"object","required":false},
-          {"flag":"--week-starts-on","property":"weekStartsOn","type":"integer","required":false},
-          {"flag":"--calendar","property":"calendar","type":"object","required":false},
-          {"flag":"--linear","property":"linear","type":"object","required":false}
+          {
+            "flag": "--weekly-targets",
+            "property": "weeklyTargets",
+            "type": "object",
+            "required": false,
+            "description": "Posts per week by channel. Channels left out keep their goal."
+          },
+          {
+            "flag": "--week-starts-on",
+            "property": "weekStartsOn",
+            "type": "integer",
+            "required": false,
+            "description": "First day of the goal week, 0 = Sunday to 6 = Saturday. Omit to keep it."
+          },
+          {
+            "flag": "--calendar",
+            "property": "calendar",
+            "type": "object",
+            "required": false,
+            "description": "Replaces the saved Google Calendar snapshot. Omit to keep it."
+          },
+          {
+            "flag": "--linear",
+            "property": "linear",
+            "type": "object",
+            "required": false,
+            "description": "Replaces the saved Linear snapshot. Omit to keep it."
+          }
         ]
       },
       "reels_get_cover_preferences": {
@@ -4063,7 +4495,8 @@
             "property": "signature",
             "type": "string",
             "required": true,
-            "pattern": "^@?[A-Za-z0-9_.]{1,30}(?: 🌹)?$"
+            "pattern": "^@?[A-Za-z0-9_.]{1,30}(?: 🌹)?$",
+            "description": "Account name, with or without @ and a rose at the end: @your_account 🌹"
           }
         ]
       },
@@ -4090,9 +4523,29 @@
             "format": "date-time",
             "description": "Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected."
           },
-          {"flag":"--video-path","property":"videoPath","type":"string","required":false,"format":"abs-path"},
-          {"flag":"--cover-path","property":"coverPath","type":"string","required":false,"format":"abs-path"},
-          {"flag":"--description","property":"description","type":"string","required":true}
+          {
+            "flag": "--video-path",
+            "property": "videoPath",
+            "type": "string",
+            "required": false,
+            "format": "abs-path",
+            "description": "Registered video to copy. Needed when the card has several candidates."
+          },
+          {
+            "flag": "--cover-path",
+            "property": "coverPath",
+            "type": "string",
+            "required": false,
+            "format": "abs-path",
+            "description": "Registered cover to copy. Needed when the card has several candidates."
+          },
+          {
+            "flag": "--description",
+            "property": "description",
+            "type": "string",
+            "required": true,
+            "description": "Post text, written to the bundle exactly as given."
+          }
         ]
       },
       "reels_convert_gif": {
@@ -4294,9 +4747,17 @@
             "property": "expectedUpdatedAt",
             "type": "string",
             "required": true,
-            "format": "date-time"
+            "format": "date-time",
+            "description": "updatedAt from get_content; stale revisions are rejected."
           },
-          {"flag":"--directory","property":"directory","type":"string","required":true,"format":"abs-path"}
+          {
+            "flag": "--directory",
+            "property": "directory",
+            "type": "string",
+            "required": true,
+            "format": "abs-path",
+            "description": "The iCloud Drive folder for every delivery of this card. It cannot be changed later."
+          }
         ]
       },
       "reels_start_icloud_download": {
@@ -4307,16 +4768,29 @@
         "group": "delivery",
         "example": "reels start-icloud-download --paths '[\"/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/clip.mov\"]' --wait",
         "flags": [
-          {"flag":"--paths","property":"paths","type":"array","required":true},
+          {
+            "flag": "--paths",
+            "property": "paths",
+            "type": "array",
+            "required": true,
+            "description": "Absolute paths of the iCloud Drive files or folders."
+          },
           {
             "flag": "--recursive",
             "property": "recursive",
             "type": "boolean",
             "required": false,
+            "description": "Include the subfolders of a folder.",
             "default": false,
             "off": "--no-recursive"
           },
-          {"flag":"--local-copy","property":"localCopy","type":"object","required":false}
+          {
+            "flag": "--local-copy",
+            "property": "localCopy",
+            "type": "object",
+            "required": false,
+            "description": "Also copy the files out of iCloud Drive, for analysis: {} for a folder of its own under Movies, or {directory}."
+          }
         ]
       },
       "reels_get_icloud_download_job": {
@@ -4336,8 +4810,22 @@
             "aliases": ["--id"],
             "positional": true
           },
-          {"flag":"--offset","property":"offset","type":"integer","required":false,"default":0},
-          {"flag":"--limit","property":"limit","type":"integer","required":false,"default":50}
+          {
+            "flag": "--offset",
+            "property": "offset",
+            "type": "integer",
+            "required": false,
+            "description": "Files to skip.",
+            "default": 0
+          },
+          {
+            "flag": "--limit",
+            "property": "limit",
+            "type": "integer",
+            "required": false,
+            "description": "At most this many files.",
+            "default": 50
+          }
         ]
       },
       "reels_cancel_icloud_download": {
@@ -4383,7 +4871,15 @@
         "summary": "iCloud upload state of delivered files.",
         "group": "delivery",
         "example": "reels icloud-status --paths '<json>'",
-        "flags": [{"flag":"--paths","property":"paths","type":"array","required":true}]
+        "flags": [
+          {
+            "flag": "--paths",
+            "property": "paths",
+            "type": "array",
+            "required": true,
+            "description": "Absolute paths of delivered files to check."
+          }
+        ]
       },
       "reels_start_icloud_delivery": {
         "command": "reels start-icloud-delivery",
@@ -4407,9 +4903,16 @@
             "property": "expectedUpdatedAt",
             "type": "string",
             "required": true,
-            "format": "date-time"
+            "format": "date-time",
+            "description": "updatedAt from get_content; stale revisions are rejected."
           },
-          {"flag":"--files","property":"files","type":"array","required":true}
+          {
+            "flag": "--files",
+            "property": "files",
+            "type": "array",
+            "required": true,
+            "description": "The complete set of files: where each is now, its name in the folder and its role."
+          }
         ]
       },
       "reels_get_publish_readiness": {
@@ -4434,6 +4937,7 @@
             "type": "string",
             "required": false,
             "enum": ["instagram"],
+            "description": "Where the card would be posted.",
             "default": "instagram"
           }
         ]
@@ -4473,8 +4977,21 @@
             "idKind": "form",
             "aliases": ["--id"]
           },
-          {"flag":"--after-revision","property":"afterRevision","type":"integer","required":true},
-          {"flag":"--timeout-ms","property":"timeoutMs","type":"integer","required":false,"default":30000}
+          {
+            "flag": "--after-revision",
+            "property": "afterRevision",
+            "type": "integer",
+            "required": true,
+            "description": "The revision you have; the call returns when the form is past it."
+          },
+          {
+            "flag": "--timeout-ms",
+            "property": "timeoutMs",
+            "type": "integer",
+            "required": false,
+            "description": "Give up waiting after this many milliseconds.",
+            "default": 30000
+          }
         ]
       },
       "reels_form_artifact": {
@@ -4493,7 +5010,13 @@
             "idKind": "form",
             "aliases": ["--id"]
           },
-          {"flag":"--path","property":"path","type":"string","required":true}
+          {
+            "flag": "--path",
+            "property": "path",
+            "type": "string",
+            "required": true,
+            "description": "A path the form lists in exports or in the evidence of an application."
+          }
         ]
       },
       "reels_forms_list": {
@@ -4535,7 +5058,13 @@
         "example": "reels form-create --workspace <string> --form '<json>'",
         "flags": [
           {"flag":"--form-id","property":"formId","type":"string","required":false,"format":"uuid","idKind":"form"},
-          {"flag":"--workspace","property":"workspace","type":"string","required":true},
+          {
+            "flag": "--workspace",
+            "property": "workspace",
+            "type": "string",
+            "required": true,
+            "description": "Existing folder that holds the images and gets the answer files."
+          },
           {
             "flag": "--project-id",
             "property": "projectId",
@@ -4545,8 +5074,21 @@
             "idKind": "content-card",
             "aliases": ["--content-id"]
           },
-          {"flag":"--form","property":"form","type":"object","required":true},
-          {"flag":"--source-files","property":"sourceFiles","type":"array","required":false,"default":[]}
+          {
+            "flag": "--form",
+            "property": "form",
+            "type": "object",
+            "required": true,
+            "description": "Title, introduction, facts and questions. Image paths are relative to workspace."
+          },
+          {
+            "flag": "--source-files",
+            "property": "sourceFiles",
+            "type": "array",
+            "required": false,
+            "description": "Files in workspace the questions rest on. A change to one refuses the submission.",
+            "default": []
+          }
         ]
       },
       "reels_form_get": {
@@ -4591,13 +5133,28 @@
             "required": true,
             "description": "revision returned by form_get; stale revisions are rejected."
           },
-          {"flag":"--answers","property":"answers","type":"array","required":true},
-          {"flag":"--submit","property":"submit","type":"boolean","required":false,"default":false,"off":"--no-submit"},
+          {
+            "flag": "--answers",
+            "property": "answers",
+            "type": "array",
+            "required": true,
+            "description": "Every answer of the form: without fillMissing they replace the saved ones."
+          },
+          {
+            "flag": "--submit",
+            "property": "submit",
+            "type": "boolean",
+            "required": false,
+            "description": "Submit the form. A submitted form takes no more answers.",
+            "default": false,
+            "off": "--no-submit"
+          },
           {
             "flag": "--fill-missing",
             "property": "fillMissing",
             "type": "boolean",
             "required": false,
+            "description": "Add these answers to a draft and keep the ones it has.",
             "off": "--no-fill-missing"
           }
         ]
@@ -4629,8 +5186,20 @@
         "example": "reels form-media --form-id <uuid> --question-id <string> --image-index <integer> --out frame.png",
         "flags": [
           {"flag":"--form-id","property":"formId","type":"string","required":true,"format":"uuid","idKind":"form"},
-          {"flag":"--question-id","property":"questionId","type":"string","required":true},
-          {"flag":"--image-index","property":"imageIndex","type":"integer","required":true}
+          {
+            "flag": "--question-id",
+            "property": "questionId",
+            "type": "string",
+            "required": true,
+            "description": "id of a question of the form."
+          },
+          {
+            "flag": "--image-index",
+            "property": "imageIndex",
+            "type": "integer",
+            "required": true,
+            "description": "Which image of the question, from 0."
+          }
         ]
       },
       "reels_form_apply": {
@@ -4656,8 +5225,20 @@
             "required": true,
             "description": "revision returned by form_get; stale revisions are rejected."
           },
-          {"flag":"--summary","property":"summary","type":"string","required":true},
-          {"flag":"--evidence","property":"evidence","type":"array","required":true}
+          {
+            "flag": "--summary",
+            "property": "summary",
+            "type": "string",
+            "required": true,
+            "description": "What was done with the answers."
+          },
+          {
+            "flag": "--evidence",
+            "property": "evidence",
+            "type": "array",
+            "required": true,
+            "description": "Files in the form's workspace that show it."
+          }
         ]
       },
       "reels_form_open": {
@@ -4682,6 +5263,7 @@
             "type": "string",
             "required": false,
             "enum": ["link","desktop"],
+            "description": "link returns the address only; desktop also opens the window in the app.",
             "default": "link"
           }
         ]
@@ -4755,7 +5337,13 @@
             "idKind": "content-card",
             "aliases": ["--content-id","--id"]
           },
-          {"flag":"--expected-revision","property":"expectedRevision","type":"integer","required":true}
+          {
+            "flag": "--expected-revision",
+            "property": "expectedRevision",
+            "type": "integer",
+            "required": true,
+            "description": "revision returned by get_analysis_selection; stale revisions are rejected."
+          }
         ]
       },
       "reels_update_analysis_selection": {
@@ -4773,10 +5361,34 @@
             "idKind": "content-card",
             "aliases": ["--content-id","--id"]
           },
-          {"flag":"--expected-revision","property":"expectedRevision","type":"integer","required":true},
-          {"flag":"--candidate","property":"candidate","type":"object","required":false},
-          {"flag":"--representative","property":"representative","type":"object","required":false},
-          {"flag":"--usage","property":"usage","type":"object","required":false}
+          {
+            "flag": "--expected-revision",
+            "property": "expectedRevision",
+            "type": "integer",
+            "required": true,
+            "description": "revision returned by get_analysis_selection; stale revisions are rejected."
+          },
+          {
+            "flag": "--candidate",
+            "property": "candidate",
+            "type": "object",
+            "required": false,
+            "description": "Whether one sample is usable, and why. Give one of candidate, representative and usage."
+          },
+          {
+            "flag": "--representative",
+            "property": "representative",
+            "type": "object",
+            "required": false,
+            "description": "The sample that stands for a group, and why."
+          },
+          {
+            "flag": "--usage",
+            "property": "usage",
+            "type": "object",
+            "required": false,
+            "description": "Whether a content card, or one of its edits, uses a sample."
+          }
         ]
       },
       "reels_start_analysis": {
@@ -4794,16 +5406,37 @@
             "idKind": "content-card",
             "aliases": ["--content-id","--id"]
           },
-          {"flag":"--folder","property":"folder","type":"string","required":true,"format":"abs-path"},
-          {"flag":"--provider","property":"provider","type":"string","required":false,"default":"codex"},
+          {
+            "flag": "--folder",
+            "property": "folder",
+            "type": "string",
+            "required": true,
+            "format": "abs-path",
+            "description": "Absolute path of a folder linked to the card. Subfolders are not read."
+          },
+          {
+            "flag": "--provider",
+            "property": "provider",
+            "type": "string",
+            "required": false,
+            "description": "The image analyzer.",
+            "default": "codex"
+          },
           {
             "flag": "--request",
             "property": "request",
             "type": "string",
             "required": false,
+            "description": "What to ask about each image.",
             "default": "장면 설명, 검색 태그, 화면 글자와 확인이 필요한 사항을 한국어로 분석해주세요."
           },
-          {"flag":"--context","property":"context","type":"object","required":false},
+          {
+            "flag": "--context",
+            "property": "context",
+            "type": "object",
+            "required": false,
+            "description": "Known facts of the visit. Replaces the saved ones and then needs expectedRevision. Omit to use the saved ones."
+          },
           {
             "flag": "--expected-revision",
             "property": "expectedRevision",
@@ -4811,25 +5444,55 @@
             "required": false,
             "description": "revision returned by search_analysis; stale revisions are rejected."
           },
-          {"flag":"--model","property":"model","type":"string","required":false},
+          {
+            "flag": "--model",
+            "property": "model",
+            "type": "string",
+            "required": false,
+            "description": "Model for this run. Omit for the app's own choice."
+          },
           {
             "flag": "--reasoning",
             "property": "reasoning",
             "type": "string",
             "required": false,
-            "enum": ["minimal","low","medium","high","xhigh"]
+            "enum": ["minimal","low","medium","high","xhigh"],
+            "description": "Reasoning effort for this run. Omit for the app's own choice."
           },
-          {"flag":"--force","property":"force","type":"boolean","required":false,"default":false,"off":"--no-force"},
+          {
+            "flag": "--force",
+            "property": "force",
+            "type": "boolean",
+            "required": false,
+            "description": "Analyze again what the same settings have analyzed before.",
+            "default": false,
+            "off": "--no-force"
+          },
           {
             "flag": "--isolated",
             "property": "isolated",
             "type": "boolean",
             "required": false,
+            "description": "Comparison run: its results never replace the ones in use.",
             "default": false,
             "off": "--no-isolated"
           },
-          {"flag":"--batch-images","property":"batchImages","type":"integer","required":false,"default":5},
-          {"flag":"--max-files","property":"maxFiles","type":"integer","required":false,"default":100}
+          {
+            "flag": "--batch-images",
+            "property": "batchImages",
+            "type": "integer",
+            "required": false,
+            "description": "Images per model call; more cost less each.",
+            "default": 5
+          },
+          {
+            "flag": "--max-files",
+            "property": "maxFiles",
+            "type": "integer",
+            "required": false,
+            "description": "Refuse a folder with more files than this.",
+            "default": 100
+          }
         ]
       },
       "reels_search_analysis": {
@@ -4848,7 +5511,14 @@
             "aliases": ["--content-id","--id"],
             "positional": true
           },
-          {"flag":"--query","property":"query","type":"string","required":false,"default":""}
+          {
+            "flag": "--query",
+            "property": "query",
+            "type": "string",
+            "required": false,
+            "description": "Text to look for. Empty returns everything.",
+            "default": ""
+          }
         ]
       },
       "reels_correct_analysis": {
@@ -4866,7 +5536,13 @@
             "idKind": "content-card",
             "aliases": ["--content-id"]
           },
-          {"flag":"--sample-id","property":"sampleId","type":"string","required":true},
+          {
+            "flag": "--sample-id",
+            "property": "sampleId",
+            "type": "string",
+            "required": true,
+            "description": "id of a sample from search_analysis."
+          },
           {
             "flag": "--expected-revision",
             "property": "expectedRevision",
@@ -4874,7 +5550,13 @@
             "required": true,
             "description": "revision returned by search_analysis; stale revisions are rejected."
           },
-          {"flag":"--fields","property":"fields","type":"object","required":true}
+          {
+            "flag": "--fields",
+            "property": "fields",
+            "type": "object",
+            "required": true,
+            "description": "The corrected fields. Fields left out keep the model's result."
+          }
         ]
       },
       "reels_publish_instagram": {
@@ -4900,6 +5582,7 @@
             "type": "string",
             "required": false,
             "enum": ["status","check","now"],
+            "description": "status reads the last receipt, check validates, now publishes.",
             "default": "status"
           },
           {
@@ -4923,7 +5606,8 @@
             "property": "account",
             "type": "string",
             "required": false,
-            "pattern": "^@?[A-Za-z0-9._]{1,30}$"
+            "pattern": "^@?[A-Za-z0-9._]{1,30}$",
+            "description": "Instagram account the share window has to show. Required except for status."
           },
           {
             "flag": "--caption",
@@ -4965,7 +5649,14 @@
             "idKind": "content-card",
             "aliases": ["--content-id","--id"]
           },
-          {"flag":"--mode","property":"mode","type":"string","required":true,"enum":["now","scheduled"]},
+          {
+            "flag": "--mode",
+            "property": "mode",
+            "type": "string",
+            "required": true,
+            "enum": ["now","scheduled"],
+            "description": "now publishes at once, scheduled books the time in scheduledAt."
+          },
           {
             "flag": "--scheduled-at",
             "property": "scheduledAt",
@@ -5023,7 +5714,16 @@
         "summary": "Register an existing reference folder.",
         "group": "blog",
         "example": "reels link-blog-reference --directory <abs-path>",
-        "flags": [{"flag":"--directory","property":"directory","type":"string","required":true,"format":"abs-path"}]
+        "flags": [
+          {
+            "flag": "--directory",
+            "property": "directory",
+            "type": "string",
+            "required": true,
+            "format": "abs-path",
+            "description": "The folder that holds reference-structures.json."
+          }
+        ]
       },
       "reels_unlink_blog_reference": {
         "command": "reels unlink-blog-reference",
@@ -5032,7 +5732,15 @@
         "group": "blog",
         "example": "reels unlink-blog-reference --id <hex64>",
         "flags": [
-          {"flag":"--id","property":"id","type":"string","required":true,"format":"hex64","pattern":"^[a-f0-9]{64}$"}
+          {
+            "flag": "--id",
+            "property": "id",
+            "type": "string",
+            "required": true,
+            "format": "hex64",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "id of a folder from list_blog_references."
+          }
         ]
       },
       "reels_list_blog_comments": {
@@ -5042,14 +5750,28 @@
         "group": "blog",
         "example": "reels list-blog-comments",
         "flags": [
-          {"flag":"--blog-id","property":"blogId","type":"string","required":false,"pattern":"^[A-Za-z0-9_-]{1,64}$"},
-          {"flag":"--post-url","property":"postUrl","type":"string","required":false},
+          {
+            "flag": "--blog-id",
+            "property": "blogId",
+            "type": "string",
+            "required": false,
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "description": "Only comments on this blog."
+          },
+          {
+            "flag": "--post-url",
+            "property": "postUrl",
+            "type": "string",
+            "required": false,
+            "description": "Only the comment on this post."
+          },
           {
             "flag": "--status",
             "property": "status",
             "type": "string",
             "required": false,
-            "enum": ["draft","posted","reciprocated","no_reply","neighbor"]
+            "enum": ["draft","posted","reciprocated","no_reply","neighbor"],
+            "description": "Only comments with this status."
           },
           {
             "flag": "--query",
@@ -5058,7 +5780,14 @@
             "required": false,
             "description": "Substring match on comment text, drafts, title and note."
           },
-          {"flag":"--limit","property":"limit","type":"integer","required":false,"default":50}
+          {
+            "flag": "--limit",
+            "property": "limit",
+            "type": "integer",
+            "required": false,
+            "description": "At most this many comments.",
+            "default": 50
+          }
         ]
       },
       "reels_create_blog_comment": {
@@ -5075,7 +5804,13 @@
             "required": true,
             "description": "Naver blog post URL; the blog id and post number are read from it."
           },
-          {"flag":"--post-title","property":"postTitle","type":"string","required":false},
+          {
+            "flag": "--post-title",
+            "property": "postTitle",
+            "type": "string",
+            "required": false,
+            "description": "Title of the post."
+          },
           {
             "flag": "--reciprocity",
             "property": "reciprocity",
@@ -5088,7 +5823,8 @@
             "property": "status",
             "type": "string",
             "required": false,
-            "enum": ["draft","posted","reciprocated","no_reply","neighbor"]
+            "enum": ["draft","posted","reciprocated","no_reply","neighbor"],
+            "description": "How far the comment and the blogger's answer to it are."
           },
           {
             "flag": "--text",
@@ -5104,7 +5840,13 @@
             "required": false,
             "description": "Other drafts that were offered."
           },
-          {"flag":"--note","property":"note","type":"string","required":false},
+          {
+            "flag": "--note",
+            "property": "note",
+            "type": "string",
+            "required": false,
+            "description": "Anything else to remember."
+          },
           {
             "flag": "--posted-at",
             "property": "postedAt",
@@ -5123,7 +5865,14 @@
         "group": "blog",
         "example": "reels update-blog-comment --id <uuid> --expected-updated-at <iso-datetime>",
         "flags": [
-          {"flag":"--id","property":"id","type":"string","required":true,"format":"uuid"},
+          {
+            "flag": "--id",
+            "property": "id",
+            "type": "string",
+            "required": true,
+            "format": "uuid",
+            "description": "id of a comment from list_blog_comments."
+          },
           {
             "flag": "--expected-updated-at",
             "property": "expectedUpdatedAt",
@@ -5132,7 +5881,13 @@
             "format": "date-time",
             "description": "updatedAt from list/create; stale revisions are rejected."
           },
-          {"flag":"--post-title","property":"postTitle","type":"string","required":false},
+          {
+            "flag": "--post-title",
+            "property": "postTitle",
+            "type": "string",
+            "required": false,
+            "description": "Title of the post."
+          },
           {
             "flag": "--reciprocity",
             "property": "reciprocity",
@@ -5145,7 +5900,8 @@
             "property": "status",
             "type": "string",
             "required": false,
-            "enum": ["draft","posted","reciprocated","no_reply","neighbor"]
+            "enum": ["draft","posted","reciprocated","no_reply","neighbor"],
+            "description": "How far the comment and the blogger's answer to it are."
           },
           {
             "flag": "--text",
@@ -5161,7 +5917,13 @@
             "required": false,
             "description": "Other drafts that were offered."
           },
-          {"flag":"--note","property":"note","type":"string","required":false},
+          {
+            "flag": "--note",
+            "property": "note",
+            "type": "string",
+            "required": false,
+            "description": "Anything else to remember."
+          },
           {
             "flag": "--posted-at",
             "property": "postedAt",
@@ -5181,13 +5943,21 @@
         "group": "blog",
         "example": "reels remove-blog-comment --id <uuid> --expected-updated-at <iso-datetime>",
         "flags": [
-          {"flag":"--id","property":"id","type":"string","required":true,"format":"uuid"},
+          {
+            "flag": "--id",
+            "property": "id",
+            "type": "string",
+            "required": true,
+            "format": "uuid",
+            "description": "id of a comment from list_blog_comments."
+          },
           {
             "flag": "--expected-updated-at",
             "property": "expectedUpdatedAt",
             "type": "string",
             "required": true,
-            "format": "date-time"
+            "format": "date-time",
+            "description": "updatedAt from list/create; stale revisions are rejected."
           }
         ]
       },
@@ -5224,7 +5994,7 @@
             "description": "Stable id; a new id creates the schedule.",
             "idKind": "schedule"
           },
-          {"flag":"--name","property":"name","type":"string","required":false},
+          {"flag":"--name","property":"name","type":"string","required":false,"description":"Name the app shows."},
           {
             "flag": "--enabled",
             "property": "enabled",
@@ -5240,9 +6010,27 @@
             "required": false,
             "description": "Default for a new schedule: {\"expr\":\"10 18 * * *\",\"timezone\":\"Asia/Seoul\"}. A changed trigger restarts its catch-up cursor at now."
           },
-          {"flag":"--misfire","property":"misfire","type":"object","required":false},
-          {"flag":"--limits","property":"limits","type":"object","required":false},
-          {"flag":"--action","property":"action","type":"object","required":false}
+          {
+            "flag": "--misfire",
+            "property": "misfire",
+            "type": "object",
+            "required": false,
+            "description": "How many minutes after a missed time the run may still start."
+          },
+          {
+            "flag": "--limits",
+            "property": "limits",
+            "type": "object",
+            "required": false,
+            "description": "timeoutMinutes ends a run that takes longer; maxRunsPerDay is ignored."
+          },
+          {
+            "flag": "--action",
+            "property": "action",
+            "type": "object",
+            "required": false,
+            "description": "What a run does. A new aside schedule needs skill."
+          }
         ]
       },
       "reels_run_schedule_now": {
@@ -5283,9 +6071,17 @@
             "property": "status",
             "type": "string",
             "required": false,
-            "enum": ["pending","running","ok","partial","failed","blocked","missed","skipped","interrupted"]
+            "enum": ["pending","running","ok","partial","failed","blocked","missed","skipped","interrupted"],
+            "description": "Only runs with this status."
           },
-          {"flag":"--limit","property":"limit","type":"integer","required":false,"default":20}
+          {
+            "flag": "--limit",
+            "property": "limit",
+            "type": "integer",
+            "required": false,
+            "description": "At most this many runs.",
+            "default": 20
+          }
         ]
       },
       "reels_merge_projects": {
@@ -5323,7 +6119,13 @@
             "idKind": "content-card",
             "aliases": ["--content-id","--id"]
           },
-          {"flag":"--edit","property":"edit","type":"object","required":true},
+          {
+            "flag": "--edit",
+            "property": "edit",
+            "type": "object",
+            "required": true,
+            "description": "The saved edit, by kind and id from list_project_edits."
+          },
           {
             "flag": "--expected-updated-at",
             "property": "expectedUpdatedAt",
@@ -5390,7 +6192,13 @@
         "group": "content",
         "example": "reels upsert-content --content '<json>' --expected-updated-at <iso-datetime>",
         "flags": [
-          {"flag":"--content","property":"content","type":"object","required":true},
+          {
+            "flag": "--content",
+            "property": "content",
+            "type": "object",
+            "required": true,
+            "description": "The whole entry, not a patch: start from project of get_content and keep the fields named here. A new id makes a new card."
+          },
           {
             "flag": "--expected-updated-at",
             "property": "expectedUpdatedAt",
@@ -5429,26 +6237,43 @@
             "property": "channel",
             "type": "string",
             "required": true,
-            "enum": ["instagram","naver-clip","blog","youtube"]
+            "enum": ["instagram","naver-clip","blog","youtube"],
+            "description": "The one channel to record."
           },
           {
             "flag": "--status",
             "property": "status",
             "type": "string",
             "required": true,
-            "enum": ["none","planned","draft","scheduled","published"]
+            "enum": ["none","planned","draft","scheduled","published"],
+            "description": "draft is saved on the channel but not public; none drops the channel from the card."
           },
-          {"flag":"--url","property":"url","type":"string","required":false},
+          {"flag":"--url","property":"url","type":"string","required":false,"description":"Link of the post."},
           {
             "flag": "--published-at",
             "property": "publishedAt",
             "type": "string",
             "required": false,
             "format": "YYYY-MM-DD",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "The day it went live. Only for published."
           },
-          {"flag":"--scheduled-at","property":"scheduledAt","type":"string","required":false,"format":"date-time"},
-          {"flag":"--format","property":"format","type":"string","required":false,"enum":["long","shorts"]}
+          {
+            "flag": "--scheduled-at",
+            "property": "scheduledAt",
+            "type": "string",
+            "required": false,
+            "format": "date-time",
+            "description": "The booked time with its UTC offset. Required for scheduled, and only for it."
+          },
+          {
+            "flag": "--format",
+            "property": "format",
+            "type": "string",
+            "required": false,
+            "enum": ["long","shorts"],
+            "description": "YouTube only. Omit to keep the stored one."
+          }
         ]
       },
       "reels_get_topic_board": {
@@ -5501,7 +6326,13 @@
             "format": "date-time",
             "description": "Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected."
           },
-          {"flag":"--board","property":"board","type":"json","required":true}
+          {
+            "flag": "--board",
+            "property": "board",
+            "type": "json",
+            "required": true,
+            "description": "The whole new board; null removes the one that is there."
+          }
         ]
       },
       "reels_set_pitches": {
@@ -5528,7 +6359,13 @@
             "format": "date-time",
             "description": "Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected."
           },
-          {"flag":"--pitches","property":"pitches","type":"array","required":true}
+          {
+            "flag": "--pitches",
+            "property": "pitches",
+            "type": "array",
+            "required": true,
+            "description": "The card's whole new list, at most 8. An empty list removes them."
+          }
         ]
       },
       "reels_decide_pitch": {
@@ -5551,14 +6388,16 @@
             "property": "pitchId",
             "type": "string",
             "required": true,
-            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$"
+            "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+            "description": "id of a pitch from get_topic_board."
           },
           {
             "flag": "--decision",
             "property": "decision",
             "type": "string",
             "required": true,
-            "enum": ["proposed","picked","dropped"]
+            "enum": ["proposed","picked","dropped"],
+            "description": "picked to make it, dropped to take it off the board, proposed to undo either."
           },
           {
             "flag": "--expected-updated-at",
@@ -5577,9 +6416,30 @@
         "group": "editor",
         "example": "reels list-local-media --directory <abs-path>",
         "flags": [
-          {"flag":"--directory","property":"directory","type":"string","required":true,"format":"abs-path"},
-          {"flag":"--offset","property":"offset","type":"integer","required":false,"default":0},
-          {"flag":"--limit","property":"limit","type":"integer","required":false,"default":100}
+          {
+            "flag": "--directory",
+            "property": "directory",
+            "type": "string",
+            "required": true,
+            "format": "abs-path",
+            "description": "Absolute path of the folder to list."
+          },
+          {
+            "flag": "--offset",
+            "property": "offset",
+            "type": "integer",
+            "required": false,
+            "description": "Entries to skip.",
+            "default": 0
+          },
+          {
+            "flag": "--limit",
+            "property": "limit",
+            "type": "integer",
+            "required": false,
+            "description": "At most this many entries.",
+            "default": 100
+          }
         ]
       },
       "reels_get_app_state": {
@@ -5672,8 +6532,21 @@
         "group": "editor",
         "example": "reels import-video --source-path <abs-path>",
         "flags": [
-          {"flag":"--source-path","property":"sourcePath","type":"string","required":true,"format":"abs-path"},
-          {"flag":"--reuse","property":"reuse","type":"object","required":false}
+          {
+            "flag": "--source-path",
+            "property": "sourcePath",
+            "type": "string",
+            "required": true,
+            "format": "abs-path",
+            "description": "Video file to import. Never modified."
+          },
+          {
+            "flag": "--reuse",
+            "property": "reuse",
+            "type": "object",
+            "required": false,
+            "description": "Start with the settings of this project, at the revision you read."
+          }
         ]
       },
       "reels_update_project": {
@@ -5700,7 +6573,13 @@
             "format": "date-time",
             "description": "updatedAt returned by get_project; stale revisions are rejected."
           },
-          {"flag":"--patch","property":"patch","type":"object","required":true}
+          {
+            "flag": "--patch",
+            "property": "patch",
+            "type": "object",
+            "required": true,
+            "description": "Only the fields to change, under place, captions and cover."
+          }
         ]
       },
       "reels_set_cover_source": {
@@ -5727,8 +6606,22 @@
             "format": "date-time",
             "description": "updatedAt returned by get_project; stale revisions are rejected."
           },
-          {"flag":"--source-path","property":"sourcePath","type":"string","required":false,"format":"abs-path"},
-          {"flag":"--remove","property":"remove","type":"boolean","required":false,"off":"--no-remove"}
+          {
+            "flag": "--source-path",
+            "property": "sourcePath",
+            "type": "string",
+            "required": false,
+            "format": "abs-path",
+            "description": "Video or image to use as the cover original."
+          },
+          {
+            "flag": "--remove",
+            "property": "remove",
+            "type": "boolean",
+            "required": false,
+            "description": "Detach the cover original instead.",
+            "off": "--no-remove"
+          }
         ]
       },
       "reels_preview_frame": {
@@ -5755,7 +6648,14 @@
             "format": "date-time",
             "description": "updatedAt returned by get_project; stale revisions are rejected."
           },
-          {"flag":"--kind","property":"kind","type":"string","required":true,"enum":["video","cover"]},
+          {
+            "flag": "--kind",
+            "property": "kind",
+            "type": "string",
+            "required": true,
+            "enum": ["video","cover"],
+            "description": "A frame of the video at time, or the cover."
+          },
           {
             "flag": "--time",
             "property": "time",
@@ -5789,8 +6689,22 @@
             "format": "date-time",
             "description": "updatedAt returned by get_project; stale revisions are rejected."
           },
-          {"flag":"--target","property":"target","type":"string","required":true,"enum":["video","cover","both"]},
-          {"flag":"--output-path","property":"outputPath","type":"string","required":true,"format":"abs-path"}
+          {
+            "flag": "--target",
+            "property": "target",
+            "type": "string",
+            "required": true,
+            "enum": ["video","cover","both"],
+            "description": "What to render."
+          },
+          {
+            "flag": "--output-path",
+            "property": "outputPath",
+            "type": "string",
+            "required": true,
+            "format": "abs-path",
+            "description": "New absolute path in an existing folder. Never overwrites."
+          }
         ]
       },
       "reels_get_render_job": {
@@ -5853,18 +6767,44 @@
         "group": "photos",
         "example": "reels photos-find --date 2026-01-15 --media-kind video --min-duration 90 --max-duration 150",
         "flags": [
-          {"flag":"--date","property":"date","type":"string","required":true,"format":"date"},
+          {
+            "flag": "--date",
+            "property": "date",
+            "type": "string",
+            "required": true,
+            "format": "date",
+            "description": "Local capture date."
+          },
           {
             "flag": "--media-kind",
             "property": "mediaKind",
             "type": "string",
             "required": false,
             "enum": ["all","video","photo"],
+            "description": "Which items to return.",
             "default": "video"
           },
-          {"flag":"--min-duration","property":"minDuration","type":"number","required":false},
-          {"flag":"--max-duration","property":"maxDuration","type":"number","required":false},
-          {"flag":"--filename","property":"filename","type":"string","required":false}
+          {
+            "flag": "--min-duration",
+            "property": "minDuration",
+            "type": "number",
+            "required": false,
+            "description": "Shortest length of a video in seconds."
+          },
+          {
+            "flag": "--max-duration",
+            "property": "maxDuration",
+            "type": "number",
+            "required": false,
+            "description": "Longest length of a video in seconds."
+          },
+          {
+            "flag": "--filename",
+            "property": "filename",
+            "type": "string",
+            "required": false,
+            "description": "A part of the file name."
+          }
         ]
       },
       "reels_photos_search": {
@@ -5874,15 +6814,28 @@
         "group": "photos",
         "example": "reels photos-search --text cafe",
         "flags": [
-          {"flag":"--text","property":"text","type":"string","required":false},
-          {"flag":"--location","property":"location","type":"object","required":false},
+          {
+            "flag": "--text",
+            "property": "text",
+            "type": "string",
+            "required": false,
+            "description": "Text to find in the image."
+          },
+          {
+            "flag": "--location",
+            "property": "location",
+            "type": "object",
+            "required": false,
+            "description": "Only items taken within radiusMeters of this point."
+          },
           {
             "flag": "--start-date",
             "property": "startDate",
             "type": "string",
             "required": false,
             "format": "YYYY-MM-DD",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "First capture date to look at."
           },
           {
             "flag": "--end-date",
@@ -5890,9 +6843,17 @@
             "type": "string",
             "required": false,
             "format": "YYYY-MM-DD",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Last capture date to look at."
           },
-          {"flag":"--page-size","property":"pageSize","type":"integer","required":false,"default":5}
+          {
+            "flag": "--page-size",
+            "property": "pageSize",
+            "type": "integer",
+            "required": false,
+            "description": "Items to scan in one call.",
+            "default": 5
+          }
         ]
       },
       "reels_photos_search_page": {
@@ -5902,9 +6863,29 @@
         "group": "photos",
         "example": "reels photos-search-page --search-id <string> --offset <integer>",
         "flags": [
-          {"flag":"--search-id","property":"searchId","type":"string","required":true,"aliases":["--id"]},
-          {"flag":"--offset","property":"offset","type":"integer","required":true},
-          {"flag":"--page-size","property":"pageSize","type":"integer","required":false,"default":5}
+          {
+            "flag": "--search-id",
+            "property": "searchId",
+            "type": "string",
+            "required": true,
+            "description": "searchId of the photos_search answer.",
+            "aliases": ["--id"]
+          },
+          {
+            "flag": "--offset",
+            "property": "offset",
+            "type": "integer",
+            "required": true,
+            "description": "nextOffset of the page before."
+          },
+          {
+            "flag": "--page-size",
+            "property": "pageSize",
+            "type": "integer",
+            "required": false,
+            "description": "Items to scan in one call.",
+            "default": 5
+          }
         ]
       },
       "reels_photos_index": {
@@ -5920,7 +6901,8 @@
             "type": "string",
             "required": true,
             "format": "YYYY-MM-DD",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Local capture date to index."
           }
         ]
       },
@@ -5930,7 +6912,16 @@
         "summary": "Groups of the indexed date.",
         "group": "photos",
         "example": "reels photos-groups --level coarse",
-        "flags": [{"flag":"--level","property":"level","type":"string","required":true,"enum":["coarse","fine"]}]
+        "flags": [
+          {
+            "flag": "--level",
+            "property": "level",
+            "type": "string",
+            "required": true,
+            "enum": ["coarse","fine"],
+            "description": "coarse joins items up to 2 hours and 500 m apart, about one visit; fine up to 30 minutes and 200 m."
+          }
+        ]
       },
       "reels_photos_group": {
         "command": "reels photos-group",
@@ -5939,8 +6930,20 @@
         "group": "photos",
         "example": "reels photos-group --group-id <string> --index-run-id <string>",
         "flags": [
-          {"flag":"--group-id","property":"groupId","type":"string","required":true},
-          {"flag":"--index-run-id","property":"indexRunId","type":"string","required":true}
+          {
+            "flag": "--group-id",
+            "property": "groupId",
+            "type": "string",
+            "required": true,
+            "description": "id of a group of the current index."
+          },
+          {
+            "flag": "--index-run-id",
+            "property": "indexRunId",
+            "type": "string",
+            "required": true,
+            "description": "The index run the group was read from; an older run is rejected."
+          }
         ]
       },
       "reels_photos_inspect": {
@@ -5950,10 +6953,28 @@
         "group": "photos",
         "example": "reels photos-inspect --group-id <string> --index-run-id <string> --page <integer> --page-size <integer>",
         "flags": [
-          {"flag":"--group-id","property":"groupId","type":"string","required":true},
-          {"flag":"--index-run-id","property":"indexRunId","type":"string","required":true},
-          {"flag":"--page","property":"page","type":"integer","required":true},
-          {"flag":"--page-size","property":"pageSize","type":"integer","required":true}
+          {
+            "flag": "--group-id",
+            "property": "groupId",
+            "type": "string",
+            "required": true,
+            "description": "id of a group of the current index."
+          },
+          {
+            "flag": "--index-run-id",
+            "property": "indexRunId",
+            "type": "string",
+            "required": true,
+            "description": "The index run the group was read from; an older run is rejected."
+          },
+          {"flag":"--page","property":"page","type":"integer","required":true,"description":"Page number, from 1."},
+          {
+            "flag": "--page-size",
+            "property": "pageSize",
+            "type": "integer",
+            "required": true,
+            "description": "Items on one page."
+          }
         ]
       },
       "reels_photos_catalog": {
@@ -5969,13 +6990,15 @@
             "type": "string",
             "required": false,
             "format": "YYYY-MM-DD",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "Read this day. Omit for the list of saved dates."
           },
           {
             "flag": "--include-assets",
             "property": "includeAssets",
             "type": "boolean",
             "required": false,
+            "description": "Add each item with its metadata and review state.",
             "default": false,
             "off": "--no-include-assets"
           }
@@ -5994,15 +7017,23 @@
             "type": "string",
             "required": true,
             "format": "YYYY-MM-DD",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "A saved capture date, from photos_catalog."
           },
-          {"flag":"--asset-ids","property":"assetIds","type":"array","required":true},
+          {
+            "flag": "--asset-ids",
+            "property": "assetIds",
+            "type": "array",
+            "required": true,
+            "description": "ids of items of that date."
+          },
           {
             "flag": "--state",
             "property": "state",
             "type": "string",
             "required": true,
-            "enum": ["undecided","included","excluded"]
+            "enum": ["undecided","included","excluded"],
+            "description": "The decision for all of them; undecided takes it back."
           }
         ]
       },
@@ -6019,7 +7050,8 @@
             "type": "string",
             "required": true,
             "format": "YYYY-MM-DD",
-            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "description": "A saved capture date, from photos_catalog."
           }
         ]
       },
@@ -6056,8 +7088,20 @@
             "idKind": "content-card",
             "aliases": ["--content-id"]
           },
-          {"flag":"--group-id","property":"groupId","type":"string","required":true},
-          {"flag":"--index-run-id","property":"indexRunId","type":"string","required":true},
+          {
+            "flag": "--group-id",
+            "property": "groupId",
+            "type": "string",
+            "required": true,
+            "description": "id of a group of the current index."
+          },
+          {
+            "flag": "--index-run-id",
+            "property": "indexRunId",
+            "type": "string",
+            "required": true,
+            "description": "The index run the group was read from; an older run is rejected."
+          },
           {
             "flag": "--asset-ids",
             "property": "assetIds",
@@ -6074,9 +7118,27 @@
         "group": "photos",
         "example": "reels import-photos-video --group-id <string> --index-run-id <string> --asset-id <string>",
         "flags": [
-          {"flag":"--group-id","property":"groupId","type":"string","required":true},
-          {"flag":"--index-run-id","property":"indexRunId","type":"string","required":true},
-          {"flag":"--asset-id","property":"assetId","type":"string","required":true}
+          {
+            "flag": "--group-id",
+            "property": "groupId",
+            "type": "string",
+            "required": true,
+            "description": "id of a group of the current index."
+          },
+          {
+            "flag": "--index-run-id",
+            "property": "indexRunId",
+            "type": "string",
+            "required": true,
+            "description": "The index run the group was read from; an older run is rejected."
+          },
+          {
+            "flag": "--asset-id",
+            "property": "assetId",
+            "type": "string",
+            "required": true,
+            "description": "id of a video in the group."
+          }
         ]
       },
       "reels_get_api_credits": {

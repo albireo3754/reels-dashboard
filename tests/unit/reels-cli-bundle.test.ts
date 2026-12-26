@@ -44,11 +44,11 @@ function runBundle(
   });
 }
 
-test("the bundle leaves out the code that records the CLI surface", { skip: !built }, async () => {
+test("the bundle leaves out the code that records the CLI surface and writes the documents", { skip: !built }, async () => {
   const text = await readFile(built, "utf8");
   // esbuild names every bundled file in a comment, so the first check shows that the others can fail.
   assert.match(text, /src\/agent\/cli\/completion\.ts/);
-  assert.doesNotMatch(text, /src\/agent\/cli\/(?:write-)?surface\.ts|cli-surface\.json/);
+  assert.doesNotMatch(text, /src\/agent\/cli\/(?:write-)?(?:surface|docs)\.ts|cli-surface\.json/);
 });
 
 test(

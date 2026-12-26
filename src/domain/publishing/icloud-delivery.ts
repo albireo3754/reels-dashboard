@@ -12,15 +12,21 @@ export const icloudPathsSchema = z
       JSON.stringify(paths).length <= 8192,
     "Select distinct paths within the native request size limit.",
   );
-export const icloudStatusInput = z.strictObject({ paths: icloudPathsSchema });
+const deliveryRevision = z
+  .string()
+  .datetime()
+  .describe("updatedAt from get_content; stale revisions are rejected.");
+export const icloudStatusInput = z.strictObject({
+  paths: icloudPathsSchema.describe("Absolute paths of delivered files to check."),
+});
 export const configureOutboundInput = z.strictObject({
   projectId: z.string().min(1).max(160),
-  expectedUpdatedAt: z.string().datetime(),
-  directory: localPathSchema,
+  expectedUpdatedAt: deliveryRevision,
+  directory: localPathSchema.describe("The iCloud Drive folder for every delivery of this card. It cannot be changed later."),
 });
 export const icloudDeliveryInput = z.strictObject({
   projectId: z.string().min(1).max(160),
-  expectedUpdatedAt: z.string().datetime(),
+  expectedUpdatedAt: deliveryRevision,
   files: z
     .array(
       z.strictObject({
@@ -36,7 +42,8 @@ export const icloudDeliveryInput = z.strictObject({
         new Set(files.map((f) => f.name.normalize("NFC").toLowerCase()))
           .size === files.length,
       "Output filenames collide.",
-    ),
+    )
+    .describe("The complete set of files: where each is now, its name in the folder and its role."),
 });
 export type ICloudDeliveryInput = z.infer<typeof icloudDeliveryInput>;
 export interface ICloudUploadStatus {

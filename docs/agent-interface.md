@@ -37,7 +37,7 @@ The app serves MCP over loopback streamable HTTP and the `reels` CLI uses the pr
 
 ## Tool contract
 
-The current inventory is generated, not written here: `reels tools` lists every tool by domain group (`editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription`, `scheduler`), and `reels help agent` is the task-oriented guide. The paragraphs below record the contract of the original editor and Photos tools.
+The current inventory is generated, not written here: `reels tools` lists every tool by domain group (<!-- cli:groups -->`editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription`, `scheduler`<!-- /cli -->), and `reels help agent` is the task-oriented guide. The paragraphs below record the contract of the original editor and Photos tools.
 
 Tools cover app state, project listing/loading/opening, source import (optionally with settings from an existing project), supported templates, partial settings updates, preview images and render start/status/cancellation. Project updates and render requests carry the revision returned by a read. An outdated revision fails explicitly; it never retries by overwriting another writer. Unsaved UI changes remain visible and protected.
 

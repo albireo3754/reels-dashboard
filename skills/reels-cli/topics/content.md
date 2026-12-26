@@ -26,13 +26,13 @@ Check `reels tools set-publication` for the exact flags. Channels are `instagram
 
 ## Register or change a card
 
-`upsert-content` replaces the card's content fields and its resources as a whole: read the card with `get-content`, change what you need, send the whole object back. A new idea gets its own card (`stage: idea`) before it gets pitches. `priority` is the user's working order; it never marks work done.
+`upsert-content` replaces the card's content fields and its resources as a whole: read the card with `get-content`, change what you need, send the whole object back. A new idea gets its own card (`stage: idea`) before it gets pitches. `priority` is the user's working order; it never marks work done. `list-local-media --directory <path>` lists the media files of one folder, for the paths of new resources.
 
-`merge-projects` joins explicit source cards into a target and keeps a backup. `link-project-edit` attaches an existing saved edit to a card. `scan-orphan-edits` finds cards the editor created on its own. Merge only cards the user named.
+`merge-projects` joins explicit source cards into a target and keeps a backup. `link-project-edit` attaches an existing saved edit to a card. `scan-orphan-edits` finds cards the editor created on its own, and `list-project-edits` lists every saved edit with the cards that own it. Merge only cards the user named.
 
 ## Pitches and source boards
 
-`set-pitches` replaces a card's pitches (max 8, an empty list removes them); `decide-pitch` records the user's choice (`picked`, `dropped`, `proposed` to undo). Record a decision only when the user made it. Boards are mirrored to the owner's phone: no local paths or credentials in them.
+`set-pitches` replaces a card's pitches (max 8, an empty list removes them); `decide-pitch` records the user's choice (`picked`, `dropped`, `proposed` to undo). Record a decision only when the user made it. `set-source-board` replaces a card's ranked sources with the revision from `get-source-board`; `--board null` removes them. Boards are mirrored to the owner's phone: no local paths or credentials in them.
 
 ## Progress report
 

@@ -21,41 +21,54 @@ The launcher carries the line `# reels-dashboard-managed-cli`. The app writes `~
 
 ## Commands
 
+<!-- cli:commands -->
 | Command | Needs the app | Purpose |
 | --- | --- | --- |
-| `reels status [--timeout <s>]` | no | Whether the app can be called. Exit 0 even when it cannot, or when it answers with an error. Default limit 5 s. |
-| `reels doctor [--timeout <s>]` | no | Read-only [setup checks](#diagnostics): runtime, profile, app, launcher and `PATH`. Exit 0 whatever it finds. Default limit 5 s for the app check. |
-| `reels tools` | no | Every tool with its command, effects (`readOnly`, and `destructive` or `openWorld` when they apply), summary and `group`, plus the built-in commands that do work (`builtins`, each with `needsApp` and either its effects or its `actions` with theirs) and the domain groups (`groups`: `id`, `summary`, `count`). |
-| `reels tools --group <id>` | no | Only `group`, `count` and `tools` of one [group](#tool-groups). The guidance, built-in commands and group list are in `reels tools`. |
-| `reels tools <name\|slug>` | no | Input schema, generated flags, CLI options, an example and the tool's `group`. |
-| `reels <slug> [options]` | yes | Any tool. `reels_get_project` is `reels get-project`. |
-| `reels call <name\|slug> [options]` | yes | The same, by full tool name. |
-| `reels workflow <list\|context\|get\|validate-definition\|create\|submit\|restart\|followups-open\|recall-read\|recall-append\|experience-save\|experience-media\|execute\|job\|stop\|capabilities>` | yes | [Production workflows](#production-workflows): the actions of the `reels_workflow_*` MCP tools, on the workflow server the app runs. |
-| `reels prepare-media ...` | no | [Local media copy](#local-media-copy). |
-| `reels work-copy ...` | no | [Working copies](#working-copies) from card footage or local files. |
-| `reels autopilot <status\|inbox\|tick\|run --manual\|today\|resolve\|pause\|resume\|refresh-linear\|connect-linear\|disconnect-linear>` | no | After-work queue and the automatic tick: at most 3 automatic reservations, manual runs unlimited, one item for today. Contract, config and scheduling: [autopilot.md](autopilot.md). `AUTOPILOT_BUSY` (another tick holds the lock) exits 6. `refresh-linear` and `connect-linear` fail with a `LINEAR_*` code and exit 4; `connect-linear` refuses to run outside a terminal (exit 2) and never prints or accepts the key as an argument. |
-| `reels blog-outreach <init\|ingest\|candidates\|score\|select\|result\|neighbor\|export\|start\|grade\|vote\|neighbor-sync>` | no | Blog neighbor outreach records in `<profile>/blog-outreach/outreach.sqlite`, run with `bun` (`REELS_BUN`, `PATH`, `~/.bun/bin/bun`). stdout is the records' own `{"ok": …}` line (rejection: exit 1; argument error: exit 2 with usage on stderr), not a reels document; `start`/`vote` (the scheduled run, ported from run.py) print run.py's plain line instead, and `neighbor-sync` (neighbor_sync.py) its JSON line; reels' own errors (`BUN_NOT_FOUND`, `RUNNER_NOT_FOUND`) exit 11. `result` also answers to `finish`. `grade` prints one JSON line with optional API-credit grades (off by default) and never votes. See [pipelines/blog-outreach-bun/README.md](../pipelines/blog-outreach-bun/README.md). |
-| `reels collect-instagram-insights [--source manual\|scheduled]` | no | One Instagram insights collection into the profile without the app; waits until saved and never retries. See [headless collection](#instagram-one-shot-headless-collection). |
-| `reels briefing-draft put --project-id <id> --video <file> [--cover <file>] [--copy-file <file>] [--document <file>] [--transcode auto\|always\|never] [--no-link] [--dry-run] [--verify-download]`, `reels briefing-draft status --project-id <id>` | no | One card's [web draft](#briefing-web-draft) on the mobile briefing site: upload, verify, link to the card; `status` reads it back. Only the card link needs the app; without it the upload still happens. |
-| `reels warehouse <sync\|status\|schema\|query\|search\|ingest-ref\|log-decision\|log-failure\|lookup-failure> [--db PATH]` | no | The private [analytics warehouse](warehouse.md) `<profile>/warehouse.sqlite`: `sync` rebuilds it from read-only sources, `schema` prints the AGENTS map, `query`/`search` read it with time and size limits, `ingest-ref` appends a reference to its journal, `log-decision`/`log-failure` an agent's decision or failure, and `lookup-failure` finds a recorded failure like the one at hand. See [Local analytics warehouse](#local-analytics-warehouse). |
-| `reels report [--out <path>] [--now <iso>]` | no | The current progress as one self-contained HTML file for people and other sessions, with the same report embedded as JSON. Default `<profile>/reports/status.html`; replaces only a file it wrote (`OUTPUT_EXISTS`, exit 2, otherwise). Reads only. See [status-report.md](status-report.md). |
-| `reels store migrate --dry-run\|--apply\|--verify [--link <runId>=<projectId>]... [--accept-missing-run <runId>]... [--workflow-data <dir>]`, `reels store status`, `reels store link-run <runId> <projectId>` | no | The [unified store](unified-store.md) `<profile>/reels.sqlite`. `migrate` moves dashboard.json, workflow run records, input forms and blog-results.json into it: `--dry-run` reports and writes nothing, `--apply` backs the sources up to `<profile>/store-backups/<time>/` and creates the store (a rerun with the same sources is `unchanged`; a store that already differs is `STORE_DIVERGED`, exit 5), `--verify` compares it with the sources (`STORE_MISMATCH`, exit 5). Every mode refuses while the app runs (`APP_RUNNING`, exit 6). `status` shows counts, unlinked runs and each card's derived run progress. `link-run` keeps `RUN_NOT_FOUND` and `PROJECT_NOT_FOUND` (exit 2, `next` lists the ids). A store that is not there is `STORE_MISSING` (exit 2, `next` is the dry run), one that is damaged or from a newer app `STORE_UNREADABLE` (exit 11), and one another process is writing `STORE_BUSY` (exit 6). |
-| `reels`, `reels --help`, `reels <command> --help`, `reels <command> <action> --help`, `reels help [<command> [<action>]]`, `reels --version` | no | Help and version. A command with actions, such as `reels store`, lists them when it is called alone; the page of one action has every option of it. |
-| `reels help <group>` | no | The tools of one [group](#tool-groups), as `reels tools --group <group>` prints them. |
-| `reels help exit-codes` | no | The exit codes as text and as `data.exitCodes`, for when this file is out of reach. |
-| `reels help agent [<topic>]` | no | The [agent guide](#agent-guide) for this version as `data.guide` (Markdown), with `data.name`, `data.version` and the topic list `data.topics`; with a topic, the guide for that job. |
-| `reels help --plain [<topic\|command\|tool>]` | no | The same help as [text for people](#text-for-people) instead of JSON. For a tool, `reels tools --plain <tool>` prints the same page. |
-| `reels tools --plain [<name\|slug> \| --group <id>]` | no | The tool list grouped by domain, or one tool's usage, flags, example and group, as [text for people](#text-for-people). |
-| `reels completion <bash\|zsh\|fish>` | no | A [shell completion](#shell-completion) script as text. Installs nothing. |
+| `reels <tool> [options]` | yes | Any tool by its slug: `reels_get_project` is `reels get-project`. |
+| `reels status [--timeout <s>]` | no | Whether the app can be called. |
+| `reels doctor [--timeout <s>]` | no | Checks of runtime, profile, app, launcher and PATH. |
+| `reels tools [<name\|slug> \| --group <id>]` | no | Every tool and command, one group's tools, or one tool's schema and flags. |
+| `reels call <name\|slug> [--input <json\|-> \| --input-file <path> \| schema flags]` | yes | Any tool by its full name or slug. |
+| `reels workflow <list\|context\|get\|validate-definition\|create\|submit\|restart\|followups-open\|recall-read\|recall-append\|experience-save\|experience-media\|execute\|job\|stop\|capabilities> [options]` | yes | YAML production runs: find, read, create, submit. |
+| `reels prepare-media --project-id <id> --selection <file\|-> --destination <abs> \| --list [--project-id <id>]` | no | Copy a card's registered media to a new folder. |
+| `reels work-copy (--project-id <id> \| --file <abs> [--file <abs> ...]) --destination <abs>` | no | Make smaller copies of photos and videos. |
+| `reels collect-instagram-insights [--source <manual\|scheduled>]` | no | Collect Instagram insights once and wait for them. |
+| `reels autopilot <status\|inbox\|tick\|run\|today\|resolve\|pause\|resume\|refresh-linear\|connect-linear\|disconnect-linear> [options]` | no | After-work queue: automatic and manual runs, one item for today. |
+| `reels blog-outreach <init\|ingest\|candidates\|score\|select\|result\|neighbor\|export\|start\|grade\|vote\|neighbor-sync> [options]` | no | Blog neighbor outreach: records, scheduled start and vote. |
+| `reels briefing-draft <put\|status> [options]` | partly | One card's web draft on the mobile briefing site: upload it, read it back. |
+| `reels report [--out <path>] [--now <iso-datetime>]` | no | Write the current progress as one HTML file to share. |
+| `reels store <migrate\|status\|link-run> [options]` | no | Unified store reels.sqlite: migrate, check, tie a run to a card. |
+| `reels warehouse <sync\|status\|schema\|query\|search\|ingest-ref\|log-decision\|log-failure\|lookup-failure> [options]` | no | Private analytics warehouse: query, search, agents' decisions and failures. |
+| `reels help [--plain] [<topic\|command\|tool\|group>]` | no | Help on a command, a tool or a group, the agent guide, and the exit codes. |
+| `reels completion <bash\|zsh\|fish>` | no | A shell completion script, as text. It installs nothing. |
+<!-- /cli -->
+
+`npm run cli:docs` writes this table and the other generated lists from the records of the commands and tools. `reels <command> --help` has every option. What it does not say:
+
+- **`status`, `doctor`**: exit 0 even when the app cannot be called or answers with an error. The limit for the app's answer is 5 s; `--timeout` changes it. See [diagnostics](#diagnostics).
+- **`tools`**: each tool has its command, summary, `group` and effects (`readOnly`, and `destructive` or `openWorld` when they apply). The whole list also has the commands that do work (`builtins`, each with `needsApp` and either its effects or its `actions` with theirs), the groups (`id`, `summary`, `count`) and the guidance MCP clients get. `--group <id>` answers with `group`, `count` and `tools` alone, and one tool with its input schema, flags, CLI options, an example and its group.
+- **`help`**: `reels help <command> [<action>]` and `reels <command> [<action>] --help` are the same page. A command with actions, such as `reels store`, lists them when it is called alone. `reels help <group>` is `reels tools --group <group>`. `reels help exit-codes` has the exit codes as text and as `data.exitCodes`, `reels help agent [<topic>]` the [agent guide](#agent-guide), and `reels --version` the version. `--plain` on `help` and `tools` gives [text for people](#text-for-people).
+- **`workflow`**: the actions of the `reels_workflow_*` MCP tools, on the workflow server the app runs. See [production workflows](#production-workflows).
+- **`prepare-media`, `work-copy`**: see [local media copy](#local-media-copy) and [working copies](#working-copies).
+- **`autopilot`**: at most 3 automatic reservations, manual runs unlimited, one item for today. `AUTOPILOT_BUSY` (another tick holds the lock) exits 6. `refresh-linear` and `connect-linear` fail with a `LINEAR_*` code and exit 4; `connect-linear` refuses to run outside a terminal (exit 2) and never prints or accepts the key as an argument. Contract, config and scheduling: [autopilot.md](autopilot.md).
+- **`blog-outreach`**: records in `<profile>/blog-outreach/outreach.sqlite`, run with `bun` (`REELS_BUN`, `PATH`, `~/.bun/bin/bun`). stdout is the records' own `{"ok": …}` line (rejection: exit 1; argument error: exit 2 with usage on stderr), not a reels document. `start` and `vote`, the scheduled run, print one plain line instead, and `neighbor-sync` its JSON line. `grade` prints one JSON line with optional API-credit grades (off by default) and never votes. `result` also answers to `finish`. The errors of `reels` itself (`BUN_NOT_FOUND`, `RUNNER_NOT_FOUND`) exit 11. See the [pipeline](../pipelines/blog-outreach-bun/README.md).
+- **`collect-instagram-insights`**: waits until the collection is saved and never retries. See [headless collection](#instagram-one-shot-headless-collection).
+- **`briefing-draft`**: only the card link needs the app; without it the upload still happens. See [web draft](#briefing-web-draft).
+- **`warehouse`**: the private database `<profile>/warehouse.sqlite`. See [local analytics warehouse](#local-analytics-warehouse).
+- **`report`**: one self-contained HTML file for people and other sessions, with the same report embedded as JSON. The default is `<profile>/reports/status.html`. It replaces only a file it wrote (`OUTPUT_EXISTS`, exit 2, otherwise). See [status-report.md](status-report.md).
+- **`store`**: the [unified store](unified-store.md) `<profile>/reels.sqlite`. `migrate` moves dashboard.json, workflow run records, input forms and blog-results.json into it: `--dry-run` reports and writes nothing; `--apply` backs the sources up to `<profile>/store-backups/<time>/` and creates the store (a rerun with the same sources is `unchanged`; a store that already differs is `STORE_DIVERGED`, exit 5); `--verify` compares it with the sources (`STORE_MISMATCH`, exit 5). Every mode refuses while the app runs (`APP_RUNNING`, exit 6). `status` shows counts, unlinked runs and each card's derived run progress. `link-run` keeps `RUN_NOT_FOUND` and `PROJECT_NOT_FOUND` (exit 2, `next` lists the ids). A store that is not there is `STORE_MISSING` (exit 2, `next` is the dry run), one that is damaged or from a newer app `STORE_UNREADABLE` (exit 11), and one another process is writing `STORE_BUSY` (exit 6).
+- **`completion`**: see [shell completion](#shell-completion).
+
+New commands and flags follow the [CLI rules](cli-rules.md).
 
 ### Agent guide
 
 The guide has two layers, so an agent reads only what its job needs:
 
 - `reels help agent` prints [`skills/reels-cli/SKILL.md`](../skills/reels-cli/SKILL.md), the core every agent needs (start, ids, the revision table, sharing the app with other agents, the output contract): `{"ok":true,"data":{"guide":"<markdown>","name":"reels-cli","version":"0.1.0","topics":[{"id","title","summary","command"}]}}`.
-- `reels help agent <topic>` prints one job's guide from [`skills/reels-cli/topics/<topic>.md`](../skills/reels-cli/topics): `{"ok":true,"data":{"topic","title","guide","name","version"}}`. The topics are `analysis`, `autopilot`, `blog`, `blog-outreach`, `content`, `delivery`, `editing`, `edits`, `forms`, `insights`, `photos`, `scheduler`, `store`, `transcription`, `warehouse` and `workflow`. The name of a [tool group](#tool-groups) opens the topic that covers it (`editor` and `render` open `editing`, `planning` opens `content`), and `data.topic` says which one was printed. An unknown topic exits 2 with the list. `--plain` prints either as Markdown text.
+- `reels help agent <topic>` prints one job's guide from [`skills/reels-cli/topics/<topic>.md`](../skills/reels-cli/topics): `{"ok":true,"data":{"topic","title","guide","name","version"}}`. The topics are <!-- cli:topics -->`analysis`, `autopilot`, `blog`, `blog-outreach`, `content`, `delivery`, `editing`, `edits`, `forms`, `insights`, `photos`, `scheduler`, `store`, `transcription`, `warehouse`, `workflow`<!-- /cli -->. The name of a [tool group](#tool-groups) opens the topic that covers it (`editor` and `render` open `editing`, `planning` opens `content`), and `data.topic` says which one was printed. An unknown topic exits 2 with the list. `--plain` prints either as Markdown text.
 
-The build embeds every file in `dist-cli/reels.mjs`, so the guides always match the installed CLI and need no repository; from source the CLI reads the files. The last line of `reels --help` points agents to them. Edit the files, not a copy, and rebuild. `tests/unit/reels-agent-guide.test.ts` fails when a guide names a command or flag the CLI does not have, when the core guide's job table and the topic files disagree, when the revision table names a tool without that revision flag, or when a list of topics, groups or commands that work without the app misses one, here or in the README and the other agent documents.
+The build embeds every file in `dist-cli/reels.mjs`, so the guides always match the installed CLI and need no repository; from source the CLI reads the files. `reels --help` points agents to them right after `reels status`. Edit the files, not a copy, and rebuild. `tests/unit/reels-agent-guide.test.ts` fails when a guide names a command, an action or a flag the CLI does not have, when a tool is in no topic, when the core guide's job table and the topic files disagree, or when the revision table names a tool without that revision flag.
 
 An agent runtime that installs skills per agent (such as OpenBot) should install a thin skill that runs `reels help agent` and the topics of that agent's role, not a copy of these files: a copy goes stale when the app updates. See [agent roles](agent-roles.md).
 
@@ -90,7 +103,25 @@ A missing or unknown shell exits 2 with `didYouMean` and the valid shells. The b
 
 ### Tool groups
 
-Every tool belongs to one domain group, so an agent can read a short list instead of all of them: `reels tools --group render`. Groups are a filter of `reels tools`, not commands: a group tried as one (`reels render`) exits 2 with the list as `next`. The MCP tool definitions do not carry them. The ids are `editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription` and `scheduler`; `data.groups` lists each with its summary and tool count, and `reels <slug> --help` ends with the tool's group. A unit test fails when this sentence and the CLI's group list disagree. An unknown id exits 2 with `didYouMean` and the valid ids in the message. `--group` does not combine with a tool name, and `reels tools` still rejects any other option with exit 2.
+Every tool belongs to one domain group, so an agent can read a short list instead of all of them: `reels tools --group render`. Groups are a filter of `reels tools`, not commands: a group tried as one (`reels render`) exits 2 with the list as `next`. The MCP tool definitions do not carry them. `data.groups` of `reels tools` lists each with its summary and tool count, and `reels <slug> --help` ends with the tool's group. An unknown id exits 2 with `didYouMean` and the valid ids in the message. `--group` does not combine with a tool name, and `reels tools` still rejects any other option with exit 2.
+
+<!-- cli:group-table -->
+| Group | Tools for | Guide |
+| --- | --- | --- |
+| `editor` | Editing projects in the app: state, read, open, import and patch. | `reels help agent editing` |
+| `render` | Preview frames, renders, slow-motion copies and the cover signature they use. | `reels help agent editing` |
+| `content` | Production dashboard entries, linked edits and publication records. | `reels help agent content` |
+| `photos` | Read-only Photos search, index and inspect; import copies a video. | `reels help agent photos` |
+| `delivery` | iCloud downloads, local copies, outbound delivery, readiness and clip bundles. | `reels help agent delivery` |
+| `forms` | Shared input forms: create, read, save, apply and open. | `reels help agent forms` |
+| `analysis` | Image and frame analysis of a project folder. | `reels help agent analysis` |
+| `blog` | Naver blog references, comment records and GIF motion clips. | `reels help agent blog` |
+| `planning` | Calendar and Linear snapshots, weekly goals, posting queue (blog and video). | `reels help agent content` |
+| `edits` | Edits app automation through Dashboard main and its native AX helper. | `reels help agent edits` |
+| `insights` | Private Instagram insights, topic labels and YouTube video metrics. | `reels help agent insights` |
+| `transcription` | Audio/video transcription (OpenAI API, Whisper) and API credit status. | `reels help agent transcription` |
+| `scheduler` | Built-in schedules: list, set, run now and run history. | `reels help agent scheduler` |
+<!-- /cli -->
 
 Flags come from the tool's input schema: `expectedUpdatedAt` is `--expected-updated-at`. Strings and enums pass through, numbers are converted, and objects and arrays take JSON. A boolean is a flag without a value: `--enabled` is true and `--no-enabled` false. `--enabled=false` and `--enabled false` are refused with those two in the message. A value starting with a dash needs `=`, as in `--after-revision=-1`. Repeating a flag is an error. `--help` and `-h` mean help only as options of their own: as the value of another option they are a usage error, so `--patch --help` exits 2 and never reads as a successful write. Usage lines and `reels tools <name>` show allowed values and formats, as in `--kind <video|cover>`, `--project-id <uuid>`, `--folder <abs-path>` and `--date <YYYY-MM-DD>`. In `flags`, a format that has no name of its own keeps its regular expression in `pattern`. `inputSchema` is the MCP schema unchanged, so it still carries Zod's `starts_with`.
 
@@ -209,27 +240,71 @@ Code: `src/agent/cli/doctor.ts` and `doctor` in `src/agent/cli/builtins.ts`.
 
 ## Exit codes
 
-| Code | Meaning | Error codes | `writeOutcome` for writes | `retry` |
-| --- | --- | --- | --- | --- |
-| 0 | Success | Includes offline `status`, every `doctor` result and a completed `--wait` | | |
-| 1 | CLI bug | `INTERNAL` | `unknown` | `no` |
-| 2 | Refused input or an output file that already exists; nothing changed | From the CLI, before anything is sent: `USAGE`, `UNKNOWN_TOOL`, `INVALID_JSON`, `INVALID_INPUT`, `REQUEST_TOO_LARGE`, `OUTPUT_EXISTS` for `--out`, and every `prepare-media` refusal before the destination exists. From the app: `INVALID_INPUT`, an input it cannot use (`INVALID_POST_URL`, `INVALID_RESOURCE`, `GIF_RANGE`, `SLOWMO_SOURCE`, `UPLOAD_SELECTION`, …) and a name already taken (`OUTPUT_EXISTS`, `GIF_OUTPUT_EXISTS`, `SLOWMO_OUTPUT_EXISTS`, `EDITS_OUTPUT_EXISTS`, `DUPLICATE`, `FORM_ID_CONFLICT`) | `not_applied` | `fix_input` |
-| 3 | App offline | `APP_OFFLINE`; `WORKFLOW_OFFLINE` when no workflow server answers `reels workflow` | `not_applied` | `safe`, after opening the app |
-| 4 | Not found | `CONTENT_NOT_FOUND`, `EDITOR_PROJECT_NOT_FOUND`, `RENDER_JOB_NOT_FOUND`, `SCHEDULE_NOT_FOUND`, `PITCH_NOT_FOUND`, `PROJECT_MERGED`, …; `next` lists the ids that exist | `not_applied` | `fix_input` |
-| 4 | Unavailable | `UNSUPPORTED`, `UNKNOWN_TOOL` (from the app, which needs rebuilding), `INSUFFICIENT_SPACE`, `OUTBOUND_NOT_CONFIGURED`, `*_NOT_CONNECTED`, `EDITS_UNAVAILABLE`, `*_MERGE_CONFLICT`, … | `not_applied` | `no` |
-| 4 | Not classified | Any other code, or `TOOL_ERROR` for an error without one | `unknown` | writes `inspect_first`, reads `no` |
-| 5 | Out of step | An old revision: `STALE_*`, `stale-index-run` (Photos), `CONTEXT_REVISION_REQUIRED`. Saved data that does not match: `STORE_DIVERGED`, `STORE_MISMATCH`, and the warehouse's `SCHEMA_VERSION`, `EVENT_CONFLICT` | `not_applied` | `refresh_first` for a revision, otherwise `inspect_first` |
-| 6 | Busy | `BUSY`, `*_BUSY`, such as `EDITOR_BUSY`, `BLOG_EXTRACT_BUSY`, `RENDER_SAVE_BUSY` | `not_applied` | `wait` |
-| 7 | Outcome uncertain | `REQUEST_TIMEOUT`, `CONNECTION_LOST`, `RESPONSE_INVALID`, a stopped `warehouse` query (`QUERY_ABORTED`) | `unknown` | writes `inspect_first`, reads `safe` |
-| 8 | Job failed | `RENDER_FAILED` for a render, `JOB_FAILED` for the others | `applied` | `no` |
-| 9 | Job cancelled | `RENDER_CANCELLED` for a render, `JOB_CANCELLED` for the others | `applied` | `no` |
-| 10 | Time limit reached | `WAIT_TIMEOUT`: the job in `jobId` is still running. `QUERY_TIMEOUT`: a `warehouse` query was stopped and nothing is left running | `applied`; `none` for a query | `safe` |
-| 11 | Local file failure | `OUTPUT_WRITE_FAILED` (the app call succeeded, saving the image did not, and nothing is left at `--out`), `PREPARE_FAILED` (after the destination folder was created), `STORE_UNREADABLE` (the app's saved data is damaged, unreadable or from a newer app), `MEDIA_TOOLS_MISSING`, `TRANSCODE_FAILED` and `CREDENTIAL_UNAVAILABLE` (`briefing-draft`: FFmpeg or the bridge credential is missing), `BUN_NOT_FOUND` and `RUNNER_NOT_FOUND` (`reels blog-outreach` found no bun, or not the bundled `blog-outreach.js`; nothing ran). `WAREHOUSE_IO`, `JOURNAL_CORRUPT`, `RESULT_TOO_LARGE` (narrow the query) and the other local failures of `warehouse`. Also a stdout that could not be written, which has no document | `none`, `unknown`, `not_applied` | `safe`, `inspect_first`, `fix_input`, `no` |
-| 129, 130, 143 | SIGHUP, SIGINT or SIGTERM before the input was sent | `INTERRUPTED` | `not_applied` | `safe` |
-| 129, 130, 143 | SIGHUP, SIGINT or SIGTERM during an app call or a `prepare-media` copy, including the first call of a start command with `--wait` | `INTERRUPTED` | `unknown` | writes `inspect_first`, reads `safe` |
-| 129, 130, 143 | SIGHUP, SIGINT or SIGTERM while `--wait` follows a job whose id it holds | `INTERRUPTED` | `applied` for the command that started it | `safe`, meaning the `next` command |
+<!-- cli:exit-codes -->
+| Code | Meaning |
+| --- | --- |
+| 0 | Success, including offline status and a completed --wait. |
+| 1 | CLI bug. |
+| 2 | Refused: a bad command, flag, JSON or input, or an output file that already exists. Nothing changed. |
+| 3 | The app, or the workflow server it runs, cannot be called; nothing was sent. |
+| 4 | Refused or failed for another reason; retry and writeOutcome say what that means. |
+| 5 | Out of step: an old revision (read again, then write with the new one), or saved data that does not match. |
+| 6 | The app is busy: wait, then try again. |
+| 7 | The outcome is unknown: inspect state before repeating a write. |
+| 8 | The job failed. |
+| 9 | The job was cancelled. |
+| 10 | Time limit reached. With a jobId the job is still running in the app. |
+| 11 | A local file or program failed: saving an image, a prepare-media copy, reading the saved data or the warehouse, FFmpeg or a credential (briefing-draft), writing stdout, or the missing bun or blog-outreach.js (blog-outreach). |
+| 129 | SIGHUP: stopped; the error says what happened to the work. |
+| 130 | SIGINT: stopped; the error says what happened to the work. |
+| 143 | SIGTERM: stopped; the error says what happened to the work. |
+<!-- /cli -->
 
-Read-only commands report `writeOutcome: "none"` in every row.
+The number is a coarse group; branch on `retry` and `writeOutcome`. These codes come from the app, or from the CLI for the same reason:
+
+<!-- cli:errors -->
+| What happened | Exit | `retry` | `writeOutcome` of a write | Codes |
+| --- | --- | --- | --- | --- |
+| The input has to change | 2 | `fix_input` | `not_applied` | `INVALID_INPUT`, `REQUEST_TOO_LARGE`, `INVALID_RESOURCE`, `DUPLICATE_RESOURCE`, `MISSING_RESOURCE`, `INVALID_PROJECT_MERGE`, `VIDEO_SOURCE`, `COVER_SOURCE`, `OUTPUT_PATH`, `GIF_SOURCE`, `GIF_OUTPUT`, `GIF_RANGE`, `GIF_CROP`, `SLOWMO_SOURCE`, `SLOWMO_OUTPUT`, `SLOWMO_RANGE`, `OUTSIDE_ICLOUD`, `OVERLAPPING_PATHS`, `SELECTION_LIMIT`, `UNSUPPORTED_ITEM`, `NOT_UBIQUITOUS`, `COPY_LOCATION`, `ICLOUD_DESTINATION`, `OUTBOUND_PATH_CHANGED`, `OUTBOUND_ALREADY_SET`, `UPLOAD_SOURCE`, `UPLOAD_SELECTION`, `UPLOAD_COVER_TOO_LARGE`, `INVALID_POST_URL`, `ANSWER_CONFLICT`, `VOICE_DRAFT_ONLY`, `SCHEDULE_KIND_FIXED`, `SCHEDULE_ACTION_FIELD`, `SCHEDULE_INCOMPLETE`, `editor-asset-not-in-group`, `editor-video-required`, `PHOTOS_ASSET_NOT_IN_GROUP`, `PHOTOS_GROUP_EMPTY`, `GROUP_MEMBER_REQUIRED`, `INSTAGRAM_MEDIA`, `EPISODE_INPUT`, `EDITS_NOT_TEXT`, `EDITS_NOT_VIDEO`, `EDITS_NOT_MUSIC`, `EDITS_NOT_LIBRARY_RESULT`, `EDITS_CLIP_KIND_MISMATCH`, `EDITS_SOURCE_AUDIO_DISABLED`, `EDITS_SOURCE_RANGE`, `EDITS_RANGE_EXPANSION_REQUIRES_UI` |
+| The name is already taken, such as an output file | 2 | `fix_input` | `not_applied` | `OUTPUT_EXISTS`, `GIF_OUTPUT_EXISTS`, `SLOWMO_OUTPUT_EXISTS`, `DUPLICATE`, `FORM_ID_CONFLICT`, `EDITS_OUTPUT_EXISTS` |
+| Nothing has this id; `next` lists the ids that exist | 4 | `fix_input` | `not_applied` | `CONTENT_NOT_FOUND`, `PROJECT_MERGED`, `EDIT_NOT_FOUND`, `PITCH_NOT_FOUND`, `EDITOR_PROJECT_NOT_FOUND`, `RENDER_JOB_NOT_FOUND`, `SLOWMO_JOB`, `JOB_NOT_FOUND`, `COPY_NOT_FOUND`, `DELIVERY_NOT_FOUND`, `NOT_FOUND`, `SCHEDULE_NOT_FOUND`, `PHOTOS_DAY_NOT_SAVED`, `CANDIDATE_NOT_FOUND`, `YOUTUBE_SNAPSHOT` |
+| A connection, a permission, free space or another precondition is missing | 4 | `no` | `not_applied` | `UNKNOWN_TOOL`, `UNSUPPORTED`, `PROJECT_PUBLICATION_CONFLICT`, `PITCH_MERGE_CONFLICT`, `SOURCE_BOARD_MERGE_CONFLICT`, `OUTBOUND_MERGE_CONFLICT`, `SLOWMO_NATIVE`, `INSUFFICIENT_SPACE`, `CAPACITY_UNKNOWN`, `SIZE_UNKNOWN`, `OUTBOUND_NOT_CONFIGURED`, `SCHEDULES_INVALID`, `photos-permission-required`, `INSTAGRAM_NOT_CONNECTED`, `YOUTUBE_NOT_CONNECTED`, `YOUTUBE_TOKEN`, `YOUTUBE_AUTH_EXPIRED`, `YOUTUBE_PERMISSION`, `YOUTUBE_NETWORK`, `YOUTUBE_API`, `YOUTUBE_CHANNEL`, `EDITS_UNAVAILABLE` |
+| Someone wrote after you read | 5 | `refresh_first` | `not_applied` | `STALE_*`, `CONTEXT_REVISION_REQUIRED`, `stale-index-run` |
+| Other work holds what the call needs | 6 | `wait` | `not_applied` | `BUSY`, `*_BUSY` |
+| Saved data does not fit together | 5 | `inspect_first` | `not_applied` | only `reels warehouse` |
+| The work was stopped at its time limit | 10 | `inspect_first`, a read `safe` | `unknown` | only `reels warehouse` |
+| A local file or program failed | 11 | `inspect_first` | `not_applied` | only `reels warehouse` |
+| The answer was lost, so the work may have been done | 7 | `inspect_first`, a read `safe` | `unknown` | `REQUEST_TIMEOUT`, `CONNECTION_LOST`, `RESPONSE_INVALID` |
+| Not classified | 4 | `inspect_first`, a read `no` | `unknown` | any other code, or `TOOL_ERROR` for an error without one |
+<!-- /cli -->
+
+These come from the CLI alone:
+
+<!-- cli:cli-errors -->
+| Codes of the CLI itself | Exit | `retry` | `writeOutcome` of a write |
+| --- | --- | --- | --- |
+| `INTERNAL` | 1 | `no` | `unknown` |
+| `USAGE`, `UNKNOWN_TOOL`, `INVALID_JSON`, `INVALID_INPUT` | 2 | `fix_input` | `not_applied` |
+| `WORKFLOW_OFFLINE` | 3 | `safe` | `not_applied` |
+| `JOB_FAILED`, `RENDER_FAILED` | 8 | `no` | `applied` |
+| `JOB_CANCELLED`, `RENDER_CANCELLED` | 9 | `no` | `applied` |
+| `WAIT_TIMEOUT` | 10 | `safe` | `applied` |
+| `OUTPUT_WRITE_FAILED` | 11 | `safe` | `none` |
+| `STORE_UNREADABLE`, `BUN_NOT_FOUND`, `RUNNER_NOT_FOUND` | 11 | `no` | `not_applied` |
+| `PREPARE_FAILED` | 11 | `inspect_first` | `unknown` |
+| `INTERRUPTED` | 130 | `inspect_first` | `unknown` |
+<!-- /cli -->
+
+- **0** includes `status` with the app closed, every `doctor` result and a completed `--wait`.
+- **2** comes from the CLI before anything is sent, from every `prepare-media` refusal before the destination exists, or from the app before its first write.
+- **3**: `APP_OFFLINE`, and `WORKFLOW_OFFLINE` when no workflow server answers `reels workflow`. Safe to repeat once the app is open.
+- **4** with `UNKNOWN_TOOL` from the app means that the app is older than the CLI and needs rebuilding.
+- **5** also has the store's `STORE_DIVERGED` and `STORE_MISMATCH`, and the warehouse's `SCHEMA_VERSION` and `EVENT_CONFLICT`.
+- **10** with `WAIT_TIMEOUT`: the job in `jobId` is still running. With `QUERY_TIMEOUT`: a `warehouse` query was stopped, nothing is left running and `writeOutcome` is `none`. A query stopped by a signal is `QUERY_ABORTED`, exit 7.
+- **11** with `OUTPUT_WRITE_FAILED`: the app call succeeded, saving the image did not, and nothing is left at `--out`. `PREPARE_FAILED` comes after the destination folder was created. `STORE_UNREADABLE` means that the app's saved data is damaged, unreadable or from a newer app. `BUN_NOT_FOUND` and `RUNNER_NOT_FOUND`: `blog-outreach` found no bun, or not the bundled `blog-outreach.js`, and nothing ran. `MEDIA_TOOLS_MISSING`, `TRANSCODE_FAILED` and `CREDENTIAL_UNAVAILABLE` belong to `briefing-draft`; `WAREHOUSE_IO`, `JOURNAL_CORRUPT` and `RESULT_TOO_LARGE` (narrow the query) to `warehouse`. A stdout that could not be written also exits 11 and has no document.
+- **129, 130, 143** (SIGHUP, SIGINT, SIGTERM), always `INTERRUPTED`: before the input was sent, `not_applied` and `safe`. During an app call or a `prepare-media` copy, the first call of a start command with `--wait` included, `unknown` and `inspect_first` (a read `safe`). While `--wait` follows a job whose id it holds, `applied` for the command that started it, and `safe` means the `next` command.
+
+Read-only commands always report `writeOutcome: "none"`.
 
 `not_applied` is a promise: every place in the app that throws such a code comes before the call's first write. Two calls have done something that leaves no trace to look for: `photos-find` has rebuilt the temporary date index when it answers `stale-index-run`, and `create-clip-upload-bundle` has already removed its unfinished folder. The codes and their kinds are in `src/agent/tools/model/error-codes.ts`; the CLI carries that list and reads the codes of an older app with it. A code that can follow a write stays out of that list and reads as `unknown`; `tests/unit/cli-error-codes.test.ts` names those with the reason and fails on a new code that is in neither. The number for each kind is set only in `src/agent/cli/outcome.ts`.
 
@@ -275,7 +350,7 @@ Base64 never reaches stdout: a data URL in any other result becomes `{omitted: "
 
 A start returns a job at once. `--wait` prints the job id to stderr and polls once a second until the job is terminal; `.data` is then what the read command answers. `reels get-render-job --job-id <id> --wait` and its two siblings attach to a job later. Without `--wait`, reading a failed job is a successful read (exit 0); only `--wait` turns the job's state into an exit code. A download that ends `partial` lost some of its files, so it is a `JOB_FAILED`: `.error.job.totals` counts them and `.error.job.files[].error` says why. Those are the first 50 files, as in any read; page the rest with `--offset`.
 
-Waiting never controls the job. SIGINT, SIGTERM and `--wait-timeout` end the wait and leave the job running. A failed poll ends the wait without retrying. The wait has no limit of its own; when your shell ends a command after some minutes, its SIGTERM still leaves `next`, the command that resumes the wait. Use the stop command to cancel. A signal that arrives before the app has returned the job id is an interrupted write, not an interrupted wait: see the exit code table.
+Waiting never controls the job. SIGINT, SIGTERM and `--wait-timeout` end the wait and leave the job running. A failed poll ends the wait without retrying. The wait has no limit of its own; when your shell ends a command after some minutes, its SIGTERM still leaves `next`, the command that resumes the wait. Use the stop command to cancel. A signal that arrives before the app has returned the job id is an interrupted write, not an interrupted wait: see [exit codes](#exit-codes).
 
 ## Production workflows
 
@@ -364,6 +439,8 @@ npm run test:cli
 `tests/unit/reels-cli.test.ts` drives the CLI against a real private socket under a temporary profile, mostly with a fake dispatch and once with the real `createAgentDispatch` over stub ports, and compares every schema with a real stdio MCP server. The same file checks `reels doctor` against a temporary `HOME` and `PATH`, and parses the generated completion scripts with `bash -n` and `zsh -n` (`fish -n` where installed) and runs the bash function. `npm run test:cli` copies the built bundle to a temporary folder with no `node_modules` and runs the copy, including `reels doctor` and the embedded `reels help agent`; run `npm run build:desktop` (or `npm run build`) first so the bundle carries the current [agent guide](#agent-guide). Neither touches a running app.
 
 `tests/fixtures/cli-surface.json` records what the CLI shows: every help page, the `reels tools` entries with their flags, completion words, the answers to a list of mistyped calls, and each tool's `next`, `retry` and `writeOutcome` after a stale revision, a timeout and a missing id. `tests/unit/cli-surface.test.ts` fails when any of it changes. When the change is meant, run `npm run cli:surface` and review the diff of that file; never edit it by hand. `tests/unit/cli-contract.test.ts` pins the fields, names and stdin input that programs outside this repository read; those are only added to.
+
+The tables and lists of commands, topics, groups, exit codes and error codes in this file, in the README and in the other agent documents are generated. After a change to a command, tool, topic or error code run `npm run cli:docs`; `tests/unit/cli-docs.test.ts` fails when a document is behind.
 
 ## Instagram one-shot headless collection
 

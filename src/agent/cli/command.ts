@@ -146,9 +146,11 @@ export type Builtin = {
   usage?: string;
   /** What `reels help <name>` and `--help` print, ending in an example. */
   help?: string;
-  /** Set on commands that do work; `reels tools` lists them in data.builtins. */
+  /** Set on commands, not on global flags. */
   summary?: string;
   needsApp?: boolean | "partial";
+  /** It explains or calls the others, so `reels tools` leaves it out of data.builtins. */
+  aboutCli?: true;
   /** Its effects, for a command without action words. */
   effects?: EffectSummary;
   /** Its action words and their effects. */

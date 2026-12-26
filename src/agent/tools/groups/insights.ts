@@ -31,7 +31,9 @@ export const insightsGroup = toolGroup({ summary: "Private Instagram insights, t
     summary: "Replace the list of watched episodes.",
     description:
       "Replace the list of episodes kept on screen, e.g. [{label:\"EP05\",videoId:null}] before upload. videoId is the 11-character YouTube ID.",
-    input: z.strictObject({ videos: youtubeWatchInput }),
+    input: z.strictObject({
+      videos: youtubeWatchInput.describe("The whole new list; videoId is null until the upload exists."),
+    }),
     readOnly: false,
     cli: { sample: { videos: `'[{"label":"EP05","videoId":null}]'` } },
     failure: { state: { command: "get-youtube-metrics" } },
@@ -44,7 +46,7 @@ export const insightsGroup = toolGroup({ summary: "Private Instagram insights, t
     summary: "Stored Instagram insights and topic labels.",
     description:
       "Read private Instagram connection status, latest or selected snapshot, history and topic labels. Never returns tokens or credential paths; does not call Instagram. limit and offset return a part of snapshot.media, newest first, and add total and nextOffset. No insights enter shared snapshots.",
-    input: z.strictObject({ snapshotId: z.string().uuid().optional(), ...pageFields }),
+    input: z.strictObject({ snapshotId: z.string().uuid().optional().describe("An older snapshot, by its id in history. Default: the latest."), ...pageFields }),
     readOnly: true,
     cli: { smaller: [{ limit: 10 }] },
     run: async (ports, { limit, offset, ...selected }) => {
@@ -72,7 +74,9 @@ export const insightsGroup = toolGroup({ summary: "Private Instagram insights, t
     summary: "Label Instagram posts with topics.",
     description:
       "Update topic labels for media in the current owner's latest Instagram snapshot. Partial merge, empty string clears a label. Does not modify posts, production projects or raw metric history.",
-    input: z.strictObject({ topics: instagramTopicsInput }),
+    input: z.strictObject({
+      topics: instagramTopicsInput.describe("Label by media id of the latest snapshot. Posts left out keep theirs; an empty label clears it."),
+    }),
     readOnly: false,
     cli: { sample: { topics: `'{"123":"Example topic"}'` } },
     failure: { state: { command: "get-instagram-insights" } },

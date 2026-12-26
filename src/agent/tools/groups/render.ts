@@ -91,7 +91,7 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
       .strictObject({
         projectId: id,
         expectedUpdatedAt: revision,
-        kind: z.enum(["video", "cover"]),
+        kind: z.enum(["video", "cover"]).describe("A frame of the video at time, or the cover."),
         time: z
           .number()
           .min(0)
@@ -119,8 +119,8 @@ export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-m
     input: z.strictObject({
       projectId: id,
       expectedUpdatedAt: revision,
-      target: z.enum(["video", "cover", "both"]),
-      outputPath: absolutePath,
+      target: z.enum(["video", "cover", "both"]).describe("What to render."),
+      outputPath: absolutePath.describe("New absolute path in an existing folder. Never overwrites."),
     }),
     readOnly: false,
     lock: "editor",

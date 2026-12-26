@@ -15,7 +15,7 @@ reels get-project --project-id <uuid>        # .data.updatedAt is the revision
 reels update-project --project-id <uuid> --expected-updated-at <rev> --patch '{"cover":{"time":7.25}}'
 ```
 
-`update-project` patches only the fields you send, in separate `place`, `captions` and `cover` sections; omitted fields keep their values. Use the returned `updatedAt` for the next write. `reels list-templates` lists the templates the engine really supports with their current values; do not assume a template's size from its name. `set-cover-source` attaches a separate cover original (video or still) or detaches it with `remove:true`. `import-video` imports a local video without changing the source.
+`update-project` patches only the fields you send, in separate `place`, `captions` and `cover` sections; omitted fields keep their values. Use the returned `updatedAt` for the next write. `reels list-templates` lists the templates the engine really supports with their current values; do not assume a template's size from its name. `set-cover-source` attaches a separate cover original (video or still) or detaches it with `remove:true`. `import-video` imports a local video without changing the source, and `open-project` shows a project in the app.
 
 ## Preview
 

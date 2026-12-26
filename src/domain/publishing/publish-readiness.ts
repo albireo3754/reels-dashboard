@@ -14,7 +14,7 @@ import { publicationOn, type Publication } from "../content/publications";
 export const readinessChannels = ["instagram"] as const;
 export const publishReadinessInput = z.strictObject({
   projectId: z.string().min(1).max(160),
-  channel: z.enum(readinessChannels).default("instagram"),
+  channel: z.enum(readinessChannels).default("instagram").describe("Where the card would be posted."),
 });
 export type PublishReadinessInput = z.input<typeof publishReadinessInput>;
 

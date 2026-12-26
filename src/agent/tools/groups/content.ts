@@ -93,7 +93,7 @@ export const contentGroup = toolGroup({ summary: "Production dashboard entries, 
     description:
       "Register or update one production entry by stable ID and current dashboard updatedAt. Resources are an explicit full replacement; omitted content fields are not accepted. Links existing media/folders/documents without copies, proxies, rendering or publication. New entries are private; existing sharing is preserved. priority is the user's working order (1 first; omit to keep, null to clear); it orders work and never marks anything done. Read list_projects and get_content before updating.",
     input: z.strictObject({
-      content: contentInputSchema,
+      content: contentInputSchema.describe("The whole entry, not a patch: start from project of get_content and keep the fields named here. A new id makes a new card."),
       expectedUpdatedAt: dashboardRevision,
     }),
     readOnly: false,

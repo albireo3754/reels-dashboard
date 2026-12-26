@@ -22,4 +22,4 @@ Tools: `reels tools --group delivery`. Writes that touch a card take the dashboa
 
 ## Local media copy without the app
 
-`reels prepare-media --list` shows content cards and their registered media; `reels prepare-media --help` explains copying them into a new folder with a `receipt.json`. It reads the app's saved data directly and works without the app.
+`reels prepare-media --list` shows content cards and their registered media; `reels prepare-media --help` explains copying them into a new folder with a `receipt.json`. It reads the app's saved data directly and works without the app. `reels work-copy --project-id <card> --destination <new folder>` makes smaller copies of a card's footage for analysis instead; `--file <path>`, repeated, takes files without a card.

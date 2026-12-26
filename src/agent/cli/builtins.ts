@@ -72,21 +72,38 @@ const toolSlugs = () => toolNames.map(toolSlug);
 /** `args` are the words after the topic name, such as the id in `reels help agent <topic>`. */
 export type HelpTopic = { name: string; run(plain: boolean, args: string[]): Success };
 
+/** The commands that have a record in command.ts. */
+const recorded: readonly Builtin[] = [
+  defineCommand(workflow),
+  defineCommand(prepareMedia),
+  defineCommand(workCopy),
+  defineCommand(collectInstagram),
+  defineCommand(autopilot),
+  defineCommand(blogOutreach),
+  defineCommand(briefingDraft),
+  defineCommand(report),
+  defineCommand(store),
+  defineCommand(warehouse),
+];
+/** Commands that do their work with the app closed, one of them with less of it. */
+export const offlineCommands = recorded.filter(({ needsApp }) => needsApp !== true).map(({ name }) => name);
+const serverCommands = recorded.filter(({ needsApp }) => needsApp === true).map(({ name }) => name);
+
 const globalHelp = `reels - Reels Dashboard agent CLI. stdout: one JSON document. Diagnostics: stderr.
 Start:   reels status     (setup problems: reels doctor)
-Find:    reels tools | reels tools update-project | reels help update-project   (text: --plain)
-List:    reels list-projects --view summary [--query <text>]     (.data.editorProjects[].id for editing, .data.dashboard.projects[].id for content)
-Read:    reels get-project --project-id <id>     (.data.updatedAt is the revision)
-Edit:    reels update-project --project-id <id> --expected-updated-at <rev> --patch '{"cover":{"time":7.25}}'
-Preview: reels preview-frame --project-id <id> --expected-updated-at <rev> --kind cover --out cover.png
-Render:  reels start-render --project-id <id> --expected-updated-at <rev> --target video --output-path /abs/new.mov --wait
-Resume:  reels get-render-job --job-id <id> --wait
+Agents:  reels help agent (core guide and topic list), then reels help agent <topic> for your job.
+Tools:   reels tools --group <${toolGroupIds.join("|")}>
+Detail:  reels tools update-project | reels help update-project   (text: --plain)
+Find:    reels list-projects --view summary [--query <text>]     (.data.dashboard.projects[].id for content, .data.editorProjects[].id for editing)
+Card:    reels get-content --project-id <id>     (.data.updatedAt is the revision)
+Video:   reels get-project --project-id <id>     (.data.updatedAt is the revision)
+Write:   reels update-project --project-id <id> --expected-updated-at <rev> --patch '{"cover":{"time":7.25}}'
+Job:     reels start-render --project-id <id> --expected-updated-at <rev> --target video --output-path /abs/new.mov --wait
 Any:     reels call <tool> --input - < input.json
-More:    reels workflow --help (YAML production runs) | reels prepare-media --help | reels work-copy --help
-No app:  reels report | autopilot | blog-outreach | briefing-draft | store | warehouse | prepare-media | work-copy | collect-instagram-insights   (each: --help)
+No app:  reels ${offlineCommands.join(" | ")}   (each: --help)
+Server:  reels ${serverCommands.join(" | ")}     (YAML production runs, on the server the app runs: --help)
 Env:     REELS_USER_DATA selects the app profile.
-Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first.
-Agents: reels help agent (core guide and topic list), then reels help agent <topic> for your job.`;
+Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first.`;
 const helpFlag = {
   name: "--help",
   aliases: ["-h"],
@@ -123,6 +140,9 @@ const toolsCommand = {
   name: "tools",
   usage: toolsUsage,
   help: toolsHelp,
+  summary: "Every tool and command, one group's tools, or one tool's schema and flags.",
+  needsApp: false,
+  aboutCli: true,
   completions: () => ["--plain", ...optionWords(toolsOptions), ...toolSlugs()],
   run: (args, { scope }) =>
     runToolsCommand(args, scope, {
@@ -135,6 +155,9 @@ const callCommand = {
   name: "call",
   usage: callUsage,
   help: callHelp,
+  summary: "Any tool by its full name or slug.",
+  needsApp: true,
+  aboutCli: true,
   completions: toolSlugs,
   run: (args, { io, scope }) =>
     runCallCommand(args, io, scope, builtinCommands),
@@ -194,6 +217,10 @@ function agentHelp(plain: boolean, args: string[]): Success {
 const helpUsage = "reels help [--plain] [<topic|command|tool|group>]";
 const helpCommand = {
   name: "help",
+  usage: helpUsage,
+  summary: "Help on a command, a tool or a group, the agent guide, and the exit codes.",
+  needsApp: false,
+  aboutCli: true,
   completions: () => [
     "--plain",
     ...helpTopics.map(({ name }) => name),
@@ -217,6 +244,9 @@ const completionCommand = {
   name: "completion",
   usage: completionUsage,
   help: completionHelp,
+  summary: "A shell completion script, as text. It installs nothing.",
+  needsApp: false,
+  aboutCli: true,
   completions: () => completionShells,
   run: (args, { scope }) =>
     runCompletionCommand(args, scope, version, builtins),
@@ -233,16 +263,7 @@ export const builtins: readonly Builtin[] = [
   doctorCommand,
   toolsCommand,
   callCommand,
-  defineCommand(workflow),
-  defineCommand(prepareMedia),
-  defineCommand(workCopy),
-  defineCommand(collectInstagram),
-  defineCommand(autopilot),
-  defineCommand(blogOutreach),
-  defineCommand(briefingDraft),
-  defineCommand(report),
-  defineCommand(store),
-  defineCommand(warehouse),
+  ...recorded,
   helpCommand,
   completionCommand,
 ];
@@ -250,8 +271,8 @@ export const builtins: readonly Builtin[] = [
 export const builtinCommands = builtins
   .map(({ name }) => name)
   .filter((name) => !name.startsWith("-"));
-export const builtinSummaries = builtins.flatMap(({ name, summary, needsApp, effects, actions }) =>
-  summary
+export const builtinSummaries = builtins.flatMap(({ name, summary, needsApp, aboutCli, effects, actions }) =>
+  summary && !aboutCli
     ? [{ command: `reels ${name}`, summary, needsApp, ...effects, ...(actions ? { actions } : {}) }]
     : [],
 );

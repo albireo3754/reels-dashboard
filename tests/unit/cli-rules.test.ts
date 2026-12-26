@@ -1,10 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { readFile, readdir } from "node:fs/promises";
 import { annotationsOf, toolDefinitions, type ToolName, type ToolRecord } from "../../src/agent/tools";
 import { runToolsCommand } from "../../src/agent/cli/call-tools";
 import { guidance, inFlight } from "../../src/agent/cli/call-guidance";
 import { smallerCall } from "../../src/agent/cli/large-output";
-import { builtinCommands, builtinSummaries } from "../../src/agent/cli/builtins";
+import { builtinCommands, builtins, builtinSummaries } from "../../src/agent/cli/builtins";
+import { autopilot } from "../../src/agent/cli/offline/autopilot";
+import { blogOutreach } from "../../src/agent/cli/offline/blog-outreach";
+import { briefingDraft } from "../../src/agent/cli/offline/briefing-draft";
+import { store } from "../../src/agent/cli/offline/store";
 import {
   parseToolArgs,
   resolveTool,
@@ -17,6 +23,8 @@ import {
 
 // Rules every tool record has to meet, so a new tool cannot leave an agent with a wrong next step. What the CLI
 // answers for each tool is in cli-surface.json; these say why a record without a declaration is not finished.
+// docs/cli-rules.md has the rules with their reasons. The exceptions listed here are names that callers already use:
+// a list may lose a line and never gets a new one, and a line that is no longer needed fails too.
 
 const record = (name: ToolName): ToolRecord => toolDefinitions[name];
 const writes = toolNames.filter((name) => !record(name).readOnly);
@@ -175,6 +183,111 @@ test("a shorter form of a long answer is a call the tool accepts", () => {
       // The last of them has nothing shorter to offer.
       assert.equal(smallerCall(name, Object.assign({}, ...cli!.smaller!)), undefined, name);
     }
+  }
+});
+
+/** Compares the tools that break a rule with the ones that did before the rule. */
+const onlyThese = (found: string[], known: string, rule: string) =>
+  assert.deepEqual(found.sort(), known.trim().split(/\s+/).sort(), rule);
+
+test("a new tool's name starts with one of the shared verbs", () => {
+  const verbs = /^(list|get|create|update|set|remove|start|cancel)-/;
+  onlyThese(
+    toolNames.map(toolSlug).filter((slug) => !verbs.test(slug)),
+    `edits-status edits-ax-tree edits-ax-find edits-ax-press edits-ax-set-value edits-menu edits-screenshot
+     edits-open-project edits-import-media edits-clip-list edits-clip-trim edits-clip-mute edits-text-add edits-text-set
+     edits-audio-search edits-audio-add edits-audio-volume edits-audio-segment edits-export
+     form-wait form-artifact form-create form-get form-save form-results form-media form-apply form-open form-sync
+     forms-list open-input-form
+     photos-status photos-find photos-search photos-search-page photos-index photos-groups photos-group photos-inspect
+     photos-catalog photos-catalog-select photos-catalog-verify import-photos-bundle import-photos-video
+     refresh-youtube-metrics refresh-instagram-insights sync-planning convert-gif cleanup-icloud-download-copy
+     icloud-status run-analysis-selection search-analysis correct-analysis publish-instagram publish-blog
+     extract-blog-reference link-blog-reference unlink-blog-reference run-schedule-now merge-projects link-project-edit
+     scan-orphan-edits upsert-content decide-pitch open-project import-video preview-frame transcribe-audio
+     transcribe-episode`,
+    "Start the name with list, get, create, update, set, remove, start or cancel.",
+  );
+});
+
+test("a new field uses the shared name for what it means", () => {
+  const sharedNames: Record<string, string[]> = {
+    sourcePath: ["file", "filePath", "src", "source", "inputPath", "videoPath", "videoFile"],
+    outputPath: ["out", "output", "outPath", "outFile", "outputFile", "dest", "destination"],
+    date: ["day", "localDate"],
+    limit: ["count", "max", "maxResults", "size", "pageSize"],
+    offset: ["skip", "page", "cursor"],
+    dryRun: ["simulate", "whatIf", "preview"],
+  };
+  const shared = new Map(Object.entries(sharedNames).flatMap(([name, others]) => others.map((other) => [other, name])));
+  onlyThese(
+    toolNames.flatMap((name) =>
+      toolFlags(name).flatMap(({ property }) => (shared.has(property) ? [`${toolSlug(name)}:${property}`] : [])),
+    ),
+    `transcribe-audio:filePath create-clip-upload-bundle:videoPath photos-catalog:localDate
+     photos-catalog-select:localDate photos-catalog-verify:localDate photos-search:pageSize photos-search-page:pageSize
+     photos-inspect:pageSize photos-inspect:page`,
+    [...shared].map(([other, name]) => `${other} is ${name}`).join(", "),
+  );
+});
+
+test("every flag says what it is for", () => {
+  // An id has its text from the kind it names, and an older form names the flag to use.
+  const silent = toolNames.flatMap((name) =>
+    toolFlags(name).flatMap(({ flag, description, idKind, replacedBy }) =>
+      description || idKind || replacedBy ? [] : [`${toolSlug(name)} ${flag}`],
+    ),
+  );
+  assert.deepEqual(silent, [], "Describe the field in the input schema with .describe().");
+});
+
+test("no flag takes a secret", () => {
+  const secret = /token|password|passphrase|secret|api-?key|credential/i;
+  const flags = [
+    ...toolNames.flatMap((name) => toolFlags(name).map(({ flag }) => `${toolSlug(name)} ${flag}`)),
+    ...builtins.flatMap(({ name, completions }) => (completions?.() ?? []).map((word) => `${name} ${word}`)),
+  ];
+  assert.deepEqual(flags.filter((flag) => flag.includes("--") && secret.test(flag.split("--")[1])), []);
+});
+
+test("--dry-run changes nothing, apart from the one tool that says what it does", () => {
+  let checked = 0;
+  for (const { name, actions } of [autopilot, blogOutreach, briefingDraft, store])
+    for (const [action, { options, readOnly }] of Object.entries<{ options: object; readOnly: unknown }>(actions)) {
+      if (!Object.hasOwn(options, "dry-run")) continue;
+      // The Bun program of blog-outreach reads its own arguments, and its tests cover the dry runs.
+      if (name === blogOutreach.name) continue;
+      checked++;
+      assert.ok(typeof readOnly === "function" && readOnly({ "dry-run": true }) === true, `${name} ${action}`);
+    }
+  assert.ok(checked >= 4);
+  const outside = toolNames.filter((name) => toolFlags(name).some(({ property }) => property === "dryRun") && record(name).effects?.openWorld);
+  assert.deepEqual(outside, ["reels_publish_instagram"]);
+  assert.match(record("reels_publish_instagram").description, /--dry-run exports and fills the actual share window/);
+});
+
+test("only outcome.ts turns a failure into an exit code", async () => {
+  const files = async (folder: string) =>
+    (await readdir(folder, { recursive: true })).filter((file) => /\.m?ts$/.test(file)).map((file) => `${folder}/${file}`);
+  const problems: string[] = [];
+  for (const layer of ["shared", "domain", "engine", "backend", "middleware"])
+    for (const file of await files(`src/${layer}`))
+      if (/\bexitCodes\b|\bexitCode: *\d/.test(await readFile(file, "utf8"))) problems.push(file);
+  for (const file of await files("src/agent/cli"))
+    if (/\bexitCode: *\d/.test(await readFile(file, "utf8"))) problems.push(file);
+  assert.deepEqual(problems, [], "Throw an ErrorKind, or take the number from exitCodes.");
+});
+
+test("every rule in docs/cli-rules.md names the check that enforces it", async () => {
+  const rules = [...(await readFile("docs/cli-rules.md", "utf8")).matchAll(/^\*\*R(\d+)\. .+$/gm)];
+  assert.deepEqual(rules.map(([, number]) => Number(number)), Array.from({ length: rules.length }, (_, index) => index + 1));
+  assert.ok(rules.length >= 20);
+  for (const [text, number] of rules) {
+    const check = text.split("검사: ")[1];
+    assert.ok(check, `R${number}`);
+    const files = [...check.matchAll(/`((?:tests|scripts)\/[^`]+)`/g)].map(([, file]) => file);
+    assert.ok(files.length, `R${number}: name the test file`);
+    for (const file of files) assert.ok(existsSync(file), `R${number}: ${file}`);
   }
 });
 

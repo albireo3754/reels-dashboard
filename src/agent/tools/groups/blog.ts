@@ -77,7 +77,7 @@ export const blogGroup = toolGroup({ summary: "Naver blog references, comment re
     summary: "Register an existing reference folder.",
     description:
       "Register an existing result folder containing reference-structures.json/.md (e.g. after the folder was moved). Idempotent. The Blog tab list refreshes automatically.",
-    input: z.strictObject({ directory: absolutePath }),
+    input: z.strictObject({ directory: absolutePath.describe("The folder that holds reference-structures.json.") }),
     readOnly: false,
     failure: { list: "list-blog-references" },
     run: (ports, input) => requirePort(ports, "blog").link(input.directory),
@@ -86,7 +86,7 @@ export const blogGroup = toolGroup({ summary: "Naver blog references, comment re
     summary: "Take a reference folder off the list.",
     description:
       "Remove a registered result folder from the Blog tab list by id (from reels_list_blog_references). Files are not deleted.",
-    input: z.strictObject({ id: z.string().regex(/^[a-f0-9]{64}$/) }),
+    input: z.strictObject({ id: z.string().regex(/^[a-f0-9]{64}$/).describe("id of a folder from list_blog_references.") }),
     readOnly: false,
     failure: { list: "list-blog-references" },
     run: (ports, input) => requirePort(ports, "blog").unlink(input.id),

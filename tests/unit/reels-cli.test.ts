@@ -42,7 +42,6 @@ import {
   helpTopics,
   run,
 } from "../../src/agent/cli/run";
-import { agentTopics } from "../../src/agent/cli/agent-guide";
 import {
   parseToolArgs,
   propertyFlag,
@@ -307,32 +306,6 @@ test("every tool sits in exactly one group, and group ids name nothing else", ()
     assert.ok(!toolSlugs.includes(id), id);
     assert.ok(!helpTopics.some(({ name }) => name === id), id);
   }
-});
-
-test("the CLI docs name every tool group, in the CLI's order", async () => {
-  const docs = await readFile(
-    new URL("../../docs/cli-usage.md", import.meta.url),
-    "utf8",
-  );
-  const sentence = docs.match(/The ids are ((?:`[a-z]+`(?:, | and )?)+);/);
-  assert.ok(sentence, "docs/cli-usage.md states the group ids");
-  assert.deepEqual([...sentence[1].matchAll(/`([a-z]+)`/g)].map((m) => m[1]), [
-    ...toolGroupIds,
-  ]);
-});
-
-test("the public agent docs name every tool group and agent topic", async () => {
-  const read = (file: string) =>
-    readFile(new URL(`../../${file}`, import.meta.url), "utf8");
-  const topics = agentTopics().map(({ id }) => id);
-  for (const file of ["README.md", "docs/agent-workflow.md"]) {
-    const text = await read(file);
-    for (const id of [...toolGroupIds, ...topics])
-      assert.ok(text.includes(`\`${id}\``), `${file}: ${id}`);
-  }
-  const roles = await read("docs/agent-roles.md");
-  for (const id of topics)
-    assert.ok(roles.includes(`\`${id}\``), `docs/agent-roles.md: ${id}`);
 });
 
 test("reels tools lists groups and filters by --group", async () => {

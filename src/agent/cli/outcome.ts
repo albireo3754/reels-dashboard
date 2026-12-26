@@ -105,7 +105,7 @@ const jobEnded = (exitCode: number): Rule => ({
   writeOutcome: "applied",
 });
 /** Codes the CLI produces itself. A same-named code from the app goes through `appRule`. */
-const localRules: Record<string, Rule> = {
+export const localRules: Record<string, Rule> = {
   INTERNAL: {
     exitCode: exitCodes.internal,
     retry: "no",
