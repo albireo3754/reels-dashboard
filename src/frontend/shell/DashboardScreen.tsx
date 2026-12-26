@@ -1,3 +1,4 @@
+import { OperationsPanel } from "../features/operations/OperationsPanel";
 import { ProductionOverview } from "../../../packages/briefing/ui";
 import { savedAgentPermission } from "../../domain/workbench/workbench";
 import { readableTime } from "../../shared/lib/readable-time";
@@ -52,16 +53,19 @@ export function DashboardHeading({ shell: { readOnly, dashboard, board, status }
 
 export function DashboardNowMaking({ shell: { bridge, readOnly, dashboard, requests } }: { shell: Shell }) {
   return (
-    <NowMaking
-      items={dashboard.nowMaking}
-      manuscriptIds={dashboard.manuscriptIds}
-      onOpenManuscript={requests.openManuscript}
-      onOpen={
-        !readOnly
-          ? (id) => dashboard.open(id, (project) => !!project.production?.edits.some((e) => e.kind === "video"))
-          : undefined
-      }
-    />
+    <>
+      {!readOnly && bridge.operations && <OperationsPanel api={bridge.operations} />}
+      <NowMaking
+        items={dashboard.nowMaking}
+        manuscriptIds={dashboard.manuscriptIds}
+        onOpenManuscript={requests.openManuscript}
+        onOpen={
+          !readOnly
+            ? (id) => dashboard.open(id, (project) => !!project.production?.edits.some((e) => e.kind === "video"))
+            : undefined
+        }
+      />
+    </>
   );
 }
 
