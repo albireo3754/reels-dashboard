@@ -1,4 +1,4 @@
-// Explicit opt-in only. The Site cannot choose a local run or a file path.
+// The Mac decides which runs go up: every run waiting on its recall step. The Site cannot choose a local run or a file path.
 export async function articleForPhone(draft, image) {
   const blocks = [];
   for (const part of draft.split(/\n\s*\n/)) {
@@ -27,9 +27,10 @@ export async function articleForPhone(draft, image) {
 export function createRecallSync({ target, workflow, request }) {
   const { runId, taskId: task, projectId } = target;
   const key = { runId, taskId: task };
-  let sent = false;
+  const base = "/api/bridge/recall/" + runId;
+  let sentDraft = null;
   const put = (path, body, version) =>
-    request("/api/bridge/recall" + path, {
+    request(base + path, {
       method: "PUT",
       body: JSON.stringify(body),
       headers: {
@@ -38,7 +39,7 @@ export function createRecallSync({ target, workflow, request }) {
       },
     });
   return async function sync() {
-    const res = await request("/api/bridge/recall");
+    const res = await request(base);
     const state = await res.json();
     const etag = res.headers.get("etag") ?? "new";
     if (state?.task !== task && state?.pending) throw Error("UNSAVED_NOTE");
@@ -54,12 +55,12 @@ export function createRecallSync({ target, workflow, request }) {
       return;
     }
     const { draft } = local;
-    if (!sent || !current) {
+    if (sentDraft !== draft || !current) {
       const blocks = await articleForPhone(draft, (preview) =>
         workflow("recall-image", { ...key, preview }),
       );
       await put("/draft", { task, blocks });
-      sent = true;
+      sentDraft = draft;
     }
     let ack = current?.ack;
     if (current?.pending) {
@@ -94,5 +95,48 @@ export function createRecallSync({ target, workflow, request }) {
       },
       etag,
     );
+  };
+}
+
+/**
+ * Keeps every waiting recall run on the site: one sync per run, and a run that left the recall
+ * step is removed there unless the phone still holds a note the Mac has not taken.
+ */
+export function createRecallBoard({ request, workflow, choose }) {
+  const syncs = new Map();
+  return async function tick() {
+    const { runs } = await workflow("list", {});
+    const live = new Set();
+    let failed = 0;
+    for (const run of choose(runs)) {
+      const taskId = run.task.taskId;
+      live.add(run.runId);
+      let entry = syncs.get(run.runId);
+      if (entry?.taskId !== taskId) {
+        entry = {
+          taskId,
+          sync: createRecallSync({
+            target: { runId: run.runId, taskId, projectId: run.projectId ?? run.runId },
+            workflow,
+            request,
+          }),
+        };
+        syncs.set(run.runId, entry);
+      }
+      try {
+        await entry.sync();
+      } catch {
+        failed += 1;
+      }
+    }
+    for (const id of [...syncs.keys()]) if (!live.has(id)) syncs.delete(id);
+    const { items } = await (await request("/api/bridge/recall")).json();
+    for (const item of items) {
+      if (live.has(item.id) || item.pending) continue;
+      await request("/api/bridge/recall/" + item.id, { method: "DELETE" }).catch(() => {
+        failed += 1;
+      });
+    }
+    if (failed) throw Error("RECALL_PARTIAL");
   };
 }

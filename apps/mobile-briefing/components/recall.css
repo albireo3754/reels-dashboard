@@ -1,60 +1,90 @@
-.recall-link,
-.memory section {
-  display: grid;
-  gap: 10px;
-  background: var(--paper);
-  padding: 18px;
-  margin: 16px 0;
-  border-radius: 18px;
-  border: 1px solid var(--line);
-}
-.recall-link b,
-.memory a,
-.memory strong {
-  color: var(--green);
-}
 .memory {
   max-width: 620px;
   margin: auto;
-  padding: 16px 18px calc(95px + env(safe-area-inset-bottom));
+  padding: 8px 18px calc(200px + env(safe-area-inset-bottom));
   font-size: 17px;
   line-height: 1.8;
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+.memory-index {
+  padding-bottom: calc(40px + env(safe-area-inset-bottom));
+}
 .memory header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
-}
-.memory button {
-  border: none;
-  background: var(--green);
-  color: white;
-  padding: 12px 17px;
-  min-height: 44px;
+  min-height: 52px;
+  margin: 0 -18px;
+  padding: env(safe-area-inset-top) 18px 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
   font-size: 15px;
-  border-radius: 14px;
+  font-weight: 600;
 }
-.memory button:disabled {
-  opacity: 0.45;
+.memory header a,
+.memory header button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--ink);
 }
 .memory header button {
-  background: none;
-  color: var(--green);
+  color: var(--accent-ink);
+}
+.memory article a,
+.memory p a {
+  color: var(--accent-ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .memory h1 {
-  font-size: 26px;
+  font-size: 25px;
   line-height: 1.4;
-  margin: 28px 0;
+  letter-spacing: -0.5px;
+  margin: 22px 0 14px;
 }
 .memory h2 {
-  font-size: 21px;
-  margin: 34px 0 14px;
+  font-size: 20px;
+  margin: 34px 0 12px;
 }
 .memory h3 {
   font-size: 17px;
-  margin-top: 30px;
+  margin-top: 28px;
+}
+.memory-guide {
+  margin: 14px 0;
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.memory-saved {
+  margin: 0 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  font-size: 15px;
+}
+.memory-saved summary {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.memory-saved p {
+  margin: 0;
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+  line-height: 1.7;
+}
+.memory-saved b {
+  color: var(--wait);
 }
 .memory figure {
   margin: 24px 0;
@@ -67,38 +97,76 @@
   margin: auto;
   border-radius: 10px;
 }
-.memory figcaption,
-.memory small {
+.memory figcaption {
   font-size: 13px;
-  color: #62665f;
+  color: var(--muted);
   margin-top: 6px;
 }
 .memory p {
   white-space: pre-wrap;
   margin: 14px 0;
 }
-.memory section h2 {
-  margin: 0;
+.composer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  padding: 10px max(14px, env(safe-area-inset-left))
+    calc(10px + env(safe-area-inset-bottom));
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -6px 24px rgb(21 24 30 / 8%);
 }
-.memory textarea {
-  resize: vertical;
-  min-height: 165px;
-  width: 100%;
-  border: 1px solid #bbc9bf;
+.composer > p {
+  max-width: 620px;
+  margin: 0 auto 8px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--accent-ink);
+  white-space: normal;
+}
+.composer > div {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 620px;
+  margin: auto;
+}
+.composer textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  max-height: 40vh;
+  resize: none;
+  field-sizing: content;
+  border: 1.5px solid var(--line);
   border-radius: 12px;
-  padding: 12px;
+  padding: 11px 12px;
   font: inherit;
-  line-height: 1.6;
-  background: white;
+  font-size: 16px;
+  line-height: 1.5;
+  background: var(--bg);
   color: var(--ink);
 }
-.memory .jump {
-  position: fixed;
-  bottom: calc(16px + env(safe-area-inset-bottom));
-  right: 18px;
-  box-shadow: 0 4px 22px #142a1f33;
+.composer textarea:focus {
+  min-height: 120px;
+  outline: none;
+  border-color: var(--rose);
+  background: var(--paper);
 }
-.memory:focus-within textarea:focus ~ .jump,
-.memory:has(textarea:focus) .jump {
-  display: none;
+.composer button {
+  flex: none;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--rose);
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+.composer button:disabled {
+  background: var(--line);
+  color: var(--muted);
+  opacity: 1;
 }

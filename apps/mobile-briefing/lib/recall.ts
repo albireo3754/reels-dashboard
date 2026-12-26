@@ -5,8 +5,11 @@ import {
   type InstructionEnv,
 } from "./instructions.mjs";
 
-const key = "recall/v1/state.json";
-const draftKey = "recall/v1/draft.json";
+// One object pair per waiting recall run: recall/v2/<runId>/{state,draft}.json.
+const prefix = "recall/v2/";
+const stateKey = (id: string) => prefix + id + "/state.json";
+const draftKey = (id: string) => prefix + id + "/draft.json";
+const route = /^\/api\/(?:bridge\/)?recall(?:\/([a-f0-9-]{36})(\/draft)?)?$/;
 const headers = {
   "Cache-Control": "private, no-store",
   "Content-Type": "application/json",
@@ -26,6 +29,41 @@ export type NoteState = {
   closed?: boolean;
   conflict?: boolean;
 };
+/** What the phone lists before it opens one draft. No note text. */
+export type NoteSummary = {
+  id: string;
+  task: string;
+  title: string;
+  projectId: string;
+  noteChars: number;
+  pending: boolean;
+  closed: boolean;
+};
+async function summaries(bucket: R2Bucket): Promise<NoteSummary[]> {
+  const items: NoteSummary[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await bucket.list({ prefix, cursor });
+    for (const object of page.objects) {
+      const id = /^recall\/v2\/([a-f0-9-]{36})\/state\.json$/.exec(object.key)?.[1];
+      const found = id ? await bucket.get(object.key) : null;
+      if (!id || !found) continue;
+      const state = await found.json<NoteState>();
+      items.push({
+        id,
+        task: state.task,
+        title: state.title ?? "",
+        projectId: state.projectId ?? "",
+        noteChars: (state.text ?? "").length,
+        pending: !!state.pending,
+        closed: !!state.closed,
+      });
+    }
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return items.sort((a, b) => a.title.localeCompare(b.title, "ko"));
+}
+export const isRecallPath = (path: string) => route.test(path);
 export async function recall(
   req: Request,
   env: InstructionEnv & { BUCKET?: R2Bucket },
@@ -36,14 +74,27 @@ export async function recall(
     return reply({}, 401);
   const bucket = env.BUCKET;
   if (!bucket) return reply({}, 503);
-  const draft = path.endsWith("/draft");
-  const object = draft ? draftKey : key;
+  const [, id, tail] = route.exec(path) ?? [];
+  if (!id) {
+    if (req.method !== "GET") return reply({}, 405);
+    const items = await summaries(bucket);
+    return reply({ items: mac ? items : items.filter((item) => !item.closed) });
+  }
+  const draft = !!tail;
+  const object = draft ? draftKey(id) : stateKey(id);
   if (req.method === "GET") {
     const found = await bucket.get(object);
     if (!found) return reply(null);
     return new Response(found.body, {
       headers: { ...headers, ETag: found.httpEtag },
     });
+  }
+  if (mac && req.method === "DELETE" && !draft) {
+    // The Mac drops a run that left the recall step; a note it has not taken yet stays.
+    const found = await bucket.get(object);
+    if (found && (await found.json<NoteState>()).pending) return reply({}, 409);
+    await bucket.delete([stateKey(id), draftKey(id)]);
+    return reply({});
   }
   const size = Number(req.headers.get("Content-Length"));
   if (size > (draft ? 12000000 : 1600000)) return reply({}, 413);
@@ -66,7 +117,7 @@ export async function recall(
           },
     );
     if (saved && !draft && JSON.parse(data).closed)
-      await bucket.delete(draftKey);
+      await bucket.delete(draftKey(id));
     return reply({}, saved ? 200 : 409);
   }
   if (mac || draft || req.method !== "POST") return reply({}, 405);
@@ -88,7 +139,7 @@ export async function recall(
     !/^[-a-f0-9]{36}$/.test(input.id)
   )
     return reply({}, 400);
-  const current = await bucket.get(key);
+  const current = await bucket.get(object);
   if (!current) return reply({}, 409);
   const state = await current.json<NoteState>();
   if (state.closed || state.task !== input.task) return reply({}, 409);
@@ -101,7 +152,7 @@ export async function recall(
   )
     return reply({}, 413);
   state.pending = { id: input.id, text: input.text };
-  const saved = await bucket.put(key, JSON.stringify(state), {
+  const saved = await bucket.put(object, JSON.stringify(state), {
     onlyIf: { etagMatches: current.etag },
   });
   return reply({ ok: !!saved }, saved ? 202 : 409);

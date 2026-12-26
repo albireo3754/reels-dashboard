@@ -139,6 +139,7 @@ async function refresh(){
   await mcp('reels_get_app_state');
   const state=await mcp('reels_list_projects');
   const weeklyGoals=await mcp('reels_get_weekly_goals');
+  projectProgress=state.projectProgress??null;
   const progress=await readMonitor(state.dashboard,path.dirname(root),weeklyGoals);
   candidate=await projectSnapshot(state.dashboard,'로컬 Mac',{
    ...progress,workflows:mobileWorkflows(state.projectProgress, state.dashboard.projects),
@@ -198,22 +199,27 @@ async function pollOriginal(){
  }));
 }
 let nextSync=0,nextHeartbeat=0,nextFailureLog=0;
-// One explicitly selected draft; offline notes are retried separately from heartbeats.
+// The cards' current runs from the last app read; picks which recall run of a card goes to the phone.
+let projectProgress=null;
+// Every run waiting on its recall step, while <root>/recall.json exists (its content is not read).
+// Offline notes are retried separately from heartbeats.
 async function recallLoop(){
  const file=path.join(root,'recall.json');
- let sync, selection,failed=false;
+ let tick=null,failed=false;
  while(!shutdown.signal.aborted){
   try{
-   const config=await readFile(file,'utf8').catch(e=>{if(e.code!=='ENOENT')throw e;return ''});
-   if(!config){sync=null;selection=null;}
-   else if(selection!==config){
-    const {createRecallSync}=await import('./recall-sync.mjs');
+   const enabled=await lstat(file).then(()=>true,e=>{if(e.code!=='ENOENT')throw e;return false;});
+   if(!enabled)tick=null;
+   else if(!tick){
+    const {createRecallBoard}=await import('./recall-sync.mjs');
     const {workflowRequest}=await tsImport('../../src/backend/workflow/client.ts',import.meta.url);
-    const target=JSON.parse(config);
-    sync=createRecallSync({target,request,workflow:(action,input)=>workflowRequest(action,input,undefined,AbortSignal.timeout(12000))});
-    selection=config;
+    const {recallRunsByProject}=await tsImport('../../src/domain/content/recall-runs.ts',import.meta.url);
+    tick=createRecallBoard({request,
+     workflow:(action,input)=>workflowRequest(action,input,undefined,AbortSignal.timeout(12000)),
+     choose:runs=>recallRunsByProject(runs,new Map((projectProgress??[]).map(p=>[p.projectId,p]))),
+    });
    }
-   if(sync)await sync();
+   if(tick)await tick();
    if(failed)log('Recall sync recovered.');
    failed=false;
   }catch{if(!failed)log('Recall sync pending; local and remote notes retained.');failed=true;}

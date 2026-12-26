@@ -1,5 +1,5 @@
-import { isMarkdownRecall, type WorkflowRun } from "../../../../domain/workflow/workflow";
-import type { ProjectProgress } from "../../../../domain/content/project-progress";
+import { isMarkdownRecall, type WorkflowRun } from "../workflow/workflow";
+import type { ProjectProgress } from "./project-progress";
 
 /**
  * One Markdown recall run per card for the "기억 메모 대기" list. When the card's progress (the
