@@ -59,7 +59,7 @@ workflow가 없거나 실패하면 {"passed":false,"reason":"<짧은 이유>"} �
 /**
  * What the worker starts from, never the title alone. Linear text is the description as of this run
  * (cut at 8,000 characters with `descriptionTruncated` and the source URL). A Dashboard project hands over
- * its next action, notes and resource paths, and the worker rereads the project with `reels get-project`.
+ * its next action, notes and resource paths, and the worker rereads the card with `reels get-content`.
  */
 export function workflowInput(item: QueueItem) {
   const description = item.description?.trim();
@@ -77,7 +77,7 @@ export function workflowInput(item: QueueItem) {
     ? {
       id: projectId, stage: item.stage, nextAction: item.nextAction ?? "",
       ...(item.localNotes ? { localNotes: item.localNotes } : {}), ...(item.resources?.length ? { resources: item.resources } : {}),
-      reread: `reels get-project --project-id ${projectId}`,
+      reread: `reels get-content --project-id ${projectId}`,
     }
     : undefined;
   return { ...(linear ? { linear } : {}), ...(project ? { project } : {}) };

@@ -11,7 +11,7 @@ import { defineTool, toolGroup } from "../model/tool";
 const ids = { projectId: "content-card" } as const;
 const mergeTarget = { command: "get-content", by: { from: "targetId", flag: "project-id" } };
 
-export const contentGroup = toolGroup("Production dashboard entries, linked edits and publication records.", {
+export const contentGroup = toolGroup({ summary: "Production dashboard entries, linked edits and publication records.", guide: "content" }, {
   reels_merge_projects: defineTool({
     description:
       "Merge explicit source dashboard cards into one target production project. Preserves files and edit bindings, creates a full pre-merge backup, and rejects stale revisions. Target title, stage, date and sharing win; differing publication URLs are rejected.",

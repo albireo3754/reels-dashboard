@@ -9,7 +9,7 @@ description: Operate Reels Dashboard from a shell with the `reels` CLI - content
 
 ## Read the guide for your job
 
-This file is the part every agent needs. Each job has its own short guide, printed by `reels help agent <topic>` (the list with summaries is `data.topics` of `reels help agent`). Read the topic before the first call of that kind in a session.
+This file is the part every agent needs. Each job has its own short guide, printed by `reels help agent <topic>` (the list with summaries is `data.topics` of `reels help agent`). The name of a tool group works as a topic too: `reels help agent render` prints `editing`. Read the topic before the first call of that kind in a session.
 
 | Job | Topic |
 | --- | --- |
@@ -21,6 +21,7 @@ This file is the part every agent needs. Each job has its own short guide, print
 | Blog neighbor outreach records and the scheduled outreach run | `blog-outreach` |
 | Instagram insights and YouTube metrics | `insights` |
 | The Edits app | `edits` |
+| Transcribing audio, video or a YouTube episode, and API credits | `transcription` |
 | Shared input forms | `forms` |
 | Image and frame analysis of a project folder | `analysis` |
 | Built-in schedules of the app | `scheduler` |
@@ -37,7 +38,7 @@ For warehouse-only analysis, use the [warehouse topic](topics/warehouse.md); app
 2. `reels doctor` when something is off: read-only checks of runtime, profile, app, the `~/.local/bin/reels` launcher and `PATH`, each with a `fix` the CLI never applies.
 3. `REELS_USER_DATA` selects the app profile. Leave it unset to use the app's normal profile; set it only when you were told to use another one.
 
-Commands that work without the app: `prepare-media`, `report`, `autopilot`, `blog-outreach`, `briefing-draft`, `store`, `warehouse`, `collect-instagram-insights`. Everything else needs the app.
+Commands that work without the app: `prepare-media`, `work-copy`, `report`, `autopilot`, `blog-outreach`, `briefing-draft`, `store`, `warehouse`, `collect-instagram-insights`. So do `status`, `doctor`, `tools`, `help` and `completion`. Every tool needs the app.
 
 ## Discover
 
@@ -81,7 +82,7 @@ On exit 5 (`STALE_*`) someone else wrote first: run the `next` read, check that 
 
 ## Output contract
 
-stdout is one line of JSON, including errors and help. stderr is for people. No prompts or colors. The exceptions: `blog-outreach` prints its records' own lines (see `reels help agent blog-outreach`), and `reels help --plain`, `reels tools --plain` and `reels completion` print text for people.
+stdout is one line of JSON, including errors and help. stderr is for people. No prompts or colors. The exceptions: `blog-outreach` prints its records' own lines (see `reels help agent blog-outreach`), and `reels help --plain`, `reels tools --plain`, `reels warehouse schema --plain` and `reels completion` print text, and `reels warehouse query --plain` prints indented JSON.
 
 - Success: `{"ok":true,"tool":"…","data":…}`.
 - Failure: `{"ok":false,"error":{"code","message","exitCode","retry","writeOutcome",…}}`, sometimes with `next`, `hint`, `issues`, `usage` or `didYouMean`.

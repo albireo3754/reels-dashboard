@@ -5,7 +5,7 @@ import { requirePort } from "../api/ports";
 import { queueSignals } from "../api/run-progress";
 import { defineTool, toolGroup } from "../model/tool";
 
-export const planningGroup = toolGroup("Calendar and Linear snapshots, weekly goals, posting queue (blog and video).", {
+export const planningGroup = toolGroup({ summary: "Calendar and Linear snapshots, weekly goals, posting queue (blog and video).", guide: "content" }, {
   reels_get_planning: defineTool({
     description:
       "Read the private calendar/Linear import snapshot and revision. This does not query providers. No credentials or private planning data enter shared snapshots.",

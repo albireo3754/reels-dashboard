@@ -18,7 +18,7 @@ function searchPage(value: unknown) {
   return { ...page, nextOffset: page.nextOffset ?? null };
 }
 
-export const photosGroup = toolGroup("Read-only Photos search, index and inspect; import copies a video.", {
+export const photosGroup = toolGroup({ summary: "Read-only Photos search, index and inspect; import copies a video.", guide: "photos" }, {
   reels_photos_status: defineTool({
     description:
       "Read Photos helper status and existing authorization. This does not grant Photos permission.",

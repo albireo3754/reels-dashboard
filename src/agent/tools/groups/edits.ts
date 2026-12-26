@@ -76,7 +76,7 @@ const automationTools = {
   }),
 } satisfies Record<EditsToolName, unknown>;
 
-export const editsGroup = toolGroup("Edits app automation through Dashboard main and its native AX helper.", {
+export const editsGroup = toolGroup({ summary: "Edits app automation through Dashboard main and its native AX helper.", guide: "edits" }, {
   ...automationTools,
   reels_publish_instagram: defineTool({
     description:

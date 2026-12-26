@@ -21,7 +21,7 @@ const downloadJob = { jobId: "download-job" } as const;
 /** Downloads, copies and deliveries are listed in the app state. */
 const appState = { command: "get-app-state" };
 
-export const deliveryGroup = toolGroup("iCloud downloads, local copies, outbound delivery, readiness and clip bundles.", {
+export const deliveryGroup = toolGroup({ summary: "iCloud downloads, local copies, outbound delivery, readiness and clip bundles.", guide: "delivery" }, {
   reels_create_clip_upload_bundle: defineTool({
     description:
       "Create temporary ASCII upload copies: video, JPEG cover, exact UTF-8 description and receipt, all with paths/bytes/SHA-256. Current outbound wins; otherwise latest recorded export or unique registered output. Ambiguity requires explicit videoPath/coverPath. Use get_content revision. No originals, outbound files, or dashboard state are changed; no upload. Remove the temporary folder after use; OS may also clear it.",

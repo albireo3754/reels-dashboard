@@ -7,13 +7,14 @@ import {
   agentTopics,
   agentTopicsPath,
 } from "../../src/agent/cli/agent-guide";
-import { builtinCommands } from "../../src/agent/cli/run";
+import { warehouseUsage } from "../../src/agent/cli/offline/warehouse";
+import { builtinCommands, builtins } from "../../src/agent/cli/run";
 import {
   reservedOptions,
   resolveTool,
   toolFlags,
 } from "../../src/agent/cli/tool-command";
-import type { ToolName } from "../../src/agent/tools";
+import { toolDefinitions, type ToolName, type ToolRecord } from "../../src/agent/tools";
 
 /** Every guide an agent can print: the core guide and each topic. */
 const guides = () => [
@@ -91,16 +92,64 @@ test("the core guide lists every tool group the CLI has", async () => {
   assert.deepEqual([...sentence.matchAll(/`([a-z]+)`/g)].map(([, id]) => id), toolGroupIds);
 });
 
-test("the guide's no-app command list matches the commands that work without the app", async () => {
-  const start = agentGuide().guide.split("## Start")[1].split("\n## ")[0];
-  const line = /Commands that work without the app: (.+)\. Everything else/.exec(start)?.[1] ?? "";
-  const listed = [...line.matchAll(/`([a-z-]+)`/g)].map(([, word]) => word);
-  for (const word of listed) assert.ok(builtinCommands.includes(word), word);
+const words = (text: string | undefined) => [...(text ?? "").matchAll(/`(?:reels )?([a-z][a-z-]*)`/g)].map(([, word]) => word);
+/** The one passage of a document that lists something, so a list that moved fails here instead of passing unread. */
+async function passage(file: string, pattern: RegExp) {
+  const found = pattern.exec(await readFile(file, "utf8"))?.[1];
+  assert.ok(found, `${file}: ${pattern}`);
+  return found;
+}
+
+test("every list of the commands that work without the app has all of them", async () => {
+  // Every built-in that does work runs without the app; status and doctor are listed as the checks they are.
+  const offline = builtins.flatMap(({ name, summary }) => (summary && !["status", "doctor"].includes(name) ? [name] : [])).sort();
+  const top = builtins.find(({ name }) => name === "--help")?.help ?? "";
+  const firstScreen = (/^No app: +reels (.+?) +\(/m.exec(top)?.[1] ?? "").split(" | ");
+  assert.deepEqual(firstScreen.sort(), offline, "reels --help");
+  for (const [file, pattern] of [
+    [agentGuidePath, /^Commands that work without the app: (.+?)\. /m],
+    ["README.md", /\*\*Commands that work with the app closed\*\*: (.+?)\. /],
+    ["docs/agent-workflow.md", /\*\*앱 없이 되는 명령\*\*: (.+?)\. /],
+  ] as const)
+    assert.deepEqual(words(await passage(file, pattern)).sort(), offline, file);
   const docs = await readFile("docs/cli-usage.md", "utf8");
   const rows = docs.split("\n").filter((line) => line.startsWith("| `reels "));
-  for (const word of listed)
+  for (const word of offline)
     assert.ok(
       rows.some((row) => row.startsWith(`| \`reels ${word}`) && row.includes("` | no | ")),
       `${word} is a no-app command in the cli-usage.md command table`,
     );
+});
+
+test("every list of agent topics has all of them, and a role reads only topics that exist", async () => {
+  const ids = agentTopics().map(({ id }) => id).sort();
+  for (const [file, pattern] of [
+    ["README.md", /`reels help agent <topic>` covers (.+?)\. /],
+    ["docs/agent-workflow.md", /주제는 (.+?)\. /],
+    ["docs/agent-roles.md", /one job's guide\. Topics: (.+?)\.$/m],
+    ["docs/cli-usage.md", /The topics are (.+?)\. /],
+  ] as const)
+    assert.deepEqual(words(await passage(file, pattern)).sort(), ids, file);
+  const roles = await passage("docs/agent-roles.md", /^## Topics by role\n([\s\S]+?)\n## /m);
+  for (const row of roles.split("\n").filter((line) => line.startsWith("| ") && line.includes("`")))
+    for (const word of words(row.split(" | ")[1])) assert.ok(ids.includes(word), `docs/agent-roles.md: ${word}`);
+});
+
+test("the other documents list every tool group, CLI-only tool and warehouse command", async () => {
+  const { toolGroupIds } = await import("../../src/agent/cli/tool-groups");
+  for (const [file, pattern] of [
+    ["README.md", /domain groups \((.+?)\)/],
+    ["docs/agent-workflow.md", /13개 그룹은 (.+?)다\. /],
+    ["docs/agent-interface.md", /by domain group \((.+?)\)/],
+  ] as const)
+    assert.deepEqual(words(await passage(file, pattern)), toolGroupIds, file);
+  const cliOnly = Object.entries<ToolRecord>(toolDefinitions).flatMap(([name, tool]) => (tool.cliOnly ? [name] : []));
+  const named = await passage("docs/agent-interface.md", /\(plus the CLI-only (.+?)\)/);
+  assert.deepEqual([...named.matchAll(/`(reels_[a-z_]+)`/g)].map(([, name]) => name).sort(), cliOnly.sort());
+  const commands = /<(.+?)>/.exec(warehouseUsage)?.[1].split("|");
+  const usage = await readFile("docs/cli-usage.md", "utf8");
+  const listed = [...usage.matchAll(/reels warehouse <(.+?)>/g)].map(([, list]) => list.replaceAll("\\", "").split("|"));
+  assert.ok(listed.length > 0);
+  for (const list of listed) assert.deepEqual(list, commands);
+  assert.deepEqual((await passage("docs/agent-workflow.md", /`reels warehouse ([a-z|-]+)`/)).split("|").sort(), [...commands!].sort());
 });

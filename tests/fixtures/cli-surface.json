@@ -13,7 +13,7 @@
         "Resume:  reels get-render-job --job-id <id> --wait",
         "Any:     reels call <tool> --input - < input.json",
         "Copy:    reels prepare-media --list | reels prepare-media --help | reels work-copy --help",
-        "No app:  reels report | autopilot | blog-outreach | briefing-draft | store | collect-instagram-insights   (each: --help)",
+        "No app:  reels report | autopilot | blog-outreach | briefing-draft | store | warehouse | prepare-media | work-copy | collect-instagram-insights   (each: --help)",
         "Env:     REELS_USER_DATA selects the app profile.",
         "Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first.",
         "Agents: reels help agent (core guide and topic list), then reels help agent <topic> for your job."
@@ -238,7 +238,6 @@
       ]
     },
     "store": {
-      "format": "text",
       "text": [
         "Usage: reels store migrate (--dry-run|--apply|--verify) [--link <runId>=<projectId>]... [--accept-missing-run <runId>]... [--workflow-data <dir>] | reels store status | reels store link-run <runId> <projectId>",
         "The unified store (<profile>/reels.sqlite) holds content cards, their channel outputs, workflow",
@@ -271,12 +270,6 @@
     "store migrate": "same as store",
     "store status": "same as store",
     "store link-run": "same as store",
-    "help --plain store": {
-      "exitCode": 2,
-      "text": [
-        "{\"ok\":false,\"error\":{\"code\":\"USAGE\",\"message\":\"--plain only applies to help text.\",\"exitCode\":2,\"retry\":\"fix_input\",\"writeOutcome\":\"not_applied\",\"usage\":\"reels help [--plain] [<topic|command|tool>]\"}}"
-      ]
-    },
     "warehouse": {
       "text": [
         "Usage: reels warehouse <sync|status|schema|query|search|ingest-ref|log-decision|log-failure|lookup-failure> [--db PATH]",
@@ -324,7 +317,7 @@
         "Resume:  reels get-render-job --job-id <id> --wait",
         "Any:     reels call <tool> --input - < input.json",
         "Copy:    reels prepare-media --list | reels prepare-media --help | reels work-copy --help",
-        "No app:  reels report | autopilot | blog-outreach | briefing-draft | store | collect-instagram-insights   (each: --help)",
+        "No app:  reels report | autopilot | blog-outreach | briefing-draft | store | warehouse | prepare-media | work-copy | collect-instagram-insights   (each: --help)",
         "Env:     REELS_USER_DATA selects the app profile.",
         "Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first.",
         "Agents: reels help agent (core guide and topic list), then reels help agent <topic> for your job."
@@ -2013,6 +2006,11 @@
       "id": "store",
       "title": "Unified store",
       "summary": "The unified store `<profile>/reels.sqlite`: migrate dashboard.json, workflow run records, input forms and blog results into it, verify it, and link workflow runs to cards. Works without the app, and refuses while the app runs."
+    },
+    {
+      "id": "transcription",
+      "title": "Transcription and API credits",
+      "summary": "Transcribe a local audio or video file, or the footage of a YouTube episode card, and check whether the OpenAI key those calls need is there."
     },
     {
       "id": "warehouse",
@@ -4808,7 +4806,20 @@
           "import-photos-video",
           "get-api-credits",
           "transcribe-audio",
-          "transcribe-episode"
+          "transcribe-episode",
+          "editor",
+          "render",
+          "content",
+          "photos",
+          "delivery",
+          "forms",
+          "analysis",
+          "blog",
+          "planning",
+          "edits",
+          "insights",
+          "transcription",
+          "scheduler"
         ],
         "values": []
       },
@@ -5752,7 +5763,9 @@
         "retry": "fix_input",
         "writeOutcome": "not_applied",
         "didYouMean": [],
-        "usage": "reels --help"
+        "usage": "reels --help",
+        "next": ["reels help agent workflow"],
+        "hint": "Workflows are not a reels command. Without the workflow MCP tools, run them from the repository root: npm run --silent workflow -- <action>, such as list or get <runId>."
       }
     },
     "reels workflow list": {
@@ -5764,7 +5777,9 @@
         "retry": "fix_input",
         "writeOutcome": "not_applied",
         "didYouMean": [],
-        "usage": "reels --help"
+        "usage": "reels --help",
+        "next": ["reels help agent workflow"],
+        "hint": "Workflows are not a reels command. Without the workflow MCP tools, run them from the repository root: npm run --silent workflow -- <action>, such as list or get <runId>."
       }
     },
     "reels photos": {
@@ -5776,7 +5791,8 @@
         "retry": "fix_input",
         "writeOutcome": "not_applied",
         "didYouMean": ["photos-find","photos-index","photos-group"],
-        "usage": "reels --help"
+        "usage": "reels --help",
+        "next": ["reels tools --group photos"]
       }
     },
     "reels render": {
@@ -5788,7 +5804,8 @@
         "retry": "fix_input",
         "writeOutcome": "not_applied",
         "didYouMean": ["start-render","cancel-render","get-render-job"],
-        "usage": "reels --help"
+        "usage": "reels --help",
+        "next": ["reels tools --group render"]
       }
     },
     "reels list-forms": {
@@ -5863,54 +5880,25 @@
         "usage": "reels --help"
       }
     },
-    "reels help photos": {
+    "reels help photos": {"exitCode":0,"answer":"group photos"},
+    "reels help workflow": {
       "ok": false,
       "error": {
         "code": "USAGE",
-        "message": "Unknown command: photos",
-        "exitCode": 2,
-        "retry": "fix_input",
-        "writeOutcome": "not_applied",
-        "didYouMean": ["photos-find","photos-index","photos-group"],
-        "usage": "reels --help"
-      }
-    },
-    "reels help agent editor": {
-      "ok": false,
-      "error": {
-        "code": "USAGE",
-        "message": "Unknown agent guide topic: editor. Topics: analysis, autopilot, blog, blog-outreach, content, delivery, editing, edits, forms, insights, photos, scheduler, store, warehouse, workflow.",
-        "exitCode": 2,
-        "retry": "fix_input",
-        "writeOutcome": "not_applied",
-        "didYouMean": ["edits"],
-        "usage": "reels help agent [<topic>]"
-      }
-    },
-    "reels help agent render": {
-      "ok": false,
-      "error": {
-        "code": "USAGE",
-        "message": "Unknown agent guide topic: render. Topics: analysis, autopilot, blog, blog-outreach, content, delivery, editing, edits, forms, insights, photos, scheduler, store, warehouse, workflow.",
+        "message": "Unknown command: workflow",
         "exitCode": 2,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
         "didYouMean": [],
-        "usage": "reels help agent [<topic>]"
+        "usage": "reels --help",
+        "next": ["reels help agent workflow"],
+        "hint": "Workflows are not a reels command. Without the workflow MCP tools, run them from the repository root: npm run --silent workflow -- <action>, such as list or get <runId>."
       }
     },
-    "reels help agent transcription": {
-      "ok": false,
-      "error": {
-        "code": "USAGE",
-        "message": "Unknown agent guide topic: transcription. Topics: analysis, autopilot, blog, blog-outreach, content, delivery, editing, edits, forms, insights, photos, scheduler, store, warehouse, workflow.",
-        "exitCode": 2,
-        "retry": "fix_input",
-        "writeOutcome": "not_applied",
-        "didYouMean": [],
-        "usage": "reels help agent [<topic>]"
-      }
-    },
+    "reels help agent editor": {"exitCode":0,"answer":"topic editing"},
+    "reels help agent render": {"exitCode":0,"answer":"topic editing"},
+    "reels help agent planning": {"exitCode":0,"answer":"topic content"},
+    "reels help agent transcription": {"exitCode":0,"answer":"topic transcription"},
     "reels tools blog": {
       "ok": false,
       "error": {
@@ -5920,7 +5908,7 @@
         "retry": "fix_input",
         "writeOutcome": "none",
         "didYouMean": ["blog-outreach","publish-blog","list-blog-comments"],
-        "next": ["reels tools"]
+        "next": ["reels tools --group blog"]
       }
     },
     "reels tools nope": {
@@ -6025,6 +6013,18 @@
         "retry": "fix_input",
         "writeOutcome": "not_applied",
         "next": ["reels help status"]
+      }
+    },
+    "reels call blog": {
+      "ok": false,
+      "error": {
+        "code": "UNKNOWN_TOOL",
+        "message": "Unknown tool: blog",
+        "exitCode": 2,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "didYouMean": ["blog-outreach","publish-blog","list-blog-comments"],
+        "next": ["reels tools --group blog"]
       }
     },
     "reels get-content": {

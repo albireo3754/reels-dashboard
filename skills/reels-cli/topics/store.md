@@ -6,6 +6,6 @@ The unified store `<profile>/reels.sqlite`: migrate dashboard.json, workflow run
 - `reels store migrate --dry-run`: reports what a migration would do and writes nothing.
 - `reels store migrate --apply`: backs the sources up to `<profile>/store-backups/<time>/` and creates the store. A rerun with the same sources is `unchanged`; a store that already differs is `STORE_DIVERGED` (exit 5).
 - `reels store migrate --verify`: compares the store with the sources (`STORE_MISMATCH`, exit 5).
-- `--link <runId>=<projectId>` (repeatable) and `--workflow-data <dir>` adjust a migration; `reels store link-run <runId> <projectId>` links one run afterwards.
+- `--link <runId>=<projectId>` (repeatable), `--accept-missing-run <runId>` (repeatable; leaves out a run whose checkpoint cannot be read) and `--workflow-data <dir>` adjust a migration; `reels store link-run <runId> <projectId>` links one run afterwards.
 
 Every mode refuses while the app runs (`APP_RUNNING`, exit 6): the user must quit it first. Migrating changes where the app keeps its data, so run `--apply` only when the user asked for the migration; `--dry-run` and `status` are always safe. See `docs/unified-store.md` in the repository.

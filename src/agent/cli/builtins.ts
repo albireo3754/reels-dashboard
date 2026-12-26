@@ -79,6 +79,7 @@ import {
   takePlain,
 } from "./plain";
 import { CliError, type ErrorDetails } from "./outcome";
+import { isToolGroup, toolGroupGuide, toolGroupIds } from "./tool-groups";
 import {
   closest,
   resolveTool,
@@ -170,7 +171,7 @@ Render:  reels start-render --project-id <id> --expected-updated-at <rev> --targ
 Resume:  reels get-render-job --job-id <id> --wait
 Any:     reels call <tool> --input - < input.json
 Copy:    reels prepare-media --list | reels prepare-media --help | reels work-copy --help
-No app:  reels report | autopilot | blog-outreach | briefing-draft | store | collect-instagram-insights   (each: --help)
+No app:  reels report | autopilot | blog-outreach | briefing-draft | store | warehouse | prepare-media | work-copy | collect-instagram-insights   (each: --help)
 Env:     REELS_USER_DATA selects the app profile.
 Exit codes: reels help exit-codes. While writeOutcome is unknown, never retry a write; inspect state first.
 Agents: reels help agent (core guide and topic list), then reels help agent <topic> for your job.`;
@@ -327,6 +328,7 @@ const agentHelpUsage = "reels help agent [<topic>]";
 /**
  * `reels help agent`: the core guide and the list of topic guides; `reels help agent
  * <topic>`: the guide for one job. Both are the Markdown text as it is under --plain.
+ * A tool group's name opens the topic that covers it.
  */
 function agentHelp(plain: boolean, args: string[]): Success {
   const { guide, name } = agentGuide();
@@ -351,13 +353,16 @@ function agentHelp(plain: boolean, args: string[]): Success {
       },
     };
   }
-  const topic = topics.find(({ id }) => id === args[0]);
+  const [word] = args;
+  const topic =
+    topics.find(({ id }) => id === word) ??
+    topics.find(({ id }) => isToolGroup(word) && id === toolGroupGuide[word]);
   if (!topic)
     throw new CliError(
       "USAGE",
-      `Unknown agent guide topic: ${args[0]}. Topics: ${topics.map(({ id }) => id).join(", ")}.`,
+      `Unknown agent guide topic: ${word}. Topics: ${topics.map(({ id }) => id).join(", ")}.`,
       {
-        didYouMean: closest(args[0], topics.map(({ id }) => id)),
+        didYouMean: closest(word, [...new Set([...topics.map(({ id }) => id), ...toolGroupIds])]),
         usage: agentHelpUsage,
       },
     );
@@ -366,7 +371,7 @@ function agentHelp(plain: boolean, args: string[]): Success {
     data: { topic: topic.id, title: topic.title, guide: topic.guide, name, version },
   };
 }
-const helpUsage = "reels help [--plain] [<topic|command|tool>]";
+const helpUsage = "reels help [--plain] [<topic|command|tool|group>]";
 const helpCommand = {
   name: "help",
   completions: () => [
@@ -374,12 +379,15 @@ const helpCommand = {
     ...helpTopics.map(({ name }) => name),
     ...builtinCommands,
     ...toolSlugs(),
+    ...toolGroupIds,
   ],
-  /** A topic first; anything else is `<args> --help`. `--plain` is taken off first. */
+  /** A topic first, then a tool group's list; anything else is `<args> --help`. `--plain` is taken off first. */
   run: async (argv, { route }) => {
     const { plain, rest: args } = takePlain(argv, helpUsage);
     const topic = helpTopics.find(({ name }) => name === args[0]);
     if (topic) return topic.run(plain, args.slice(1));
+    if (args.length === 1 && isToolGroup(args[0]))
+      return route(["tools", "--group", args[0], ...(plain ? ["--plain"] : [])]);
     // People asking about one tool get the full detail of `reels tools --plain <tool>`.
     const tool = plain && args.length === 1 ? resolveTool(args[0]) : undefined;
     if (tool) return { data: null, raw: plainToolDetail(tool) };

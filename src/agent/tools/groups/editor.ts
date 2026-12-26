@@ -65,7 +65,7 @@ async function listInstagramReels(ports: AgentPorts, dashboard: Dashboard) {
   }
 }
 
-export const editorGroup = toolGroup("Editing projects in the app: state, read, open, import and patch.", {
+export const editorGroup = toolGroup({ summary: "Editing projects in the app: state, read, open, import and patch.", guide: "editing" }, {
   reels_list_local_media: defineTool({
     description:
       "List one explicitly selected local folder with pagination. Returns media files and subfolders only; no recursion, symlink traversal or content reads. Use returned paths to connect footage and finished materials.",

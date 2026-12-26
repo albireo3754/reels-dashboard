@@ -106,9 +106,10 @@ export const defineTool = <Schema extends z.ZodType>(tool: ToolSpec<Schema>): To
 });
 
 /**
- * One domain group. The summary is what `reels tools --group` shows; MCP clients do not see groups.
+ * One domain group. The summary is what `reels tools --group` shows, and `guide` is the `reels help agent` topic
+ * that covers its tools; MCP clients see neither.
  */
 export const toolGroup = <Tools extends Record<`reels_${string}`, ToolRecord<any>>>(
-  summary: string,
+  about: { summary: string; guide: string },
   tools: Tools,
-) => ({ summary, tools });
+) => ({ ...about, tools });

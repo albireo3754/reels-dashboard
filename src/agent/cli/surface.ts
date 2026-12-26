@@ -50,8 +50,10 @@ const mistakes: readonly (readonly string[])[] = [
   // Help, lists and completion
   ["help", "nope"],
   ["help", "photos"],
+  ["help", "workflow"],
   ["help", "agent", "editor"],
   ["help", "agent", "render"],
+  ["help", "agent", "planning"],
   ["help", "agent", "transcription"],
   ["tools", "blog"],
   ["tools", "nope"],
@@ -64,6 +66,7 @@ const mistakes: readonly (readonly string[])[] = [
   ["call"],
   ["call", "nope"],
   ["call", "status"],
+  ["call", "blog"],
   ["get-content"],
   ["get-content", "sample"],
   ["get-content", "--content-id", "sample"],
@@ -191,15 +194,17 @@ function completion() {
   };
 }
 
+/** What a guess that was understood led to; the page itself is recorded once, under its own name. */
+const led = (data?: { help?: string; topic?: string; group?: string }) =>
+  data?.help ? "help" : data?.topic ? `topic ${data.topic}` : data?.group ? `group ${data.group}` : undefined;
+
 async function wrongCalls() {
   const answers: Record<string, unknown> = {};
   for (const argv of mistakes) {
     const { exitCode, stdout } = await call(argv);
     const document = parsed(stdout);
     answers[["reels", ...argv].map(shellArg).join(" ")] =
-      exitCode !== 0 && document
-        ? document
-        : { exitCode, answer: document?.data?.help ? "help" : (document ?? stdout.split("\n")[0]) };
+      exitCode !== 0 && document ? document : { exitCode, answer: led(document?.data) ?? stdout.split("\n")[0] };
   }
   return answers;
 }

@@ -4,7 +4,7 @@ import { youtubeGetInput, youtubeWatchInput } from "../../../domain/insights/you
 import { requirePort } from "../api/ports";
 import { defineTool, toolGroup } from "../model/tool";
 
-export const insightsGroup = toolGroup("Private Instagram insights, topic labels and YouTube video metrics.", {
+export const insightsGroup = toolGroup({ summary: "Private Instagram insights, topic labels and YouTube video metrics.", guide: "insights" }, {
   reels_get_youtube_metrics: defineTool({
     description:
       "Read the stored YouTube record: connected channel, watched episodes, and per video title, privacy, publish time, duration, views, likes and comments as of collectedAt. No network request; pass a snapshotId from history for an older record. Null means not provided or not public, never zero. Retention and other Analytics values are not collected.",

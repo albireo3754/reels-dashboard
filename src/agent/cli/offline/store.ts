@@ -72,7 +72,7 @@ export async function storeCommand(
   { root, io }: { root: string; io: CliIO },
   scope: { readOnly?: boolean },
 ) {
-  if (wantsHelp(args, storeOptions)) return { data: null, raw: storeHelp };
+  if (wantsHelp(args, storeOptions)) return { data: { help: storeHelp } };
   const [command, ...rest] = args;
   if (command === "status") {
     scope.readOnly = true;

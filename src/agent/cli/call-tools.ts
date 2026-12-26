@@ -28,6 +28,8 @@ import {
   wantsHelp,
 } from "./tool-command";
 import {
+  groupList,
+  isToolGroup,
   toolGroupIds,
   toolGroupOf,
   toolGroups,
@@ -83,8 +85,7 @@ function groupFilter(args: string[]): ToolGroup | undefined {
       { usage: toolsUsage },
     );
   const { group } = parseOptions(args, toolsOptions, toolsUsage);
-  if (group !== undefined && Object.hasOwn(toolGroups, group))
-    return group as ToolGroup;
+  if (group !== undefined && isToolGroup(group)) return group;
   throw new CliError(
     "USAGE",
     `Unknown group: ${group}. Groups: ${toolGroupIds.join(", ")}.`,
@@ -171,7 +172,7 @@ export function requireTool(value: string, builtinCommands: readonly string[]) {
     });
   throw new CliError("UNKNOWN_TOOL", `Unknown tool: ${value}`, {
     didYouMean: didYouMean(value, [...builtinCommands]),
-    next: ["reels tools"],
+    next: [isToolGroup(value) ? groupList(value) : "reels tools"],
   });
 }
 
@@ -189,7 +190,7 @@ export function toolHelp(name: ToolName) {
         `  ${flag}${value ? ` ${value}` : ""}  ${summary}`,
     ),
     `Schema: reels tools ${toolSlug(name)}`,
-    `Group: ${toolGroupOf[name]} (reels tools --group ${toolGroupOf[name]})`,
+    `Group: ${toolGroupOf[name]} (${groupList(toolGroupOf[name])})`,
   ].join("\n");
 }
 

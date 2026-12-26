@@ -9,7 +9,7 @@ import { defineTool, toolGroup } from "../model/tool";
 
 const ids = { id: "schedule" } as const;
 
-export const schedulerGroup = toolGroup("Built-in schedules: list, set, run now and run history.", {
+export const schedulerGroup = toolGroup({ summary: "Built-in schedules: list, set, run now and run history.", guide: "scheduler" }, {
   reels_get_schedules: defineTool({
     description:
       "Read built-in schedules of the desktop app (definition, next run time, catch-up cursor, runs started today, last run and pending/running runs). Read-only; the app must be running.",

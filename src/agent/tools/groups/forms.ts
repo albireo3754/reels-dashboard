@@ -129,7 +129,7 @@ export const sharedFormTools = {
   }),
 };
 
-export const formsGroup = toolGroup("Shared input forms: create, read, save, apply and open.", {
+export const formsGroup = toolGroup({ summary: "Shared input forms: create, read, save, apply and open.", guide: "forms" }, {
   ...sharedFormTools,
   reels_open_input_form: defineTool({
     description:

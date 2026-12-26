@@ -11,7 +11,7 @@ const ids = { projectId: "editor-project" } as const;
 const renderJob = { jobId: "render-job" } as const;
 const slowmoJob = { jobId: "slowmo-job" } as const;
 
-export const renderGroup = toolGroup("Preview frames, renders, slow-motion copies and the cover signature they use.", {
+export const renderGroup = toolGroup({ summary: "Preview frames, renders, slow-motion copies and the cover signature they use.", guide: "editing" }, {
   reels_get_cover_preferences: defineTool({
     description:
       "Read this app profile's local cover signature. Defaults to the public placeholder; never shared in dashboard snapshots.",

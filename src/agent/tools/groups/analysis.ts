@@ -10,7 +10,7 @@ const revisedBy = (command: string): ToolFailure => ({
   revision: { command, by: "projectId", field: "revision" },
 });
 
-export const analysisGroup = toolGroup("Image and frame analysis of a project folder.", {
+export const analysisGroup = toolGroup({ summary: "Image and frame analysis of a project folder.", guide: "analysis" }, {
   reels_get_analysis_selection: defineTool({
     description: "Read independent candidate, group/representative and actual-use records.",
     input: selectionQuery,

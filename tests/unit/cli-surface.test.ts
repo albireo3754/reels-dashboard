@@ -25,7 +25,11 @@ test("the CLI surface is the recorded one", async () => {
 test("no listed mistake got far enough to send or write anything", async () => {
   const { mistakes } = JSON.parse(await readFile(new URL("../fixtures/cli-surface.json", import.meta.url), "utf8"));
   for (const [command, answer] of Object.entries<any>(mistakes)) {
-    if (answer.answer === "help") continue;
+    // Understood after all: it printed help, an agent guide or a group's tools.
+    if (answer.exitCode === 0) {
+      assert.match(answer.answer, /^(help|topic [a-z-]+|group [a-z]+)$/, command);
+      continue;
+    }
     assert.equal(answer.ok, false, command);
     assert.ok(["not_applied", "none"].includes(answer.error.writeOutcome), command);
   }

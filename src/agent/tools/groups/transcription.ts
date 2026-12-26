@@ -3,7 +3,7 @@ import { transcribeAudioInput, transcribeEpisodeInput } from "../../../domain/tr
 import { requirePort } from "../api/ports";
 import { defineTool, toolGroup } from "../model/tool";
 
-export const transcriptionGroup = toolGroup("Audio/video transcription (OpenAI API, Whisper) and API credit status.", {
+export const transcriptionGroup = toolGroup({ summary: "Audio/video transcription (OpenAI API, Whisper) and API credit status.", guide: "transcription" }, {
   reels_get_api_credits: defineTool({
     description:
       "Check the desktop app's shared OpenAI and Claude API credit status: configured official key readiness, balance observation and exclusiveSpend note (both informational: transcription calls go out whenever the official key is present, with no launch switch and no balance, freshness, expiry or reserve check), reason (blocking: no-key; informational: no-observation, stale-observation, credit-expired), and per-feature state (meeting-notes and episode-transcript transcription are on whenever the key is present; inline-suggest keeps its own REELS_SUGGEST_API provider choice). Never returns API keys or makes network requests. Call this first to diagnose why OpenAI transcription is unavailable.",
