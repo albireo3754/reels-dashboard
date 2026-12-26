@@ -130,7 +130,10 @@ export function workPrompt(phase: WorkPhase, task: string): string {
       "읽기 전용으로 요청 관련 코드와 현재 diff를 리뷰하세요. 다른 작업의 변경을 구분하고 실제 결함만 파일·위치·재현 조건과 함께 보고하세요. 파일을 수정하지 마세요.",
     fix: "요청에 포함된 리뷰 지적을 코드로 확인하고 해당 결함을 수정하세요. 관련 검증을 재실행하고 수정 결과와 남은 제한을 보고하세요. 기존 변경을 보존하세요.",
   };
-  return `Reels Dashboard 개발 작업\n${instructions[phase]}\n외부 게시·배포·push, 개인 자료 변경은 이 요청에 포함되지 않습니다.\n\n사용자 요청 및 인계:\n${task.trim()}`;
+  const delivery = phase === "implement" || phase === "fix"
+    ? "사용자가 별도로 범위를 정하지 않았다면 검증 후 AGENTS.md에 따라 커밋·push하고, 앱 배포는 docs/release.md를 따르세요.\n"
+    : "";
+  return `Reels Dashboard 개발 작업\n${instructions[phase]}\n${delivery}외부 게시와 개인 자료 변경은 이 요청에 포함되지 않습니다.\n\n사용자 요청 및 인계:\n${task.trim()}`;
 }
 
 export function projectWorkPrompt(project: { id: string; title: string }, task = ""): string {
