@@ -1,5 +1,8 @@
 // The Mac decides which runs go up: every run waiting on its recall step. The Site cannot choose a local run or a file path.
-export async function articleForPhone(draft, image) {
+import { createHash } from "node:crypto";
+
+// Photos go up one object each; the draft only names them. `upload` returns the phone's URL.
+export async function articleForPhone(draft, image, upload = (src) => src) {
   const blocks = [];
   for (const part of draft.split(/\n\s*\n/)) {
     const text = part.trim();
@@ -10,7 +13,7 @@ export async function articleForPhone(draft, image) {
       const { src } = await image(decodeURIComponent(photo[2]));
       if (!/^data:image\/(jpeg|png|webp);base64,/.test(src))
         throw Error("INVALID_PREVIEW");
-      blocks.push({ text: photo[1], src });
+      blocks.push({ text: photo[1], src: await upload(src) });
     } else if (
       !text.includes("/Users/") &&
       !text.includes("/recall-image/") &&
@@ -26,6 +29,7 @@ export async function articleForPhone(draft, image) {
 
 export function createRecallSync({ target, workflow, request }) {
   const { runId, taskId: task, projectId } = target;
+  let uploaded = null;
   const key = { runId, taskId: task };
   const base = "/api/bridge/recall/" + runId;
   let sentDraft = null;
@@ -56,8 +60,24 @@ export function createRecallSync({ target, workflow, request }) {
     }
     const { draft } = local;
     if (sentDraft !== draft || !current) {
-      const blocks = await articleForPhone(draft, (preview) =>
-        workflow("recall-image", { ...key, preview }),
+      if (!uploaded) {
+        // Photos the site already holds for this run are not sent again after a restart.
+        const held = await (await request(base + "/draft")).text();
+        uploaded = new Set(held.match(/[a-f0-9]{64}/g) ?? []);
+      }
+      const blocks = await articleForPhone(
+        draft,
+        (preview) => workflow("recall-image", { ...key, preview }),
+        async (src) => {
+          const [, type, data] = /^data:(image\/[a-z]+);base64,(.*)$/s.exec(src);
+          const bytes = Buffer.from(data, "base64");
+          const hash = createHash("sha256").update(bytes).digest("hex");
+          if (!uploaded.has(hash)) {
+            await request(base + "/image/" + hash, { method: "PUT", body: bytes, headers: { "Content-Type": type } });
+            uploaded.add(hash);
+          }
+          return "/api/recall/" + runId + "/image/" + hash;
+        },
       );
       await put("/draft", { task, blocks });
       sentDraft = draft;
@@ -87,7 +107,7 @@ export function createRecallSync({ target, workflow, request }) {
       {
         task,
         projectId,
-        title: draft.split("\n")[0].replace(/^# +/, ""),
+        title: /^# +\S/.test(draft) ? draft.split("\n")[0].replace(/^# +/, "").trim() : target.title || draft.split("\n")[0],
         revision: local.revision,
         noteLength: local.noteLength,
         text: local.text,
@@ -116,7 +136,7 @@ export function createRecallBoard({ request, workflow, choose }) {
         entry = {
           taskId,
           sync: createRecallSync({
-            target: { runId: run.runId, taskId, projectId: run.projectId ?? run.runId },
+            target: { runId: run.runId, taskId, projectId: run.projectId ?? run.runId, title: (run.title ?? "").replace(/\s*·?\s*블로그(\s*v\d+)?$/, "") },
             workflow,
             request,
           }),
