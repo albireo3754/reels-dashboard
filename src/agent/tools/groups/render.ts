@@ -4,7 +4,12 @@ import { coverPreferencesSchema } from "../../../domain/publishing/clip-upload";
 import { currentProject } from "../api/current-project";
 import { requirePort } from "../api/ports";
 import { absolutePath, id, revision } from "../model/inputs";
+import { editorProjectWrite } from "../model/reads";
 import { defineTool, toolGroup } from "../model/tool";
+
+const ids = { projectId: "editor-project" } as const;
+const renderJob = { jobId: "render-job" } as const;
+const slowmoJob = { jobId: "slowmo-job" } as const;
 
 export const renderGroup = toolGroup("Preview frames, renders, slow-motion copies and the cover signature they use.", {
   reels_get_cover_preferences: defineTool({
@@ -19,6 +24,7 @@ export const renderGroup = toolGroup("Preview frames, renders, slow-motion copie
       "Save the local cover signature for subsequent rosy-auto/rosy-large previews and renders. Existing images and explicit rosy-follow signatures are unchanged.",
     input: coverPreferencesSchema,
     readOnly: false,
+    failure: { state: { command: "get-cover-preferences" } },
     run: (ports, input) => requirePort(ports, "coverPreferences").set(input),
   }),
   reels_start_slowmo: defineTool({
@@ -27,6 +33,9 @@ export const renderGroup = toolGroup("Preview frames, renders, slow-motion copie
     input: slowmoStartInput,
     readOnly: false,
     cli: { sample: { outputPath: "/abs/slow.mov", speed: "0.5" } },
+    failure: {
+      hint: "No command lists slow-motion jobs. The file appears at outputPath only when it is finished, so look for it there.",
+    },
     run: (ports, input) => {
       ports.session.assertWritable();
       return requirePort(ports, "slowmo").start(input);
@@ -37,6 +46,7 @@ export const renderGroup = toolGroup("Preview frames, renders, slow-motion copie
       "Read a slow-motion job: state, percent, result or error. A running job is not completion. Jobs are kept in memory until the app quits.",
     input: slowmoJobInput,
     readOnly: true,
+    cli: { ids: slowmoJob },
     run: (ports, input) => requirePort(ports, "slowmo").get(input.jobId),
   }),
   reels_cancel_slowmo: defineTool({
@@ -44,6 +54,8 @@ export const renderGroup = toolGroup("Preview frames, renders, slow-motion copie
       "Cancel a slow-motion job and wait for the native process to stop. The partial output is removed; the source is untouched.",
     input: slowmoJobInput,
     readOnly: false,
+    cli: { ids: slowmoJob },
+    failure: { state: { command: "get-slowmo-job", by: "jobId" } },
     run: (ports, input) => {
       ports.session.assertWritable();
       return requirePort(ports, "slowmo").cancel(input.jobId);
@@ -69,7 +81,8 @@ export const renderGroup = toolGroup("Preview frames, renders, slow-motion copie
       }),
     readOnly: true,
     image: { field: "image", text: ["manifest", "displaySize"], invalid: "Invalid preview image" },
-    cli: { sample: { kind: "cover" } },
+    cli: { ids, sample: { kind: "cover" } },
+    failure: { revision: editorProjectWrite.revision },
     run: async (ports, input) => {
       const project = await currentProject(ports, input);
       const time = input.kind === "cover" ? project.settings.cover.time : input.time!;
@@ -87,9 +100,9 @@ export const renderGroup = toolGroup("Preview frames, renders, slow-motion copie
     }),
     readOnly: false,
     lock: "editor",
-    cli: { wait: true, sample: { outputPath: "/abs/new.mov" } },
+    cli: { ids, wait: true, sample: { target: "video", outputPath: "/abs/new.mov" } },
     // The project does not say whether its job started; the job list does.
-    failure: { state: { command: "status" } },
+    failure: { ...editorProjectWrite, state: { command: "status" } },
     run: async (ports, input) =>
       ports.editor.render(await currentProject(ports, input), input.outputPath, input.target),
   }),
@@ -98,7 +111,7 @@ export const renderGroup = toolGroup("Preview frames, renders, slow-motion copie
       "Read actual render progress, terminal state, errors, output paths and style manifest paths. A running job is not completion.",
     input: z.strictObject({ jobId: id }),
     readOnly: true,
-    cli: { wait: true },
+    cli: { ids: renderJob, wait: true },
     run: ({ editor }, input) => editor.job(input.jobId),
   }),
   reels_cancel_render: defineTool({
@@ -106,6 +119,8 @@ export const renderGroup = toolGroup("Preview frames, renders, slow-motion copie
     input: z.strictObject({ jobId: id }),
     readOnly: false,
     lock: "editor",
+    cli: { ids: renderJob },
+    failure: { state: { command: "get-render-job", by: "jobId" } },
     run: async ({ editor }, input) => {
       await editor.job(input.jobId);
       await editor.cancel(input.jobId);

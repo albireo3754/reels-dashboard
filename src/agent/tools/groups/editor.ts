@@ -8,7 +8,10 @@ import type { AgentPorts } from "../api/ports";
 import { currentProject } from "../api/current-project";
 import { progressList } from "../api/run-progress";
 import { absolutePath, id, revision } from "../model/inputs";
+import { editorProjectWrite } from "../model/reads";
 import { defineTool, toolGroup } from "../model/tool";
+
+const ids = { projectId: "editor-project" } as const;
 
 const templates = {
   cover: [
@@ -112,6 +115,7 @@ export const editorGroup = toolGroup("Editing projects in the app: state, read, 
       "Read a saved project and its updatedAt revision before editing or rendering. Does not change the selected UI project.",
     input: z.strictObject({ projectId: id }),
     readOnly: true,
+    cli: { ids },
     run: ({ editor }, input) => editor.load(input.projectId),
   }),
   reels_open_project: defineTool({
@@ -119,6 +123,9 @@ export const editorGroup = toolGroup("Editing projects in the app: state, read, 
     input: z.strictObject({ projectId: id }),
     readOnly: false,
     lock: "editor",
+    cli: { ids },
+    // The project itself does not say whether it is the open one.
+    failure: { state: { command: "status" } },
     run: async (ports, input) => {
       const { editor, session } = ports;
       session.assertWritable();
@@ -139,7 +146,16 @@ export const editorGroup = toolGroup("Editing projects in the app: state, read, 
     }),
     readOnly: false,
     lock: "editor",
-    failure: { list: "list-projects" },
+    cli: { ids: { "reuse.projectId": "editor-project" } },
+    failure: {
+      // A new project; the reused one does not change.
+      list: "list-projects",
+      revision: {
+        command: "get-project",
+        by: { from: "reuse.projectId", flag: "project-id" },
+        field: "updatedAt",
+      },
+    },
     run: async (ports, input) => {
       const reuse = input.reuse ? await currentProject(ports, input.reuse) : undefined;
       return ports.editor.importVideo(input.sourcePath, reuse?.settings);
@@ -155,7 +171,8 @@ export const editorGroup = toolGroup("Editing projects in the app: state, read, 
     }),
     readOnly: false,
     lock: "editor",
-    cli: { sample: { patch: `'{"cover":{"time":7.25}}'` } },
+    cli: { ids, sample: { patch: `'{"cover":{"time":7.25}}'` } },
+    failure: editorProjectWrite,
     run: async (ports, input) => {
       const project = await currentProject(ports, input);
       return ports.editor.save(patchProject(project, input.expectedUpdatedAt, input.patch));
@@ -176,7 +193,8 @@ export const editorGroup = toolGroup("Editing projects in the app: state, read, 
         { path: ["sourcePath"], message: "sourcePath or remove:true, not both." },
       ),
     readOnly: false,
-    cli: { sample: { sourcePath: "/abs/cover.png" } },
+    cli: { ids, sample: { sourcePath: "/abs/cover.png" } },
+    failure: editorProjectWrite,
     run: async (ports, input) =>
       ports.editor.setCoverSource(
         await currentProject(ports, input),

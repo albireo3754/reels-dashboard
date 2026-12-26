@@ -12,7 +12,11 @@ import {
   type InputFormAction,
 } from "../../../domain/workflow/input-forms";
 import { requirePort } from "../api/ports";
-import { defineTool, toolGroup, type ToolSpec } from "../model/tool";
+import { defineTool, toolGroup, type ToolFailure, type ToolSpec } from "../model/tool";
+
+const ids = { formId: "form" } as const;
+const formState = { state: { command: "form-get", by: "formId" } } satisfies ToolFailure;
+const formWrite = { ...formState, revision: { command: "form-get", by: "formId", field: "revision" } } satisfies ToolFailure;
 
 /** A tool that the workflow server answers. `action` is its name there. */
 const formTool = <Schema extends z.ZodType>({
@@ -34,6 +38,7 @@ export const sharedFormTools = {
       "Wait up to 60 seconds for this form revision to change. Returns change/timeout/closed and the saved form. Does not run models or resume a stopped Codex session.",
     input: waitFormInput,
     readOnly: true,
+    cli: { ids },
   }),
   reels_form_artifact: formTool({
     action: "form-artifact",
@@ -41,12 +46,15 @@ export const sharedFormTools = {
       "Read a registered text result or answer export within this form workspace. Rejects changed application evidence or arbitrary paths.",
     input: formArtifactInput,
     readOnly: true,
+    cli: { ids },
+    failure: formState,
   }),
   reels_forms_list: formTool({
     action: "forms-list",
     description: "List shared input forms, optionally by project. No workflow required.",
     input: listFormsInput,
     readOnly: true,
+    cli: { ids: { projectId: "content-card" } },
   }),
   reels_form_create: formTool({
     action: "form-create",
@@ -54,7 +62,8 @@ export const sharedFormTools = {
       "Create a photo-backed input form without starting a workflow. Optional formId makes retries idempotent; never prefill invented user answers.",
     input: createFormInput,
     readOnly: false,
-    failure: { list: "forms-list" },
+    cli: { ids: { formId: "form", projectId: "content-card" } },
+    failure: { ...formState, list: "forms-list" },
   }),
   reels_form_get: formTool({
     action: "form-get",
@@ -62,6 +71,7 @@ export const sharedFormTools = {
       "Read the same versioned form and answers used by the dashboard, including workflow binding and application history.",
     input: formIdInput,
     readOnly: true,
+    cli: { ids },
   }),
   reels_form_save: formTool({
     action: "form-save",
@@ -69,6 +79,8 @@ export const sharedFormTools = {
       "Save user-provided answers or submit them together. For a conversational intake draft, set fillMissing:true and submit:false; keep answered and omitted items intact; only resolve unknown with newly supplied user text. Use current expectedRevision. Never answer on the user’s behalf.",
     input: saveFormInput,
     readOnly: false,
+    cli: { ids },
+    failure: formWrite,
   }),
   reels_form_results: formTool({
     action: "form-results",
@@ -76,12 +88,15 @@ export const sharedFormTools = {
       "Read structured responses in question order with original text, unknown/omit states, sources, exports and application results.",
     input: formIdInput,
     readOnly: true,
+    cli: { ids },
   }),
   reels_form_media: formTool({
     action: "form-media",
     description: "Read one registered question image; not an arbitrary path reader.",
     input: formMediaInput,
     readOnly: true,
+    cli: { ids },
+    failure: formState,
     // Callers read `dataUrl` in the JSON body, so the image stays there.
     image: { field: "dataUrl", mcp: false },
   }),
@@ -91,6 +106,8 @@ export const sharedFormTools = {
       "Record how submitted answers were applied, with actual workspace evidence files. Does not change answers or claim publication.",
     input: applyFormInput,
     readOnly: false,
+    cli: { ids },
+    failure: formWrite,
   }),
   reels_form_open: formTool({
     action: "form-open",
@@ -98,6 +115,8 @@ export const sharedFormTools = {
       "Return the shared UI URL, or explicitly open/focus a form window in the running Dashboard with surface=desktop.",
     input: openFormInput,
     readOnly: false,
+    cli: { ids },
+    failure: formState,
   }),
   reels_form_sync: formTool({
     action: "form-sync",
@@ -105,6 +124,8 @@ export const sharedFormTools = {
       "Idempotently connect a saved submission to its bound workflow after a delivery interruption. No effect on unbound forms.",
     input: formIdInput,
     readOnly: false,
+    cli: { ids },
+    failure: formState,
   }),
 };
 
@@ -115,6 +136,8 @@ export const formsGroup = toolGroup("Shared input forms: create, read, save, app
       "Open or focus the shared input form/result window in the Dashboard. Requires a form created by the common forms service; does not start a workflow or edit answers.",
     input: formIdInput,
     readOnly: false,
+    cli: { ids },
+    failure: formState,
     run: (ports, input) => requirePort(ports, "inputForms").open(input),
   }),
 });

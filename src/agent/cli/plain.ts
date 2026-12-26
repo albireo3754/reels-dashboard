@@ -1,6 +1,7 @@
 import { toolDefinitions, type ToolName } from "../tools";
 import { CliError } from "./outcome";
 import {
+  effectMarks,
   toolExample,
   toolFlags,
   toolOptionDocs,
@@ -70,7 +71,7 @@ export function plainToolList(
       ...padded(
         members.map(({ name, summary }) => [
           `reels ${toolSlug(name)}`,
-          `${summary}${toolDefinitions[name].readOnly ? " (read-only)" : ""}`,
+          `${summary}${effectMarks(name)}`,
         ]),
       ),
     );
@@ -97,7 +98,7 @@ export function plainToolDetail(name: ToolName) {
   const group = toolGroupOf[name];
   const flags = toolFlags(name);
   return [
-    `reels ${toolSlug(name)}${definition.readOnly ? " (read-only)" : ""}`,
+    `reels ${toolSlug(name)}${effectMarks(name)}`,
     `Tool: ${name}`,
     `Group: ${group} (reels tools --plain --group ${group})`,
     "",

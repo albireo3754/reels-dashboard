@@ -4,7 +4,13 @@ import { findPhotos, photosFindInput } from "../../../domain/photos/photos-find"
 import { getPhotosSyncInput } from "../../../domain/photos/photos-sync";
 import { requirePort } from "../api/ports";
 import { nativeID } from "../model/inputs";
-import { defineTool, toolGroup } from "../model/tool";
+import { defineTool, toolGroup, type ToolFailure } from "../model/tool";
+
+/** What the current date index holds. */
+const dateIndex = { command: "photos-groups --level coarse" };
+/** Group and asset ids belong to one index run; the groups list names the current one. */
+const indexRun = { ...dateIndex, field: "indexRunID" };
+const savedDay: ToolFailure = { state: { command: "photos-catalog", by: "localDate" } };
 
 // Swift Codable omits nil optionals; expose an explicit terminal cursor in MCP.
 function searchPage(value: unknown) {
@@ -26,6 +32,7 @@ export const photosGroup = toolGroup("Read-only Photos search, index and inspect
     input: photosFindInput,
     readOnly: false,
     cli: { sample: { date: "2026-01-15", mediaKind: "video", minDuration: "90", maxDuration: "150" } },
+    failure: { state: dateIndex },
     run: (ports, input) => findPhotos((method, args) => ports.photos(method, args), input),
   }),
   reels_photos_search: defineTool({
@@ -77,6 +84,7 @@ export const photosGroup = toolGroup("Read-only Photos search, index and inspect
     input: z.strictObject({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
     readOnly: false,
     lock: "photos-index",
+    failure: { state: dateIndex },
     run: (ports, input) => ports.photos("sync", { date: input.date }),
   }),
   reels_photos_groups: defineTool({
@@ -90,6 +98,7 @@ export const photosGroup = toolGroup("Read-only Photos search, index and inspect
     description: "Read assets and metadata in one current Photos group.",
     input: z.strictObject({ groupId: nativeID, indexRunId: nativeID }),
     readOnly: true,
+    failure: { revision: indexRun },
     run: (ports, input) => ports.photos("groups.show", { id: input.groupId, "index-run": input.indexRunId }),
   }),
   reels_photos_inspect: defineTool({
@@ -102,6 +111,7 @@ export const photosGroup = toolGroup("Read-only Photos search, index and inspect
       pageSize: z.number().int().min(1).max(10),
     }),
     readOnly: true,
+    failure: { revision: indexRun },
     run: (ports, input) =>
       ports.photos("groups.inspect", {
         id: input.groupId,
@@ -133,6 +143,8 @@ export const photosGroup = toolGroup("Read-only Photos search, index and inspect
       state: z.enum(photoReviewStates),
     }),
     readOnly: false,
+    cli: { sample: { state: "included" } },
+    failure: savedDay,
     run: (ports, input) => requirePort(ports, "photosCatalog").select(input),
   }),
   reels_photos_catalog_verify: defineTool({
@@ -142,6 +154,7 @@ export const photosGroup = toolGroup("Read-only Photos search, index and inspect
       localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     }),
     readOnly: false,
+    failure: savedDay,
     run: (ports, input) => requirePort(ports, "photosCatalog").verify({ localDate: input.localDate }),
   }),
   reels_get_photos_sync: defineTool({
@@ -162,6 +175,8 @@ export const photosGroup = toolGroup("Read-only Photos search, index and inspect
     }),
     readOnly: false,
     lock: "editor",
+    cli: { ids: { projectId: "content-card" } },
+    failure: { state: { command: "get-content", by: "projectId" }, revision: indexRun },
     run: ({ editor, session }, input) => {
       session.assertWritable();
       if (editor.busy) throw new Error("BUSY");
@@ -178,7 +193,7 @@ export const photosGroup = toolGroup("Read-only Photos search, index and inspect
       assetId: nativeID,
     }),
     readOnly: false,
-    failure: { list: "list-projects" },
+    failure: { list: "list-projects", revision: indexRun },
     run: ({ editor }, input) =>
       editor.fromPhotos({ groupID: input.groupId, indexRunID: input.indexRunId, assetID: input.assetId }),
   }),

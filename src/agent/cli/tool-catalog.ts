@@ -12,6 +12,17 @@ export function toolCliOption(name: ToolName) {
   };
 }
 
+/** What a call does besides answering, as help and `--plain` mark it after the name: " (read-only)", " (destructive, open-world)". */
+export function effectMarks(name: ToolName) {
+  const { readOnly, effects }: ToolRecord = toolDefinitions[name];
+  const marks = [
+    ...(readOnly ? ["read-only"] : []),
+    ...(effects?.destructive ? ["destructive"] : []),
+    ...(effects?.openWorld ? ["open-world"] : []),
+  ];
+  return marks.length ? ` (${marks.join(", ")})` : "";
+}
+
 export const reservedOptions = {
   input: { type: "string" },
   "input-file": { type: "string" },

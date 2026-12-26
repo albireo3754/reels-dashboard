@@ -5,7 +5,11 @@ import { getSourceBoardSchema, setSourceBoardSchema } from "../../../domain/cont
 import { decidePitchSchema, setPitchesSchema, topicBoard, topicGaps } from "../../../domain/content/topic-pitch";
 import { weeklyGoalsView } from "../../../domain/planning/weekly-goals";
 import { progressList, queueSignals } from "../api/run-progress";
+import { cardWrite } from "../model/reads";
 import { defineTool, toolGroup } from "../model/tool";
+
+const ids = { projectId: "content-card" } as const;
+const mergeTarget = { command: "get-content", by: { from: "targetId", flag: "project-id" } };
 
 export const contentGroup = toolGroup("Production dashboard entries, linked edits and publication records.", {
   reels_merge_projects: defineTool({
@@ -14,7 +18,10 @@ export const contentGroup = toolGroup("Production dashboard entries, linked edit
     input: mergeProjectsSchema,
     readOnly: false,
     lock: "editor",
-    failure: { list: "list-projects" },
+    // The source cards leave the board.
+    effects: { destructive: true },
+    cli: { ids: { targetId: "content-card", sourceIds: "content-card" } },
+    failure: { state: mergeTarget, revision: { ...mergeTarget, field: "updatedAt" } },
     run: ({ content, editor, session }, input) => {
       session.assertWritable();
       if (editor.busy) throw new Error("BUSY");
@@ -28,6 +35,8 @@ export const contentGroup = toolGroup("Production dashboard entries, linked edit
     input: linkEditSchema,
     readOnly: false,
     lock: "editor",
+    cli: { ids },
+    failure: cardWrite,
     run: ({ content, editor, session }, input) => {
       session.assertWritable();
       if (editor.busy) throw new Error("BUSY");
@@ -59,6 +68,7 @@ export const contentGroup = toolGroup("Production dashboard entries, linked edit
       "Read a production content entry, current dashboard revision and availability of linked local resources. Does not create an edit or read media contents.",
     input: z.strictObject({ projectId: z.string().min(1).max(160) }),
     readOnly: true,
+    cli: { ids },
     run: async (ports, input) => {
       const content = await ports.content.get(input.projectId);
       const progress = (await progressList(ports)).find((p) => p.projectId === input.projectId);
@@ -74,7 +84,7 @@ export const contentGroup = toolGroup("Production dashboard entries, linked edit
     }),
     readOnly: false,
     // The entry may not exist yet, so get-content could be a dead end.
-    failure: { list: "list-projects" },
+    failure: { list: "list-projects", revision: { command: "list-projects", field: "dashboard.updatedAt" } },
     run: ({ content, session }, input) => {
       session.assertWritable();
       return content.upsert(input.content, input.expectedUpdatedAt);
@@ -85,6 +95,8 @@ export const contentGroup = toolGroup("Production dashboard entries, linked edit
       "Record where one content entry is posted: set a single channel (instagram, naver-clip, blog or youtube) to planned, draft (saved on the channel but not public, e.g. a Naver blog 임시저장), scheduled (a publish time is booked; pass scheduledAt with its offset — it stays scheduled after that time until the live post is confirmed) or published with its link and the day it went live, or `none` to drop the channel. For youtube pass format `shorts` or `long` (omitted keeps the stored one; unmarked means long-form); only Shorts count toward the weekly Shorts goal. Other fields, resources and channels are untouched, so no full upsert is needed. When every targeted channel is published the entry's stage becomes published; it is never moved back. Register the channels still to come as planned first, otherwise a single live channel completes the entry. This records state only and does not post, upload or verify anything. Confirm the live post before recording published; a saved draft is draft, never published.",
     input: setPublicationSchema,
     readOnly: false,
+    cli: { ids, sample: { channel: "instagram", status: "planned" } },
+    failure: cardWrite,
     run: ({ content, session }, input) => {
       session.assertWritable();
       if (!content.setPublication) throw new Error("UNSUPPORTED");
@@ -109,6 +121,7 @@ export const contentGroup = toolGroup("Production dashboard entries, linked edit
       "Read one content card's source board and current dashboard revision. An absent board is null.",
     input: getSourceBoardSchema,
     readOnly: true,
+    cli: { ids },
     run: async (ports, input) => {
       const dashboard = await ports.dashboard();
       const project = dashboard.projects.find((p) => p.id === input.projectId);
@@ -123,7 +136,11 @@ export const contentGroup = toolGroup("Production dashboard entries, linked edit
     readOnly: false,
     // null removes the board that was there.
     effects: { destructive: true },
-    cli: { sample: { board: `'{"title":"Example","basis":"Footage quality","updatedAt":"2026-01-01T00:00:00Z","units":[]}'` } },
+    cli: { ids, sample: { board: `'{"title":"Example","basis":"Footage quality","updatedAt":"2026-01-01T00:00:00Z","units":[]}'` } },
+    failure: {
+      state: { command: "get-source-board", by: "projectId" },
+      revision: { command: "get-source-board", by: "projectId", field: "updatedAt" },
+    },
     run: ({ content, session }, input) => {
       session.assertWritable();
       if (!content.setSourceBoard) throw new Error("UNSUPPORTED");
@@ -137,6 +154,8 @@ export const contentGroup = toolGroup("Production dashboard entries, linked edit
     readOnly: false,
     // An empty list deletes the pitches that were there.
     effects: { destructive: true },
+    cli: { ids },
+    failure: cardWrite,
     run: ({ content, session }, input) => {
       session.assertWritable();
       if (!content.setPitches) throw new Error("UNSUPPORTED");
@@ -148,6 +167,8 @@ export const contentGroup = toolGroup("Production dashboard entries, linked edit
       "Record the user's decision on one pitch: picked (chosen to make), dropped (kept for the record, off the board) or proposed (undo). Stage, channels and other pitches are untouched; register the channel as planned separately when production starts. Record only decisions the user made.",
     input: decidePitchSchema,
     readOnly: false,
+    cli: { ids, sample: { decision: "picked" } },
+    failure: cardWrite,
     run: ({ content, session }, input) => {
       session.assertWritable();
       if (!content.decidePitch) throw new Error("UNSUPPORTED");

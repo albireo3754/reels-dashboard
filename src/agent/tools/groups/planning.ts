@@ -33,6 +33,10 @@ export const planningGroup = toolGroup("Calendar and Linear snapshots, weekly go
     readOnly: false,
     effects: { openWorld: true },
     cli: { sample: { weeklyTargets: `'{"blog":2,"naver-clip":3,"instagram":2,"youtube":1}'` } },
+    failure: {
+      state: { command: "get-planning" },
+      revision: { command: "get-planning", field: "updatedAt" },
+    },
     run: (ports, input) => requirePort(ports, "planning").update(input),
   }),
 });

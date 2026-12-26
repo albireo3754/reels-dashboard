@@ -1,6 +1,7 @@
 // The `reels tools` command: every tool, its schema and flags, or one tool's help.
 import {
   agentGuidance,
+  annotationsOf,
   toolDefinitions,
   type ToolName,
 } from "../tools";
@@ -14,6 +15,7 @@ import {
 import {
   closest,
   didYouMean,
+  effectMarks,
   parseOptions,
   resolveTool,
   toolExample,
@@ -40,6 +42,7 @@ export const toolsUsage = "reels tools [<name|slug> | --group <id>]";
 export const toolsOptions = { group: { type: "string" } } as const;
 export const toolsHelp = `Usage: ${toolsUsage}
 Lists every tool and built-in command, or prints one tool's input schema and flags.
+Marks: readOnly only reads; destructive replaces or removes what was there; openWorld reaches outside this Mac. A mark is not permission to call the tool.
 --group <id>  Only the tools in one domain group. Groups: ${toolGroupIds.join(", ")}.
 --plain       Text for people instead of JSON; failures stay JSON. Also: reels help --plain [<name>].
 Example: reels tools start-render
@@ -52,6 +55,7 @@ const toolEntry = (name: ToolName) => ({
   name,
   command: `reels ${toolSlug(name)}`,
   readOnly: toolDefinitions[name].readOnly,
+  ...annotationsOf(name),
   summary: firstSentence(toolDefinitions[name].description),
   group: toolGroupOf[name],
 });
@@ -147,6 +151,7 @@ export function runToolsCommand(
       name,
       command: `reels ${toolSlug(name)}`,
       readOnly: toolDefinitions[name].readOnly,
+      ...annotationsOf(name),
       description: toolDefinitions[name].description,
       inputSchema: toolSchema(name),
       flags: toolFlags(name),
@@ -172,7 +177,7 @@ export function requireTool(value: string, builtinCommands: readonly string[]) {
 
 export function toolHelp(name: ToolName) {
   return [
-    `reels ${toolSlug(name)}${toolDefinitions[name].readOnly ? " (read-only)" : ""}`,
+    `reels ${toolSlug(name)}${effectMarks(name)}`,
     toolDefinitions[name].description,
     `Usage: ${toolUsage(name)}`,
     `Example: ${toolExample(name)}`,

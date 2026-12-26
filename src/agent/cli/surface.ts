@@ -248,7 +248,7 @@ function notFoundCode(name: ToolName) {
     return "SCHEDULE_NOT_FOUND";
   if (slug.startsWith("edits-")) return has("clipId") ? "EDITS_CLIP_NOT_FOUND" : "EDITS_CONTROL_NOT_FOUND";
   if (has("copyId")) return "COPY_NOT_FOUND";
-  if (has("jobId")) return "JOB_NOT_FOUND";
+  if (has("jobId")) return slug.endsWith("slowmo-job") || slug === "cancel-slowmo" ? "SLOWMO_JOB" : "JOB_NOT_FOUND";
   // An editing project is a folder, so a missing one is the file system's own code.
   if (flags.some(({ property, format }) => property === "projectId" && format === "uuid")) return "ENOENT";
   return has("projectId") || has("targetId") || has("content") ? "CONTENT_NOT_FOUND" : "NOT_FOUND";

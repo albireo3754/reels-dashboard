@@ -41,7 +41,7 @@ Commands that work without the app: `prepare-media`, `report`, `autopilot`, `blo
 
 ## Discover
 
-- `reels tools [--group <id>]`: every tool with its command, read-only flag, summary and group. The groups are `editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription` and `scheduler`.
+- `reels tools [--group <id>]`: every tool with its command, summary, group and effects: `readOnly`, `destructive` (replaces or removes something) and `openWorld` (reaches outside this Mac). An effect describes the tool; it is not the user's approval. The groups are `editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription` and `scheduler`.
 - `reels tools <name>`: input schema, generated flags, an example. Read it before calling a tool the first time; do not guess field names (`get-slowmo-job` takes `--job-id`, not `--id`).
 - A tool can be named `reels_get_project`, `get_project` or `get-project`. Flags come from the schema: `expectedUpdatedAt` is `--expected-updated-at`. Objects and arrays take JSON. A value starting with a dash needs `=`. For a whole input use `--input <json|->` or `--input-file <path>`, one input source only.
 
@@ -89,7 +89,7 @@ stdout is one line of JSON, including errors and help. stderr is for people. No 
 - `writeOutcome`: `not_applied`, `applied`, `unknown` or `none` (read-only).
 - `next`: commands you can run as they are. `hint`: advice that is not a command.
 
-**When `writeOutcome` is `unknown`, never retry the write.** The app may have applied it. Run the `next` read first and decide from the state you see. Treat an empty stdout from a write the same way.
+**When `writeOutcome` is `unknown`, never retry the write.** The app may have applied it. Run the `next` read first and decide from the state you see; without a `next`, do what `hint` says to check. Treat an empty stdout from a write the same way.
 
 Exit codes (`reels help exit-codes` has all of them): 0 ok, 2 usage (nothing sent), 3 app offline (nothing sent), 4 tool error, 5 stale revision, 6 busy, 7 outcome unknown, 8 render failed, 9 render cancelled, 10 stopped waiting (the render keeps running), 11 local file or program failed.
 

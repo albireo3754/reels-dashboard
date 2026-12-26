@@ -276,15 +276,12 @@ test("generated names never collide with built-ins or CLI options", async () => 
     assert.equal(new Set(flags).size, flags.length);
     for (const flag of flags) assert.ok(!Object.hasOwn(reservedOptions, flag));
   }
-  const commands = [...builtinCommands, ...slugs];
+  // What a record declares for a failure is checked in cli-rules.test.ts.
   for (const name of toolNames) {
-    const { cli, failure }: ToolRecord = toolDefinitions[name];
+    const { cli }: ToolRecord = toolDefinitions[name];
     const properties = toolFlags(name).map(({ property }) => property);
     for (const property of Object.keys(cli?.sample ?? {}))
       assert.ok(properties.includes(property), `${name}: ${property}`);
-    for (const command of [failure?.state?.command, failure?.list])
-      assert.ok(!command || commands.includes(command), `${name}: ${command}`);
-    assert.ok(!failure?.state?.by || properties.includes(failure.state.by), name);
   }
   assert.equal(propertyFlag("expectedUpdatedAt"), "expected-updated-at");
 });
@@ -2461,14 +2458,25 @@ const failures: [string, string[], string[], RegExp?][] = [
     renderArgs,
     [`reels get-project --project-id ${projectId}`],
   ],
-  ["STALE_PROJECT", mergeArgs, ["reels list-projects"]],
   ["STALE_PROJECT", importArgs, ["reels list-projects"]],
   [
     "STALE_PROJECT",
     ["import-video", "--input", reuseInput],
     [`reels get-project --project-id ${projectId}`],
+    /\.data\.updatedAt/,
   ],
-  ["STALE_DASHBOARD", mergeArgs, ["reels list-projects"], /updatedAt/],
+  [
+    "STALE_DASHBOARD",
+    mergeArgs,
+    ["reels get-content --project-id target"],
+    /\.data\.updatedAt as expectedUpdatedAt/,
+  ],
+  [
+    "STALE_DASHBOARD",
+    linkArgs,
+    ["reels get-content --project-id sample"],
+    /\.data\.updatedAt as expectedUpdatedAt/,
+  ],
   [
     "STALE_ANALYSIS",
     correctArgs,
@@ -2503,7 +2511,6 @@ const failures: [string, string[], string[], RegExp?][] = [
     "STALE_ARTIFACT",
     ["form-artifact", "--form-id", formId, "--path", "result.md"],
     [`reels form-get --form-id ${formId}`],
-    /\.data\.revision/,
   ],
   [
     "REQUEST_TIMEOUT",
@@ -2524,11 +2531,16 @@ const failures: [string, string[], string[], RegExp?][] = [
   [
     "REQUEST_TIMEOUT",
     ["import-video", "--input", reuseInput],
-    [`reels get-project --project-id ${projectId}`],
+    // The reused project does not change; the import makes a new one.
+    ["reels list-projects"],
   ],
   ["REQUEST_TIMEOUT", renderArgs, ["reels status"]],
   ["CONNECTION_LOST", renderArgs, ["reels status"]],
-  ["REQUEST_TIMEOUT", mergeArgs, ["reels list-projects"]],
+  [
+    "REQUEST_TIMEOUT",
+    mergeArgs,
+    ["reels get-content --project-id target"],
+  ],
   ["REQUEST_TIMEOUT", linkArgs, ["reels get-content --project-id sample"]],
   [
     "REQUEST_TIMEOUT",
@@ -2629,6 +2641,15 @@ test("a malformed id points to where ids come from", async () => {
     const form = (await cli(root, ["form-get", "--form-id", "abc"])).document
       .error;
     assert.deepEqual(form.next, ["reels forms-list"]);
+    // The same flag name on another app's project.
+    const edits = (
+      await cli(root, ["edits-open-project", "--project-id", "content:sample"])
+    ).document.error;
+    assert.deepEqual(edits.next, ["reels edits-clip-list"]);
+    assert.match(edits.hint, /Edits app/);
+    const card = (await cli(root, ["get-content"])).document.error;
+    assert.deepEqual(card.next, ["reels list-projects"]);
+    assert.match(card.hint, /dashboard\.projects/);
     const other = (await cli(root, ["photos-index", "--date", "soon"])).document
       .error;
     assert.ok(!Object.hasOwn(other, "next"));

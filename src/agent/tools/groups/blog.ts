@@ -10,7 +10,12 @@ import { blogExtractInput } from "../../../domain/blog/blog-restore";
 import { gifConvertInput } from "../../../domain/editing/gif-convert";
 import { requirePort } from "../api/ports";
 import { absolutePath } from "../model/inputs";
-import { defineTool, toolGroup } from "../model/tool";
+import { defineTool, toolGroup, type ToolFailure } from "../model/tool";
+
+const commentWrite: ToolFailure = {
+  list: "list-blog-comments",
+  revision: { command: "list-blog-comments", field: "comments[].updatedAt" },
+};
 
 export const blogGroup = toolGroup("Naver blog references, comment records and GIF motion clips.", {
   reels_convert_gif: defineTool({
@@ -19,6 +24,9 @@ export const blogGroup = toolGroup("Naver blog references, comment records and G
     input: gifConvertInput,
     readOnly: false,
     cli: { sample: { outputPath: "/abs/clip.gif", crop: `'{"x":0,"y":0.15,"width":1,"height":0.85}'` } },
+    failure: {
+      hint: "No command lists GIF conversions. The file appears at outputPath only when it is finished, so look for it there.",
+    },
     run: (ports, input) => {
       ports.session.assertWritable();
       return requirePort(ports, "gif").convert(input);
@@ -31,6 +39,14 @@ export const blogGroup = toolGroup("Naver blog references, comment records and G
     readOnly: false,
     cliOnly: true,
     effects: { openWorld: true },
+    cli: {
+      ids: { projectId: "content-card" },
+      sample: { mode: "scheduled", scheduledAt: "2026-01-15T20:30:00+09:00" },
+    },
+    failure: {
+      state: { command: "get-content", by: "projectId" },
+      hint: "The card changes only after the publishing task has checked Naver, so also look for its tab in Herdr.",
+    },
     run: (ports, input) => {
       const blog = requirePort(ports, "blog");
       if (!blog.publish) throw new Error("UNSUPPORTED");
@@ -89,7 +105,7 @@ export const blogGroup = toolGroup("Naver blog references, comment records and G
       "Change a recorded comment (status, posted text, drafts, note, postedAt) with updatedAt revision protection. Stores only; never posts to Naver.",
     input: blogCommentUpdate,
     readOnly: false,
-    failure: { list: "list-blog-comments" },
+    failure: commentWrite,
     run: (ports, input) => requirePort(ports, "blogComments").update(input),
   }),
   reels_remove_blog_comment: defineTool({
@@ -98,7 +114,7 @@ export const blogGroup = toolGroup("Naver blog references, comment records and G
     input: blogCommentDelete,
     readOnly: false,
     effects: { destructive: true },
-    failure: { list: "list-blog-comments" },
+    failure: commentWrite,
     run: (ports, input) => requirePort(ports, "blogComments").remove(input),
   }),
 });

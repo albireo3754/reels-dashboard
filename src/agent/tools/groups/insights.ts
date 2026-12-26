@@ -18,6 +18,7 @@ export const insightsGroup = toolGroup("Private Instagram insights, topic labels
     input: z.strictObject({}),
     readOnly: false,
     effects: { openWorld: true },
+    failure: { state: { command: "get-youtube-metrics" } },
     run: (ports) => {
       ports.session.assertWritable();
       return requirePort(ports, "youtubeMetrics").refresh();
@@ -29,6 +30,7 @@ export const insightsGroup = toolGroup("Private Instagram insights, topic labels
     input: z.strictObject({ videos: youtubeWatchInput }),
     readOnly: false,
     cli: { sample: { videos: `'[{"label":"EP05","videoId":null}]'` } },
+    failure: { state: { command: "get-youtube-metrics" } },
     run: (ports, input) => {
       ports.session.assertWritable();
       return requirePort(ports, "youtubeMetrics").setWatch(input.videos);
@@ -47,6 +49,7 @@ export const insightsGroup = toolGroup("Private Instagram insights, topic labels
     input: z.strictObject({}),
     readOnly: false,
     effects: { openWorld: true },
+    failure: { state: { command: "get-instagram-insights" } },
     run: (ports) => {
       ports.session.assertWritable();
       return requirePort(ports, "instagramInsights").refresh();
@@ -58,6 +61,7 @@ export const insightsGroup = toolGroup("Private Instagram insights, topic labels
     input: z.strictObject({ topics: instagramTopicsInput }),
     readOnly: false,
     cli: { sample: { topics: `'{"123":"Example topic"}'` } },
+    failure: { state: { command: "get-instagram-insights" } },
     run: (ports, input) => {
       ports.session.assertWritable();
       return requirePort(ports, "instagramInsights").setTopics(input.topics);

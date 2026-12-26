@@ -25,7 +25,7 @@ The launcher carries the line `# reels-dashboard-managed-cli`. The app writes `~
 | --- | --- | --- |
 | `reels status [--timeout <s>]` | no | Whether the app can be called. Exit 0 even when it cannot, or when it answers with an error. Default limit 5 s. |
 | `reels doctor [--timeout <s>]` | no | Read-only [setup checks](#diagnostics): runtime, profile, app, launcher and `PATH`. Exit 0 whatever it finds. Default limit 5 s for the app check. |
-| `reels tools` | no | Every tool with its command, read-only flag, summary and `group`, plus the built-in commands that do work (`builtins`) and the domain groups (`groups`: `id`, `summary`, `count`). |
+| `reels tools` | no | Every tool with its command, effects (`readOnly`, and `destructive` or `openWorld` when they apply), summary and `group`, plus the built-in commands that do work (`builtins`) and the domain groups (`groups`: `id`, `summary`, `count`). |
 | `reels tools --group <id>` | no | The same list, only the tools in one [group](#tool-groups); `data.group` names it. |
 | `reels tools <name\|slug>` | no | Input schema, generated flags, CLI options, an example and the tool's `group`. |
 | `reels <slug> [options]` | yes | Any tool. `reels_get_project` is `reels get-project`. |
@@ -67,7 +67,7 @@ A tool can be named as `reels_get_project`, `get_project` (the form the guidance
 
 - `reels help --plain`: the top-level help. `reels help --plain <command>` prints that command's help text; `--plain` may come before or after the name.
 - `reels help --plain <tool>` and `reels tools --plain <tool>`: usage, every flag with its type, allowed values, format and whether it is required, the CLI options, an example and the group.
-- `reels tools --plain [--group <id>]`: the built-in commands, then each group as `<id>: <summary> (<count>)` followed by `  reels <slug>  <summary>` lines; read-only tools end in `(read-only)`.
+- `reels tools --plain [--group <id>]`: the built-in commands, then each group as `<id>: <summary> (<count>)` followed by `  reels <slug>  <summary>` lines, each ending in its marks: `(read-only)`, `(destructive)`, `(open-world)`.
 - `reels help --plain exit-codes`: the exit code table with names. `reels help --plain agent`: the Markdown guide as it is.
 
 ### Shell completion
@@ -186,9 +186,9 @@ Code: `src/agent/cli/doctor.ts` and `doctor` in `src/agent/cli/builtins.ts`.
 
 Read-only commands report `writeOutcome: "none"` in every row.
 
-**Never retry a write while `writeOutcome` is `unknown`.** That covers exit 7 and an interrupted call: the app may have applied it, and may still be applying it. Inspect state first: `next` holds the read for that write, filled in from your input. It is `reels get-project` for an editing write, `reels get-content`, `reels search-analysis` or `reels form-get` for the matching tools, `reels list-projects` for `import-video`, `merge-projects` and `upsert-content`, and `reels status` for `start-render`, whose running jobs it lists.
+**Never retry a write while `writeOutcome` is `unknown`.** That covers exit 7 and an interrupted call: the app may have applied it, and may still be applying it. Inspect state first: `next` holds the read for that write, filled in from your input. Each tool declares its own: `reels get-project` for an editing write, `reels get-content` for a card write, `reels list-projects` for `import-video` and `upsert-content`, `reels status` for `start-render`, whose running jobs it lists. Four writes leave nothing the app can list: `start-slowmo`, `convert-gif`, `transcribe-audio` and `create-clip-upload-bundle`. They have no `next`; `hint` says which file or folder to look for.
 
-On exit 5, `next` is the read that returns the current revision. `STALE_PROJECT` reads `get-project`, `STALE_DASHBOARD` reads `list-projects`, `STALE_ANALYSIS` and `CONTEXT_REVISION_REQUIRED` read `search-analysis`, and `STALE_FORM`, `STALE_INPUT` and `STALE_ARTIFACT` read `form-get`. Any other `STALE_*` code follows the same rule, from the ids in your input. `hint` names the field to use.
+On exit 5, `next` is the read that returns the current revision for that tool, whatever the `STALE_*` code is called, and `hint` names the field to take and the input it goes to. An editing project reads `get-project`, a card `get-content` (`upsert-content` reads `list-projects`, because the card may not exist yet), a form `form-get`, planning `get-planning`, an analysis `search-analysis`, a selection `get-analysis-selection`, a comment `list-blog-comments` and a Photos group `photos-groups`.
 
 When `--wait` fails after a job is known, the error carries the job id and the last known job. `writeOutcome` is `applied` for `start-render --wait` and `none` for `get-render-job --wait`. `next` depends on the failure:
 

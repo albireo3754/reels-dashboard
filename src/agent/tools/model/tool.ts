@@ -36,22 +36,46 @@ export type ToolEffects = {
  */
 export type ToolLock = "editor" | "analysis" | "photos-index";
 
+/** What an id names. One flag name serves several kinds: `--project-id` is a card, an editing project or an Edits project. */
+export type IdKind =
+  | "editor-project"
+  | "content-card"
+  | "edits-project"
+  | "render-job"
+  | "slowmo-job"
+  | "download-job"
+  | "download-copy"
+  | "delivery-job"
+  | "form"
+  | "schedule";
+
 type ToolCli<Input> = {
   /** Example values, already quoted for a shell. An optional flag listed here joins the example. */
   sample?: Partial<Record<Extract<keyof Input, string>, string>>;
   /** Answers with a render job that `--wait` can follow. */
   wait?: true;
+  /** The kind of each id in the input, by field or by path (`reuse.projectId`). A refused id then says where to find one. */
+  ids?: Partial<Record<Extract<keyof Input, string> | `${string}.${string}`, IdKind>>;
 };
 
+/** An input field and the other command's flag that takes its value. A field alone goes to the flag of the same name. */
+export type IdSource = string | { from: string; flag: string };
+/** A `reels` command that only reads, with the id from the input if `by` is given. */
+export type ReadCommand = { command: string; by?: IdSource };
+
 /**
- * Which command shows what a failed or uncertain call left behind. By default the CLI reads the job, form or project
- * that the input names, so this is only for the tools where that is wrong or not enough.
+ * What an agent should do after a failed or uncertain call. The CLI guesses nothing: every write declares `state`,
+ * `list` or `hint`, and every tool that takes a revision declares `revision`.
  */
 export type ToolFailure = {
-  /** Replaces the default: this command, with the named id from the input if `by` is given. */
-  state?: { command: string; by?: "jobId" | "projectId" };
-  /** Used when the input names nothing to read back. */
+  /** Shows what the call left behind. */
+  state?: ReadCommand;
+  /** Used instead when the input does not carry the id `state` needs. */
   list?: string;
+  /** Returns the revision to send next time, at `field` under `.data`. */
+  revision?: ReadCommand & { field: string };
+  /** What to check when no command shows it, such as the output file, or what the read does not say. */
+  hint?: string;
 };
 
 export interface ToolSpec<Schema extends z.ZodType> {

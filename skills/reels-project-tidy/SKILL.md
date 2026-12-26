@@ -18,7 +18,7 @@ Opening a video in the editor without a project creates a card named after the f
 3. **Merge one at a time.** Merges share one dashboard revision, so never run them in parallel. For each `merge` decision:
    - Read the current revision from `.data.dashboard.updatedAt` of `reels list-projects`.
    - Run `reels merge-projects --target-id <target> --source-ids '["<card id>"]' --expected-updated-at <revision>`.
-   - If the result is stale, read the revision again and retry. If `writeOutcome` is `unknown`, inspect `reels list-projects` before doing anything else.
+   - If the result is stale, read the revision again and retry. If `writeOutcome` is `unknown`, run the `next` read before doing anything else.
    - Keep each `backupPath`.
 4. **Report.** List the merged cards (card → project, evidence, backup path) and the cards you left alone (with the reason and what the user should decide). Run `reels scan-orphan-edits` again and confirm that the only cards left are the ones you chose to leave.
 

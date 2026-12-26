@@ -1,13 +1,21 @@
 import { selectionExecute, selectionQuery, selectionUpdate } from "../../../domain/analysis/analysis-selection";
 import { analysisCorrection, analysisQuery, analysisStart } from "../../../domain/analysis/media-analysis";
 import { requirePort } from "../api/ports";
-import { defineTool, toolGroup } from "../model/tool";
+import { defineTool, toolGroup, type ToolFailure } from "../model/tool";
+
+const ids = { projectId: "content-card" } as const;
+/** Selections and analyses are separate records of a card, each with its own revision. */
+const revisedBy = (command: string): ToolFailure => ({
+  state: { command, by: "projectId" },
+  revision: { command, by: "projectId", field: "revision" },
+});
 
 export const analysisGroup = toolGroup("Image and frame analysis of a project folder.", {
   reels_get_analysis_selection: defineTool({
     description: "Read independent candidate, group/representative and actual-use records.",
     input: selectionQuery,
     readOnly: true,
+    cli: { ids },
     run: (ports, input) => requirePort(ports, "analysisSelection").search(input),
   }),
   reels_run_analysis_selection: defineTool({
@@ -16,6 +24,8 @@ export const analysisGroup = toolGroup("Image and frame analysis of a project fo
     input: selectionExecute,
     readOnly: false,
     lock: "analysis",
+    cli: { ids },
+    failure: revisedBy("get-analysis-selection"),
     run: (ports, input) => requirePort(ports, "analysisSelection").execute(input),
   }),
   reels_update_analysis_selection: defineTool({
@@ -23,7 +33,8 @@ export const analysisGroup = toolGroup("Image and frame analysis of a project fo
       "Record human usability, representative choice or actual content/edit usage. Nothing is deleted or hidden.",
     input: selectionUpdate,
     readOnly: false,
-    cli: { sample: { candidate: `'{"sampleId":"sample","usable":true,"reason":"human review"}'` } },
+    cli: { ids, sample: { candidate: `'{"sampleId":"sample","usable":true,"reason":"human review"}'` } },
+    failure: revisedBy("get-analysis-selection"),
     run: (ports, input) => requirePort(ports, "analysisSelection").update(input),
   }),
   reels_start_analysis: defineTool({
@@ -32,7 +43,8 @@ export const analysisGroup = toolGroup("Image and frame analysis of a project fo
     input: analysisStart,
     readOnly: false,
     lock: "analysis",
-    failure: { state: { command: "search-analysis", by: "projectId" } },
+    cli: { ids },
+    failure: revisedBy("search-analysis"),
     run: (ports, input) => requirePort(ports, "analysis").start(input),
   }),
   reels_search_analysis: defineTool({
@@ -40,13 +52,15 @@ export const analysisGroup = toolGroup("Image and frame analysis of a project fo
       "Search project image/frame descriptions, tags, OCR and human corrections; includes run progress/errors and source timestamps.",
     input: analysisQuery,
     readOnly: true,
+    cli: { ids },
     run: (ports, input) => requirePort(ports, "analysis").search(input),
   }),
   reels_correct_analysis: defineTool({
     description: "Preserve a human correction separately from model results, with revision protection.",
     input: analysisCorrection,
     readOnly: false,
-    failure: { state: { command: "search-analysis", by: "projectId" } },
+    cli: { ids },
+    failure: revisedBy("search-analysis"),
     run: (ports, input) => requirePort(ports, "analysis").correct(input),
   }),
 });

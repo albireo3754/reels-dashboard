@@ -58,6 +58,7 @@
       "text": [
         "Usage: reels tools [<name|slug> | --group <id>]",
         "Lists every tool and built-in command, or prints one tool's input schema and flags.",
+        "Marks: readOnly only reads; destructive replaces or removes what was there; openWorld reaches outside this Mac. A mark is not permission to call the tool.",
         "--group <id>  Only the tools in one domain group. Groups: editor, render, content, photos, delivery, forms, analysis, blog, planning, edits, insights, transcription, scheduler.",
         "--plain       Text for people instead of JSON; failures stay JSON. Also: reels help --plain [<name>].",
         "Example: reels tools start-render",
@@ -601,7 +602,7 @@
     },
     "refresh-youtube-metrics": {
       "text": [
-        "reels refresh-youtube-metrics",
+        "reels refresh-youtube-metrics (open-world)",
         "Read the connected channel's newest 50 uploads and watched videos from the YouTube Data API (GET only) and store them. Needs the desktop's configured credential file. Does not change anything on YouTube; a failure keeps the previous record.",
         "Usage: reels refresh-youtube-metrics",
         "Example: reels refresh-youtube-metrics",
@@ -640,7 +641,7 @@
     },
     "refresh-instagram-insights": {
       "text": [
-        "reels refresh-instagram-insights",
+        "reels refresh-instagram-insights (open-world)",
         "Start reading the connected owner's Instagram profile and latest 100 media insights using the desktop's configured token file. Returns immediately; poll get_instagram_insights until busy=false and inspect lastError. Saves a private snapshot only on completion; authentication/rate limits preserve the last success. No OAuth, publishing or scheduling. Never retry an uncertain start.",
         "Usage: reels refresh-instagram-insights",
         "Example: reels refresh-instagram-insights",
@@ -692,7 +693,7 @@
     },
     "sync-planning": {
       "text": [
-        "reels sync-planning",
+        "reels sync-planning (open-world)",
         "Import confirmed Google Calendar events or Linear issues after querying connected providers, or change weekly goal settings: weeklyTargets per channel and weekStartsOn (first day of the goal week, 0 = Sunday … 6 = Saturday; omitted keeps it). Use get_planning.updatedAt. Each supplied provider replaces its complete bounded snapshot; omitted provider is preserved. Report source syncedAt and window honestly. Does not create/update external events, issues or social posts.",
         "Usage: reels sync-planning --expected-updated-at <iso-datetime> [--weekly-target <integer>] [--weekly-targets '<json>'] [--week-starts-on <integer>] [--calendar '<json>'] [--linear '<json>']",
         "Example: reels sync-planning --expected-updated-at <iso-datetime> --weekly-targets '{\"blog\":2,\"naver-clip\":3,\"instagram\":2,\"youtube\":1}'",
@@ -827,7 +828,7 @@
     },
     "start-icloud-download": {
       "text": [
-        "reels start-icloud-download",
+        "reels start-icloud-download (open-world)",
         "Download explicitly selected iCloud Drive files or folders on this Mac. Preflights disk space. recursive includes subfolders; localCopy optionally creates a managed analysis copy. Poll get_icloud_download_job.",
         "Usage: reels start-icloud-download --paths '<json>' [--recursive] [--local-copy '<json>']",
         "Example: reels start-icloud-download --paths '[\"/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/clip.mov\"]'",
@@ -866,7 +867,7 @@
     },
     "cleanup-icloud-download-copy": {
       "text": [
-        "reels cleanup-icloud-download-copy",
+        "reels cleanup-icloud-download-copy (destructive)",
         "Remove a registered local analysis copy by copyId after checking ownership. Discover IDs with get_app_state.",
         "Usage: reels cleanup-icloud-download-copy --copy-id <uuid>",
         "Example: reels cleanup-icloud-download-copy --copy-id <uuid>",
@@ -892,7 +893,7 @@
     },
     "start-icloud-delivery": {
       "text": [
-        "reels start-icloud-delivery",
+        "reels start-icloud-delivery (destructive, open-world)",
         "Publish registered files into the project's saved outbound folder; never choose a version-specific folder. files is the complete current output set with stable names. Replaces managed files and archives prior versions locally; unrelated collisions are rejected. Read get_content for revision, then poll get_icloud_delivery. No Photos deletion or social publishing.",
         "Usage: reels start-icloud-delivery --project-id <string> --expected-updated-at <iso-datetime> --files '<json>'",
         "Example: reels start-icloud-delivery --project-id <string> --expected-updated-at <iso-datetime> --files '<json>'",
@@ -1170,7 +1171,7 @@
     },
     "publish-instagram": {
       "text": [
-        "reels publish-instagram",
+        "reels publish-instagram (open-world)",
         "Publish one reviewed Edits project through the local Mac UI. check validates inputs and permissions; --dry-run exports and fills the actual share window, returning its screenshot without publishing; now exports and shares once to Everyone; status only checks the receipt. Use now only for an explicitly authorized publication. If pending, use status.",
         "Usage: reels publish-instagram --project-id <string> [--mode <status|check|now>] [--dry-run] [--edits-project-id <uuid>] [--account <string>] [--caption <string>] [--resume-export-path <ends_with>] [--cover-path <string>]",
         "Example: reels publish-instagram --project-id <string>",
@@ -1188,10 +1189,10 @@
     },
     "publish-blog": {
       "text": [
-        "reels publish-blog",
+        "reels publish-blog (open-world)",
         "Start a Herdr task to publish one project's saved manuscript on Naver through Aside. Use only with explicit authorization for the selected project and mode. Set mode now for immediate publication or scheduled with scheduledAt in Korean time (+09:00). An overdue existing booking only triggers verification. The response identifies the Herdr task. Read the task's verified result before claiming publication or booking, and do not retry an uncertain launch.",
         "Usage: reels publish-blog --project-id <string> --mode <now|scheduled> [--scheduled-at <iso-datetime>]",
-        "Example: reels publish-blog --project-id <string> --mode now",
+        "Example: reels publish-blog --project-id <string> --mode scheduled --scheduled-at 2026-01-15T20:30:00+09:00",
         "  --scheduled-at  Required for scheduled mode. Include the +09:00 offset.",
         "  --input <json|->  Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1202,7 +1203,7 @@
     },
     "extract-blog-reference": {
       "text": [
-        "reels extract-blog-reference",
+        "reels extract-blog-reference (open-world)",
         "Extract a Naver blog post (SmartEditor ONE) into a local reference folder: DOM block order, nested computed styles, partial text formatting, original text, photo groups/geometry and real anchors. Photos are stored as original CDN URLs only (no files). Validates block/character/image/anchor consistency, cross-checks component counts with the mobile page, writes reference-structures/templates/restore-report and a restore viewer, registers the folder in the Blog tab results, then re-renders it and compares each block height with the original. One extraction at a time; takes ~10-60s. Does not publish, comment or log in.",
         "Usage: reels extract-blog-reference --url <uri> [--output-directory <abs-path>] [--name <string>]",
         "Example: reels extract-blog-reference --url <uri>",
@@ -1307,7 +1308,7 @@
     },
     "remove-blog-comment": {
       "text": [
-        "reels remove-blog-comment",
+        "reels remove-blog-comment (destructive)",
         "Delete one recorded comment by id with updatedAt revision protection. Does not touch the comment on Naver.",
         "Usage: reels remove-blog-comment --id <uuid> --expected-updated-at <iso-datetime>",
         "Example: reels remove-blog-comment --id <uuid> --expected-updated-at <iso-datetime>",
@@ -1349,7 +1350,7 @@
     },
     "run-schedule-now": {
       "text": [
-        "reels run-schedule-now",
+        "reels run-schedule-now (open-world)",
         "Queue one manual run of a schedule and tick the scheduler now. There is no daily limit: every request queues a run, so call it only when the user asked for that run. When the schedule's pausedReason starts with blocked: (captcha, restricted, ...), do not run it manually until the cause is fixed. While another run of the schedule is running the queued run ends skipped/already-running. Returns runId; poll reels_get_schedule_runs for the verdict. An aside run acts on the browser profile signed in to the site; never retry an uncertain start.",
         "Usage: reels run-schedule-now --id <string>",
         "Example: reels run-schedule-now --id <string>",
@@ -1375,7 +1376,7 @@
     },
     "merge-projects": {
       "text": [
-        "reels merge-projects",
+        "reels merge-projects (destructive)",
         "Merge explicit source dashboard cards into one target production project. Preserves files and edit bindings, creates a full pre-merge backup, and rejects stale revisions. Target title, stage, date and sharing win; differing publication URLs are rejected.",
         "Usage: reels merge-projects --target-id <string> --source-ids '<json>' --expected-updated-at <iso-datetime>",
         "Example: reels merge-projects --target-id <string> --source-ids '<json>' --expected-updated-at <iso-datetime>",
@@ -1459,7 +1460,7 @@
         "reels set-publication",
         "Record where one content entry is posted: set a single channel (instagram, naver-clip, blog or youtube) to planned, draft (saved on the channel but not public, e.g. a Naver blog 임시저장), scheduled (a publish time is booked; pass scheduledAt with its offset — it stays scheduled after that time until the live post is confirmed) or published with its link and the day it went live, or `none` to drop the channel. For youtube pass format `shorts` or `long` (omitted keeps the stored one; unmarked means long-form); only Shorts count toward the weekly Shorts goal. Other fields, resources and channels are untouched, so no full upsert is needed. When every targeted channel is published the entry's stage becomes published; it is never moved back. Register the channels still to come as planned first, otherwise a single live channel completes the entry. This records state only and does not post, upload or verify anything. Confirm the live post before recording published; a saved draft is draft, never published.",
         "Usage: reels set-publication --project-id <string> --expected-updated-at <iso-datetime> --channel <instagram|naver-clip|blog|youtube> --status <none|planned|draft|scheduled|published> [--url <string>] [--published-at <YYYY-MM-DD>] [--scheduled-at <iso-datetime>] [--format <long|shorts>]",
-        "Example: reels set-publication --project-id <string> --expected-updated-at <iso-datetime> --channel instagram --status none",
+        "Example: reels set-publication --project-id <string> --expected-updated-at <iso-datetime> --channel instagram --status planned",
         "  --expected-updated-at  Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected.",
         "  --input <json|->  Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1496,7 +1497,7 @@
     },
     "set-source-board": {
       "text": [
-        "reels set-source-board",
+        "reels set-source-board (destructive)",
         "Replace one card's ranked source board, or pass board: null to remove it. Use updatedAt from get_source_board as expectedUpdatedAt. The board is mirrored to mobile.",
         "Usage: reels set-source-board --project-id <string> --expected-updated-at <iso-datetime> --board '<json>'",
         "Example: reels set-source-board --project-id <string> --expected-updated-at <iso-datetime> --board '{\"title\":\"Example\",\"basis\":\"Footage quality\",\"updatedAt\":\"2026-01-01T00:00:00Z\",\"units\":[]}'",
@@ -1510,7 +1511,7 @@
     },
     "set-pitches": {
       "text": [
-        "reels set-pitches",
+        "reels set-pitches (destructive)",
         "Replace one content entry's topic pitches (max 8; an empty list removes them). Each pitch: id, channel, title, hookFamily, coverHooks (two lines split by ' / ', first is the recommendation), optional captionHead, basedOn (earlier posts and the observation that made the hook worth borrowing), source (the footage and its state), optional hypothesis, effort S/M/L, readiness, asks (questions only the user can answer — research facts instead of asking), optional rank, decision, updatedAt. No local paths or credentials: the board is mirrored to the owner's mobile briefing. Script and caption prose stay in the content workspace. A new idea needs its own entry first (upsert_content, stage idea). Use dashboard.updatedAt as expectedUpdatedAt.",
         "Usage: reels set-pitches --project-id <string> --expected-updated-at <iso-datetime> --pitches '<json>'",
         "Example: reels set-pitches --project-id <string> --expected-updated-at <iso-datetime> --pitches '<json>'",
@@ -1527,7 +1528,7 @@
         "reels decide-pitch",
         "Record the user's decision on one pitch: picked (chosen to make), dropped (kept for the record, off the board) or proposed (undo). Stage, channels and other pitches are untouched; register the channel as planned separately when production starts. Record only decisions the user made.",
         "Usage: reels decide-pitch --project-id <string> --pitch-id <string> --decision <proposed|picked|dropped> --expected-updated-at <iso-datetime>",
-        "Example: reels decide-pitch --project-id <string> --pitch-id <string> --decision proposed --expected-updated-at <iso-datetime>",
+        "Example: reels decide-pitch --project-id <string> --pitch-id <string> --decision picked --expected-updated-at <iso-datetime>",
         "  --expected-updated-at  Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected.",
         "  --input <json|->  Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
@@ -1837,7 +1838,7 @@
         "reels photos-catalog-select",
         "Record the review decision (included, excluded or undecided) for assets of one saved capture date, so it is restored after restart and visible to the desktop UI. Only the saved list changes: Photos originals, albums and metadata stay untouched. Asset IDs the saved list does not know are reported as unknownAssetIds and ignored. Nothing is exported, moved or deleted.",
         "Usage: reels photos-catalog-select --local-date <YYYY-MM-DD> --asset-ids '<json>' --state <undecided|included|excluded>",
-        "Example: reels photos-catalog-select --local-date <YYYY-MM-DD> --asset-ids '<json>' --state undecided",
+        "Example: reels photos-catalog-select --local-date <YYYY-MM-DD> --asset-ids '<json>' --state included",
         "  --input <json|->  Whole input as JSON; - reads stdin. Replaces the schema flags.",
         "  --input-file <path>  Whole input from a JSON file.",
         "  --timeout <s>  Limit for one app call, up to 180. Default 180.",
@@ -1915,7 +1916,7 @@
     },
     "transcribe-audio": {
       "text": [
-        "reels transcribe-audio",
+        "reels transcribe-audio (open-world)",
         "Transcribe a local audio or video file (.wav, .m4a, .mp3, .mp4, .mov, .m4v, .webm, .ogg, .flac, up to 2 hours) using Reels Dashboard's built-in OpenAI gpt-transcribe API pipeline. Extracts mono 16kHz audio locally with FFmpeg while stripping video, metadata and original filename, reserves and settles shared OpenAI API credit, and returns the transcript text. Footage with no intelligible speech is not an error: it returns text \"\" with empty: true and writes no outputPath file. A refused call reports the HTTP status and provider error code (e.g. 429 insufficient_quota), so a credit problem is read from that, not guessed. Requires only an official OpenAI API key (check with reels_get_api_credits); there is no launch switch and no balance pre-check. Optional context provides proper-noun hints (first 180 chars sent); optional outputPath saves the transcript to a new file without overwriting existing files.",
         "Usage: reels transcribe-audio --file-path <abs-path> [--context <string>] [--feature <meeting-notes|episode-transcript>] [--output-path <abs-path>]",
         "Example: reels transcribe-audio --file-path <abs-path>",
@@ -1932,7 +1933,7 @@
     },
     "transcribe-episode": {
       "text": [
-        "reels transcribe-episode",
+        "reels transcribe-episode (open-world)",
         "Transcribe a YouTube episode card's source video (.mov, .mp4, .m4v) using local mlx_whisper for word-level timestamps (transcript.json, words.json, transcript.md) plus OpenAI gpt-transcribe aligned onto those word timestamps (transcript.api.json, transcript.api.md) when the official OpenAI API key is present, and attach the generated files to the episode card. Reuses per-version cached transcripts and never overwrites existing files. If sourcePath is omitted, uses the single linked video footage on the card; if workDirectory is omitted, infers EPxx/work from EPxx/source. Note: long videos may exceed the 180s MCP/CLI call timeout while continuing in the app; re-calling reuses cached results.",
         "Usage: reels transcribe-episode --project-id <string> [--source-path <abs-path>] [--work-directory <abs-path>]",
         "Example: reels transcribe-episode --project-id <string>",
@@ -2312,6 +2313,7 @@
       "reels_refresh_youtube_metrics": {
         "command": "reels refresh-youtube-metrics",
         "readOnly": false,
+        "openWorld": true,
         "summary": "Read the connected channel's newest 50 uploads and watched videos from the YouTube Data API (GET only) and store them.",
         "group": "insights",
         "example": "reels refresh-youtube-metrics",
@@ -2336,6 +2338,7 @@
       "reels_refresh_instagram_insights": {
         "command": "reels refresh-instagram-insights",
         "readOnly": false,
+        "openWorld": true,
         "summary": "Start reading the connected owner's Instagram profile and latest 100 media insights using the desktop's configured token file.",
         "group": "insights",
         "example": "reels refresh-instagram-insights",
@@ -2368,6 +2371,7 @@
       "reels_sync_planning": {
         "command": "reels sync-planning",
         "readOnly": false,
+        "openWorld": true,
         "summary": "Import confirmed Google Calendar events or Linear issues after querying connected providers, or change weekly goal settings: weeklyTargets per channel and weekStartsOn (first day of the goal week, 0 = Sunday … 6 = Saturday; omitted keeps it).",
         "group": "planning",
         "example": "reels sync-planning --expected-updated-at <iso-datetime> --weekly-targets '{\"blog\":2,\"naver-clip\":3,\"instagram\":2,\"youtube\":1}'",
@@ -2610,6 +2614,7 @@
       "reels_start_icloud_download": {
         "command": "reels start-icloud-download",
         "readOnly": false,
+        "openWorld": true,
         "summary": "Download explicitly selected iCloud Drive files or folders on this Mac.",
         "group": "delivery",
         "example": "reels start-icloud-download --paths '[\"/Users/example/Library/Mobile Documents/com~apple~CloudDocs/Shared/clip.mov\"]'",
@@ -2642,6 +2647,7 @@
       "reels_cleanup_icloud_download_copy": {
         "command": "reels cleanup-icloud-download-copy",
         "readOnly": false,
+        "destructive": true,
         "summary": "Remove a registered local analysis copy by copyId after checking ownership.",
         "group": "delivery",
         "example": "reels cleanup-icloud-download-copy --copy-id <uuid>",
@@ -2658,6 +2664,8 @@
       "reels_start_icloud_delivery": {
         "command": "reels start-icloud-delivery",
         "readOnly": false,
+        "destructive": true,
+        "openWorld": true,
         "summary": "Publish registered files into the project's saved outbound folder; never choose a version-specific folder.",
         "group": "delivery",
         "example": "reels start-icloud-delivery --project-id <string> --expected-updated-at <iso-datetime> --files '<json>'",
@@ -2950,6 +2958,7 @@
       "reels_publish_instagram": {
         "command": "reels publish-instagram",
         "readOnly": false,
+        "openWorld": true,
         "summary": "Publish one reviewed Edits project through the local Mac UI.",
         "group": "edits",
         "example": "reels publish-instagram --project-id <string>",
@@ -3011,9 +3020,10 @@
       "reels_publish_blog": {
         "command": "reels publish-blog",
         "readOnly": false,
+        "openWorld": true,
         "summary": "Start a Herdr task to publish one project's saved manuscript on Naver through Aside.",
         "group": "blog",
-        "example": "reels publish-blog --project-id <string> --mode now",
+        "example": "reels publish-blog --project-id <string> --mode scheduled --scheduled-at 2026-01-15T20:30:00+09:00",
         "flags": [
           {"flag":"--project-id","property":"projectId","type":"string","required":true},
           {"flag":"--mode","property":"mode","type":"string","required":true,"enum":["now","scheduled"]},
@@ -3030,6 +3040,7 @@
       "reels_extract_blog_reference": {
         "command": "reels extract-blog-reference",
         "readOnly": false,
+        "openWorld": true,
         "summary": "Extract a Naver blog post (SmartEditor ONE) into a local reference folder: DOM block order, nested computed styles, partial text formatting, original text, photo groups/geometry and real anchors.",
         "group": "blog",
         "example": "reels extract-blog-reference --url <uri>",
@@ -3226,6 +3237,7 @@
       "reels_remove_blog_comment": {
         "command": "reels remove-blog-comment",
         "readOnly": false,
+        "destructive": true,
         "summary": "Delete one recorded comment by id with updatedAt revision protection.",
         "group": "blog",
         "example": "reels remove-blog-comment --id <uuid> --expected-updated-at <iso-datetime>",
@@ -3286,6 +3298,7 @@
       "reels_run_schedule_now": {
         "command": "reels run-schedule-now",
         "readOnly": false,
+        "openWorld": true,
         "summary": "Queue one manual run of a schedule and tick the scheduler now.",
         "group": "scheduler",
         "example": "reels run-schedule-now --id <string>",
@@ -3312,6 +3325,7 @@
       "reels_merge_projects": {
         "command": "reels merge-projects",
         "readOnly": false,
+        "destructive": true,
         "summary": "Merge explicit source dashboard cards into one target production project.",
         "group": "content",
         "example": "reels merge-projects --target-id <string> --source-ids '<json>' --expected-updated-at <iso-datetime>",
@@ -3394,7 +3408,7 @@
         "readOnly": false,
         "summary": "Record where one content entry is posted: set a single channel (instagram, naver-clip, blog or youtube) to planned, draft (saved on the channel but not public, e.g. a Naver blog 임시저장), scheduled (a publish time is booked; pass scheduledAt with its offset — it stays scheduled after that time until the live post is confirmed) or published with its link and the day it went live, or `none` to drop the channel.",
         "group": "content",
-        "example": "reels set-publication --project-id <string> --expected-updated-at <iso-datetime> --channel instagram --status none",
+        "example": "reels set-publication --project-id <string> --expected-updated-at <iso-datetime> --channel instagram --status planned",
         "flags": [
           {"flag":"--project-id","property":"projectId","type":"string","required":true},
           {
@@ -3451,6 +3465,7 @@
       "reels_set_source_board": {
         "command": "reels set-source-board",
         "readOnly": false,
+        "destructive": true,
         "summary": "Replace one card's ranked source board, or pass board: null to remove it.",
         "group": "content",
         "example": "reels set-source-board --project-id <string> --expected-updated-at <iso-datetime> --board '{\"title\":\"Example\",\"basis\":\"Footage quality\",\"updatedAt\":\"2026-01-01T00:00:00Z\",\"units\":[]}'",
@@ -3470,6 +3485,7 @@
       "reels_set_pitches": {
         "command": "reels set-pitches",
         "readOnly": false,
+        "destructive": true,
         "summary": "Replace one content entry's topic pitches (max 8; an empty list removes them).",
         "group": "content",
         "example": "reels set-pitches --project-id <string> --expected-updated-at <iso-datetime> --pitches '<json>'",
@@ -3491,7 +3507,7 @@
         "readOnly": false,
         "summary": "Record the user's decision on one pitch: picked (chosen to make), dropped (kept for the record, off the board) or proposed (undo).",
         "group": "content",
-        "example": "reels decide-pitch --project-id <string> --pitch-id <string> --decision proposed --expected-updated-at <iso-datetime>",
+        "example": "reels decide-pitch --project-id <string> --pitch-id <string> --decision picked --expected-updated-at <iso-datetime>",
         "flags": [
           {"flag":"--project-id","property":"projectId","type":"string","required":true},
           {
@@ -3823,7 +3839,7 @@
         "readOnly": false,
         "summary": "Record the review decision (included, excluded or undecided) for assets of one saved capture date, so it is restored after restart and visible to the desktop UI.",
         "group": "photos",
-        "example": "reels photos-catalog-select --local-date <YYYY-MM-DD> --asset-ids '<json>' --state undecided",
+        "example": "reels photos-catalog-select --local-date <YYYY-MM-DD> --asset-ids '<json>' --state included",
         "flags": [
           {
             "flag": "--local-date",
@@ -3925,6 +3941,7 @@
       "reels_transcribe_audio": {
         "command": "reels transcribe-audio",
         "readOnly": false,
+        "openWorld": true,
         "summary": "Transcribe a local audio or video file (.wav, .m4a, .mp3, .mp4, .mov, .m4v, .webm, .ogg, .flac, up to 2 hours) using Reels Dashboard's built-in OpenAI gpt-transcribe API pipeline.",
         "group": "transcription",
         "example": "reels transcribe-audio --file-path <abs-path>",
@@ -3965,6 +3982,7 @@
       "reels_transcribe_episode": {
         "command": "reels transcribe-episode",
         "readOnly": false,
+        "openWorld": true,
         "summary": "Transcribe a YouTube episode card's source video (.mov, .mp4, .m4v) using local mlx_whisper for word-level timestamps (transcript.json, words.json, transcript.md) plus OpenAI gpt-transcribe aligned onto those word timestamps (transcript.api.json, transcript.api.md) when the official OpenAI API key is present, and attach the generated files to the episode card.",
         "group": "transcription",
         "example": "reels transcribe-episode --project-id <string>",
@@ -6019,7 +6037,9 @@
         "retry": "fix_input",
         "writeOutcome": "none",
         "issues": [{"path":["projectId"],"message":"Invalid input: expected string, received undefined"}],
-        "usage": "reels get-content --project-id <string>"
+        "usage": "reels get-content --project-id <string>",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
       }
     },
     "reels get-content sample": {
@@ -6107,8 +6127,8 @@
         "writeOutcome": "not_applied",
         "issues": [{"path":["projectId"],"message":"Invalid UUID"}],
         "usage": "reels edits-open-project [--project-id <uuid>] [--name <string>] [--dry-run]",
-        "next": ["reels list-projects"],
-        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id."
+        "next": ["reels edits-clip-list"],
+        "hint": "This flag takes a project id of the Edits app: .data.project.id of the project open there. No id from list-projects works."
       }
     },
     "reels get-render-job --job-id sample": {
@@ -6122,7 +6142,8 @@
         "writeOutcome": "none",
         "issues": [{"path":["jobId"],"message":"Invalid UUID"}],
         "usage": "reels get-render-job --job-id <uuid> [--wait [--wait-timeout <s>]]",
-        "next": ["reels status"]
+        "next": ["reels status"],
+        "hint": "Use a render job id from .data.app.jobs[].id."
       }
     },
     "reels get-schedule-runs --limt 3": {
@@ -6515,35 +6536,17 @@
   },
   "failures": {
     "edits-status": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "edits-ax-tree": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "edits-ax-find": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -6553,14 +6556,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels edits-status"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -6571,14 +6574,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels edits-status"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -6589,26 +6592,20 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels edits-status"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "edits-screenshot": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -6618,14 +6615,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels get-project --project-id PROJECT_ID"]
+        "next": ["reels edits-status"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels get-project --project-id PROJECT_ID"],
+        "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -6636,26 +6633,20 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels edits-status"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "edits-clip-list": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels get-project --project-id PROJECT_ID"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -6665,14 +6656,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels edits-status"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"EDITS_CLIP_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -6683,14 +6674,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels edits-status"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"EDITS_CLIP_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -6701,14 +6692,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels edits-status"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -6719,14 +6710,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels edits-status"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"EDITS_CLIP_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -6737,14 +6728,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels edits-status"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -6755,14 +6746,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels edits-status"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -6773,14 +6764,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels edits-status"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -6791,14 +6782,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels edits-status"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -6809,26 +6800,20 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels edits-status"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
-        "hint": "The app may still apply this write. Check its state before repeating it."
+        "next": ["reels edits-status"],
+        "hint": "The app may still apply this write. Check its state before repeating it. The status does not list exports, so also look for the file at outputPath."
       },
       "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "get-youtube-metrics": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -6838,14 +6823,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels get-youtube-metrics"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels get-youtube-metrics"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -6856,26 +6841,20 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels get-youtube-metrics"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels get-youtube-metrics"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "get-instagram-insights": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -6885,14 +6864,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels get-instagram-insights"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels get-instagram-insights"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -6903,37 +6882,25 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels get-instagram-insights"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels get-instagram-insights"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "get-planning": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "get-weekly-goals": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -6943,26 +6910,21 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels get-planning"],
+        "hint": "Use .data.updatedAt as expectedUpdatedAt."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels get-planning"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "get-cover-preferences": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -6972,14 +6934,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels get-cover-preferences"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels get-cover-preferences"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -6990,70 +6952,49 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "Use .data.dashboard.updatedAt as expectedUpdatedAt."
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "Use .data.updatedAt as expectedUpdatedAt."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels get-content --project-id PROJECT_ID"],
-        "hint": "The app may still apply this write. Check its state before repeating it."
+        "hint": "The app may still apply this write. No command lists upload bundles. Each call makes its own new /tmp/reels-clip-* folder and nothing else; the folder with receipt.json is a finished one."
       },
       "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "convert-gif": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "not_applied",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"not_applied"},
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
-        "hint": "The app may still apply this write. Check its state before repeating it."
+        "hint": "The app may still apply this write. No command lists GIF conversions. The file appears at outputPath only when it is finished, so look for it there."
       },
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "start-slowmo": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "not_applied",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"not_applied"},
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
-        "hint": "The app may still apply this write. Check its state before repeating it."
+        "hint": "The app may still apply this write. No command lists slow-motion jobs. The file appears at outputPath only when it is finished, so look for it there."
       },
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "get-slowmo-job": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels get-render-job --job-id JOB_ID"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {
-        "code": "JOB_NOT_FOUND",
+        "code": "SLOWMO_JOB",
         "exitCode": 4,
         "retry": "no",
         "writeOutcome": "none",
-        "next": ["reels get-app-state"]
+        "hint": "Only the answer of start-slowmo has this id, and the app forgets it when it quits. If the job is gone, look for the file at its outputPath."
       }
     },
     "cancel-slowmo": {
@@ -7062,22 +7003,22 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels get-render-job --job-id JOB_ID"]
+        "next": ["reels get-slowmo-job --job-id JOB_ID"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels get-render-job --job-id JOB_ID"],
+        "next": ["reels get-slowmo-job --job-id JOB_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {
-        "code": "JOB_NOT_FOUND",
+        "code": "SLOWMO_JOB",
         "exitCode": 4,
         "retry": "no",
         "writeOutcome": "unknown",
-        "next": ["reels get-app-state"]
+        "hint": "Only the answer of start-slowmo has this id, and the app forgets it when it quits. If the job is gone, look for the file at its outputPath."
       }
     },
     "set-project-outbound": {
@@ -7086,8 +7027,8 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "Use .data.dashboard.updatedAt as expectedUpdatedAt."
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "Use .data.updatedAt as expectedUpdatedAt."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -7105,33 +7046,28 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels get-app-state"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels get-app-state"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "get-icloud-download-job": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels get-render-job --job-id JOB_ID"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {
         "code": "JOB_NOT_FOUND",
         "exitCode": 4,
         "retry": "no",
         "writeOutcome": "none",
-        "next": ["reels get-app-state"]
+        "next": ["reels get-app-state"],
+        "hint": "Use a jobId from .data.icloudDownloads.jobs."
       }
     },
     "cancel-icloud-download": {
@@ -7155,7 +7091,8 @@
         "exitCode": 4,
         "retry": "no",
         "writeOutcome": "unknown",
-        "next": ["reels get-app-state"]
+        "next": ["reels get-app-state"],
+        "hint": "Use a jobId from .data.icloudDownloads.jobs."
       }
     },
     "cleanup-icloud-download-copy": {
@@ -7164,14 +7101,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels get-app-state"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels get-app-state"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {
@@ -7179,17 +7116,12 @@
         "exitCode": 4,
         "retry": "no",
         "writeOutcome": "unknown",
-        "next": ["reels get-app-state"]
+        "next": ["reels get-app-state"],
+        "hint": "Use a copyId from .data.icloudDownloads.copies."
       }
     },
     "icloud-status": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -7199,50 +7131,38 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "Use .data.dashboard.updatedAt as expectedUpdatedAt."
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "Use .data.updatedAt as expectedUpdatedAt."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels get-content --project-id PROJECT_ID"],
+        "next": ["reels get-app-state"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "get-publish-readiness": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels get-content --project-id PROJECT_ID"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "get-icloud-delivery": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels get-render-job --job-id JOB_ID"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"DELIVERY_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {
+        "code": "DELIVERY_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "no",
+        "writeOutcome": "none",
+        "next": ["reels get-app-state"],
+        "hint": "Use an id from .data.deliveries."
+      }
     },
     "form-wait": {
-      "stale": {
-        "code": "STALE_FORM",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels form-get --form-id FORM_ID"],
-        "hint": "Use .data.revision as expectedRevision."
-      },
+      "stale": {"code":"STALE_FORM","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -7252,20 +7172,13 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "none",
-        "next": ["reels form-get --form-id FORM_ID"],
-        "hint": "Use .data.revision as expectedRevision."
+        "next": ["reels form-get --form-id FORM_ID"]
       },
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "forms-list": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels get-content --project-id PROJECT_ID"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -7275,8 +7188,7 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels form-get --form-id FORM_ID"],
-        "hint": "Use .data.revision as expectedRevision."
+        "next": ["reels form-get --form-id FORM_ID"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -7289,14 +7201,7 @@
       "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "form-get": {
-      "stale": {
-        "code": "STALE_FORM",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels form-get --form-id FORM_ID"],
-        "hint": "Use .data.revision as expectedRevision."
-      },
+      "stale": {"code":"STALE_FORM","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -7320,14 +7225,7 @@
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "form-results": {
-      "stale": {
-        "code": "STALE_FORM",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels form-get --form-id FORM_ID"],
-        "hint": "Use .data.revision as expectedRevision."
-      },
+      "stale": {"code":"STALE_FORM","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -7337,8 +7235,7 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "none",
-        "next": ["reels form-get --form-id FORM_ID"],
-        "hint": "Use .data.revision as expectedRevision."
+        "next": ["reels form-get --form-id FORM_ID"]
       },
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
@@ -7368,8 +7265,7 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels form-get --form-id FORM_ID"],
-        "hint": "Use .data.revision as expectedRevision."
+        "next": ["reels form-get --form-id FORM_ID"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -7387,8 +7283,7 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels form-get --form-id FORM_ID"],
-        "hint": "Use .data.revision as expectedRevision."
+        "next": ["reels form-get --form-id FORM_ID"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -7406,8 +7301,7 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels form-get --form-id FORM_ID"],
-        "hint": "Use .data.revision as expectedRevision."
+        "next": ["reels form-get --form-id FORM_ID"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -7420,13 +7314,7 @@
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "get-analysis-selection": {
-      "stale": {
-        "code": "STALE_SELECTION",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels get-content --project-id PROJECT_ID"]
-      },
+      "stale": {"code":"STALE_SELECTION","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"CANDIDATE_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -7436,14 +7324,15 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels get-content --project-id PROJECT_ID"]
+        "next": ["reels get-analysis-selection --project-id PROJECT_ID"],
+        "hint": "Use .data.revision as expectedRevision."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels get-content --project-id PROJECT_ID"],
+        "next": ["reels get-analysis-selection --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"CANDIDATE_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -7454,14 +7343,15 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels get-content --project-id PROJECT_ID"]
+        "next": ["reels get-analysis-selection --project-id PROJECT_ID"],
+        "hint": "Use .data.revision as expectedRevision."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels get-content --project-id PROJECT_ID"],
+        "next": ["reels get-analysis-selection --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"CANDIDATE_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -7486,13 +7376,7 @@
       "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "search-analysis": {
-      "stale": {
-        "code": "STALE_ANALYSIS",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels get-content --project-id PROJECT_ID"]
-      },
+      "stale": {"code":"STALE_ANALYSIS","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -7521,14 +7405,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels get-content --project-id PROJECT_ID"]
+        "next": ["reels publish-instagram --mode status --project-id PROJECT_ID"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels get-content --project-id PROJECT_ID"],
+        "next": ["reels publish-instagram --mode status --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -7547,7 +7431,7 @@
         "retry": "inspect_first",
         "writeOutcome": "unknown",
         "next": ["reels get-content --project-id PROJECT_ID"],
-        "hint": "The app may still apply this write. Check its state before repeating it."
+        "hint": "The app may still apply this write. Check its state before repeating it. The card changes only after the publishing task has checked Naver, so also look for its tab in Herdr."
       },
       "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
@@ -7570,13 +7454,7 @@
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "list-blog-references": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -7617,13 +7495,7 @@
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "list-blog-comments": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -7651,7 +7523,8 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels list-blog-comments"]
+        "next": ["reels list-blog-comments"],
+        "hint": "Use .data.comments[].updatedAt as expectedUpdatedAt."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -7669,7 +7542,8 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels list-blog-comments"]
+        "next": ["reels list-blog-comments"],
+        "hint": "Use .data.comments[].updatedAt as expectedUpdatedAt."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -7682,13 +7556,7 @@
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "get-schedules": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"SCHEDULE_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -7729,13 +7597,7 @@
       "notFound": {"code":"SCHEDULE_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "get-schedule-runs": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"SCHEDULE_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -7745,15 +7607,15 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "Use .data.dashboard.updatedAt as expectedUpdatedAt."
+        "next": ["reels get-content --project-id TARGET_ID"],
+        "hint": "Use .data.updatedAt as expectedUpdatedAt."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels list-projects"],
+        "next": ["reels get-content --project-id TARGET_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -7764,8 +7626,8 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "Use .data.dashboard.updatedAt as expectedUpdatedAt."
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "Use .data.updatedAt as expectedUpdatedAt."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -7778,35 +7640,17 @@
       "notFound": {"code":"EDIT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "scan-orphan-edits": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "list-project-edits": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "get-content": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels get-content --project-id PROJECT_ID"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -7835,8 +7679,8 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "Use .data.dashboard.updatedAt as expectedUpdatedAt."
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "Use .data.updatedAt as expectedUpdatedAt."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -7849,24 +7693,12 @@
       "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "get-topic-board": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "get-source-board": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels get-content --project-id PROJECT_ID"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -7876,15 +7708,15 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "Use .data.dashboard.updatedAt as expectedUpdatedAt."
+        "next": ["reels get-source-board --project-id PROJECT_ID"],
+        "hint": "Use .data.updatedAt as expectedUpdatedAt."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels get-content --project-id PROJECT_ID"],
+        "next": ["reels get-source-board --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -7895,8 +7727,8 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "Use .data.dashboard.updatedAt as expectedUpdatedAt."
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "Use .data.updatedAt as expectedUpdatedAt."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -7914,8 +7746,8 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"],
-        "hint": "Use .data.dashboard.updatedAt as expectedUpdatedAt."
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "Use .data.updatedAt as expectedUpdatedAt."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -7928,46 +7760,22 @@
       "notFound": {"code":"PITCH_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "list-local-media": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "get-app-state": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "list-projects": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "get-project": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels get-project --project-id PROJECT_ID"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"ENOENT","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -7977,14 +7785,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels get-project --project-id PROJECT_ID"]
+        "next": ["reels status"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels get-project --project-id PROJECT_ID"],
+        "next": ["reels status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"ENOENT","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -7995,14 +7803,15 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels get-project --project-id REUSE_PROJECT_ID"]
+        "next": ["reels get-project --project-id REUSE_PROJECT_ID"],
+        "hint": "Use .data.updatedAt as the expected revision."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels get-project --project-id REUSE_PROJECT_ID"],
+        "next": ["reels list-projects"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -8013,7 +7822,8 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels get-project --project-id PROJECT_ID"]
+        "next": ["reels get-project --project-id PROJECT_ID"],
+        "hint": "Use .data.updatedAt as expectedUpdatedAt."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -8031,7 +7841,8 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels get-project --project-id PROJECT_ID"]
+        "next": ["reels get-project --project-id PROJECT_ID"],
+        "hint": "Use .data.updatedAt as expectedUpdatedAt."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -8049,7 +7860,8 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "none",
-        "next": ["reels get-project --project-id PROJECT_ID"]
+        "next": ["reels get-project --project-id PROJECT_ID"],
+        "hint": "Use .data.updatedAt as expectedUpdatedAt."
       },
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"ENOENT","exitCode":4,"retry":"no","writeOutcome":"none"}
@@ -8060,7 +7872,8 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels get-project --project-id PROJECT_ID"]
+        "next": ["reels get-project --project-id PROJECT_ID"],
+        "hint": "Use .data.updatedAt as expectedUpdatedAt."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -8073,20 +7886,15 @@
       "notFound": {"code":"ENOENT","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "get-render-job": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels get-render-job --job-id JOB_ID"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {
         "code": "RENDER_JOB_NOT_FOUND",
         "exitCode": 4,
         "retry": "no",
         "writeOutcome": "none",
-        "next": ["reels status"]
+        "next": ["reels status"],
+        "hint": "Use a render job id from .data.app.jobs[].id."
       }
     },
     "cancel-render": {
@@ -8110,28 +7918,17 @@
         "exitCode": 4,
         "retry": "no",
         "writeOutcome": "unknown",
-        "next": ["reels status"]
+        "next": ["reels status"],
+        "hint": "Use a render job id from .data.app.jobs[].id."
       }
     },
     "list-templates": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "photos-status": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -8141,37 +7938,25 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels photos-groups --level coarse"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels photos-groups --level coarse"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "photos-search": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "photos-search-page": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -8181,26 +7966,20 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels photos-groups --level coarse"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels photos-groups --level coarse"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "photos-groups": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -8210,7 +7989,8 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "none",
-        "next": ["reels status"]
+        "next": ["reels photos-groups --level coarse"],
+        "hint": "Use .data.indexRunID as indexRunId."
       },
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
@@ -8221,19 +8001,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "none",
-        "next": ["reels status"]
+        "next": ["reels photos-groups --level coarse"],
+        "hint": "Use .data.indexRunID as indexRunId."
       },
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "photos-catalog": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -8243,14 +8018,14 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels photos-catalog --local-date LOCAL_DATE"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels photos-catalog --local-date LOCAL_DATE"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
@@ -8261,26 +8036,20 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels status"]
+        "next": ["reels photos-catalog --local-date LOCAL_DATE"]
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
+        "next": ["reels photos-catalog --local-date LOCAL_DATE"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "get-photos-sync": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
@@ -8290,7 +8059,8 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels get-content --project-id PROJECT_ID"]
+        "next": ["reels photos-groups --level coarse"],
+        "hint": "Use .data.indexRunID as indexRunId."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -8308,7 +8078,8 @@
         "exitCode": 5,
         "retry": "refresh_first",
         "writeOutcome": "not_applied",
-        "next": ["reels list-projects"]
+        "next": ["reels photos-groups --level coarse"],
+        "hint": "Use .data.indexRunID as indexRunId."
       },
       "timeout": {
         "code": "REQUEST_TIMEOUT",
@@ -8321,31 +8092,18 @@
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },
     "get-api-credits": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "none",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "transcribe-audio": {
-      "stale": {
-        "code": "STALE_INPUT",
-        "exitCode": 5,
-        "retry": "refresh_first",
-        "writeOutcome": "not_applied",
-        "next": ["reels status"]
-      },
+      "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"not_applied"},
       "timeout": {
         "code": "REQUEST_TIMEOUT",
         "exitCode": 7,
         "retry": "inspect_first",
         "writeOutcome": "unknown",
-        "next": ["reels status"],
-        "hint": "The app may still apply this write. Check its state before repeating it."
+        "hint": "The app may still apply this write. No command returns a lost transcript. With outputPath the finished text is in that file; without it only a new, paid call returns it."
       },
       "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
     },

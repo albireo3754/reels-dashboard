@@ -17,6 +17,9 @@ export const transcriptionGroup = toolGroup("Audio/video transcription (OpenAI A
     input: transcribeAudioInput,
     readOnly: false,
     effects: { openWorld: true },
+    failure: {
+      hint: "No command returns a lost transcript. With outputPath the finished text is in that file; without it only a new, paid call returns it.",
+    },
     run: (ports, input) => requirePort(ports, "transcription").transcribeAudio(input),
   }),
   reels_transcribe_episode: defineTool({
@@ -25,6 +28,8 @@ export const transcriptionGroup = toolGroup("Audio/video transcription (OpenAI A
     input: transcribeEpisodeInput,
     readOnly: false,
     effects: { openWorld: true },
+    cli: { ids: { projectId: "content-card" } },
+    failure: { state: { command: "get-content", by: "projectId" } },
     run: (ports, input) => {
       ports.session.assertWritable();
       return requirePort(ports, "transcription").transcribeEpisode(input);

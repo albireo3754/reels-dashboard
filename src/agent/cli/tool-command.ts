@@ -21,6 +21,7 @@ import {
 export {
   closest,
   didYouMean,
+  effectMarks,
   issueSummary,
   maxWaitSeconds,
   propertyFlag,

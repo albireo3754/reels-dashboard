@@ -1,0 +1,157 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { annotationsOf, toolDefinitions, type ToolName, type ToolRecord } from "../../src/agent/tools";
+import { runToolsCommand } from "../../src/agent/cli/call-tools";
+import { guidance, inFlight } from "../../src/agent/cli/call-guidance";
+import {
+  parseToolArgs,
+  resolveTool,
+  toolExample,
+  toolFlags,
+  toolNames,
+  toolSchema,
+  toolSlug,
+} from "../../src/agent/cli/tool-command";
+
+// Rules every tool record has to meet, so a new tool cannot leave an agent with a wrong next step. What the CLI
+// answers for each tool is in cli-surface.json; these say why a record without a declaration is not finished.
+
+const record = (name: ToolName): ToolRecord => toolDefinitions[name];
+const writes = toolNames.filter((name) => !record(name).readOnly);
+
+type Schema = { properties?: Record<string, Schema>; type?: unknown };
+/** Each field holds its own name, one level into objects, as `reuse.projectId` needs. */
+function named({ properties }: Schema, path: string[] = []): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(properties ?? {}).map(([key, value]) => [
+      key,
+      value.properties ? named(value, [...path, key]) : [...path, key].join("."),
+    ]),
+  );
+}
+const inputOf = (name: ToolName) => named(toolSchema(name) as Schema);
+/** The input field that carries what an earlier read returned; the app refuses the call when it is old. */
+const revisionField = (name: ToolName) =>
+  toolFlags(name).find(({ property }) => /^expected|^indexRunId$/.test(property))?.property;
+
+/** Reads that a suggested command may name although the tool can also write, with the flags that make it a read. */
+const readingModes = ["publish-instagram --mode status"];
+/** The command is one the CLI accepts with these flags, and it only reads. */
+function assertRead(command: string, from: string) {
+  const [program, name, ...args] = command.split(" ");
+  assert.equal(program, "reels", from);
+  if (name === "status") return assert.deepEqual(args, [], from);
+  const tool = resolveTool(name);
+  assert.ok(tool, `${from}: ${command}`);
+  assert.ok(record(tool).readOnly || readingModes.some((mode) => command.startsWith(`reels ${mode}`)), `${from}: ${command} writes`);
+  parseToolArgs(tool, args);
+  for (const { flag, required } of toolFlags(tool)) if (required) assert.ok(args.includes(flag), `${from}: ${command} lacks ${flag}`);
+}
+
+test("a write with an unknown outcome names what to read, or says what to check", () => {
+  for (const name of writes) {
+    const { state, list, hint } = record(name).failure ?? {};
+    assert.ok(state || list || hint, `${name}: declare failure.state, .list or .hint`);
+    const { next = [], hint: said } = inFlight(name, inputOf(name));
+    assert.ok(next.length || hint, name);
+    for (const command of next) assertRead(command, name);
+    if (hint) assert.ok(said?.includes(hint), `${name}: the hint is shown`);
+    assert.match(said!, /may still apply/, name);
+  }
+});
+
+test("a tool that takes a revision names the read that returns it, the field and the input to put it in", () => {
+  for (const name of toolNames) {
+    const field = revisionField(name);
+    if (!field) continue;
+    const { revision } = record(name).failure ?? {};
+    assert.ok(revision, `${name}: declare failure.revision`);
+    const { next, hint } = guidance("STALE_INPUT", inputOf(name), name);
+    assert.equal(next?.length, 1, name);
+    assertRead(next![0], name);
+    assert.equal(hint, `Use .data.${revision.field} as ${field}.`, name);
+  }
+});
+
+test("a declared read exists, and so does the input field its id comes from", () => {
+  for (const name of toolNames) {
+    const { state, list, revision } = record(name).failure ?? {};
+    if (list) assertRead(`reels ${list}`, name);
+    for (const read of [state, revision]) {
+      if (!read?.by) continue;
+      const [first, ...inner] = (typeof read.by === "string" ? read.by : read.by.from).split(".");
+      let schema: Schema | undefined = (toolSchema(name) as Schema).properties?.[first];
+      for (const key of inner) schema = schema?.properties?.[key];
+      assert.ok(schema, `${name}: ${JSON.stringify(read.by)}`);
+    }
+  }
+});
+
+test("a flag whose id has been mistaken for another kind says which kind it is", () => {
+  // One flag name, several kinds: a project id is a card, an editing project or an Edits app project.
+  const mixedUp = ["projectId", "targetId", "editsProjectId", "jobId", "formId"];
+  for (const name of toolNames) {
+    const ids: Partial<Record<string, string>> = record(name).cli?.ids ?? {};
+    const { properties = {} } = toolSchema(name) as Schema;
+    for (const property of Object.keys(properties))
+      if (mixedUp.includes(property) || (property === "id" && toolSlug(name).includes("schedule")))
+        assert.ok(ids[property], `${name}: declare cli.ids.${property}`);
+    for (const path of Object.keys(ids))
+      assert.ok(path.split(".").reduce<Schema | undefined>((at, key) => at?.properties?.[key], { properties }), `${name}: ${path}`);
+  }
+});
+
+test("a write's example states every required choice itself, and none that publishes or undoes", () => {
+  for (const name of writes) {
+    const sample = record(name).cli?.sample as Record<string, string> | undefined;
+    for (const { property, required, enum: choices } of toolFlags(name))
+      if (required && choices) assert.ok(sample?.[property], `${name}: ${property} needs a cli.sample, not the first choice`);
+    assert.doesNotMatch(toolExample(name), /--(mode now|status none|decision proposed|state undecided)\b/, name);
+  }
+});
+
+test("reels tools and the help show the same effects as MCP", async () => {
+  const context = { builtinSummaries: [], builtinCommands: [], helpUsage: "" };
+  const run = (...args: string[]) => runToolsCommand(args, { signal: new AbortController().signal }, context);
+  const { tools } = run().data as { tools: { name: ToolName; destructive?: true; openWorld?: true }[] };
+  for (const { name, destructive, openWorld } of tools) {
+    const detail = run(name).data as typeof tools[number];
+    const expected = { destructive: undefined, openWorld: undefined, ...annotationsOf(name) };
+    assert.deepEqual({ destructive, openWorld }, expected, name);
+    assert.deepEqual({ destructive: detail.destructive, openWorld: detail.openWorld }, expected, `tools ${name}`);
+    const [title] = run("--plain", name).raw!.split("\n");
+    assert.equal(/\bdestructive\b/.test(title), destructive === true, title);
+    assert.equal(/\bopen-world\b/.test(title), openWorld === true, title);
+  }
+  // Source cards disappear into the target.
+  assert.equal(annotationsOf("reels_merge_projects").destructive, true);
+});
+
+test("the read after a failure is the one that holds the answer", () => {
+  const next = (name: ToolName, code: string, input: Record<string, unknown>) => guidance(code, input, name).next;
+  const afterWrite = (name: ToolName, input: Record<string, unknown> = {}) => inFlight(name, input).next;
+  const card = { projectId: "content:sample" };
+  // Revisions
+  assert.deepEqual(next("reels_sync_planning", "STALE_PLANNING", {}), ["reels get-planning"]);
+  for (const name of ["reels_run_analysis_selection", "reels_update_analysis_selection"] as const)
+    assert.deepEqual(next(name, "STALE_SELECTION", card), ["reels get-analysis-selection --project-id content:sample"]);
+  assert.deepEqual(next("reels_set_publication", "STALE_DASHBOARD", card), ["reels get-content --project-id content:sample"]);
+  assert.deepEqual(next("reels_merge_projects", "STALE_DASHBOARD", { targetId: "a", sourceIds: ["b"] }), ["reels get-content --project-id a"]);
+  assert.deepEqual(next("reels_upsert_content", "STALE_DASHBOARD", { content: { id: "a" } }), ["reels list-projects"]);
+  assert.deepEqual(next("reels_start_icloud_delivery", "STALE_DASHBOARD", card), ["reels get-content --project-id content:sample"]);
+  // A result that may exist
+  assert.deepEqual(afterWrite("reels_cancel_slowmo", { jobId: "j" }), ["reels get-slowmo-job --job-id j"]);
+  assert.deepEqual(afterWrite("reels_edits_open_project", { projectId: "p" }), ["reels edits-status"]);
+  assert.deepEqual(afterWrite("reels_set_youtube_watch"), ["reels get-youtube-metrics"]);
+  assert.deepEqual(afterWrite("reels_photos_catalog_select", { localDate: "2026-01-15" }), ["reels photos-catalog --local-date 2026-01-15"]);
+  assert.deepEqual(afterWrite("reels_start_icloud_delivery", card), ["reels get-app-state"]);
+  assert.deepEqual(afterWrite("reels_publish_instagram", card), ["reels publish-instagram --mode status --project-id content:sample"]);
+  // The import makes a new project; the reused one does not say whether it did.
+  assert.deepEqual(afterWrite("reels_import_video", { reuse: { projectId: "p" } }), ["reels list-projects"]);
+  // Nothing in the app lists these, so there is no command to run.
+  for (const name of ["reels_start_slowmo", "reels_convert_gif", "reels_transcribe_audio", "reels_create_clip_upload_bundle"] as const) {
+    const { next, hint } = inFlight(name, { outputPath: "/abs/out" });
+    assert.equal(next, undefined, name);
+    assert.match(hint!, /outputPath|folder/, name);
+  }
+});

@@ -17,8 +17,8 @@ export type ToolCase = { tool: ToolName; input: Record<string, unknown> };
 export type ToolBehaviour = {
   /** Lock the MCP endpoint queues the call on. */
   lock: string | null;
-  /** The command a caller runs when the write is uncertain. */
-  read: string;
+  /** The command that shows what the call left behind; null when the tool declares none. */
+  read: string | null;
   connected: Outcome;
 } & Partial<Record<Exclude<Scenario, "connected">, Outcome>>;
 
@@ -145,5 +145,5 @@ export async function replay(one: ToolCase): Promise<ToolBehaviour> {
     }
   }
   await guardedDispatch(async () => null, { locks: new Spy() })(one.tool, one.input);
-  return { lock, read: stateRead(one.tool, one.input), connected, ...others };
+  return { lock, read: stateRead(one.tool, one.input) ?? null, connected, ...others };
 }
