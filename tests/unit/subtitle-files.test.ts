@@ -4,7 +4,7 @@ import {
   parseSubtitleFile,
   serializeSrt,
   MAX_SUBTITLE_BYTES,
-} from "../../src/features/subtitle-files/model/subtitles";
+} from "../../src/frontend/features/subtitle-files/model/subtitles";
 const srt =
   "1\r\n00:00:00,100 --> 00:00:01,250\r\n직접 걸어봤어요.\r\n\r\n2\r\n00:00:01,250 --> 00:00:03,000\r\n다음 장면도\r\n확인했어요.\r\n";
 test("imports BOM/CRLF Korean SRT with contiguous half-open cues and two lines", () => {

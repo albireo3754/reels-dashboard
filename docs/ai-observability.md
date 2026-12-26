@@ -6,14 +6,14 @@ Execution telemetry uses the official OpenTelemetry JS SDK and Codex's native OT
 
 | Layer | File | Dependencies |
 | --- | --- | --- |
-| Serializable data contract | `src/shared/ai-observation.ts` | None |
-| Attempt lifecycle and optional sink | `src/app/observability/observation.ts` | Application types, Node crypto |
-| Price catalog and arithmetic | `src/app/observability/pricing.ts` | Application types only |
+| Serializable data contract | `src/shared/lib/ai-observation.ts` | None |
+| Attempt lifecycle and optional sink | `src/middleware/observability/observation.ts` | Application types, Node crypto |
+| Price catalog and arithmetic | `src/middleware/observability/pricing.ts` | Application types only |
 | SDK event/native metadata translation | `codex-observer.ts`, `codex-probe.ts` | Codex event types, loopback HTTP |
 | Standard trace export | `otel-sink.ts` | Official OTel API, trace SDK and resources |
 | Optional Langfuse projection | `langfuse-projection.ts` | Application types only; no Langfuse SDK |
 | Configuration/composition | `configure.ts` | Wires adapters; reads explicit server configuration |
-| Workflow integration | `codex-executor.ts` | Injected `CodexObservationPort`; no OTel/vendor imports |
+| Workflow integration | `src/backend/workflow/codex-executor.ts`, `codex-observation.ts` (`CodexObservationPort`) | The observer is a required argument; no OTel/vendor imports |
 | Shared UI | `AiUsageDetails.tsx` | Serializable contract only |
 
 `ObservationSink` and `PriceCatalog` are replaceable interfaces. `CodexObservationPort` keeps provider-specific instrumentation outside execution logic. No global tracer provider is registered, so this does not replace another application's instrumentation. The OTel package versions are pinned as a compatible set (`api` 1.9.1, `sdk-trace`/`resources` 2.12.0, OTLP HTTP exporter 0.223.0).

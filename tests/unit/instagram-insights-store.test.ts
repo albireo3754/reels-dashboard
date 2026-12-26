@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile, stat, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { InstagramInsightsStore } from "../../src/shared/lib/instagram-insights-store";
+import { InstagramInsightsStore } from "../../src/backend/insights/instagram-insights-store";
 import {
   insightRates,
   insightMedian,
@@ -11,7 +11,7 @@ import {
   insightsGroups,
   instagramProject,
   instagramReelList,
-} from "../../src/shared/instagram-insights";
+} from "../../src/domain/insights/instagram-insights";
 import { fixturePost, fixtureSnapshot } from "../fixtures/instagram-insights";
 import { InstagramInsightsClient } from "../../packages/instagram-insights/index.mjs";
 const token = "synthetic-private-credential-" + "x".repeat(60);

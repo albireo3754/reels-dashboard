@@ -1,10 +1,10 @@
-import {readInline} from "../../src/shared/canonical-blog";
+import {readInline} from "../../src/domain/blog/canonical-blog";
 import { test, expect } from "@playwright/test";
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
-import { startCanonicalEditor } from "../../src/app/blog-editor/server";
-import { startWorkflowServer } from "../../src/app/workflow/server";
-import type { SdkFactory } from "../../src/app/workflow/codex-executor";
+import { startCanonicalEditor } from "../../src/middleware/blog-http/server";
+import { startWorkflowServer } from "../../src/middleware/workflow-http/server";
+import type { SdkFactory } from "../../src/backend/workflow/codex-executor";
 import { makeCanonicalFixture } from "../fixtures/canonical-content";
 
 test("standalone blog UI proxies the shared SDK service and applies only on explicit choice", async ({ page }, info) => {

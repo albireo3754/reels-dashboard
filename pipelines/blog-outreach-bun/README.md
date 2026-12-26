@@ -9,7 +9,7 @@ reels blog-outreach <command> [options]           # 설치본·번들: dist-cli/
 bun pipelines/blog-outreach-bun/cli.ts <command>  # 저장소에서 직접
 ```
 
-`reels blog-outreach`는 Node CLI builtin(`src/app/cli/blog-outreach.ts`)이다. bun을 `REELS_BUN` → `PATH` → `~/.bun/bin/bun` 순으로 찾고(없으면 `BUN_NOT_FOUND`, exit 11), 실행 중인 `reels.mjs` 옆의 `blog-outreach.js`(개발 실행이면 이 폴더의 `cli.ts`)를 자식 프로세스로 띄워 인자 배열·stdin·stdout·stderr·종료 코드를 그대로 넘긴다. 타임아웃은 없다. 첫 신호(SIGINT·SIGTERM·SIGHUP)는 자식에게 SIGTERM으로 전달하고, 자식이 끝난 뒤 reels가 `INTERRUPTED`(writeOutcome unknown)를 출력한다.
+`reels blog-outreach`는 Node CLI builtin(`src/agent/cli/offline/blog-outreach.ts`)이다. bun을 `REELS_BUN` → `PATH` → `~/.bun/bin/bun` 순으로 찾고(없으면 `BUN_NOT_FOUND`, exit 11), 실행 중인 `reels.mjs` 옆의 `blog-outreach.js`(개발 실행이면 이 폴더의 `cli.ts`)를 자식 프로세스로 띄워 인자 배열·stdin·stdout·stderr·종료 코드를 그대로 넘긴다. 타임아웃은 없다. 첫 신호(SIGINT·SIGTERM·SIGHUP)는 자식에게 SIGTERM으로 전달하고, 자식이 끝난 뒤 reels가 `INTERRUPTED`(writeOutcome unknown)를 출력한다.
 
 자식에게는 `REELS_CLI`를 넘긴다. 이 CLI를 다시 부르는 argv 접두사의 JSON 배열이다(예: `["…/Reels Dashboard","…/cli/reels.mjs"]`). Electron으로 실행 중이면 `ELECTRON_RUN_AS_NODE=1`도 환경에 그대로 남아 있으니, 자식은 `[...JSON.parse(REELS_CLI), "create-blog-comment", "--input", "-"]`처럼 쓰면 된다(2단계 댓글 기록용).
 
@@ -142,8 +142,8 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test --
 | `test_iso_z_timestamps_parse_cleanly` | ISO Z timestamps parse cleanly |
 | (이식본 추가) | 미확인 댓글 재확인·Dashboard 기록 실패, Aside가 손대지 않은 글 제외 후 다음 후보, Aside 실행 실패, 평가표 파일·일회성·만료·정리·오류 로그, 미리보기 재시도·404·리다이렉트, 수집 실패 경로, 받은 회차 즉시 실행(:20·:40·3000명 이후·manual), 회차당 1건(평가표 여러 장·다른 회차), 설정 누락, 지시문, 숫자·HTML 규칙 |
 - `neighbor-sync.test.ts`: 목록 줄 해석(마지막 줄, ANSI, 총수 불일치, 잘못된 ID), 파일 입력 상태 갱신, 불완전한 읽기·dry run, 가짜 Aside 호출·실패·설정 누락, CLI 출력. `neighbor-sync-compat.test.ts`: 저장 출력(`--from-file`, dry run 포함)에 대한 CLI 출력·종료 코드·저장 상태를 고정 기대값과 비교한다(Aside는 부르지 않는다).
-- 타입: `npm run typecheck`가 저장소 트리 검사에 이어 `tsc -p pipelines/blog-outreach-bun`을 돌리므로 CI(`verify`)에서도 검사된다. `bun-env.d.ts`에 쓰는 만큼의 `bun:sqlite`·`bun:test` 선언을 두어 저장소의 `tsc`로 검사한다(bun 없이도 돈다).
-- CI: `bun test`는 CI에 bun이 없어 돌지 않는다. CI가 보는 것은 Node 쪽 `tests/unit/blog-outreach-cli.test.ts`(`npm test`, 인자·stdio·종료 코드·SIGTERM 전달)와 위 타입 검사뿐이고, `test:blog-outreach`(예약 실행·이웃 동기화 시험은 Python 없이 돌고, `compat.test.ts`만 위 조건에서 skip)는 Mac에서 돌린다.
+- 타입: `npm run typecheck`가 저장소 트리 검사에 이어 `tsc -p pipelines/blog-outreach-bun`을 돌리므로 로컬 타입 검사에 함께 포함된다. `bun-env.d.ts`에 쓰는 만큼의 `bun:sqlite`·`bun:test` 선언을 두어 저장소의 `tsc`로 검사한다(bun 없이도 돈다).
+- CI에서는 이 파이프라인을 검사하지 않는다. Node 쪽 `tests/unit/blog-outreach-cli.test.ts`(`npm test`, 인자·stdio·종료 코드·SIGTERM 전달)와 위 타입 검사, `test:blog-outreach`(예약 실행·이웃 동기화 시험은 Python 없이 돌고, `compat.test.ts`만 위 조건에서 skip)를 모두 Mac에서 돌린다.
 
 ## 알려진 차이
 
@@ -158,4 +158,4 @@ npm run test:blog-outreach   # tsc -p pipelines/blog-outreach-bun && bun test --
 - 그대로 옮긴 run.py 한계(이식본에서도 고치지 않음):
   - 중단 신호: `reels`는 SIGTERM을 bun 자식에게만 넘기고, bun은 실행 중인 Aside·카톡·reels 하위 프로세스를 끝내지 않는다. run.py가 SIGTERM을 받을 때와 같다. 선점은 pending으로 남아 재선정은 막히지만, 하위 실행기는 계속 돌 수 있다.
 - run.py에 없던 것(이식본에서 더한 것): Aside가 실패한 자리(실행·해석·확인)와 출력 끝을 `workflow-errors.log`에 남기고, 읽기 전용 `neighbor-sync`만 402면 `fallbackModel`로 한 번 재시도한다(위 「예약 실행」). 로그에는 프로필·블로그 ID·알고 있는 댓글 문구를 가려 넣고 명령줄은 넣지 않는다. `asideModelFile`은 고쳐 쓰지 않는다.
-- Aside 호출 인자: run.py는 `--account`를 넘기고 이식본은 넘기지 않는다(CLI 기본 계정). 둘 다 `--profile`·`-m`을 쓰고, 이식본만 `--permission full-access`를 하위 명령 앞에 붙인다(저장소 소유자의 상시 지침, `exec` 뒤면 exit 0으로 실패 · `src/features/scheduler/model/handoff.ts`). `handle()`의 본 호출·재확인과 `neighbor-sync`가 모두 같다. `workflow-compat`은 기록된 Aside 인자에서 이 두 차이만 빼고 비교한다.
+- Aside 호출 인자: run.py는 `--account`를 넘기고 이식본은 넘기지 않는다(CLI 기본 계정). 둘 다 `--profile`·`-m`을 쓰고, 이식본만 `--permission full-access`를 하위 명령 앞에 붙인다(저장소 소유자의 상시 지침, `exec` 뒤면 exit 0으로 실패 · `src/domain/scheduler/handoff.ts`). `handle()`의 본 호출·재확인과 `neighbor-sync`가 모두 같다. `workflow-compat`은 기록된 Aside 인자에서 이 두 차이만 빼고 비교한다.

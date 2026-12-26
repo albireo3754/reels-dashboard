@@ -4,7 +4,7 @@ import {
   readBody,
   readJsonBody,
   RequestTooLargeError,
-} from "../../src/app/lib/http";
+} from "../../src/middleware/http/http";
 
 const request = (...chunks: Buffer[]) =>
   Object.assign(

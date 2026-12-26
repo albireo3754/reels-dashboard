@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm, symlink, realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { parseRouteMap, routeBounds } from "../../src/shared/route-map";
-import { demoRouteMap } from "../../src/shared/route-map-demo";
-import { RouteLibrary } from "../../src/desktop/route-library";
-import { LocalStore } from "../../src/shared/lib/storage";
-import { ContentLibrary } from "../../src/features/content-library";
+import { parseRouteMap, routeBounds } from "../../src/domain/photos/route-map";
+import { demoRouteMap } from "../../src/middleware/ipc/demo/route-map-demo";
+import { RouteLibrary } from "../../src/backend/photos/route-library";
+import { LocalStore } from "../../src/backend/storage/local-store";
+import { ContentLibrary } from "../../src/backend/content";
 
 test("route DTO strips private fields, rejects invalid coordinates, duplicate names and unordered times", () => {
   const raw = structuredClone(demoRouteMap.data) as any;

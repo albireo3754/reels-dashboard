@@ -12,11 +12,11 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ExecutionLogs } from "../../src/shared/lib/execution-logs";
-import { LocalStore } from "../../src/shared/lib/storage";
-import { EditorService } from "../../src/features/reel-editing";
-import { patchProject } from "../../src/entities/agent-session";
-import { defaultEditSettings } from "../../src/shared/editor";
+import { ExecutionLogs } from "../../src/shared/node/execution-logs";
+import { LocalStore } from "../../src/backend/storage/local-store";
+import { EditorService } from "../../src/backend/editing/reels";
+import { patchProject } from "../../src/domain/editing/agent-session";
+import { defaultEditSettings } from "../../src/domain/editing/editor";
 
 // A stand-in `reels-editor`: probe reports fixed metadata per file name, and the
 // cover route saves the request it received so tests can read what was asked for.

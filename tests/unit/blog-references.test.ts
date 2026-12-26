@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseReferences,blockLink,blockKind} from '../../src/features/blog-workspace/model/references';
+import {parseReferences,blockLink,blockKind} from '../../src/frontend/features/blog-workspace/model/references';
 const rect={x:0,y:-300,width:600,height:200};
 const block={order:0,id:'',anchorId:'group-child',className:'se-component se-imageGroup se-l-collage',rect,css:{},paragraphs:[],images:[]};
 const ref={name:'fixture',url:'https://blog.naver.com/fixture/1',pageUrl:'https://blog.naver.com/PostView.naver?blogId=fixture&logNo=1',width:600,blocks:[block]};

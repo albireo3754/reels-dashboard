@@ -4,7 +4,7 @@
 
 ## 진입점
 
-- MCP/CLI `reels_start_slowmo` → `reels_get_slowmo_job`로 끝날 때까지 확인, 필요하면 `reels_cancel_slowmo`. CLI 그룹은 `render`.
+- MCP/CLI `reels_start_slowmo` → `reels_get_slowmo_job`로 끝날 때까지 확인, 필요하면 `reels_cancel_slowmo`. CLI 그룹은 `render`이고, `reels start-slowmo … --wait`는 끝날 때까지 기다린다. 응답을 잃어 job id를 모르면 `reels_get_app_state`의 `slowmoJobs`에서 `outputPath`로 찾는다.
 - 보드 미디어 보기에서 영상을 열면 **부드러운 슬로우 만들기**. 속도(0.5·0.25·0.75배)와 시작·끝(초, 비우면 전체)을 고르고 저장 위치를 정하면 끝날 때까지 기다렸다가 결과(파일명·길이·해상도·fps·보간 프레임 수·크기·소요 시간·경고)를 보여 준다. 프로젝트 자료로 자동 등록하지 않는다.
 
 ## 입력과 결과
@@ -18,7 +18,7 @@
 - 원본 구간은 한 번에 60초, 결과는 600초까지다.
 - 원본은 바꾸지 않는다. 같은 이름의 출력은 `overwrite: true`일 때만 교체한다. 같은 폴더의 숨김 `.partial` 파일에 쓴 뒤 성공하면 이름을 바꾸고, 실패·취소하면 지운다.
 - 소리는 넣지 않는다. 늘어진 소리는 쓸 일이 거의 없고, 음악은 편집에서 따로 넣는다.
-- 작업은 한 번에 하나씩 순서대로 돈다. 작업 기록은 메모리에만 있어서 앱을 다시 켜면 사라진다. 진행 중에는 앱 종료를 막는다.
+- 작업은 한 번에 하나씩 순서대로 돈다. 작업 기록은 메모리에만 있어서 앱을 다시 켜면 사라지고, 끝난 작업은 최근 20개쯤만 남는다. 진행 중에는 앱 종료를 막는다.
 
 결과 `job.result`: `outputPath, bytes, width, height(회전 반영 화면 기준), fps, speed, durationSeconds, start, end, sourceDurationSeconds, sourceFps, frames, interpolatedFrames, hdr, codec(h264|hevc-main10), elapsedMs, audio:"removed", warnings[]`.
 

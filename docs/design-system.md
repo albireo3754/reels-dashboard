@@ -14,14 +14,14 @@
 
 | 파일 | 역할 |
 |------|------|
-| `src/shared/ui/tokens.css` | 디자인 토큰. 화면 CSS는 hex·px 리터럴 대신 이 값만 쓴다. |
-| `src/shared/ui/components.css` | 전역 기본 요소(body, h1–h4, button, input, select, textarea, label, dialog, summary, hr, 스크롤바, 포커스, reduced-motion)와 공용 클래스(`.ui-*`, 예전 이름 `.panel` `.notice` `.error` `.empty` `.eyebrow` 호환). |
-| `src/shared/ui/primitives.tsx` | React 래퍼: `Button` `IconButton` `Section` `Card` `SectionHeader` `Toolbar` `Spacer` `Badge` `Dot` `Notice` `StatusText` `EmptyState` `FieldHelp` `Tabs` `Segmented` `Dialog`, 아이콘 `CloseIcon` `MoreIcon` `PlusIcon` `ChevronDownIcon` `HelpIcon`, 유틸 `cx`. |
-| `src/shared/ui/Popover.tsx` | 공용 팝오버 `Popover`(`?` 도움말 등)와 `⋯` 메뉴 `Menu`. |
-| `src/shared/ui/terminal-theme.ts` | `terminalTheme()`: `--terminal-*` 토큰을 xterm `ITheme` 모양으로 읽는다. |
-| `src/shared/ui/{markdown,conversation,execution-logs}.css` | 공용 보고서 Markdown, 대화 피드, 실행 로그. 토큰만 쓴다. |
+| `src/frontend/ui/tokens.css` | 디자인 토큰. 화면 CSS는 hex·px 리터럴 대신 이 값만 쓴다. |
+| `src/frontend/ui/components.css` | 전역 기본 요소(body, h1–h4, button, input, select, textarea, label, dialog, summary, hr, 스크롤바, 포커스, reduced-motion)와 공용 클래스(`.ui-*`, 예전 이름 `.panel` `.notice` `.error` `.empty` `.eyebrow` 호환). |
+| `src/frontend/ui/primitives.tsx` | React 래퍼: `Button` `IconButton` `Section` `Card` `SectionHeader` `Toolbar` `Spacer` `Badge` `Dot` `Notice` `StatusText` `EmptyState` `FieldHelp` `Tabs` `Segmented` `Dialog`, 아이콘 `CloseIcon` `MoreIcon` `PlusIcon` `ChevronDownIcon` `HelpIcon`, 유틸 `cx`. |
+| `src/frontend/ui/Popover.tsx` | 공용 팝오버 `Popover`(`?` 도움말 등)와 `⋯` 메뉴 `Menu`. |
+| `src/frontend/features/dev-workspace/model/terminal-theme.ts` | `terminalTheme()`: `--terminal-*` 토큰을 xterm `ITheme` 모양으로 읽는다. |
+| `src/frontend/ui/{markdown,conversation}.css`, `src/frontend/shell/execution-logs.css` | 공용 보고서 Markdown, 대화 피드, 실행 로그. 토큰만 쓴다. |
 
-`src/renderer/main.tsx`가 `tokens.css` → `components.css`를 가장 먼저 불러온다. 화면 CSS는 그 뒤에 로드되므로 배치만 덮어쓴다. 같은 진입점을 쓰는 단독 블로그 에디터(`?blogEditor`)에도 똑같이 적용된다.
+`src/frontend/main.tsx`가 `tokens.css` → `components.css`를 가장 먼저 불러온다. 화면 CSS는 그 뒤에 로드되므로 배치만 덮어쓴다. 같은 진입점을 쓰는 단독 블로그 에디터(`?blogEditor`)에도 똑같이 적용된다.
 
 ## 토큰
 
@@ -166,7 +166,7 @@ React: `<Toolbar divided>…<Spacer />…</Toolbar>`.
 
 ### 팝오버와 `⋯` 메뉴
 
-모든 화면이 `src/shared/ui/Popover.tsx` 하나를 쓴다.
+모든 화면이 `src/frontend/ui/Popover.tsx` 하나를 쓴다.
 
 ```tsx
 <Menu
@@ -190,7 +190,7 @@ React: `<Toolbar divided>…<Spacer />…</Toolbar>`.
 
 ### ⌘ 단축키 힌트
 
-`.shortcut-hint`는 ⌘를 누르는 동안만 보이는 작은 어두운 꼬리표다. 정본은 `src/shared/ui/shortcuts`.
+`.shortcut-hint`는 ⌘를 누르는 동안만 보이는 작은 어두운 꼬리표다. 정본은 `src/frontend/ui/shortcuts`.
 
 ## 하지 말 것
 
@@ -215,5 +215,5 @@ React: `<Toolbar divided>…<Spacer />…</Toolbar>`.
   - 검증: typecheck·FSD 통과, 단위 472개(통과 468·건너뜀 4), 웹 Playwright 155개 전부 통과(`canonical-sdk` 제외), Electron 88개 중 통과 72·실패 2·건너뜀 14(옵트인). 실패 2개와 import 단계에서 실패하는 Electron spec 4개(`input-form-window`, `workflow-embedded`, `workflow-experience`, `workflow-sdk`)는 리팩토링 전부터 있던 실패다. 1440×900 Electron 화면 30장을 캡처해 리팩토링 전 화면과 비교했다.
 - 2026-11-12 main 머지: `7c7b930`이 추가한 표지 계정 서명과 클립 업로드 묶음을 이 기준으로 옮겼다. 서명은 설정의 무테 섹션(형식 안내는 입력 `title`, 저장은 secondary 버튼, 결과는 `StatusText`)이고, 클립 업로드 묶음은 카드의 hover 보조 동작(`.project-actions`) 버튼이 여는 공용 `Dialog`(주 버튼은 footer 하나)다.
 - 남은 일
-  - 워크플로 화면(`workflow.css`, `WorkflowPanel`)은 2026-12-16에 없앴다. 남은 입력폼 페이지(`features/input-forms/ui/input-forms.css`)에는 아직 이 기준을 적용하지 않았다.
-  - `@opentelemetry` 로드 시 `createContextKey` TypeError로 `src/app/workflow/server`를 import하는 spec(`tests/web/canonical-sdk.spec.ts`, `tests/electron/markup-editor.spec.ts:132`, 위 Electron 4개)이 실패한다. `tests/electron/desktop.spec.ts:20`은 preload에 추가된 `devBuild`·`icloud` 키를 기대 목록에 반영하지 않아 실패한다. 둘 다 UI 리팩토링과 무관하다.
+  - 워크플로 화면(`workflow.css`, `WorkflowPanel`)은 2026-12-16에 없앴다. 남은 입력폼 페이지(`src/frontend/features/input-forms/ui/input-forms.css`)에는 아직 이 기준을 적용하지 않았다.
+  - `@opentelemetry` 로드 시 `createContextKey` TypeError로 `src/middleware/workflow-http/server`를 import하는 spec(`tests/web/canonical-sdk.spec.ts`, `tests/electron/markup-editor.spec.ts:132`, 위 Electron 4개)이 실패한다. `tests/electron/desktop.spec.ts:20`은 preload에 추가된 `devBuild`·`icloud` 키를 기대 목록에 반영하지 않아 실패한다. 둘 다 UI 리팩토링과 무관하다.

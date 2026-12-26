@@ -14,16 +14,17 @@ import {
 import { createHash } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
-import { ClipUpload, ContentLibrary } from "../../src/features/content-library";
-import { LocalStore } from "../../src/shared/lib/storage";
-import { CoverPreferencesStore } from "../../src/shared/lib/cover-preferences";
-import { toSnapshot } from "../../src/shared/data";
+import { ContentLibrary } from "../../src/backend/content";
+import { ClipUpload } from "../../src/backend/publishing/clip-upload";
+import { LocalStore } from "../../src/backend/storage/local-store";
+import { CoverPreferencesStore } from "../../src/backend/publishing/cover-preferences";
+import { toSnapshot } from "../../src/domain/content/data";
 import {
   createAgentDispatch,
   type AgentPorts,
   toolDefinitions,
-} from "../../src/features/agent-tools";
-import { AgentSession } from "../../src/entities/agent-session";
+} from "../../src/agent/tools";
+import { AgentSession } from "../../src/domain/editing/agent-session";
 const digest = (data: Uint8Array) =>
   createHash("sha256").update(data).digest("hex");
 const jpeg = Buffer.from([255, 216, 1, 2, 255, 217]); // Service-port fixture; real decoding is checked in Electron.

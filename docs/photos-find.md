@@ -22,7 +22,7 @@ MCP 이름은 `reels_photos_find`. 기본 종류는 `video`. 길이 조건은 �
 
 ## 구현과 검증 (2026-11-16)
 
-- 공통 검색: `src/shared/photos-find.ts`. UI와 MCP/CLI가 같은 필터와 조회 순서를 사용한다. Swift 도우미와 기존 검색 계약은 변경하지 않는다.
+- 공통 검색: `src/domain/photos/photos-find.ts`. UI와 MCP/CLI가 같은 필터와 조회 순서를 사용한다. Swift 도우미와 기존 검색 계약은 변경하지 않는다.
 - 관련 단위 검사: 범위 경계·파일명·사진/영상·잘못된 날짜/범위·색인 변경/조회 실패·CLI/dispatcher 연결.
 - headless 웹: 검색 → 조건 변경/빈 결과 → 한 영상 프로젝트 추가. 스크린샷 확인.
 - background Electron: 빌드된 CLI → 앱 dispatcher → 합성 Photos 도우미 → 결과 ID로 그룹 재조회.

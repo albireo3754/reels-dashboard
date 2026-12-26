@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { Project } from "../../src/shared/contracts";
-import { validateDashboard } from "../../src/shared/data";
-import { LocalStore } from "../../src/shared/lib/storage";
-import { ContentLibrary } from "../../src/features/content-library";
-import type { ContentInput } from "../../src/shared/local-resources";
-import { selectBoardProjects, defaultBoardQuery } from "../../src/features/content-board/model/board-query";
-import { buildQueue, pickToday } from "../../src/shared/autopilot";
-import { upsertExportedProject } from "../../src/shared/production-project";
+import type { Project } from "../../src/domain/content/project";
+import { validateDashboard } from "../../src/domain/content/data";
+import { LocalStore } from "../../src/backend/storage/local-store";
+import { ContentLibrary } from "../../src/backend/content";
+import type { ContentInput } from "../../src/domain/content/local-resources";
+import { selectBoardProjects, defaultBoardQuery } from "../../src/frontend/features/content-board/model/board-query";
+import { buildQueue, pickToday } from "../../src/domain/autopilot/autopilot";
+import { upsertExportedProject } from "../../src/domain/content/production-project";
 
 const now = new Date("2026-11-16T12:00:00+09:00");
 const base = (p: Partial<Project> & Pick<Project, "id" | "stage">): Project => ({

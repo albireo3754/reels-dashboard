@@ -5,7 +5,7 @@ import {promisify} from "node:util";
 import path from "node:path";
 import os from "node:os";
 import {markupFixture} from "../fixtures/markup-editor";
-import {startCanonicalEditor} from "../../src/app/blog-editor/server";
+import {startCanonicalEditor} from "../../src/middleware/blog-http/server";
 
 test('video markup plays and seeks inside the real editor frame with responsive crop and preserved source', async({page}, info)=>{
  const root=await mkdtemp(path.join(os.tmpdir(),'blog-video-ui-'));let server;

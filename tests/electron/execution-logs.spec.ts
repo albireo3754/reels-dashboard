@@ -3,7 +3,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { ExecutionLogs } from "../../src/shared/lib/execution-logs";
+import { ExecutionLogs } from "../../src/shared/node/execution-logs";
 import { launchApp, makeProfile, closeApp, cleanProfile } from "./helpers";
 
 test("app media logs are visible, scoped, persistent and distinguish failed/interrupted work", async ({}, info) => {

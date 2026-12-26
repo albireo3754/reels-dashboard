@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { Project } from "../../src/shared/contracts";
-import { validateDashboard } from "../../src/shared/data";
-import { publicationsSchema } from "../../src/shared/publications";
-import { setPublicationSchema, contentInputSchema } from "../../src/shared/local-resources";
-import { isActiveState, projectState } from "../../src/shared/project-state";
-import { selectBoardProjects, defaultBoardQuery } from "../../src/features/content-board/model/board-query";
-import { buildQueue } from "../../src/shared/autopilot";
+import type { Project } from "../../src/domain/content/project";
+import { validateDashboard } from "../../src/domain/content/data";
+import { publicationsSchema } from "../../src/domain/content/publications";
+import { setPublicationSchema, contentInputSchema } from "../../src/domain/content/local-resources";
+import { isActiveState, projectState } from "../../src/domain/content/project-state";
+import { selectBoardProjects, defaultBoardQuery } from "../../src/frontend/features/content-board/model/board-query";
+import { buildQueue } from "../../src/domain/autopilot/autopilot";
 
 const now = new Date("2026-11-16T12:00:00+09:00");
 const base = (p: Partial<Project> & Pick<Project, "id" | "stage">): Project => ({

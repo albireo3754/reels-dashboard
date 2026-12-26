@@ -3,19 +3,17 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, realpath, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import {
-  ContentLibrary,
-  ICloudDelivery,
-} from "../../src/features/content-library";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { ContentLibrary } from "../../src/backend/content";
+import { ICloudDelivery } from "../../src/backend/publishing/icloud-delivery";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import {
   createAgentDispatch,
   toolDefinitions,
   type AgentPorts,
-} from "../../src/features/agent-tools";
-import { AgentSession } from "../../src/entities/agent-session";
-import { evaluatePublishReadiness } from "../../src/shared/publish-readiness";
-import type { ICloudUploadStatus } from "../../src/shared/icloud-delivery";
+} from "../../src/agent/tools";
+import { AgentSession } from "../../src/domain/editing/agent-session";
+import { evaluatePublishReadiness } from "../../src/domain/publishing/publish-readiness";
+import type { ICloudUploadStatus } from "../../src/domain/publishing/icloud-delivery";
 
 const sha = "a".repeat(64);
 const outbound = (roles: Array<"final" | "cover" | "document">) => ({

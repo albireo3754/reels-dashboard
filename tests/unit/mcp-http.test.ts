@@ -2,14 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { request } from "node:http";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { toolDefinitions } from "../../src/features/agent-tools";
+import { toolDefinitions, toolLocks } from "../../src/agent/tools";
 import {
   DEFAULT_MCP_PORT,
   guardedDispatch,
   mcpPort,
   startMcpHttpServer,
-} from "../../src/app/mcp/http";
-import { KeyedLock, lockedTools, toolLockKey } from "../../src/app/mcp/locks";
+} from "../../src/agent/mcp/http";
+import { KeyedLock, toolLockKey } from "../../src/middleware/agent/locks";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -252,7 +252,7 @@ test("locked tools run one at a time, in order; other tools and other locks stay
   await withServer(dispatch, async (server) => {
     const clients = await Promise.all([connect(server.url), connect(server.url), connect(server.url)]);
     try {
-      assert.equal(toolLockKey("reels_photos_index"), "photos-index");
+      assert.equal(toolLockKey(toolLocks, "reels_photos_index"), "photos-index");
       const results = await Promise.all(
         clients.map((client, index) =>
           client.callTool({ name: "reels_photos_index", arguments: { date: `2026-11-0${index + 1}` } }),
@@ -311,10 +311,11 @@ test("guardedDispatch queues per lock key, releases after a failure and times ou
 });
 
 test("every locked tool is a real tool and reads are never locked", () => {
-  for (const name of lockedTools) {
+  assert.ok(Object.keys(toolLocks).length > 0);
+  for (const name of Object.keys(toolLocks)) {
     assert.ok(Object.hasOwn(toolDefinitions, name), name);
     assert.equal((toolDefinitions as Record<string, { readOnly: boolean }>)[name].readOnly, false, name);
   }
-  assert.equal(toolLockKey("reels_get_project"), undefined);
-  assert.equal(toolLockKey("toString"), undefined);
+  assert.equal(toolLockKey(toolLocks, "reels_get_project"), undefined);
+  assert.equal(toolLockKey(toolLocks, "toString"), undefined);
 });

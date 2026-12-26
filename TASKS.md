@@ -177,7 +177,9 @@
 - [x] `--plain`: `reels help --plain`·`reels tools --plain`만 사람용 텍스트. 실패는 JSON 유지. `--help`·`--version`은 먼저 처리되어 `--plain`을 무시하고 JSON 출력(기존 동작, 문서에 명시).
 - [x] `reels completion <bash|zsh|fish>`: 현재 버전 표에서 만든 정적 스크립트, 설치하지 않음. 리뷰 반영으로 경로·값을 받는 플래그 뒤에서는 파일 이름 완성 유지(bash `complete -o default`, zsh `_files`, fish는 명령·그룹 위치만 `-f`). macOS `/bin/bash` 3.2용으로 `eval "$(reels completion bash)"` 안내.
 - [x] 검증: typecheck, check:architecture, `npm test` 603개(598 통과·5 건너뜀·실패 0, fish 미설치 skip 포함), `npm run build`, `npm run test:cli` 4개, `npm run test:workflow` 82개 통과. 생성 스크립트 `bash -n`(3.2)·`zsh -n` 통과. 기존 명령 출력 캡처 비교에서 completion·도움말 예시·agent 안내 외 변화 없음.
-- [ ] 의도적으로 하지 않음: `npm run workflow`를 `reels workflow`로 감싸기(HTTP 경로이고 CLI는 비공개 소켓만 쓴다는 문서 계약, 번들 위험), `serve`·`blog:editor`(장시간 서버), `reels editor ...` 같은 그룹 하위 명령, doctor의 앱 버전(앱이 CLI에 버전을 알리지 않음), help의 `writeOutcome` 통일(기존 `help <unknown>` 출력이 바뀜).
+- [x] 2026-12-26: `reels workflow <동작>` 추가. 없는 이 명령을 부른 세션이 되풀이돼 하지 않기로 한 결정을 바꿨다. 워크플로 서버에 HTTP로 직접 요청하고 `npm run workflow`는 남긴다([CLI](docs/cli-usage.md#production-workflows)).
+- [x] 2026-12-26: [CLI 규칙](docs/cli-rules.md) 20개와 검사, 문서의 명령·그룹·주제·오류 표를 레코드에서 만드는 `npm run cli:docs`, 모든 도구 플래그의 설명.
+- [ ] 의도적으로 하지 않음: `serve`·`blog:editor`(장시간 서버), `reels editor ...` 같은 그룹 하위 명령, doctor의 앱 버전(앱이 CLI에 버전을 알리지 않음), help의 `writeOutcome` 통일(기존 `help <unknown>` 출력이 바뀜).
 - 제한: 실행 중 앱·실제 `~/.local/bin/reels`·셸 설정 파일은 건드리지 않음. 패키징·push 안 함.
 
 ## GPU 슬로우 모션(프레임 보간) — 2026-11-27
@@ -326,7 +328,7 @@
 - 방향(사용자 결정): Workdesk 탭으로 합치지 않는다. Photos 헬퍼·번들 런타임·워크플로 서버·공개 저장소·`work`/`side` 경계 때문이다. Workdesk PR을 따라 기능을 일괄 이식하는 것도 멈추고, 실제 제작에서 막힌 기능만 가져온다. 에이전트 쪽 투자는 대시보드 안 에이전트 UI 대신 **MCP 개선**에 둔다.
 - 목표: 블로그만이 아니라 **모든 작업 화면이 프로젝트 단위로** 같은 패널을 붙인다. 영상 편집, 카드뉴스, 블로그 정본 편집기, 콘텐츠 보드의 프로젝트 상세 모두 해당한다. 화면 옆에 ① 그 프로젝트에서 쓰는 `reels_dashboard` MCP 도구와 호출 기록, ② 그 프로젝트에 묶인 herdr 세션 터미널(Codex/Claude)이 붙는다. 화면을 보면서 MCP로 수정하고, MCP로 못 한 일을 바로 MCP 개선으로 돌린다.
 - [ ] 통합 프로젝트 모델(사용자 결정): 영상·카드뉴스·블로그·클립을 모두 프로젝트 하나로 묶는다. 원본·분석·장소 맥락은 프로젝트가 공유하고, 표현·데이터 선택·레퍼런스·문안 정본은 산출물(kind)별로 둔다. ~~블로그 등록(`blog-projects.json`)은 `projectId`로 명시 연결한다.~~ 2026-11-12부터 블로그 목록은 콘텐츠 카드를 조회하므로 카드 ID가 곧 연결이다([목록 정본](docs/blog-workspace.md#콘텐츠-테이블이-목록의-정본--2026-11-12)). [설계 기준](docs/production-projects.md#통합-프로젝트-모델--2026-11-10-계획). 패널·herdr의 공통 키는 `projectId`, 화면 맥락은 산출물 `kind`·`id`다.
-- [ ] herdr 세션을 프로젝트 단위로 묶기: 진행 중인 herdr 백엔드(`src/desktop/herdr.ts`, label `reels-dashboard:<kind>:<uuid>`)에 프로젝트 키를 넣는다. cwd는 콘텐츠 작업공간이고, 같은 프로젝트를 다시 열면 화면 종류와 상관없이 기존 세션에 attach한다.
+- [ ] herdr 세션을 프로젝트 단위로 묶기: 진행 중인 herdr 백엔드(`src/backend/workbench/herdr.ts`, label `reels-dashboard:<kind>:<uuid>`)에 프로젝트 키를 넣는다. cwd는 콘텐츠 작업공간이고, 같은 프로젝트를 다시 열면 화면 종류와 상관없이 기존 세션에 attach한다.
 - [ ] 공통 사이드 패널: 화면별로 따로 만들지 않고 작업 화면 셸에 하나로 둔다. MCP 도구 목록, 최근 호출(입력·결과·오류·소요 시간), 호출이 바꾼 대상(편집 구성 `updatedAt`, 블로그 정본 revision 등)을 보여 준다. 저장 안 된 UI 변경과 충돌하지 않도록 기존 `updatedAt`·자동 저장·3-way 병합 계약을 따른다.
 - [ ] 패널 터미널 세션이 `reels_dashboard` MCP를 기본으로 쓰도록 연결하고, 세션 시작 맥락에 현재 프로젝트 키와 열린 화면을 넘긴다.
 - [ ] MCP 부족 기록: 터미널에서 셸·파일 직접 수정으로 처리한 작업을 프로젝트별 "MCP 도구 후보"로 남겨 개선 목록으로 모은다(자동 판별 범위는 설계 때 정한다).

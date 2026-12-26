@@ -6,13 +6,15 @@ import { existsSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { findBun, findRunner } from "../../src/app/cli/blog-outreach";
-import { CliError } from "../../src/app/cli/outcome";
-import { run } from "../../src/app/cli/run";
-import type { CliIO } from "../../src/app/cli/tool-command";
+import * as bunTable from "../../pipelines/blog-outreach-bun/command";
+import type { OptionRecord } from "../../src/agent/cli/command";
+import { blogOutreach, findBun, findRunner } from "../../src/agent/cli/offline/blog-outreach";
+import { CliError } from "../../src/agent/cli/outcome";
+import { run } from "../../src/agent/cli/run";
+import type { CliIO } from "../../src/agent/cli/tool-command";
 
 const repo = process.cwd();
-const main = path.join(repo, "src/app/cli/main.ts");
+const main = path.join(repo, "src/agent/cli/main.ts");
 const source = path.join(repo, "pipelines/blog-outreach-bun/cli.ts");
 
 /** A stand-in for bun: records its arguments, stdin and REELS_CLI, then answers like the records. */
@@ -92,6 +94,44 @@ test("reels blog-outreach hands arguments, stdin, stdout, stderr and the exit co
   });
 });
 
+test("what follows a known command reaches bun as written, however odd, and its answer comes back as written", async () => {
+  await withFake(async (dir, bun) => {
+    for (const args of [
+      ["--db", "x", "candidates", "--lim", "-3"],
+      ["candidates", "--limit", "-3", "--limit=5", "--limit", "7"],
+      ["candidates", "--limitt", "3", "--unscored=yes"],
+      ["result", "--action-id", "a b", "--result", "nope", "--note", "", "--note", "$HOME \"q\" 'x'"],
+      ["finish", "--action-id=1", "--result=failed", "--", "extra"],
+      ["export", "nope"],
+      ["start", "2026-11-28T14:00:00+09:00", "--no-jitter", "--no-jitter"],
+      ["start"],
+      ["neighbor-sync", "--only", "a_blog,b_blog", "--lock-wait-min", "0"],
+    ]) {
+      const result = await reels(["blog-outreach", ...args], baseEnv(dir, { REELS_BUN: bun, FAKE_EXIT: "2" }));
+      assert.deepEqual(result, { code: 2, stdout: '{"ok": true, "data": "from fake bun"}\n', stderr: "fake stderr\n" }, args.join(" "));
+      assert.equal(await readFile(path.join(dir, "args"), "utf8"), [source, ...args, ""].join("\n"), args.join(" "));
+    }
+  });
+});
+
+test("the real records judge their own arguments", { skip: !realBun() && "bun not installed" }, async () => {
+  await withFake(async (dir) => {
+    const env = baseEnv(dir, { REELS_BUN: realBun()! });
+    const read = await reels(["blog-outreach", "candidates", "--lim", "-3", "--limit", "-1"], env);
+    assert.deepEqual(read, { code: 0, stdout: '{"ok": true, "data": {"total": 0, "candidates": []}}\n', stderr: "" });
+    for (const [args, message] of [
+      [["candidates", "--limt", "3"], "unrecognized arguments: --limt"],
+      [["export", "nope"], "argument dataset: invalid choice: 'nope'"],
+      [["select"], "the following arguments are required: --post-url"],
+    ] as const) {
+      const { code, stdout, stderr } = await reels(["blog-outreach", ...args], env);
+      assert.deepEqual([code, stdout], [2, ""], args.join(" "));
+      assert.match(stderr, /^usage: blog-outreach /);
+      assert.ok(stderr.includes(`blog-outreach: error: ${message}`), stderr);
+    }
+  });
+});
+
 test("bun is found through REELS_BUN, then PATH, then ~/.bun/bin/bun", async () => {
   await withFake(async (dir, bun) => {
     assert.equal(findBun({ REELS_BUN: bun, PATH: "" }), bun);
@@ -161,17 +201,52 @@ function io(env: NodeJS.ProcessEnv) {
 }
 
 test("help and argument errors stay reels documents and never start bun", async () => {
-  for (const args of [["blog-outreach"], ["blog-outreach", "--help"], ["blog-outreach", "result", "-h"], ["help", "blog-outreach"]]) {
-    const { io: value, stdout } = io({ REELS_BUN: "/nonexistent/bun" });
+  const nowhere = { REELS_BUN: "/nonexistent/bun" };
+  for (const args of [["blog-outreach"], ["blog-outreach", "--help"], ["blog-outreach", "nope", "--help"], ["help", "blog-outreach"]]) {
+    const { io: value, stdout } = io(nowhere);
     assert.equal(await run(args, value), 0, args.join(" "));
+    assert.match(stdout().data.help, /^Usage: reels blog-outreach <init\|ingest\|/);
     assert.match(stdout().data.help, /^Example: reels blog-outreach /m);
   }
-  for (const args of [["blog-outreach", "nope"], ["blog-outreach", "--db", "x"]]) {
-    const { io: value, stdout } = io({ REELS_BUN: "/nonexistent/bun" });
-    assert.equal(await run(args, value), 2, args.join(" "));
+  for (const args of [["result", "-h"], ["finish", "--help"], ["--db", "x", "result", "--action-id", "a", "--help"]]) {
+    const { io: value, stdout } = io(nowhere);
+    assert.equal(await run(["blog-outreach", ...args], value), 0, args.join(" "));
+    assert.match(stdout().data.help, /^Usage: reels blog-outreach result --action-id <id>/);
+  }
+  for (const [args, didYouMean] of [
+    [["strat"], ["start"]],
+    [["candidate", "--limit", "3"], ["candidates"]],
+    [["nope"], []],
+    [["--db", "x"], undefined],
+  ] as const) {
+    const { io: value, stdout } = io(nowhere);
+    assert.equal(await run(["blog-outreach", ...args], value), 2, args.join(" "));
     const { error } = stdout();
     assert.equal(error.code, "USAGE");
-    assert.ok(error.didYouMean.includes("candidates"));
+    assert.equal(error.writeOutcome, "not_applied");
+    assert.deepEqual(error.didYouMean, didYouMean, args.join(" "));
+    assert.match(error.message, /candidates/, "the message lists the commands");
+  }
+});
+
+test("the record says what the Bun program takes: commands, options and the values of both", () => {
+  const shape = (options: Record<string, { type: string; required?: boolean; choices?: readonly string[] }>) =>
+    Object.fromEntries(
+      Object.entries(options).map(([name, { type, required = false, choices = [] }]) => [name, { value: type !== "boolean", required, choices: [...choices] }]),
+    );
+  assert.deepEqual(Object.keys(blogOutreach.actions), Object.keys(bunTable.commands));
+  assert.deepEqual(shape(blogOutreach.globalOptions), shape(bunTable.globalOptions));
+  for (const [name, spec] of Object.entries(bunTable.commands)) {
+    const { options, positionals = [], aliases = [] } = blogOutreach.actions[name];
+    assert.deepEqual(shape(options as Record<string, OptionRecord>), shape(spec.options), name);
+    assert.deepEqual(
+      positionals.map(({ name, choices = [], rest = false }) => ({ name, choices: [...choices], rest })),
+      (spec.positionals ?? []).map(({ name, choices = [], rest = false }) => ({ name, choices: [...choices], rest })),
+      name,
+    );
+    assert.deepEqual([...aliases], Object.keys(bunTable.aliases).filter((alias) => bunTable.aliases[alias] === name), name);
+    for (const example of blogOutreach.actions[name].examples)
+      assert.equal(bunTable.parseArguments(example.split(" ").slice(2)).command, name, example);
   }
 });
 

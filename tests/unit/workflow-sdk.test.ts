@@ -9,8 +9,9 @@ import {
   canFallback,
   codexEnvironment,
   type SdkFactory,
-} from "../../src/app/workflow/codex-executor";
-import { WorkflowRuntime } from "../../src/app/workflow/runtime";
+} from "../../src/backend/workflow/codex-executor";
+import { WorkflowRuntime } from "../../src/backend/workflow/runtime";
+import { CodexObserver } from "../../src/middleware/observability/codex-observer";
 
 const output = {
   outcome: "done",
@@ -56,7 +57,13 @@ async function fixture(sdkFactory: SdkFactory, env: NodeJS.ProcessEnv = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "sdk-workflow-test-"));
   await writeFile(path.join(root, "source.md"), "fixture source");
   const runtime = await WorkflowRuntime.open(path.join(root, "db"));
-  const executor = new CodexExecutor(runtime, root, sdkFactory, env);
+  const executor = new CodexExecutor(
+    runtime,
+    root,
+    sdkFactory,
+    env,
+    new CodexObserver(),
+  );
   const run = await runtime.create({
     title: "fixture",
     workspace: root,

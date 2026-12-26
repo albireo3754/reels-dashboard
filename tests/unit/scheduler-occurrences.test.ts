@@ -9,8 +9,8 @@ import {
   nextRunAt,
   occurrenceKey,
   type Cursor,
-} from "../../src/features/scheduler";
-import { cronTriggerSchema, scheduleSchema } from "../../src/features/scheduler/model/schema";
+} from "../../src/backend/scheduler/rules";
+import { cronTriggerSchema, scheduleSchema } from "../../src/domain/scheduler/schema";
 
 const trigger = { type: "cron" as const, expr: "10 18 * * *", timezone: "Asia/Seoul" };
 const schedule = { trigger, misfire: { catchUpWithinMinutes: 300 } };
@@ -94,6 +94,9 @@ test("only the last 7 days are scanned, at most 500 times and 50 missed rows", (
   const burst = dueOccurrences(everyMinute, cursorAt("2026-11-20T00:00:00Z", everyMinute.trigger), at("2026-11-25T00:00:00Z"));
   assert.equal(burst.missed.length, 50);
   assert.equal(burst.run?.at.toISOString(), "2026-11-25T00:00:00.000Z", "the newest time is found past the 500 cap");
+  const wide = { ...everyMinute, misfire: { catchUpWithinMinutes: 1440 } };
+  const day = dueOccurrences(wide, cursorAt("2026-11-22T00:00:00Z", wide.trigger), at("2026-11-25T00:00:00Z"));
+  assert.equal(day.run?.at.toISOString(), "2026-11-25T00:00:00.000Z", "a 24 h window does not stop short of now");
 });
 
 test("UTC storage and the KST calendar day agree across midnight and month end", () => {

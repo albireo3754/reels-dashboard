@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import {
   InstagramInsightsStore,
   instagramFailure,
-} from "../../src/shared/lib/instagram-insights-store";
+} from "../../src/backend/insights/instagram-insights-store";
 import { InstagramApiError } from "../../packages/instagram-insights/index.mjs";
 
 const credential = "synthetic-test-" + "x".repeat(60);

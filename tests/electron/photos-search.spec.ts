@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { Client } from "@modelcontextprotocol/client";
 import path from "node:path";
 import { access, writeFile, readFile } from "node:fs/promises";
-import { sendNative } from "../../src/desktop/native";
+import { sendNative } from "../../src/engine/native/photosindex";
 import { launchApp, closeApp, makeProfile, cleanProfile, mcpTransport } from "./helpers";
 
 test("MCP Photos search reaches the native helper without changing the date index", async () => {

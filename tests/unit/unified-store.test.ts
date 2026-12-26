@@ -5,16 +5,16 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { Dashboard, Project } from "../../src/shared/contracts";
-import { LocalStore } from "../../src/shared/lib/storage";
-import { closeProfileStores, profileStore, storeFileOf, UnifiedStore } from "../../src/shared/lib/store/unified-store";
-import { sqlite } from "../../src/shared/lib/store/sqlite";
-import { finishedBlogProjects, projectProgress, runFactsOf } from "../../src/shared/project-progress";
-import type { WorkflowRun } from "../../src/shared/workflow";
-import { WorkflowRuntime } from "../../src/app/workflow/runtime";
-import { ProjectRegistry } from "../../src/app/workflow/project-registry";
-import { migrateStore, MigrationRefused, type MigrationReport } from "../../src/app/cli/store-migrate";
-import { scanBlogProjects } from "../../src/desktop/blog-projects";
+import type { Dashboard, Project } from "../../src/domain/content/project";
+import { LocalStore } from "../../src/backend/storage/local-store";
+import { closeProfileStores, profileStore, storeFileOf, UnifiedStore } from "../../src/backend/storage/unified-store";
+import { sqlite } from "../../src/backend/storage/sqlite";
+import { finishedBlogProjects, projectProgress, runFactsOf } from "../../src/domain/content/project-progress";
+import type { WorkflowRun } from "../../src/domain/workflow/workflow";
+import { WorkflowRuntime } from "../../src/backend/workflow/runtime";
+import { ProjectRegistry } from "../../src/backend/workflow/project-registry";
+import { migrateStore, MigrationRefused, type MigrationReport } from "../../src/backend/migration/store-migrate";
+import { scanBlogProjects } from "../../src/backend/blog/blog-projects";
 
 const card = (id: string, extra: Partial<Project> = {}): Project => ({
   id,
@@ -759,7 +759,7 @@ test("round 2 A-1: a card save that started before a migration lands in the stor
 test("round 2 A-1: dashboard.json saves wait for the migration lock and see the switch", async () => {
   const f = await legacyProfile();
   try {
-    const { acquireMigrationLock } = await import("../../src/shared/lib/store/unified-store");
+    const { acquireMigrationLock } = await import("../../src/backend/storage/unified-store");
     const lock = acquireMigrationLock(f.profile);
     assert.ok("release" in lock);
     let done = false;
@@ -811,7 +811,7 @@ test("round 2 A-2: after --accept-missing-run the workflow server opens and resu
 test("a lock file whose pid is not written yet is not taken over; an old unreadable one is", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
   try {
-    const { acquireMigrationLock, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const { acquireMigrationLock, migrationLockOf } = await import("../../src/backend/storage/unified-store");
     const { utimesSync } = await import("node:fs");
     await writeFile(migrationLockOf(root), ""); // another holder between create and write
     const busy = acquireMigrationLock(root);
@@ -831,7 +831,7 @@ test("a lock file whose pid is not written yet is not taken over; an old unreada
 test("a lock whose holder finishes writing its pid between the two reads is kept", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
   try {
-    const { acquireMigrationLock, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const { acquireMigrationLock, migrationLockOf } = await import("../../src/backend/storage/unified-store");
     const { utimesSync, writeFileSync: write } = await import("node:fs");
     const file = migrationLockOf(root);
     await writeFile(file, "");
@@ -858,7 +858,7 @@ test("a lock whose holder finishes writing its pid between the two reads is kept
 test("a dashboard.json save in progress never looks like a migration to the workflow server", async () => {
   const f = await legacyProfile();
   try {
-    const { acquireDashboardWriteLock, migrationHolder } = await import("../../src/shared/lib/store/unified-store");
+    const { acquireDashboardWriteLock, migrationHolder } = await import("../../src/backend/storage/unified-store");
     const writing = acquireDashboardWriteLock(f.profile);
     assert.ok("release" in writing);
     try {
@@ -878,7 +878,7 @@ test("a dashboard.json save in progress never looks like a migration to the work
 test("apply waits for a dashboard.json save that is writing, then migrates", async () => {
   const f = await legacyProfile();
   try {
-    const { acquireDashboardWriteLock, dashboardWriteLockOf, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const { acquireDashboardWriteLock, dashboardWriteLockOf, migrationLockOf } = await import("../../src/backend/storage/unified-store");
     const writing = acquireDashboardWriteLock(f.profile);
     assert.ok("release" in writing);
     let finished = false;
@@ -898,7 +898,7 @@ test("apply waits for a dashboard.json save that is writing, then migrates", asy
 test("two acquirers reclaiming a dead holder's lock never both get it", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
   try {
-    const { acquireMigrationLock, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const { acquireMigrationLock, migrationLockOf } = await import("../../src/backend/storage/unified-store");
     const file = migrationLockOf(root);
     const deadPid = 999_999;
     await writeFile(file, JSON.stringify({ pid: deadPid }) + "\n");
@@ -929,7 +929,7 @@ test("apply releases both locks when it cannot create its scratch folder", async
   const f = await legacyProfile();
   const saved = process.env.TMPDIR;
   try {
-    const { dashboardWriteLockOf, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const { dashboardWriteLockOf, migrationLockOf } = await import("../../src/backend/storage/unified-store");
     process.env.TMPDIR = path.join(f.root, "missing-tmp");
     await assert.rejects(migrate(f, "apply"), /ENOENT/);
     assert.equal(existsSync(migrationLockOf(f.profile)), false);
@@ -984,7 +984,7 @@ test("the store and its WAL side files are private, also when an older build lef
 test("a reclaim guard left behind is reported, never removed automatically", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "reels-unified-"));
   try {
-    const { acquireMigrationLock, migrationLockOf } = await import("../../src/shared/lib/store/unified-store");
+    const { acquireMigrationLock, migrationLockOf } = await import("../../src/backend/storage/unified-store");
     const { utimesSync } = await import("node:fs");
     const file = migrationLockOf(root);
     const deadPid = 999_999;

@@ -5,7 +5,7 @@ import {
   canForward,
   visit,
   type Navigation,
-} from "../../src/features/workspace-shell/model/navigation";
+} from "../../src/frontend/features/workspace-shell/model/navigation";
 
 test("navigation keeps back/forward history, truncates a new branch and bounds memory", () => {
   let state: Navigation<string> = { entries: ["dashboard"], index: 0 };

@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { startCanonicalEditor } from "../../src/app/blog-editor/server";
+import { startCanonicalEditor } from "../../src/middleware/blog-http/server";
 import { markupFixture } from "../fixtures/markup-editor";
 
 // The desktop blog tab frames the editor from its file:// renderer. Only the desktop

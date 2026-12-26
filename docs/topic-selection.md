@@ -4,7 +4,7 @@
 
 ## 무엇을 저장하나
 
-`Project.pitches?: TopicPitch[]` (최대 8개, 계약은 `src/shared/topic-pitch.ts`). 한 후보는 **잘된 훅 계열 × 우리 영상 소스**의 초안이다.
+`Project.pitches?: TopicPitch[]` (최대 8개, 계약은 `src/domain/content/topic-pitch.ts`). 한 후보는 **잘된 훅 계열 × 우리 영상 소스**의 초안이다.
 
 | 필드 | 뜻 |
 | --- | --- |

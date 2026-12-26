@@ -1,10 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createAgentDispatch, toolDefinitions, annotationsOf } from "../../src/features/agent-tools";
-import { AgentSession } from "../../src/entities/agent-session";
-import { toolGroupOf, toolGroups } from "../../src/app/cli/tool-groups";
-import { MeetingNotes } from "../../src/desktop/meeting-notes";
-import type { ApiCredit, ApiCreditFeatureId, CreditProvider } from "../../src/shared/api-credit";
+import { createAgentDispatch, toolDefinitions, annotationsOf } from "../../src/agent/tools";
+import { AgentSession } from "../../src/domain/editing/agent-session";
+import { toolGroupOf, toolGroups } from "../../src/agent/cli/tool-groups";
+import { MeetingNotes } from "../../src/backend/transcription/meeting-notes";
+import type { ApiCredit, ApiCreditFeatureId, CreditProvider } from "../../src/domain/credit/api-credit";
 
 function makeCredits(overrides: Partial<ApiCredit> = {}, featureOverrides: Partial<ApiCredit["features"][number]> = {}): ApiCredit[] {
   return [
@@ -124,7 +124,7 @@ test("dispatch routes reels_get_api_credits, reels_transcribe_audio, and reels_t
 
   await assert.rejects(
     dispatch("reels_transcribe_audio", { filePath: "relative/path.m4a" }),
-    /starts_with/,
+    /^Error: INVALID_INPUT: filePath: .*start with "\/"/,
   );
   assert.equal(calls.length, 3);
 });

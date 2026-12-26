@@ -1,7 +1,7 @@
 // Reuse Dashboard's project/resource grants without restarting the active app.
 import { readFile } from "node:fs/promises";
-import { LocalStore } from "../src/shared/lib/storage";
-import { ContentLibrary, prepareLocalMedia } from "../src/features/content-library";
+import { LocalStore } from "../src/backend/storage/local-store";
+import { ContentLibrary, prepareLocalMedia } from "../src/backend/content";
 
 const [root, projectId, selection, destination] = process.argv.slice(2);
 if (!root || !projectId || !selection || !destination || process.argv.length !== 6)

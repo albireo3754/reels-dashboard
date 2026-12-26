@@ -5,11 +5,11 @@ import {mkdtemp,realpath,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import type {CodexOptions,ThreadEvent,ThreadOptions} from "@openai/codex-sdk";
-import {CodexExecutor,type SdkFactory} from "../../src/app/workflow/codex-executor";
-import {WorkflowRuntime} from "../../src/app/workflow/runtime";
-import {startWorkflowServer} from "../../src/app/workflow/server";
-import {workflowRequest} from "../../src/app/workflow/client";
-import type {CodexObservationPort} from "../../src/app/observability/codex-observer";
+import {CodexExecutor,type SdkFactory} from "../../src/backend/workflow/codex-executor";
+import {WorkflowRuntime} from "../../src/backend/workflow/runtime";
+import {startWorkflowServer} from "../../src/middleware/workflow-http/server";
+import {workflowRequest} from "../../src/backend/workflow/client";
+import type {CodexObservationPort} from "../../src/backend/workflow/codex-observation";
 
 // Synthetic text only; no real manuscript or credential is used.
 const observer:CodexObservationPort={async begin(){return {configOverrides:[],event(){},async finish(){}};}};

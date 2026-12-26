@@ -62,7 +62,7 @@ const problem = (r, item) => {
 const PROMPT_RULES = `
 ## 먼저 읽는 것 (이 순서)
 1. 아래 "입력 원문"(Linear description, Dashboard nextAction·localNotes·resources). 입력에 descriptionPath가 있으면 description은 미리보기일 뿐이므로 Read 도구로 그 파일(실행 폴더 안)을 먼저 읽는다. 이 Read는 허용된다. 잘렸다면(descriptionTruncated) sourceUrl이 원문이다.
-2. Dashboard 항목이면 \`reels get-project --project-id <id>\`로 최신 원문을 다시 읽는다(앱이 꺼져 있으면 입력 원문만 쓴다).
+2. Dashboard 항목이면 \`reels get-content --project-id <id>\`로 카드의 최신 원문을 다시 읽는다(앱이 꺼져 있으면 입력 원문만 쓴다).
 3. 연결된 콘텐츠 정본 문서와 그 폴더의 AGENTS.md / README, 기존 제작 workflow·skill.
 읽은 경로는 모두 sources에 적는다. 읽지 않은 것을 읽었다고 쓰지 않는다.
 

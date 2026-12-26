@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { createAnthropicClient, createOpenAIClient, extractSdkErrorInfo } from "../../../src/shared/lib/llm-sdk.js";
+import { createAnthropicClient, createOpenAIClient, extractSdkErrorInfo } from "../../../src/engine/llm/llm-sdk.js";
 import {
   CODEX_ENV,
   cliBinaryFor,

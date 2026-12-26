@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
-import { parse } from "../../src/shared/blog-markup";
-import { publicationPage } from "../../src/shared/blog-page";
-import { embeddedStyles } from "../../src/shared/blog-page-styles";
+import { parse } from "../../src/domain/blog/blog-markup";
+import { publicationPage } from "../../src/domain/blog/blog-page";
+import { embeddedStyles } from "../../src/backend/blog/blog-page-styles";
 
 // Reads a manuscript on stdin; argv[2] is where it lives, which decides its layout.
 // Only the rendered post is printed. The scripts and editorial notes stay on the Mac.

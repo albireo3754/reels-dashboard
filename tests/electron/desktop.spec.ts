@@ -82,6 +82,7 @@ test("loads built React UI with an isolated, typed preload bridge", async ({}, t
       "devBuild",
       "icloud",
       "photosCatalog",
+      "photosSync",
       "instagramInsights",
       "planning",
       "autopilot",

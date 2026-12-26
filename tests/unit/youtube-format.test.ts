@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { Project } from "../../src/shared/contracts";
-import { publicationsSchema } from "../../src/shared/publications";
-import { setPublicationSchema } from "../../src/shared/local-resources";
-import { emptyPlanning } from "../../src/shared/planning";
-import { weekGoals, bookingQueue } from "../../src/shared/weekly-goals";
-import { LocalStore } from "../../src/shared/lib/storage";
-import { ContentLibrary } from "../../src/features/content-library";
+import type { Project } from "../../src/domain/content/project";
+import { publicationsSchema } from "../../src/domain/content/publications";
+import { setPublicationSchema } from "../../src/domain/content/local-resources";
+import { emptyPlanning } from "../../src/domain/planning/planning";
+import { weekGoals, bookingQueue } from "../../src/domain/planning/weekly-goals";
+import { LocalStore } from "../../src/backend/storage/local-store";
+import { ContentLibrary } from "../../src/backend/content";
 
 const base = (p: Partial<Project> & Pick<Project, "id" | "stage">): Project => ({
   title: p.id, date: "2026-11-15", nextAction: "", publicURL: "", shared: false, ...p,

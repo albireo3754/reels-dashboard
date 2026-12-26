@@ -8,12 +8,12 @@ import type {ThreadEvent,CodexOptions,ThreadOptions} from "@openai/codex-sdk";
 import {markupFixture} from "../fixtures/markup-editor";
 import {makeCanonicalFixture} from "../fixtures/canonical-content";
 import {snapshot} from "../fixtures/fs-snapshot";
-import {startCanonicalEditor} from "../../src/app/blog-editor/server";
-import type {ChatCall} from "../../src/app/blog-editor/blog-chat";
-import {buildChatPrompt,cleanChatResult,fitChatInput,type BlogChatInput} from "../../src/shared/blog-chat";
-import {CodexExecutor,type SdkFactory} from "../../src/app/workflow/codex-executor";
-import {WorkflowRuntime} from "../../src/app/workflow/runtime";
-import type {CodexObservationPort} from "../../src/app/observability/codex-observer";
+import {startCanonicalEditor} from "../../src/middleware/blog-http/server";
+import type {ChatCall} from "../../src/middleware/blog-http/blog-chat";
+import {buildChatPrompt,cleanChatResult,fitChatInput,type BlogChatInput} from "../../src/domain/blog/blog-chat";
+import {CodexExecutor,type SdkFactory} from "../../src/backend/workflow/codex-executor";
+import {WorkflowRuntime} from "../../src/backend/workflow/runtime";
+import type {CodexObservationPort} from "../../src/backend/workflow/codex-observation";
 
 // Synthetic fixtures only; no real manuscript or credential is used.
 const post=(base:string,body:unknown)=>fetch(base+"/api/blog/chat",{method:"POST",headers:{"Content-Type":"application/json",Origin:base},body:JSON.stringify(body)});

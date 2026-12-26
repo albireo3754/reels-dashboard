@@ -6,7 +6,7 @@ import {
   documentViewModes,
   isBlogMarkup,
   splitFrontmatter,
-} from "../../src/features/content-board/model/document-view";
+} from "../../src/frontend/features/content-board/model/document-view";
 
 test("Markdown gets blog, Markdown and text views; other text formats stay plain text", () => {
   assert.deepEqual(documentViewModes("/a/대본.md"), ["blog", "markdown", "text"]);

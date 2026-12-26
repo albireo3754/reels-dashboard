@@ -105,7 +105,7 @@ REELS_ELECTRON_EXECUTABLE="$PWD/release/mac-arm64/Reels Dashboard.app/Contents/M
 
 CLI 설치 스크립트는 CLI와 helper를 한 쌍으로 staging·검증·교체하도록 수정됐어요. QA는 실제 사용자 설치 경로 대신 임시 `PHOTOSINDEX_INSTALL_ROOT`의 한글·공백 경로를 사용해 기본 helper 탐색과 재설치를 검증해요.
 
-추가로 QA 전용 종료 함수만 성공하는 것으로 충분하지 않아, `tests/electron/native-client-install-runner.ts`에서 실제 `src/desktop/native.ts`를 `node --import tsx`로 불러 실행했어요. C locale에서 production `NativeClient.request`로 helper를 시작하고, 자산을 조회하지 않는 실패 명령 뒤 `dispose`를 호출해 PID·socket·identity 파일이 없어지는지 확인해요.
+추가로 QA 전용 종료 함수만 성공하는 것으로 충분하지 않아, `tests/electron/native-client-install-runner.ts`에서 실제 `src/engine/native/photosindex.ts`를 `node --import tsx`로 불러 실행했어요. C locale에서 production `NativeClient.request`로 helper를 시작하고, 자산을 조회하지 않는 실패 명령 뒤 `dispose`를 호출해 PID·socket·identity 파일이 없어지는지 확인해요.
 
 - **수정 전 실패:** `Production NativeClient.dispose must stop its Korean/spaced-path helper after a command error` assertion 실패. metadata 경로의 Unicode 표현 차이와 `ps`의 locale별 비ASCII 출력 때문에 소유한 프로세스의 종료를 건너뛰었어요. 독립 cleanup으로 해당 QA helper와 임시 설치 경로를 정리했어요.
 - **수정 후 성공:** realpath의 NFC 정규화, UTF-8 locale의 `ps -ww`, `comm`으로 확인한 정확한 실행 파일 비교, 원래 metadata 재확인 조건을 적용한 뒤 `node scripts/test-native-install.mjs`가 **exit 0**으로 통과했어요.

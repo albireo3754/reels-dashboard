@@ -11,15 +11,15 @@ import {
   terminalTitle,
   validateWorkspace,
   Workbench,
-} from "../../src/desktop/workbench";
-import { workPrompt } from "../../src/shared/workbench";
+} from "../../src/backend/workbench/workbench";
+import { workPrompt } from "../../src/domain/workbench/workbench";
 import {
   HerdrCommandError,
   herdrSourceTag,
   parseHerdrLabel,
   type HerdrClient,
   type HerdrPane,
-} from "../../src/desktop/herdr";
+} from "../../src/backend/workbench/herdr";
 
 /** Existing scenarios stay on the direct backend and never reach a real herdr server. */
 const DIRECT = {

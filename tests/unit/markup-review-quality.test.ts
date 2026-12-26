@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {markupReviewInput,validateMarkupReview} from "../../src/shared/markup-review";
+import {markupReviewInput,validateMarkupReview} from "../../src/domain/blog/markup-review";
 const source='---\nmarkup: 1\ntitle: example\n---\n<Bundle id="B1" name="label" question="q">\n¶ P1\n⟦Label⟧¹ text\n  ¹ 굵게 · disclosure\n</Bundle>\n';
 function fixture(){
  const id=randomUUID();

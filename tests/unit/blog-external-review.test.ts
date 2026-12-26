@@ -4,8 +4,8 @@ import {mkdtemp,mkdir,readFile,writeFile,readdir,rm} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {markupFixture} from "../fixtures/markup-editor";
-import {MarkupStore} from "../../src/app/blog-editor/markup-store";
-import {activeReviewRequests,prepareExternalReview,importExternalReview,reviewStatus} from "../../src/app/blog-editor/external-review";
+import {MarkupStore} from "../../src/backend/blog/markup-store";
+import {activeReviewRequests,prepareExternalReview,importExternalReview,reviewStatus} from "../../src/agent/batch/external-review";
 
 const review=(requestId:string,visual="unverified")=>({requestId,reviews:[{
   bundleId:"B1",verdict:"needs-work",summary:"The second line ends flatly after the photo.",

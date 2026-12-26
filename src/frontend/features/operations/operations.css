@@ -1,0 +1,266 @@
+.ops {
+  container-type: inline-size;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 14px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  font-size: 13px;
+  color: var(--color-text);
+  line-height: 1.5;
+}
+.ops h2,
+.ops h3,
+.ops p {
+  margin: 0;
+}
+.ops h2 {
+  font-size: 17px;
+}
+.ops h3 {
+  font-size: 14px;
+}
+.ops small,
+.ops-stamp,
+.ops-source {
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+.ops-stamp {
+  margin-left: auto;
+}
+.ops-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ops-pill,
+.ops-state {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  padding: 3px 8px;
+  color: var(--color-primary-text);
+  background: var(--color-primary-soft);
+}
+.ops-roster {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0 18px;
+}
+.ops-roster button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #f1f6f3;
+  height: 74px;
+  padding: 6px;
+  border-radius: 10px;
+  text-align: left;
+  white-space: normal;
+}
+.ops-roster button:is(:hover, [aria-pressed="true"]) {
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+  background: #e3efe9;
+}
+.ops-roster small,
+.ops-title small,
+.ops-title b {
+  display: block;
+}
+.ops-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(265px, 1fr);
+  gap: 22px;
+}
+.ops-title {
+  min-width: 0;
+  flex: 1;
+}
+.ops-title b,
+.ops-title small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ops button.ops-row {
+  display: flex;
+  gap: 14px;
+  width: 100%;
+  height: auto;
+  align-items: center;
+  text-align: left;
+  justify-content: space-between;
+  border-top: 1px solid var(--color-border);
+  border-radius: 0;
+  padding: 8px 2px;
+  font-size: 13px;
+}
+.ops-grid h3 {
+  margin: 5px 0 9px;
+}
+.ops-history {
+  display: flex;
+  gap: 3px;
+}
+.ops-history span {
+  display: grid;
+  place-items: center;
+  border-radius: 2px;
+  width: 11px;
+  height: 16px;
+  background: #f1f2ee;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+.ops-history [data-state] {
+  background: #dde1dc;
+  color: #474f4c;
+}
+.ops-history [data-state="정상"] {
+  background: #6caa8d;
+}
+.ops-history [data-state="실패"] {
+  background: #bf5842;
+  color: white;
+}
+.ops-history [data-state="누락"] {
+  background: #ffd183;
+  color: #5b3b00;
+}
+.ops-history [data-state="실행중"] {
+  color: white;
+  background: #4275af;
+}
+.ops-state {
+  min-width: 55px;
+  text-align: center;
+  color: #5e655f;
+  background: #f0f0ec;
+}
+.ops-state[data-state="정상"] {
+  background: var(--color-primary-soft);
+  color: var(--color-primary-text);
+}
+.ops-state[data-state="실행중"] {
+  background: #e9f3ff;
+  color: #305989;
+}
+.ops-state:is(
+  [data-state="실패"],
+  [data-state="확인"],
+  [data-state="지연"],
+  [data-state="누락"]
+),
+.ops-warning {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+.ops-side {
+  border-left: 1px solid var(--color-border);
+  padding-left: 20px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ops-side details {
+  margin: 12px 0 16px;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: 12px;
+}
+.ops-side summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.ops-side p {
+  margin: 6px 0;
+}
+.ops-advice,
+.ops-quiet,
+.ops-source,
+.ops-detail {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--color-surface-muted);
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.ops-advice {
+  background: #fff4e6;
+  color: #77461c;
+}
+.ops-source {
+  max-height: 180px;
+  overflow: auto;
+}
+.ops-source div {
+  padding: 4px 0;
+}
+.ops-detail span {
+  display: inline-block;
+  margin: 6px 14px 0 0;
+  color: var(--color-text-muted);
+}
+.ops-side progress {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--color-primary);
+}
+.ops-side .ops-top {
+  margin-top: 7px;
+}
+@container (max-width:950px) {
+  .ops-roster button {
+    flex-direction: column;
+    text-align: center;
+    gap: 2px;
+    height: 100px;
+  }
+  .ops-history span {
+    width: 8px;
+  }
+  .ops button.ops-row {
+    gap: 8px;
+  }
+}
+@container (max-width:750px) {
+  .ops-grid {
+    grid-template-columns: 1fr;
+  }
+  .ops-side {
+    padding: 0;
+    border: none;
+  }
+  .ops-roster {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .ops-roster button {
+    flex-direction: row;
+    height: 68px;
+    gap: 5px;
+  }
+}
+@container (max-width:445px) {
+  .ops-roster {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .ops button.ops-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .ops-history {
+    grid-row: 2;
+  }
+  .ops-state {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .ops-stamp {
+    margin-left: 0;
+  }
+}

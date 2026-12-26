@@ -49,7 +49,7 @@ Linear 입력은 `{url,syncedAt,window,issues}`이고 이슈는 `{id,identifier,
 
 CLI도 같은 도구 계약을 노출한다: `reels get-planning`, `reels sync-planning`. 전체 입력 사용법은 `reels help sync-planning`에서 확인한다. 앱과 MCP를 새 빌드로 다시 시작해야 새 도구가 등록된다.
 
-채널별 주간 목표는 `--weekly-targets '{"blog":2,"naver-clip":3,"instagram":2,"youtube":1}'`로 바꾼다(준 채널만 변경). 예전 `--weekly-target`은 클립 목표다. 주 시작 요일은 `--week-starts-on 2`(0=일요일 … 6=토요일)로 바꾸고, 생략하면 저장값을 유지하며 저장값이 없는 예전 파일은 일요일이다. 주간 목표만 바꾸려면 `reels sync-planning --expected-updated-at <현재 updatedAt> --weekly-target 3`처럼 실제 변경 필드를 하나 이상 전달한다. CLI 도움말 예시에도 `--weekly-target 3`을 포함한다. 리비전만 있는 빈 업데이트는 계속 거절한다.
+채널별 주간 목표는 `--weekly-targets '{"blog":2,"naver-clip":3,"instagram":2,"youtube":1}'`로 바꾼다(준 채널만 변경). 예전 `--weekly-target`은 클립 목표 하나만 바꾸며, 계속 받지만 사용법에는 보이지 않는다. 주 시작 요일은 `--week-starts-on 2`(0=일요일 … 6=토요일)로 바꾸고, 생략하면 저장값을 유지하며 저장값이 없는 예전 파일은 일요일이다. 주간 목표만 바꾸려면 `reels sync-planning --expected-updated-at <현재 updatedAt> --weekly-targets '{"naver-clip":3}'`처럼 실제 변경 필드를 하나 이상 전달한다. 리비전만 있는 빈 업데이트는 계속 거절한다.
 
 ## 검증
 

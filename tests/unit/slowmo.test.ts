@@ -6,10 +6,10 @@ import { mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/pro
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { SlowmoService, slowmoPlan, type SlowmoRunner as Runner } from "../../src/features/slowmo";
-import { slowmoStartInput } from "../../src/shared/slowmo";
-import { createAgentDispatch, toolDefinitions } from "../../src/features/agent-tools";
-import { AgentSession } from "../../src/entities/agent-session";
+import { SlowmoService, slowmoPlan, type SlowmoRunner as Runner } from "../../src/engine/slowmo";
+import { slowmoStartInput } from "../../src/domain/editing/slowmo";
+import { createAgentDispatch, toolDefinitions } from "../../src/agent/tools";
+import { AgentSession } from "../../src/domain/editing/agent-session";
 
 const execute = promisify(execFile);
 const native = path.resolve(process.env.SLOWMO_BIN ?? "native/editor-engine/.build/reels-slowmo");
@@ -48,7 +48,7 @@ test("input schema accepts mov/mp4 outputs and rejects bad speed and ranges", ()
 });
 
 // Registration itself is covered by reels-cli.test.ts (every tool sits in exactly one group,
-// and tool-groups.ts names the three slowmo tools) and the MCP list tests.
+// and groups/render.ts holds the three slowmo tools) and the MCP list tests.
 test("slowmo tools dispatch to the slowmo port and need one", async () => {
   assert.equal(toolDefinitions.reels_get_slowmo_job.readOnly, true);
   const calls: unknown[] = [];

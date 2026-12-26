@@ -34,6 +34,6 @@ Choose **drop** only when the evidence is clear. When it is a borderline call, c
 1. **Sync check**: Check if the branch rebases cleanly onto `origin/develop` (`git rebase origin/develop` on a clean branch; use `--force-with-lease` only when pushing an existing PR branch that belongs to this thread). If the architecture on `origin/develop` shifted so much that a clean rebase does not fit, stop and propose a small rewrite path instead of forcing it.
 2. **15-second summary** (no long commit logs or diff play-by-play):
    - **What this is**: One sentence on the problem and why it still matters.
-   - **Where it's at**: PR/issue link, what is already built, rebase status, and live CI state (`verify` / `mobile-briefing`).
+   - **Where it's at**: PR/issue link, what is already built, rebase status, and live CI state (`mobile-briefing`) plus the local check results in the PR body.
    - **What's left**: Short bullets for actual blockers or remaining checks (including Mac-only checks if running remotely).
    - **Next step**: One concrete action or single decision to make next.

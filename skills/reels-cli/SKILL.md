@@ -9,7 +9,7 @@ description: Operate Reels Dashboard from a shell with the `reels` CLI - content
 
 ## Read the guide for your job
 
-This file is the part every agent needs. Each job has its own short guide, printed by `reels help agent <topic>` (the list with summaries is `data.topics` of `reels help agent`). Read the topic before the first call of that kind in a session.
+This file is the part every agent needs. Each job has its own short guide, printed by `reels help agent <topic>` (the list with summaries is `data.topics` of `reels help agent`). The name of a tool group works as a topic too: `reels help agent render` prints `editing`. Read the topic before the first call of that kind in a session.
 
 | Job | Topic |
 | --- | --- |
@@ -21,6 +21,7 @@ This file is the part every agent needs. Each job has its own short guide, print
 | Blog neighbor outreach records and the scheduled outreach run | `blog-outreach` |
 | Instagram insights and YouTube metrics | `insights` |
 | The Edits app | `edits` |
+| Transcribing audio, video or a YouTube episode, and API credits | `transcription` |
 | Shared input forms | `forms` |
 | Image and frame analysis of a project folder | `analysis` |
 | Built-in schedules of the app | `scheduler` |
@@ -29,7 +30,7 @@ This file is the part every agent needs. Each job has its own short guide, print
 | YAML production workflows | `workflow` |
 | Local content evidence, reference search and AI usage warehouse | `warehouse` |
 
-For warehouse-only analysis, use the [warehouse topic](topics/warehouse.md); app status is not required.
+For warehouse-only analysis go straight to `reels help agent warehouse`; app status is not required.
 
 ## Start
 
@@ -37,22 +38,24 @@ For warehouse-only analysis, use the [warehouse topic](topics/warehouse.md); app
 2. `reels doctor` when something is off: read-only checks of runtime, profile, app, the `~/.local/bin/reels` launcher and `PATH`, each with a `fix` the CLI never applies.
 3. `REELS_USER_DATA` selects the app profile. Leave it unset to use the app's normal profile; set it only when you were told to use another one.
 
-Commands that work without the app: `prepare-media`, `report`, `autopilot`, `blog-outreach`, `briefing-draft`, `store`, `warehouse`, `collect-instagram-insights`. Everything else needs the app.
+Commands that work without the app: <!-- cli:offline -->`prepare-media`, `work-copy`, `collect-instagram-insights`, `autopilot`, `blog-outreach`, `briefing-draft`, `report`, `store`, `warehouse`<!-- /cli -->. So do `status`, `doctor`, `tools`, `help` and `completion`. Every tool needs the app, and `reels workflow` needs the workflow server that the app runs.
 
 ## Discover
 
-- `reels tools [--group <id>]`: every tool with its command, read-only flag, summary and group. The groups are `editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription` and `scheduler`.
-- `reels tools <name>`: input schema, generated flags, an example. Read it before calling a tool the first time; do not guess field names (`get-slowmo-job` takes `--job-id`, not `--id`).
-- A tool can be named `reels_get_project`, `get_project` or `get-project`. Flags come from the schema: `expectedUpdatedAt` is `--expected-updated-at`. Objects and arrays take JSON. A value starting with a dash needs `=`. For a whole input use `--input <json|->` or `--input-file <path>`, one input source only.
+- `reels tools [--group <id>]`: every tool with its command, summary, group and effects: `readOnly`, `destructive` (replaces or removes something) and `openWorld` (reaches outside this Mac). An effect describes the tool; it is not the user's approval. The groups are <!-- cli:groups -->`editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription`, `scheduler`<!-- /cli -->.
+- `reels tools <name>`: input schema, generated flags, an example. Read it before calling a tool the first time; do not guess field names.
+- A tool can be named `reels_get_project`, `get_project` or `get-project`. Flags come from the schema: `expectedUpdatedAt` is `--expected-updated-at`. Objects and arrays take JSON. A boolean flag has no value: `--enabled` turns it on, `--no-enabled` off. A value starting with a dash needs `=`. A tool that reads one thing also takes its id alone (`reels get-content <id>`); a write takes flags only. For a whole input use `--input <json|->` or `--input-file <path>`, one input source only.
 
 ## Ids
 
-`reels list-projects` returns two lists; do not guess which:
+`reels list-projects --view summary` returns two lists; do not guess which:
 
 - `.data.editorProjects[].id` (`<uuid>`): editing projects, for `get-project`, `update-project`, `preview-frame`, `start-render`.
 - `.data.dashboard.projects[].id` (`<string>`): content cards, for `get-content`, `upsert-content`, `set-publication` and the other content tools.
 
-The usage line of a tool (`reels <command> --help`) shows which kind its `--project-id` takes.
+Find one with `--query <part of the title or id>`: the summary has 100 cards and the 10 latest editing projects, with `total`, `nextOffset` and `editorProjectsTotal` for the rest. Without `--view summary` the answer is every stored field, over 400,000 characters.
+
+The help of a tool (`reels <command> --help`) says which kind its `--project-id` takes. For a content card, `--content-id` is the same flag.
 
 ## Revisions: read before every write
 
@@ -81,17 +84,17 @@ On exit 5 (`STALE_*`) someone else wrote first: run the `next` read, check that 
 
 ## Output contract
 
-stdout is one line of JSON, including errors and help. stderr is for people. No prompts or colors. The exceptions: `blog-outreach` prints its records' own lines (see `reels help agent blog-outreach`), and `reels help --plain`, `reels tools --plain` and `reels completion` print text for people.
+stdout is one line of JSON, including errors and help. `reels <command> --help` shows a command, and `reels <command> <action> --help` one action of `autopilot`, `blog-outreach`, `briefing-draft`, `store`, `warehouse` or `workflow`. stderr is for people. No prompts or colors. The exceptions: `blog-outreach` prints its records' own lines (see `reels help agent blog-outreach`), and `reels help --plain`, `reels tools --plain`, `reels warehouse schema --plain` and `reels completion` print text, and `reels warehouse query --plain` prints indented JSON.
 
-- Success: `{"ok":true,"tool":"…","data":…}`.
+- Success: `{"ok":true,"tool":"…","data":…}`. An answer of more than 30,000 characters also has `warnings` before `data`; the `use` of `LARGE_OUTPUT` is the same read with a shorter answer.
 - Failure: `{"ok":false,"error":{"code","message","exitCode","retry","writeOutcome",…}}`, sometimes with `next`, `hint`, `issues`, `usage` or `didYouMean`.
 - `retry`: `safe`, `fix_input`, `refresh_first`, `wait`, `inspect_first` or `no`.
-- `writeOutcome`: `not_applied`, `applied`, `unknown` or `none` (read-only).
+- `writeOutcome`: `not_applied` (nothing changed, so correct the cause and call again), `applied`, `unknown` or `none` (read-only).
 - `next`: commands you can run as they are. `hint`: advice that is not a command.
 
-**When `writeOutcome` is `unknown`, never retry the write.** The app may have applied it. Run the `next` read first and decide from the state you see. Treat an empty stdout from a write the same way.
+**When `writeOutcome` is `unknown`, never retry the write.** The app may have applied it, or part of it. Run the `next` read first and decide from the state you see; without a `next`, do what `hint` says to check. Treat an empty stdout from a write the same way.
 
-Exit codes (`reels help exit-codes` has all of them): 0 ok, 2 usage (nothing sent), 3 app offline (nothing sent), 4 tool error, 5 stale revision, 6 busy, 7 outcome unknown, 8 render failed, 9 render cancelled, 10 stopped waiting (the render keeps running), 11 local file or program failed.
+Exit codes (`reels help exit-codes` has all of them): 0 ok, 2 refused input or an output file that already exists (nothing changed), 3 app or workflow server offline (nothing sent), 4 not found, unavailable or another app error, 5 stale revision or mismatched data, 6 busy, 7 outcome unknown, 8 job failed, 9 job cancelled, 10 time limit reached (with a `jobId` the job keeps running), 11 local file or program failed. Branch on `retry` and `writeOutcome`; the number is only a coarse group.
 
 ## More
 

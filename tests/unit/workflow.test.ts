@@ -6,11 +6,11 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { startMcpHttpServer } from "../../src/app/mcp/http";
-import { WorkflowRuntime } from "../../src/app/workflow/runtime";
-import { startWorkflowServer } from "../../src/app/workflow/server";
-import { workflowRequest } from "../../src/app/workflow/client";
-import type { WorkflowRun } from "../../src/shared/workflow";
+import { startMcpHttpServer } from "../../src/agent/mcp/http";
+import { WorkflowRuntime } from "../../src/backend/workflow/runtime";
+import { startWorkflowServer } from "../../src/middleware/workflow-http/server";
+import { workflowRequest } from "../../src/backend/workflow/client";
+import type { WorkflowRun } from "../../src/domain/workflow/workflow";
 
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), "reels-workflow-"));
@@ -189,7 +189,7 @@ test("headless HTTP, CLI and actual HTTP MCP share a run without Electron or mod
     assert.equal(submitted.isError, undefined);
     const cli = await promisify(execFile)(
       process.execPath,
-      ["--import", "tsx", "src/app/workflow/main.ts", "get", run.runId],
+      ["--import", "tsx", "src/agent/workflow/main.ts", "get", run.runId],
       {
         cwd: process.cwd(),
         env: { ...process.env, REELS_WORKFLOW_URL: handle.url },

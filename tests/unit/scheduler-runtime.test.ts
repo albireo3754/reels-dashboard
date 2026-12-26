@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Scheduler, schedulerEnabled } from "../../src/desktop/scheduler";
-import { SchedulerDb, ScheduleFileStore } from "../../src/desktop/scheduler-store";
-import { setScheduleInput } from "../../src/features/scheduler";
+import { Scheduler, schedulerEnabled } from "../../src/backend/scheduler/scheduler";
+import { SchedulerDb, ScheduleFileStore } from "../../src/backend/scheduler/scheduler-store";
+import { setScheduleInput } from "../../src/backend/scheduler/rules";
 import { exampleSchedule, FakeRunner } from "../fixtures/scheduler";
-import type { Schedule } from "../../src/features/scheduler";
+import type { Schedule } from "../../src/backend/scheduler/rules";
 
 const ok = () => ({ status: "ok" as const, counts: { accepted: 1, visited: 1, commented: 1, liked: 1 } });
 
@@ -387,10 +387,9 @@ test("set_schedule rejects executable paths and path pieces in skill, and needs 
   assert.equal(created.nextRunAt, "2026-11-25T09:10:00.000Z");
   const changed = (await scheduler.setSchedule({ id: "example-loop", trigger: { expr: "30 18 * * *" }, action: { hostProfile: "abc-123" } })) as { schedule: Schedule };
   assert.equal(changed.schedule.trigger.expr, "30 18 * * *");
-  assert.equal(changed.schedule.action.hostProfile, "abc-123");
-  assert.deepEqual(changed.schedule.action.params, { maxVisit: 2 });
+  assert.deepEqual(changed.schedule.action, { kind: "aside", skill: "example-skill", params: { maxVisit: 2 }, hostProfile: "abc-123" });
   const cleared = (await scheduler.setSchedule({ id: "example-loop", action: { hostProfile: null } })) as { schedule: Schedule };
-  assert.equal(cleared.schedule.action.hostProfile, undefined);
+  assert.equal("hostProfile" in cleared.schedule.action, false);
   assert.equal((await new ScheduleFileStore(root).read()).length, 1);
 });
 

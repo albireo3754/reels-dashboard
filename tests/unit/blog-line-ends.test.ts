@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lineEndFragments, rows, type LaidOutChar } from "../../src/shared/blog-line-ends";
+import { lineEndFragments, rows, type LaidOutChar } from "../../src/domain/blog/blog-line-ends";
 
 // Lay out text as fixed-width rows of `perRow` characters (16px each, 24px rows).
 const layout = (text: string, perRow: number): LaidOutChar[] =>

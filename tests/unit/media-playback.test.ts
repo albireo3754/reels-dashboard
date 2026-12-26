@@ -12,16 +12,16 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ExecutionLogs } from "../../src/shared/lib/execution-logs";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { ExecutionLogs } from "../../src/shared/node/execution-logs";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import {
   SF_DATALESS,
   hasDatalessFlag,
   isDatalessFile,
   videoContentType,
-} from "../../src/shared/lib/media-playback";
-import { ContentLibrary, BoardMedia } from "../../src/features/content-library";
-import { EditorService } from "../../src/features/reel-editing";
+} from "../../src/engine/media/media-playback";
+import { ContentLibrary, BoardMedia } from "../../src/backend/content";
+import { EditorService } from "../../src/backend/editing/reels";
 
 // A stand-in for the bundled `reels-editor`: probe reports fixed metadata and proxy
 // writes a marker file, counting calls so tests can prove when a copy is made.

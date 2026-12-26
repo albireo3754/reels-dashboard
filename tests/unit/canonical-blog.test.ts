@@ -2,13 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFile, readFile, rm } from "node:fs/promises";
 import path from "node:path";
-import { CanonicalStore } from "../../src/app/blog-editor/store";
+import { CanonicalStore } from "../../src/backend/blog/store";
 import {
   readInline,
   inlineSource,
   inlineHtml,
   restyle,
-} from "../../src/shared/canonical-blog";
+} from "../../src/domain/blog/canonical-blog";
 
 import { makeCanonicalFixture } from "../fixtures/canonical-content";
 test("inline styles preserve nested colors, bold, highlights and links without executing markup", () => {

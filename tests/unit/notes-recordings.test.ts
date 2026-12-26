@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { recentNotesRecordings, withImportedCallNotes } from "../../src/desktop/notes-recordings";
+import { recentNotesRecordings, withImportedCallNotes } from "../../src/backend/transcription/notes-recordings";
 
 const id = (n: number) => `11111111-1111-1111-1111-${String(n).padStart(12, "0")}`;
 async function fixture<T>(fn: (notes: string, output: string, setUnavailable: () => Promise<void>) => Promise<T>) {

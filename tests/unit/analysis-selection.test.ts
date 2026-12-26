@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { LocalStore } from "../../src/shared/lib/storage";
-import { AnalysisSelection } from "../../src/desktop/analysis-selection";
-import type { AnalysisView } from "../../src/shared/media-analysis";
+import { LocalStore } from "../../src/backend/storage/local-store";
+import { AnalysisSelection } from "../../src/backend/analysis/analysis-selection";
+import type { AnalysisView } from "../../src/domain/analysis/media-analysis";
 test("selection retains all candidates, groups copies, protects human representatives and usage", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "selection-"));
   try {

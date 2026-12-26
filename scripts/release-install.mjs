@@ -9,7 +9,8 @@ import { signApp } from "./sign-app.mjs";
 
 const args = process.argv.slice(2), swap = args.includes("--swap");
 const run = (file, argv, options = {}) => execFileSync(file, argv, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], ...options }).trim();
-const tag = args.find((value) => !value.startsWith("--")) ?? JSON.parse(run("gh", ["release", "list", "--limit", "1", "--json", "tagName"]))[0]?.tagName;
+const tag = args.find((value) => !value.startsWith("--")) ?? JSON.parse(run("gh", ["release", "list", "--limit", "100", "--json", "tagName"]))
+  .find((release) => release.tagName.startsWith("build-"))?.tagName; // local-* releases are archived old builds
 if (!tag || !/^[A-Za-z0-9._-]+$/.test(tag)) throw new Error("No release tag. List them with: gh release list");
 const staging = path.resolve("release/pending", tag);
 rmSync(staging, { recursive: true, force: true });

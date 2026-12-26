@@ -6,7 +6,7 @@ import path from "node:path";
 import {
   TerminalSettingStore,
   resolveTerminalSetting,
-} from "../../src/desktop/terminal-setting";
+} from "../../src/backend/workbench/terminal-setting";
 
 test("terminal toggle defaults off and persists only an explicit boolean", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "terminal-setting-"));

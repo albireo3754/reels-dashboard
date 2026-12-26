@@ -15,9 +15,9 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ContentLibrary } from "../../src/features/content-library";
-import { startAgentSocket } from "../../src/shared/lib/agent-socket";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { ContentLibrary } from "../../src/backend/content";
+import { startAgentSocket } from "../../src/middleware/agent/agent-socket";
+import { LocalStore } from "../../src/backend/storage/local-store";
 
 // Built by `npm run build:desktop`; run through `npm run test:cli`.
 const configured = process.env.REELS_CLI_BUNDLE;
@@ -43,6 +43,13 @@ function runBundle(
     );
   });
 }
+
+test("the bundle leaves out the code that records the CLI surface and writes the documents", { skip: !built }, async () => {
+  const text = await readFile(built, "utf8");
+  // esbuild names every bundled file in a comment, so the first check shows that the others can fail.
+  assert.match(text, /src\/agent\/cli\/completion\.ts/);
+  assert.doesNotMatch(text, /src\/agent\/cli\/(?:write-)?(?:surface|docs)\.ts|cli-surface\.json/);
+});
 
 test(
   "a copy of the bundle runs with no node_modules in reach",
@@ -425,7 +432,7 @@ test(
         ] }),
       );
       // A real run, so the migrator has to open checkpoints.sqlite through LangGraph's saver.
-      const { WorkflowRuntime } = await import("../../src/app/workflow/runtime");
+      const { WorkflowRuntime } = await import("../../src/backend/workflow/runtime");
       const runtime = await WorkflowRuntime.open(workflows);
       try {
         await runtime.create({ instructions: "Synthetic", trackedFiles: ["source.md"], maxRevisions: 1,

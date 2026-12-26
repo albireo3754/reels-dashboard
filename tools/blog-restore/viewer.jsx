@@ -1,7 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {TemplateBlock} from '../blog-preview/TemplateEngine.jsx';
-import {blockKind, summarizeBlock, sourceValues, NON_AUTHOR_KINDS} from '../../src/shared/blog-restore';
+import {blockKind, summarizeBlock, sourceValues, NON_AUTHOR_KINDS} from '../../src/domain/blog/blog-restore';
 import '../blog-preview/style.css';
 import './viewer.css';
 

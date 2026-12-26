@@ -16,8 +16,8 @@ import {
   collageRows,
   type MarkupDoc,
   type ParagraphNode,
-} from "../../src/shared/blog-markup";
-import { renderHtml } from "../../src/shared/blog-markup-render";
+} from "../../src/domain/blog/blog-markup";
+import { renderHtml } from "../../src/domain/blog/blog-markup-render";
 
 const sample = `<!-- 범례는 무시된다 -->
 <Bundle id="B02" name="대기" core question="들어가기까지 얼마나 기다렸나" in="자리 모양 → 앉기까지">

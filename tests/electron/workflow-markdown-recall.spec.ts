@@ -3,11 +3,11 @@ import { expect, test } from "@playwright/test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { cleanProfile, closeApp, launchApp, makeProfile, mcpUrl } from "./helpers";
-import { LocalStore } from "../../src/shared/lib/storage";
+import { LocalStore } from "../../src/backend/storage/local-store";
 import { markupFixture } from "../fixtures/markup-editor";
 import { writeBlogCards } from "../fixtures/blog-cards";
 import { editorIframe } from "./blog-editor-helpers";
-import { migrateStore } from "../../src/app/cli/store-migrate";
+import { migrateStore } from "../../src/backend/migration/store-migrate";
 
 test("Blog projects show the actual draft photo and save freely written notes without a canonical article", async () => {
   const profile = await makeProfile();

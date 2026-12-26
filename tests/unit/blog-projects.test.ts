@@ -1,13 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {chmod,mkdir,mkdtemp,readFile,realpath,rm,symlink,writeFile} from 'node:fs/promises';
-import {MarkupStore} from '../../src/app/blog-editor/markup-store';
+import {MarkupStore} from '../../src/backend/blog/markup-store';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {readBlogProjects,scanBlogProjects} from '../../src/desktop/blog-projects';
+import {readBlogProjects,scanBlogProjects} from '../../src/backend/blog/blog-projects';
 import {markupFixture} from '../fixtures/markup-editor';
 import {writeBlogCards} from '../fixtures/blog-cards';
-import {relocateLayout,retitleLayout} from '../../src/shared/blog-layout';
+import {relocateLayout,retitleLayout} from '../../src/backend/blog/blog-layout';
 
 const temp=async(t:import('node:test').TestContext)=>{
   const root=await realpath(await mkdtemp(path.join(tmpdir(),'blog-projects-')));

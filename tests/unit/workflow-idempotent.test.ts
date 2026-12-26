@@ -4,8 +4,8 @@ import { chmod, mkdtemp, mkdir, writeFile, symlink, rm } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { stringify } from "yaml";
-import { WorkflowRuntime } from "../../src/app/workflow/runtime";
-import type { WorkflowRun } from "../../src/shared/workflow";
+import { WorkflowRuntime } from "../../src/backend/workflow/runtime";
+import type { WorkflowRun } from "../../src/domain/workflow/workflow";
 
 // Synthetic, content-free fixtures: a shared definition in <root>/workflows and a
 // workspace at <root>/research/post.

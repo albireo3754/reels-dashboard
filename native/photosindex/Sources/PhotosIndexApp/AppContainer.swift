@@ -51,6 +51,11 @@ final class AppContainer: ObservableObject {
             exportService: exportService,
             editorSourceService: EditorSourceService(supportRoot: configuration.supportRoot),
             searchService: PhotoSearchService(library: PhotoKitLibrary()),
+            librarySyncService: PhotoLibrarySyncService(
+                library: PhotoKitLibrary(),
+                supportRoot: configuration.supportRoot,
+                timezone: TimeZone(identifier: "Asia/Seoul") ?? .current
+            ),
             cloudDocsRoot: configuration.cloudDocsRoot
         )
         do {

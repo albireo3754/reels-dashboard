@@ -45,7 +45,7 @@ test("native inspection shortcut opens a draft without starting a terminal", asy
     const dialog = page.getByRole("dialog", { name: "화면 수정 요청" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel("선택 요소 코드 위치")).toContainText(
-      "src/renderer/App.tsx",
+      "src/frontend/shell/App.tsx",
     );
     await dialog
       .getByRole("textbox", { name: "수정할 내용" })

@@ -138,6 +138,8 @@ async function refresh(){
  try{
   await mcp('reels_get_app_state');
   const state=await mcp('reels_list_projects');
+  // A summary has no files, dates or post links; a snapshot made from it would drop them from the site.
+  if(state.view==='summary')throw new Error('SUMMARY_VIEW');
   const weeklyGoals=await mcp('reels_get_weekly_goals');
   projectProgress=state.projectProgress??null;
   const progress=await readMonitor(state.dashboard,path.dirname(root),weeklyGoals);
@@ -148,10 +150,12 @@ async function refresh(){
   });
   summary.localRevision=candidate.snapshot.sourceRevision;
   summary.projectedAt=new Date().toISOString();
- }catch{
+ }catch(error){
   summary.localRevision=null;
   summary.projectedAt=null;
-  log('Local projection unavailable; retaining the last accepted snapshot.');
+  log(error?.message==='SUMMARY_VIEW'
+   ?'The app answers list_projects with a summary by default, which is not enough for a snapshot; retaining the last accepted snapshot.'
+   :'Local projection unavailable; retaining the last accepted snapshot.');
  }
  // Never republish an old cached snapshot when the source cannot be read.
  if(candidate){
@@ -212,8 +216,8 @@ async function recallLoop(){
    if(!enabled)tick=null;
    else if(!tick){
     const {createRecallBoard}=await import('./recall-sync.mjs');
-    const {workflowRequest}=await tsImport('../../src/app/workflow/client.ts',import.meta.url);
-    const {recallRunsByProject}=await tsImport('../../src/features/blog-workspace/model/recall-runs.ts',import.meta.url);
+    const {workflowRequest}=await tsImport('../../src/backend/workflow/client.ts',import.meta.url);
+    const {recallRunsByProject}=await tsImport('../../src/domain/content/recall-runs.ts',import.meta.url);
     tick=createRecallBoard({request,
      workflow:(action,input)=>workflowRequest(action,input,undefined,AbortSignal.timeout(12000)),
      choose:runs=>recallRunsByProject(runs,new Map((projectProgress??[]).map(p=>[p.projectId,p]))),

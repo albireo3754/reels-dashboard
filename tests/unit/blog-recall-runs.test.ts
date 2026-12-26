@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { WorkflowRun } from "../../src/shared/workflow";
-import { recallRunsByProject } from "../../src/features/blog-workspace/model/recall-runs";
+import type { WorkflowRun } from "../../src/domain/workflow/workflow";
+import { recallRunsByProject } from "../../src/domain/content/recall-runs";
 
 const recall = (runId: string, projectId?: string): WorkflowRun =>
   ({

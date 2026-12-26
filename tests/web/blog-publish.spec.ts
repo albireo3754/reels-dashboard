@@ -2,8 +2,8 @@ import { expect, test } from "@playwright/test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { startCanonicalEditor } from "../../src/app/blog-editor/server";
-import { sha256Hex } from "../../src/shared/lib/hash";
+import { startCanonicalEditor } from "../../src/middleware/blog-http/server";
+import { sha256Hex } from "../../src/shared/node/hash";
 import { markupFixture } from "../fixtures/markup-editor";
 
 test("publish sends the saved revision and the exact KST booking, or requests immediate publication", async ({ page }) => {

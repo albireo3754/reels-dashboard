@@ -1,12 +1,12 @@
-import { ExecutionLogs } from "../../src/shared/lib/execution-logs";
+import { ExecutionLogs } from "../../src/shared/node/execution-logs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, writeFile, rm, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { LocalStore } from "../../src/shared/lib/storage";
-import { ContentLibrary } from "../../src/features/content-library";
-import { MediaAnalysis } from "../../src/desktop/media-analysis";
+import { LocalStore } from "../../src/backend/storage/local-store";
+import { ContentLibrary } from "../../src/backend/content";
+import { MediaAnalysis } from "../../src/backend/analysis/media-analysis";
 const fields = {
   description: "잔이 나란히 있어요.",
   tags: ["맥주"],
@@ -225,7 +225,7 @@ test("project isolation, stale corrections and reanalysis preserve human edits",
 });
 
 test("noninteractive subprocess receives EOF instead of hanging on piped stdin", async () => {
-  const { runFile } = await import("../../src/desktop/analysis-provider");
+  const { runFile } = await import("../../src/engine/llm/analysis-provider");
   const { stdout } = await runFile(
     process.execPath,
     [
@@ -245,7 +245,7 @@ test("noninteractive subprocess receives EOF instead of hanging on piped stdin",
 });
 
 test("usage preserves missing counters and sums only observed turns", async () => {
-  const { parseAnalysisUsage } = await import("../../src/desktop/analysis-provider");
+  const { parseAnalysisUsage } = await import("../../src/engine/llm/analysis-provider");
   assert.deepEqual(parseAnalysisUsage([], 12, 3), { inputTokens: null, cachedInputTokens: null, outputTokens: null, reasoningTokens: null, actualModel: null, actualReasoning: null, durationMs: 12, imageCount: 3 });
   const usage = parseAnalysisUsage([{ type: "turn.started", model: "observed", reasoning_effort: "high" }, { type: "turn.completed", usage: { input_tokens: 10, cached_input_tokens: 2, output_tokens: 7 } }, { type: "turn.completed", usage: { input_tokens: 5, cached_input_tokens: 1, output_tokens: 3 } }], 24, 2);
   assert.equal(usage.inputTokens, 15);
@@ -257,7 +257,7 @@ test("usage preserves missing counters and sums only observed turns", async () =
 
 
 test("content identity survives copy/mtime changes and detects same-size edits", async () => {
-  const { analysisContentDigest } = await import("../../src/desktop/media-analysis");
+  const { analysisContentDigest } = await import("../../src/backend/analysis/media-analysis");
   const { copyFile, utimes } = await import("node:fs/promises");
   const dir = await mkdtemp(path.join(tmpdir(), "analysis-hash-"));
   try {
@@ -272,7 +272,7 @@ test("content identity survives copy/mtime changes and detects same-size edits",
 });
 
 test("usage-less completed turns make aggregate counters unknown", async () => {
-  const { parseAnalysisUsage } = await import("../../src/desktop/analysis-provider");
+  const { parseAnalysisUsage } = await import("../../src/engine/llm/analysis-provider");
   const usage = parseAnalysisUsage([{ type: "turn.completed", usage: { input_tokens: 8 } }, { type: "turn.completed" }], 1, 1);
   assert.equal(usage.inputTokens, null);
 });

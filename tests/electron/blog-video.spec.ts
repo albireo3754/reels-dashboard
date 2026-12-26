@@ -35,7 +35,7 @@ test('private article renders and plays at blog review widths without changing t
   const original=await readFile(config.canon,'utf8'), output=process.env.REELS_BLOG_ARTICLE_EVIDENCE!;
   if(!output)throw new Error('Private evidence output directory is required');
   await (await import('node:fs/promises')).mkdir(output,{recursive:true});
-  const {startCanonicalEditor}=await import('../../src/app/blog-editor/server');
+  const {startCanonicalEditor}=await import('../../src/middleware/blog-http/server');
   server=await startCanonicalEditor(config);
   app=await launchApp(profile);
   // The exact production frame in an isolated hidden Electron window. Avoid an

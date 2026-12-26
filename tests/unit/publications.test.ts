@@ -3,17 +3,17 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { LocalStore } from "../../src/shared/lib/storage";
-import { ContentLibrary } from "../../src/features/content-library";
-import { toSnapshot, validateDashboard } from "../../src/shared/data";
-import { mergeProjects } from "../../src/shared/production-project";
-import type { ContentInput } from "../../src/shared/local-resources";
-import type { Dashboard, Project } from "../../src/shared/contracts";
+import { LocalStore } from "../../src/backend/storage/local-store";
+import { ContentLibrary } from "../../src/backend/content";
+import { toSnapshot, validateDashboard } from "../../src/domain/content/data";
+import { mergeProjects } from "../../src/domain/content/production-project";
+import type { ContentInput } from "../../src/domain/content/local-resources";
+import type { Dashboard, Project } from "../../src/domain/content/project";
 import {
   defaultBoardQuery,
   parseBoardQuery,
   selectBoardProjects,
-} from "../../src/features/content-board/model/board-query";
+} from "../../src/frontend/features/content-board/model/board-query";
 
 const project = (id: string, extra: Partial<Project> = {}): Project => ({
   id,

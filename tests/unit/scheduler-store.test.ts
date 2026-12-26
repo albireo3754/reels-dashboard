@@ -4,8 +4,8 @@ import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { runDir, ScheduleFileStore, SchedulerDb } from "../../src/desktop/scheduler-store";
-import { definitionHash } from "../../src/features/scheduler";
+import { runDir, ScheduleFileStore, SchedulerDb } from "../../src/backend/scheduler/scheduler-store";
+import { definitionHash } from "../../src/backend/scheduler/rules";
 
 const trigger = { type: "cron" as const, expr: "10 18 * * *", timezone: "Asia/Seoul" };
 const at = (iso: string) => new Date(iso);

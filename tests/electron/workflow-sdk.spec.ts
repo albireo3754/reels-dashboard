@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import path from "node:path";
-import { startWorkflowServer } from "../../src/app/workflow/server";
+import { startWorkflowServer } from "../../src/middleware/workflow-http/server";
 import { launchApp, makeProfile, closeApp, cleanProfile } from "./helpers";
 
 test("desktop uses the same headless SDK backend through a bounded IPC bridge", async () => {

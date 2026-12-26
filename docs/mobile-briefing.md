@@ -52,6 +52,8 @@
 
 `scripts/mobile-briefing/bridge.mjs`는 앱의 로컬 HTTP MCP(`REELS_MCP_URL`, 기본 `http://127.0.0.1:4319/mcp`)에 연결해 등록 자료를 읽어요. 인증정보는 macOS Keychain에 보관하고, `com.rosy.reels-mobile-bridge` 사용자 LaunchAgent가 로그인 세션에서 실행해요. 개인 경로와 기록은 앱 user-data의 `mobile-bridge` 아래에만 저장되며 사이트 소스에 커밋하지 않아요. 원본은 이동·복사하지 않아요.
 
+스냅숏은 `reels_list_projects`의 전체 보기로만 만들어요. 앱이 요약(`view: "summary"`)으로 답하면 자료·날짜·게시 링크가 빠진 스냅숏이 되므로, 브리지는 아무것도 올리지 않고 `The app answers list_projects with a summary by default`를 로그에 남긴 채 마지막 스냅숏을 유지해요. 지금 앱의 기본값은 전체 보기라 브리지는 빈 인자로 불러요. 확인: `sh scripts/test-unit.sh tests/unit/mobile-bridge-snapshot.test.ts`.
+
 `packages/icloud-object-sdk`는 등록 객체의 HeadObject/GetObject/ListObjects 형태 읽기 SDK예요. S3 HTTP/SigV4 호환 서버가 아니에요. Sites 전용 터널을 등록하는 도구가 없어, 준비한 파일 전송 경로는 요청 큐와 R2를 통한 인증된 outbound HTTPS 중계예요.
 
 ### 저화질 영상 미리보기
@@ -270,7 +272,7 @@ REELS_BRIDGE_URL=http://127.0.0.1:<port> REELS_BRIDGE_KEY_FILE=<0600 키 파일>
 
 ## 소스 보드
 
-카드 하나에 순위별 소재 최대 40개를 저장한다. 모바일 첫 화면의 **소스 보드**에서 카드를 열거나 콘텐츠 상세에서 소재를 펼치면 촬영 상황과 Instagram 레퍼런스(최대 3개)를 볼 수 있다. 계약은 [source-board.ts](../src/shared/source-board.ts)에 있고, 브리지가 보드가 있는 카드만 `monitor.sourceBoards[]`에 담는다.
+카드 하나에 순위별 소재 최대 40개를 저장한다. 모바일 첫 화면의 **소스 보드**에서 카드를 열거나 콘텐츠 상세에서 소재를 펼치면 촬영 상황과 Instagram 레퍼런스(최대 3개)를 볼 수 있다. 계약은 [source-board.ts](../src/domain/content/source-board.ts)에 있고, 브리지가 보드가 있는 카드만 `monitor.sourceBoards[]`에 담는다.
 
 `reels get-source-board --project-id <카드 ID>`가 돌려준 `data.updatedAt`을 쓰기 요청의 `expectedUpdatedAt`으로 넣는다. `reels set-source-board --input-file <요청.json>`은 `{projectId, expectedUpdatedAt, board}`를 받는다. `board: null`이면 삭제한다. MCP 이름은 `reels_get_source_board`와 `reels_set_source_board`다. 보드에 로컬 경로·파일명·인증정보를 적지 않는다.
 
@@ -294,7 +296,7 @@ Mac에서 Python 3.10 이상과 Pillow로 scripts/mobile-briefing/blog-reader-sy
 
 휴대폰의 `/blog/edit`이나 GPT 채팅(`/api/mcp`)이 문단 하나를 바꾸는 제안을 사이트에 넣으면, Mac 브리지가 가져와 정본 `article.markup.md`에 반영하고 새 문단 목록을 다시 올린다. 정본은 Mac 파일 하나다. 사이트는 대기 중인 제안과 Mac이 마지막으로 올린 문단 목록만 가진다. 위 「모바일 블로그 원고 읽기」의 읽기 사본과는 별개다.
 
-코드: 사이트 `apps/mobile-briefing/lib/canon-edits.mts`·`canon-edits-mcp.mts`, Mac 적용 `src/app/blog-editor/remote-edit.ts`, 실행 루프 `scripts/mobile-briefing/blog-edits.ts`(`bridge.mjs`가 별도 루프로 부른다).
+코드: 사이트 `apps/mobile-briefing/lib/canon-edits.mts`·`canon-edits-mcp.mts`, Mac 적용 `src/backend/blog/remote-edit.ts`, 실행 루프 `scripts/mobile-briefing/blog-edits.ts`(`bridge.mjs`가 별도 루프로 부른다).
 
 ### 흐름
 
@@ -344,7 +346,7 @@ REELS_BRIDGE_URL=http://127.0.0.1:5227 REELS_BRIDGE_KEY_FILE=<0600 키 파일> \
 
 /recall은 기존 사이트의 로그인과 접근 범위를 따른다. 운영 설정과 촬영분은 소스 저장소에 두지 않는다.
 
-- **기억 메모를 기다리는 글 전부를 올린다(2026-12-26).** 브리지 데이터 폴더에 `recall.json`이 있으면 켜진다(파일 내용은 읽지 않는다). 브리지는 약 12초마다 워크플로 서버의 run 목록에서 기억 메모 단계(`isMarkdownRecall`)에 있는 run을 카드마다 하나씩 골라(`src/features/blog-workspace/model/recall-runs.ts`, 앱의 「기억 메모 대기」 목록과 같은 규칙) 각각 동기화한다. 이전에는 `recall.json`에 적은 한 편만 올라가서 나머지 글은 휴대폰에서 보이지 않았다.
+- **기억 메모를 기다리는 글 전부를 올린다(2026-12-26).** 브리지 데이터 폴더에 `recall.json`이 있으면 켜진다(파일 내용은 읽지 않는다). 브리지는 약 12초마다 워크플로 서버의 run 목록에서 기억 메모 단계(`isMarkdownRecall`)에 있는 run을 카드마다 하나씩 골라(`src/domain/content/recall-runs.ts`, 앱의 「기억 메모 대기」 목록과 같은 규칙) 각각 동기화한다. 이전에는 `recall.json`에 적은 한 편만 올라가서 나머지 글은 휴대폰에서 보이지 않았다.
 - 사이트는 run마다 `recall/v2/<runId>/state.json`과 `draft.json`을 R2에 둔다. `GET /api/recall`은 열린 글 목록(제목·카드 ID·메모 글자 수·반영 대기 여부, 메모 본문 없음)을, `/api/recall/<runId>`와 `/draft`는 글 하나를 돌려준다. 홈의 「내가 할 일 → 경험 쓰기」, `/recall` 목록, `/blog` 목록의 「경험 쓰기」 상태, 카드 상세가 이 목록을 쓴다.
 - Mac이 recall-read 및 등록된 recall-image를 읽고 내부 메모 구분선 앞 본문과 사진을 보낸다. 초안 본문이 바뀌면 다음 주기에 다시 올린다. run이 기억 메모 단계를 떠나면 브리지가 사이트에서 그 글을 지운다. 휴대폰이 보낸 메모를 Mac이 아직 가져가지 못한 글은 지우지 않는다.
 - 휴대폰의 경험 쓰기는 같은 출처에서만 저장하며, 사이트는 글마다 미반영 메모 한 건을 보관한다. Mac은 recall-append로 기존 메모 뒤에 붙인다. 충돌 시 최신 버전에서 다시 추가하고 이미 반영한 메모는 재사용한다. 저장과 제출은 별개다. 서버 응답이 끊긴 뒤에도 기록을 덮어쓰지 않도록 R2 조건부 쓰기를 쓴다.
@@ -358,10 +360,10 @@ REELS_BRIDGE_URL=http://127.0.0.1:5227 REELS_BRIDGE_KEY_FILE=<0600 키 파일> \
 
 ### 블로그 화면은 앱과 사이트가 같은 코드로 그린다
 
-글을 화면으로 만드는 곳은 `src/shared/blog-page.ts` 하나다. 앱의 편집 창, 앱의 문서 뷰어, 모바일 사이트가 모두 이것을 쓴다. 카드별로 렌더 방식을 고르는 옵션은 없다(2026-12-26 사용자 지시: 「애초에 코드 분기를 치지말고」).
+글을 화면으로 만드는 곳은 `src/domain/blog/blog-page.ts` 하나다. 앱의 편집 창, 앱의 문서 뷰어, 모바일 사이트가 모두 이것을 쓴다. 카드별로 렌더 방식을 고르는 옵션은 없다(2026-12-26 사용자 지시: 「애초에 코드 분기를 치지말고」).
 
 - `blogPage`가 레이아웃 CSS, 페이지 여백, 제목, 본문을 합친다. 편집 창은 여기에 편집 도구 CSS(`EDITOR_FRAME_CSS`)만 더한다. 글의 모양을 바꾸는 규칙은 편집 CSS나 사이트 CSS에 넣지 않는다.
-- 레이아웃은 `src/shared/blog-page-styles.ts`가 고른다. 글의 `publishing/smarteditor-draft-layout.html`, 없으면 참조 프로필의 틀, 그것도 없으면 기본 스타일 순서다.
+- 레이아웃은 `src/backend/blog/blog-page-styles.ts`가 고른다. 글의 `publishing/smarteditor-draft-layout.html`, 없으면 참조 프로필의 틀, 그것도 없으면 기본 스타일 순서다.
 - 문서 뷰어와 사이트는 `packages/briefing/BlogBody.tsx`로 표시한다. 사이트는 Mac이 만든 페이지를 받고 원고 형식을 해석하지 않는다.
 - 긴 초안(`drafts/long.markup.md`)은 동기화 때 blog-markup으로 바꿔 같은 렌더러로 보낸다.
 - 사진은 EXIF를 뺀 축소본이다. GIF는 정지본을 먼저 보여 주고 움직이는 WebP를 이어서 받는다. 동영상은 포스터만 보인다. 스티커는 앱과 같은 자리 표시다.

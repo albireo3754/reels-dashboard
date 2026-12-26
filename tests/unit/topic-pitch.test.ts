@@ -3,13 +3,13 @@ import test from "node:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { ContentLibrary } from "../../src/features/content-library";
-import { LocalStore } from "../../src/shared/lib/storage";
-import { validateDashboard } from "../../src/shared/data";
-import { mergeProjects } from "../../src/shared/production-project";
-import type { ContentInput } from "../../src/shared/local-resources";
-import { decidePitch, topicBoard, topicPitchesSchema, type TopicPitch } from "../../src/shared/topic-pitch";
-import { boardSummary } from "../../src/features/topic-selection/model/summary";
+import { ContentLibrary } from "../../src/backend/content";
+import { LocalStore } from "../../src/backend/storage/local-store";
+import { validateDashboard } from "../../src/domain/content/data";
+import { mergeProjects } from "../../src/domain/content/production-project";
+import type { ContentInput } from "../../src/domain/content/local-resources";
+import { decidePitch, topicBoard, topicPitchesSchema, type TopicPitch } from "../../src/domain/content/topic-pitch";
+import { boardSummary } from "../../src/frontend/features/topic-selection/model/summary";
 
 const at = "2026-11-18T09:00:00+09:00";
 const pitch = (id: string, patch: Partial<TopicPitch> = {}): TopicPitch => ({

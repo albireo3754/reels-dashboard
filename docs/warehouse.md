@@ -2,6 +2,8 @@
 
 `reels warehouse` combines production metadata, lake observations, explicitly selected references and usage logs in a private, reproducible SQLite database. It requires no running app or MCP server. Source databases open read-only and are never migrated or chmodded. No network collection, card creation, posting or OpenBot database writes occur.
 
+This file has the input formats, the schema history and how sources are read. How to use the warehouse in an analysis is the short guide that `reels help agent warehouse` prints ([source](../skills/reels-cli/topics/warehouse.md)).
+
 ```sh
 reels warehouse sync --lake-db /private/data/lake.sqlite --refs-dir /private/data/references
 reels warehouse status
@@ -30,7 +32,7 @@ The AGENTS catalog documents every public table/view/column, joins, metrics and 
 | `v_agents_reference_playbook` | One reference plus tag and metric arrays |
 | `v_agents_ai_usage_patterns` | KST day/provider/model/role/stage; ratio of token sums |
 
-Publication identity is independent of project/channel output identity. Ambiguous/unmatched associations remain explicit. Account follows are account context, not per-publication conversions. Null metrics and failed observations never become zeros. A latest error is not hidden by an older successful value.
+Publication identity is independent of project/channel output identity. One reference can serve many projects through `reference_project_links`. Ambiguous/unmatched associations remain explicit. Account follows are account context, not per-publication conversions. Null metrics and failed observations never become zeros. A latest error is not hidden by an older successful value.
 
 Claude uses deduplicated assistant message IDs. Workflow metadata supplies context; progress token totals are excluded. Codex uses cumulative counter deltas; input includes cache components and output includes reasoning, so neither is added twice. Missing/unsupported usage produces warnings. Credit reserve/settle records carry money, never inferred tokens. Input equivalent is `uncached + 1.25*cache_creation + 0.1*cache_read + 5*output`; it is not a price model.
 

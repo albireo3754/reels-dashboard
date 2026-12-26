@@ -30,7 +30,7 @@ test("inspection blocks underlying action and appends only explicit feedback to 
     page.locator(".sidebar button[aria-current=page]"),
   ).toHaveAttribute("aria-label", "대시보드");
   await expect(dialog.getByLabel("선택 요소 코드 위치")).toContainText(
-    "src/renderer/App.tsx",
+    "src/frontend/shell/App.tsx",
   );
   await expect(
     dialog.getByRole("button", { name: "개선 요청에 추가", exact: true }),

@@ -4,11 +4,11 @@ import { runInNewContext } from "node:vm";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { frameScript } from "../../src/app/blog-editor/frame-script";
-import { DEFAULT_PALETTE, EMPHASIS_COMBO, parse } from "../../src/shared/blog-markup";
-import { renderHtml } from "../../src/shared/blog-markup-render";
-import { paragraphNodes } from "../../src/shared/blog-markup-source";
-import { MarkupStore } from "../../src/app/blog-editor/markup-store";
+import { frameScript } from "../../src/frontend/blog-frame/frame-script";
+import { DEFAULT_PALETTE, EMPHASIS_COMBO, parse } from "../../src/domain/blog/blog-markup";
+import { renderHtml } from "../../src/domain/blog/blog-markup-render";
+import { paragraphNodes } from "../../src/backend/blog/blog-markup-source";
+import { MarkupStore } from "../../src/backend/blog/markup-store";
 import { markupFixture } from "../fixtures/markup-editor";
 
 test("selection toolbar exposes green and preserves selection on mouse down", () => {

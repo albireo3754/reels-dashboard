@@ -14,13 +14,13 @@
 
 ## 데이터 계약
 
-`src/shared/route-map.ts`의 `RouteMapData` v1과 `parseRouteMap`이 앱 계약이에요. `captureDate`, `timezone`, 시간순 `assets`, 지도 `ways`, 참고 경로 `legs`, 지점 `pois`, `attribution`, `routeStatus`를 사용해요. 좌표는 `[경도, 위도]` 순서예요.
+`src/domain/photos/route-map.ts`의 `RouteMapData` v1과 `parseRouteMap`이 앱 계약이에요. `captureDate`, `timezone`, 시간순 `assets`, 지도 `ways`, 참고 경로 `legs`, 지점 `pois`, `attribution`, `routeStatus`를 사용해요. 좌표는 `[경도, 위도]` 순서예요.
 
 `assets`는 파일명, 현지 촬영 시각 `HH:mm:ss`, video/photo, 길이, 위치, 기록된 수평 정확도, 불확실 여부와 구간명을 담아요. 중복 이름·시각 역전·범위를 벗어나는 좌표·부적절한 길이를 거부해요. 한 문서는 같은 촬영일 기준이며 연속 날짜를 섞으려면 콘텐츠별로 구분해요.
 
 `source`, `thumbnail`과 그 외 알 수 없는 필드는 공통 DTO에서 제거해요. 원본 경로를 읽을 수 있는 권한은 JSON 내용으로 생기지 않아요. 앱의 `LocalRouteMap.mediaByName`만 등록 자료 경계를 통과한 경로를 포함하며, 사이트에는 이 로컬 전용 객체를 동기화하지 않아요.
 
-`src/desktop/route-library.ts`는 현재 콘텐츠에 직접 연결된 파일명 `route-map-data.json` 문서 하나만 읽어요. 복수 문서·symlink·변경된 경로·8MiB 초과 문서는 거부해요. 문서가 없으면 null, 문서가 잘못됐으면 명시적 오류를 반환해요. Photos 보관함을 읽거나 원본을 내보내는 기능을 자동으로 실행하지 않아요.
+`src/backend/photos/route-library.ts`는 현재 콘텐츠에 직접 연결된 파일명 `route-map-data.json` 문서 하나만 읽어요. 복수 문서·symlink·변경된 경로·8MiB 초과 문서는 거부해요. 문서가 없으면 null, 문서가 잘못됐으면 명시적 오류를 반환해요. Photos 보관함을 읽거나 원본을 내보내는 기능을 자동으로 실행하지 않아요.
 
 기존 허용 사용자에게 제공하는 사이트 동기화는 별도 모바일 bridge가 같은 DTO를 투영해요. bridge와 앱의 sanitizer 계약 비교는 `tests/unit/route-map-sync.test.ts`로 확인해요. 기존 공개 snapshot에는 지도가 자동으로 추가되지 않아요. [실제 앱·사이트 적용 검증](route-map-release.md)을 함께 확인해요.
 

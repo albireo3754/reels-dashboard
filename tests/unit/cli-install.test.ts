@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readFile, stat, symlink, writeFile } from "node:fs/prom
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { CLI_LAUNCHER_MARKER, cliLauncher, installCli } from "../../src/desktop/cli-install";
+import { CLI_LAUNCHER_MARKER, cliLauncher, installCli } from "../../src/agent/cli/cli-install";
 
 async function fixture() {
   const root = await mkdtemp(path.join(os.tmpdir(), "reels-cli-install-"));
@@ -53,7 +53,7 @@ test("skips when the app has no bundled CLI", async () => {
 });
 
 test("reels doctor reads back the bundle the launcher was written for", async () => {
-  const { readCliLauncher } = await import("../../src/shared/cli-launcher");
+  const { readCliLauncher } = await import("../../src/agent/cli/cli-launcher");
   const bundle = "/Apps/It's here/reels.mjs";
   const executable = "/Apps/Reels Dashboard.app/Contents/MacOS/Reels Dashboard";
   assert.deepEqual(readCliLauncher(cliLauncher(executable, bundle)), { executable, bundle });

@@ -5,10 +5,10 @@ import {mkdtemp,readFile,realpath,rm,writeFile} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import type {ThreadEvent} from "@openai/codex-sdk";
-import {CodexExecutor,type SdkFactory} from "../../src/app/workflow/codex-executor";
-import {WorkflowRuntime} from "../../src/app/workflow/runtime";
-import {ApiCreditGuard} from "../../src/desktop/api-credit";
-import {createSuggestApi} from "../../src/desktop/suggest-api";
+import {CodexExecutor,type SdkFactory} from "../../src/backend/workflow/codex-executor";
+import {WorkflowRuntime} from "../../src/backend/workflow/runtime";
+import {ApiCreditGuard} from "../../src/backend/credit/api-credit";
+import {createSuggestApi} from "../../src/backend/blog/suggest-api";
 
 // Synthetic text, fake keys and a fake provider only: nothing leaves the machine.
 const input=(id=randomUUID())=>({

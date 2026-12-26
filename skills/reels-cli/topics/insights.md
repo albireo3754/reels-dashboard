@@ -6,7 +6,7 @@ Tools: `reels tools --group insights`. Refreshing reads the connected accounts o
 
 ## Instagram
 
-- `reels get-instagram-insights`: connection status, the latest or a selected snapshot, history and topic labels.
+- `reels get-instagram-insights`: connection status, the latest or a selected snapshot, history and topic labels. The whole snapshot is long; `--limit 10` gives the 10 newest posts with `total` and `nextOffset`.
 - `reels refresh-instagram-insights`: starts the running app's asynchronous collection of the profile and latest 100 media.
 - `reels collect-instagram-insights --source manual|scheduled`: the same collection without the app. It writes one private snapshot and waits until it is saved, uses the same `REELS_USER_DATA` profile, requires an existing token-file connection, never retries and refuses `REELS_DEMO=1`.
 - `reels set-instagram-topics`: update topic labels for media of the latest snapshot.

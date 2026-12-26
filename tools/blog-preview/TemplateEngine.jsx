@@ -1,6 +1,6 @@
 import React,{useState} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {PreviewImage} from '../../src/shared/ui/PreviewImage';
+import {PreviewImage} from '../../src/frontend/ui/PreviewImage';
 import {collectSlots,componentType,cssToReact,demoText,makeInstance,missingSlots,validateProject} from './template-model.mjs';
 
 export function TextRun({node,values,example}){return <>{values[node.id]??(node.blank?node.sample:example?demoText(node):'')}</>}

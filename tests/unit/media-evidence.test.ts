@@ -8,8 +8,8 @@ import {
   prepareEvidence,
   renderEvidenceMetadataTable,
   type EvidenceManifest,
-} from "../../src/desktop/media-evidence";
-import type { ImageAnalyzer } from "../../src/desktop/analysis-provider";
+} from "../../src/backend/analysis/media-evidence";
+import type { ImageAnalyzer } from "../../src/engine/llm/analysis-provider";
 
 const fields = {
   description: "Synthetic fixture",
@@ -514,7 +514,7 @@ test("with two workers a stop keeps the batch already running and never starts a
 test("an error marked not retryable is not retried", async () => {
   const f = await fixture();
   try {
-    const { permanentAnalysisError } = await import("../../src/desktop/analysis-provider");
+    const { permanentAnalysisError } = await import("../../src/engine/llm/analysis-provider");
     let calls = 0;
     const analyzer: ImageAnalyzer = {
       id: "fake",

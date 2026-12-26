@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { liveWindow, ShutdownSequence } from "../../src/desktop/shutdown";
+import { ActiveOperations, liveWindow, ShutdownSequence } from "../../src/desktop/lifecycle/shutdown";
 
 // Mirrors the main-process before-quit handler: Electron proceeds with a quit only
 // when preventDefault was not called.
@@ -115,4 +115,17 @@ test("a failed Edits request releases the close/restart guard", async () => {
   let disposed = false;
   await shutdown.run(async () => { disposed = true; }, () => {});
   assert.equal(disposed, true);
+});
+
+test("active work counts from the call, overlaps, and is released by a failure", async () => {
+  const activity = new ActiveOperations();
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => { finish = resolve; });
+  const first = activity.run(async () => { await pending; return "done"; });
+  assert.equal(activity.busy, true, "busy before the caller awaits anything");
+  await assert.rejects(activity.run(() => { throw new Error("refused"); }), /refused/);
+  assert.equal(activity.busy, true, "the first operation still runs");
+  finish();
+  assert.equal(await first, "done");
+  assert.equal(activity.busy, false);
 });

@@ -25,6 +25,7 @@ final class AppCommandRouter: @unchecked Sendable {
     private let downloadService: ICloudDownloadService
     private let exportService: ExportCommandService
     private let editorSourceService: EditorSourceService?
+    private let librarySyncService: PhotoLibrarySyncService?
 
     init(
         runtime: IndexRuntime,
@@ -43,11 +44,13 @@ final class AppCommandRouter: @unchecked Sendable {
         exportService: ExportCommandService? = nil,
         editorSourceService: EditorSourceService? = nil,
         searchService: PhotoSearchService? = nil,
+        librarySyncService: PhotoLibrarySyncService? = nil,
         cloudDocsRoot: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
     ) {
         self.downloadService = ICloudDownloadService(root: cloudDocsRoot)
         self.searchService = searchService
         self.editorSourceService = editorSourceService
+        self.librarySyncService = librarySyncService
         self.runtime = runtime
         self.permission = permission
         self.requestAuthorization = requestAuthorization
@@ -181,6 +184,38 @@ final class AppCommandRouter: @unchecked Sendable {
                 return anyKind
                     ? try .success(id: request.id, payload: editorSourceService.materializeMedia(asset: asset))
                     : try .success(id: request.id, payload: editorSourceService.materialize(asset: asset))
+            case "library.scan", "library.materialize":
+                guard ["authorized", "limited"].contains(permission()) else {
+                    return .failure(id: request.id, error: CommandFailure(
+                        code: "photos-permission-required", message: "Photos access is required before syncing."
+                    ))
+                }
+                guard let librarySyncService else { return invalidArguments(request.id, "Library sync unavailable") }
+                let keys = Set(request.arguments.keys)
+                if request.method == "library.scan" {
+                    guard keys == ["date"], let date = request.arguments["date"] else {
+                        return invalidArguments(request.id, "library.scan requires only date")
+                    }
+                    return try .success(id: request.id, payload: librarySyncService.scan(date: date))
+                }
+                guard keys == ["date", "asset-id", "reserve-bytes"],
+                      let date = request.arguments["date"], let assetID = request.arguments["asset-id"],
+                      let reserve = Int64(request.arguments["reserve-bytes"] ?? ""), reserve >= 0 else {
+                    return invalidArguments(request.id, "library.materialize requires only date, asset-id and reserve-bytes")
+                }
+                do {
+                    return try .success(id: request.id, payload: librarySyncService.materialize(
+                        date: date, assetID: assetID, reserveBytes: reserve
+                    ))
+                } catch where PhotoLibrarySyncService.isDiskFull(error) {
+                    return .failure(id: request.id, error: CommandFailure(
+                        code: "disk-reserve", message: "Copying this asset would use the reserved free disk space."
+                    ))
+                } catch PhotoLibrarySyncError.assetNotFound {
+                    return .failure(id: request.id, error: CommandFailure(
+                        code: "asset-not-found", message: "Photos no longer has this asset on that date."
+                    ))
+                }
             case "groups.inspect":
                 guard let id = request.arguments["id"],
                       let expectedRunID = request.arguments["index-run"],

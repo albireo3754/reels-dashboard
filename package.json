@@ -39,20 +39,23 @@
     "check:architecture": "node scripts/check-architecture.mjs && node scripts/check-env.mjs",
     "test:editor-engine": "sh scripts/test-unit.sh tests/unit/editor-engine*.test.ts",
     "test:cli": "REELS_CLI_BUNDLE=dist-cli/reels.mjs node --import tsx --test tests/unit/reels-cli-bundle.test.ts",
+    "cli:docs": "node --import tsx src/agent/cli/write-docs.ts",
+    "cli:surface": "node --import tsx src/agent/cli/write-surface.ts tests/fixtures/cli-surface.json",
     "test:mcp": "REELS_EDITOR_QA=1 playwright test --config playwright.electron.config.ts tests/electron/mcp.spec.ts",
-    "workflow": "node --import tsx src/app/workflow/main.ts",
-    "start:server": "node --import tsx src/app/workflow/main.ts serve",
+    "workflow": "node --import tsx src/agent/workflow/main.ts",
+    "start:server": "node --import tsx src/agent/workflow/main.ts serve",
     "test:workflow": "sh scripts/test-unit.sh tests/unit/workflow*.test.ts",
     "test:workflow-ui": "npm run build:web && playwright test --config playwright.workflow.config.ts",
-    "blog:editor": "node --import tsx src/app/blog-editor/main.ts",
-    "forms": "node --import tsx src/app/workflow/forms-cli.ts",
+    "blog:editor": "node --import tsx src/middleware/blog-http/main.ts",
+    "forms": "node --import tsx src/agent/workflow/forms-cli.ts",
     "evals": "node --import tsx scripts/content-evals.ts",
     "evals:demo": "node --import tsx scripts/content-evals-demo.ts",
     "opencut:prepare": "node --import tsx scripts/prepare-opencut.ts",
     "build:edits-native": "node scripts/build-edits-native.mjs",
     "test:edits-native": "swift test --package-path native/editsax",
     "release:cloud": "node scripts/release-cloud.mjs",
-    "release:install": "node scripts/release-install.mjs"
+    "release:install": "node scripts/release-install.mjs",
+    "release:archive": "node scripts/release-archive.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.21.0",
@@ -169,7 +172,8 @@
       "identity": null,
       "minimumSystemVersion": "15.0",
       "extendInfo": {
-        "NSAppleEventsUsageDescription": "메모의 통화 녹음 폴더에서 새 녹음을 가져와 쇼츠 제작에 사용합니다."
+        "NSAppleEventsUsageDescription": "메모의 통화 녹음 폴더에서 새 녹음을 가져와 쇼츠 제작에 사용합니다.",
+        "NSPhotoLibraryUsageDescription": "사진 앱의 촬영 날짜와 장소로 사진·영상을 찾아 콘텐츠 제작용으로 복사합니다. 원본은 직접 선택해 확인한 경우에만 옮깁니다."
       }
     },
     "asar": true,

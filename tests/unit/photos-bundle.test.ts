@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { emptyDashboard } from "../../src/shared/contracts";
-import type { Dashboard, Project } from "../../src/shared/contracts";
-import { editOwner } from "../../src/shared/production-project";
+import { emptyDashboard } from "../../src/domain/content/project";
+import type { Dashboard, Project } from "../../src/domain/content/project";
+import { editOwner } from "../../src/domain/content/production-project";
 import {
   attachPhotosBundle,
   emptyPhotosImportLedger,
@@ -10,7 +10,7 @@ import {
   type BundleAsset,
   type PhotosBundleDeps,
   type PhotosImportLedger,
-} from "../../src/features/reel-editing/model/photos-bundle";
+} from "../../src/backend/editing/reels/model/photos-bundle";
 
 const card = (id: string, extra: Partial<Project> = {}): Project => ({
   id,

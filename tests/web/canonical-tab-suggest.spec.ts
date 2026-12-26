@@ -5,9 +5,9 @@ import path from "node:path";
 import os from "node:os";
 import {markupFixture} from "../fixtures/markup-editor";
 import {makeCanonicalFixture} from "../fixtures/canonical-content";
-import {startCanonicalEditor} from "../../src/app/blog-editor/server";
-import {parse} from "../../src/shared/blog-markup";
-import {bundleHashes} from "../../src/shared/blog-markup-source";
+import {startCanonicalEditor} from "../../src/middleware/blog-http/server";
+import {parse} from "../../src/domain/blog/blog-markup";
+import {bundleHashes} from "../../src/backend/blog/blog-markup-source";
 
 // Synthetic manuscripts only. Real manuscripts are never opened by this spec.
 // LAYER 1: Tab navigation over existing review proposals.

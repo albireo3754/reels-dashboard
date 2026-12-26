@@ -3,7 +3,7 @@ import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {markupFixture} from '../fixtures/markup-editor';
-import {startCanonicalEditor} from '../../src/app/blog-editor/server';
+import {startCanonicalEditor} from '../../src/middleware/blog-http/server';
 import {chooseEditorMenu} from './canonical-editor-helpers';
 
 test('linked layout CSS fits photos and collages without nested scroll or duplicate title',async({page},info)=>{

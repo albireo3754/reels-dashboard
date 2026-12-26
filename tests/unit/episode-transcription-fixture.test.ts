@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { transcribeEpisode } from "../../src/desktop/episode-transcription";
+import { transcribeEpisode } from "../../src/backend/transcription/episode-transcription";
 
 // The desktop e2e drives the card; this keeps the QA fixture branch itself honest on any OS.
 const names = ["transcript.json", "words.json", "transcript.md"];

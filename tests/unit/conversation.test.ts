@@ -5,7 +5,7 @@ import {
   conversationDay,
   safeMarkdownUrl,
   type ConversationMessage,
-} from "../../src/shared/lib/conversation";
+} from "../../src/frontend/ui/conversation";
 const message = (
   id: string,
   at: string,

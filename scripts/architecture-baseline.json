@@ -1,0 +1,25 @@
+{
+  "exceptions": [
+    {
+      "from": "src/middleware/blog-http/server.ts",
+      "to": "src/frontend/blog-frame/frame-script.ts",
+      "rule": "layer",
+      "reason": "the server sends the iframe script as text; bundling it is separate work"
+    },
+    {
+      "from": "src/backend/transcription/call-shorts.ts",
+      "to": "pipelines/call-shorts/src/config.ts",
+      "rule": "outward",
+      "reason": "the pipeline runs on its own and keeps its folder"
+    },
+    {
+      "from": "src/backend/transcription/call-shorts.ts",
+      "to": "pipelines/call-shorts/src/watcher.ts",
+      "rule": "outward",
+      "reason": "the pipeline runs on its own and keeps its folder"
+    }
+  ],
+  "maxLines": {
+    "src/desktop/main.ts": 556
+  }
+}

@@ -7,19 +7,23 @@ import { randomUUID } from "node:crypto";
 import {
   admission, buildQueue, classifyLinear, computeAutopilotView, defaultAutopilotConfig, emptyAutopilotState, evidenceFingerprint, fingerprint,
   interpretRun, pickToday, rankItems, reclaim, renderToday, selectCandidates, autopilotConfigSchema, linearKey, type RawItem, type Reservation,
-} from "../../src/shared/autopilot";
-import { AutopilotStore } from "../../src/shared/lib/autopilot-store";
-import { PlanningStore } from "../../src/shared/lib/planning-store";
-import { LocalStore } from "../../src/shared/lib/storage";
-import { emptyPlanning, linearImportSchema, type Planning } from "../../src/shared/planning";
-import type { Project, Stage } from "../../src/shared/contracts";
-import {
-  autopilotCommand, execute, outerPrompt, resolveKey, runManual, spillLongInput, status, tick, workflowInput, type AutopilotContext, type AutopilotDeps, type ModelRun,
-} from "../../src/app/cli/autopilot";
-import { CliError } from "../../src/app/cli/outcome";
-import { run as runCli } from "../../src/app/cli/run";
+} from "../../src/domain/autopilot/autopilot";
+import { AutopilotStore } from "../../src/backend/autopilot/autopilot-store";
+import { PlanningStore } from "../../src/backend/planning/planning-store";
+import { LocalStore } from "../../src/backend/storage/local-store";
+import { emptyPlanning, linearImportSchema, type Planning } from "../../src/domain/planning/planning";
+import type { Project, Stage } from "../../src/domain/content/project";
+import { execute, outerPrompt, spillLongInput, workflowInput } from "../../src/backend/autopilot/autopilot-execute";
+import type { AutopilotContext, AutopilotDeps, ModelRun } from "../../src/backend/autopilot/autopilot-shared";
+import { tick } from "../../src/backend/autopilot/autopilot-tick";
+import { autopilotCommand } from "./autopilot-command";
+import { resolveKey, runManual, status } from "../../src/agent/cli/offline/autopilot-commands";
+import { CliError } from "../../src/agent/cli/outcome";
+import { run as runCli } from "../../src/agent/cli/run";
+import { parseToolArgs, readToolInput, resolveTool, type CliIO } from "../../src/agent/cli/tool-command";
+import { toolDefinitions, type ToolName } from "../../src/agent/tools";
 import { Readable } from "node:stream";
-import type { RunOutput } from "../../src/shared/autopilot";
+import type { RunOutput } from "../../src/domain/autopilot/autopilot";
 
 const now = new Date("2026-11-16T05:00:00Z"); // Monday 14:00 KST, inside the active hours
 const window = { from: "2026-11-09", to: "2026-11-23" };
@@ -663,7 +667,7 @@ test("8. the CLI builtin works without the app and keeps its exit codes", async 
   assert.equal(posing.code, 2);
   assert.equal(posing.document.error.code, "USAGE");
   assert.equal((await cli(["autopilot", "run", "linear:i1"])).code, 2, "run needs --manual");
-  assert.equal((await cli(["autopilot", "nope"])).document.error.didYouMean.includes("tick"), true);
+  assert.deepEqual((await cli(["autopilot", "tikc"])).document.error.didYouMean, ["tick"]);
   assert.equal((await cli(["autopilot", "tick", "--now", "x"])).code, 2);
   await assert.rejects(stat(path.join(root, "autopilot", "state.json")), "read-only commands wrote nothing");
 });
@@ -951,7 +955,7 @@ test("C3d. the executor hands the worker the source text, not just a title", asy
   assert.equal(byKey["linear:i1"].linear.sourceUrl, "https://linear.app/example/issue/CONTENT-1");
   assert.deepEqual(byKey.p1.project, {
     id: "p1", stage: "editing", nextAction: "표지 문구 고르기", localNotes: "촬영본 02가 가장 좋음",
-    resources: [{ role: "document", label: "대본", path: "/content/p1/script.md" }], reread: "reels get-project --project-id p1",
+    resources: [{ role: "document", label: "대본", path: "/content/p1/script.md" }], reread: "reels get-content --project-id p1",
   });
   for (const input of Object.values(byKey)) assert.ok(Object.keys(input).length > 0, "never an empty input");
   assert.equal((await stat(path.join(new AutopilotStore(root).runDir(ticked.runId as string), "args.json"))).mode & 0o777, 0o600);
@@ -1031,9 +1035,27 @@ test("C4c. the worker prompt carries the forbidden list and the needs_user rule"
   for (const phrase of [
     "외부 게시·업로드·계정·결제·삭제", "원본 사진·영상 이동·삭제", "Linear·외부 서비스에 쓰기", "Dashboard 단계·게시 상태 변경", "Edits 앱 조작",
     "범위 밖 앱·회사 업무 저장소 조작", "git commit/push", "경험·취향·사실을 추정",
-    "needs_user", "수정하지 않은 채", "입력 원문", "AGENTS.md", "reels get-project", "로컬 다음 작업 1단위", "변경 파일, 검증 근거, 남은 결정 1개",
+    "needs_user", "수정하지 않은 채", "입력 원문", "AGENTS.md", "reels get-content", "로컬 다음 작업 1단위", "변경 파일, 검증 근거, 남은 결정 1개",
   ]) assert.ok(prompt.includes(phrase), phrase);
   assert.ok(prompt.includes("Body 1"), "the item's input text is in the prompt");
+});
+
+test("C4c-2. every reels command the worker is told to run takes a card id", async () => {
+  // A Dashboard item is a card. Its id is not the uuid of an editing project, which `get-project` wants.
+  const card = "content:sample";
+  const items = wfItems(1);
+  const { calls } = await runWorkflow({ runId: "r1", runDir: "/run", items }, wfOk(items));
+  const { project: handed } = workflowInput({ key: card, projectId: card, kind: "active", source: "dashboard", title: "t", stage: "editing", blockedBy: [], score: 0, reasons: [] });
+  const commands = [...calls[0].prompt.matchAll(/`reels ([a-z][^`]*)`/g)].map(([, command]) => command);
+  assert.ok(commands.length > 0);
+  for (const command of [...commands, handed!.reread.replace(/^reels /, "")]) {
+    const [name, ...args] = command.replaceAll("<id>", card).split(" ");
+    const tool = resolveTool(name) as ToolName | undefined;
+    assert.ok(tool, command);
+    const input = await readToolInput(parseToolArgs(tool, args), {} as CliIO);
+    assert.deepEqual(toolDefinitions[tool].input.safeParse(input).error?.issues ?? [], [], command);
+    assert.equal(toolDefinitions[tool].readOnly, true, command);
+  }
 });
 
 test("C4d. without an execution.workdir nothing runs and automatic ticks stop with the reason", async t => {

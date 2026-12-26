@@ -62,7 +62,7 @@ npm start
 - Apple Photos functionality remains macOS-specific, and the native component does not depend on a separately installed PhotosIndex app.
 - Photos originals stay untouched by default: indexing and inspection only read, video import copies into app storage, and export copies to iCloud. Verified iCloud move (source deletion) and interrupted-move recovery remain an explicit desktop choice, retaining PhotosIndex's integrity checks and recovery journals.
 - The integrated editor selects a Photos or local video, edits timed captions and a place-guide bundle, chooses a cover frame and two-line hook, then exports video/audio and a PNG cover. Previews come from the real engine; originals play first (HDR originals stream as they are; an SDR playback copy is made only when an original cannot be played or is not downloaded from iCloud). See [original-first playback](docs/editor-workflow.md#원본-직접-재생--2026-11-12).
-- A bundled TypeScript engine (`src/app/editor-engine`, Skia canvas) with FFmpeg (`native/editor-engine` runtime) runs the editor; SDR exports and card-news videos use hardware `h264_videotoolbox`, with no silent CPU fallback. Hardware encoding, bundled licenses and the runtime contract are in [editor engine](docs/editor-engine.md).
+- A bundled TypeScript engine (`src/engine/render`, Skia canvas) with FFmpeg (`native/editor-engine` runtime) runs the editor; SDR exports and card-news videos use hardware `h264_videotoolbox`, with no silent CPU fallback. Hardware encoding, bundled licenses and the runtime contract are in [editor engine](docs/editor-engine.md).
 - Five video/cover template cards sit beside playback with independent grouped position offsets and explicit cover sizing. Signed follow cards are preset **6 — 서명 있는 팔로우 마지막 장** with an editable message, CTA, account signature and darkness, and a standalone 1080×1920 PNG export.
 - Reviewed UTF-8 SRT and plain WebVTT caption import, plus SRT export, use an attributed MIT parser adaptation from OpenCut Classic. See [adoption notes](docs/opencut-adoption.md).
 - **부드러운 슬로우** interpolates frames on the GPU (optical flow) to 0.5/0.25/0.75×, and **무음 GIF 만들기** converts a clip to a looping, silent GIF of its full length by default. Both are MCP/CLI jobs and board buttons; neither registers the result as project material. See [slow motion](docs/slowmo.md) and [GIF conversion](docs/gif-convert.md).
@@ -96,11 +96,11 @@ npm start
 ## Agent surface
 
 - **MCP**: the running app serves tools over local streamable HTTP — `http://127.0.0.1:4319/mcp` for `reels_*` tools and `http://127.0.0.1:4319/workflow/mcp` for `reels_workflow_*` / `reels_form_*`. Tools run inside the app against the same services as the UI, so there is no second editor state. Closing the app closes the endpoint. See [MCP setup and tools](docs/mcp-usage.md).
-- **`reels` CLI**: a thin client over the same tool definitions and private Unix socket; every MCP tool is reachable as `reels <tool-slug>`, so the two cannot drift. It prints one JSON document on stdout, documents exit codes and output-write uncertainty, saves preview images to files and can wait for render jobs. `reels tools --group <id>` lists the 13 domain groups (`editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription`, `scheduler`). Build with `npm run build:desktop`; see [CLI usage](docs/cli-usage.md).
-- **Commands that work with the app closed**: `reels report`, `autopilot`, `blog-outreach`, `briefing-draft`, `store`, `warehouse` and `collect-instagram-insights`. `reels status` and `reels doctor` report connection problems.
-- **Agent guide**: `reels help agent` is the core every agent needs, and `reels help agent <topic>` covers `analysis`, `autopilot`, `blog`, `blog-outreach`, `content`, `delivery`, `editing`, `edits`, `forms`, `insights`, `photos`, `scheduler`, `store`, `warehouse` and `workflow`. Both are embedded in the installed CLI and mirrored in [skills/reels-cli](skills/reels-cli/SKILL.md). [Agent roles](docs/agent-roles.md) says which topics each kind of agent needs.
+- **`reels` CLI**: a thin client over the same tool definitions and private Unix socket; every MCP tool is reachable as `reels <tool-slug>`, so the two cannot drift. It prints one JSON document on stdout, documents exit codes and output-write uncertainty, saves preview images to files and can wait for render jobs. `reels tools --group <id>` lists the tools of one domain group (<!-- cli:groups -->`editor`, `render`, `content`, `photos`, `delivery`, `forms`, `analysis`, `blog`, `planning`, `edits`, `insights`, `transcription`, `scheduler`<!-- /cli -->). Build with `npm run build:desktop`; see [CLI usage](docs/cli-usage.md).
+- **Commands that work with the app closed**: <!-- cli:offline -->`prepare-media`, `work-copy`, `collect-instagram-insights`, `autopilot`, `blog-outreach`, `briefing-draft`, `report`, `store`, `warehouse`<!-- /cli -->. `reels status` and `reels doctor` report connection problems.
+- **Agent guide**: `reels help agent` is the core every agent needs, and `reels help agent <topic>` covers <!-- cli:topics -->`analysis`, `autopilot`, `blog`, `blog-outreach`, `content`, `delivery`, `editing`, `edits`, `forms`, `insights`, `photos`, `scheduler`, `store`, `transcription`, `warehouse`, `workflow`<!-- /cli -->. Both are embedded in the installed CLI and mirrored in [skills/reels-cli](skills/reels-cli/SKILL.md). [Agent roles](docs/agent-roles.md) says which topics each kind of agent needs.
 - **MCP and CLI boundaries**: revision and expected-updated-at checks stop two agents from overwriting each other, `*_BUSY` means work is in progress, and the Edits app takes a shared lease. Outward actions (publishing, uploading, sending, `run-schedule-now`) need the user's explicit request for that item.
-- **YAML production workflows** define steps, skill/tool contracts, evidence and transitions; the current Codex session executes and resumes them through the workflow CLI/MCP (`context`, `submit`), and each card shows the run's `definition · step · waiting` line. The app has no run screen (removed 2026-12-16). See [DSL contract](docs/workflow-dsl.md), [production example](docs/workflow-examples/production.yaml) and [session skill](skills/reels-workflow/SKILL.md).
+- **YAML production workflows** define steps, skill/tool contracts, evidence and transitions; the current Codex session executes and resumes them through `reels workflow` or the workflow MCP (`context`, `submit`), and each card shows the run's `definition · step · waiting` line. The app has no run screen (removed 2026-12-16). See [DSL contract](docs/workflow-dsl.md), [production example](docs/workflow-examples/production.yaml) and [session skill](skills/reels-workflow/SKILL.md).
 - **Headless editorial workflows** run on LangGraph with a local web server, CLI and independent MCP server; `npm run build:web` then `npm run start:server` runs it without the desktop app. See [workflow control and scope](docs/workflows.md).
 - **Shared input forms**: dashboard runs and Codex sessions use the same versioned forms, answers and application results, shown on the input form page (`/?form=<id>`, the window `reels_open_input_form` opens). Sessions can create/open/wait/read forms through MCP or `npm run forms` without starting a workflow. See [shared input forms](docs/shared-input-forms.md).
 - **Content evaluation history** keeps private revision evidence for repeatable imports and model/workflow comparisons; `npm run evals:demo` runs a synthetic comparison without a model. See [content evals](docs/content-evals.md).
@@ -110,10 +110,10 @@ npm start
 
 The desktop app combines an Electron host, a shared React renderer and bundled macOS helpers. The migrated PhotosIndex native app is a source, not an installation prerequisite.
 
-- **Feature-Sliced layering** is enforced by `npm run check:architecture`: `shared` ← `entities` ← `features` ← `app` / `desktop` / `renderer`. Shared code cannot import an app or platform module; `packages/briefing` may depend only on React and Zod; the mobile site may not reach back into the desktop source.
+- **Layers by role, folders by domain**: `backend`, `engine`, `frontend`, `middleware` and `agent` sit on the shared contracts in `domain` and the helpers in `shared`; `desktop` assembles them. `npm run check:architecture` enforces the import directions, domain names, external packages and public APIs. `packages/briefing` may depend only on React and Zod, and the mobile site may not reach back into the desktop source. See [architecture](docs/architecture.md#layers) for the allowed imports and [where a new file goes](docs/agent-workflow.md#어디에-두나--2026-12-26).
 - **Electron boundary**: an isolated renderer, a narrow preload API, granted-file access, IPC trust checks and helper lifecycle management. The renderer never gets credentials, tokens or absolute private paths it does not need.
 - **Storage**: `node:sqlite` (`DatabaseSync`) for the shared `reels.sqlite`, the workflow's `runs.sqlite` and `checkpoints.sqlite`, `scheduler/scheduler.sqlite`, the blog-outreach `outreach.sqlite` and the `warehouse.sqlite`; JSON files for small private state. Cards, per-channel outputs, workflow runs, input forms and blog reference folders live in the one `reels.sqlite` (mode 0600) shared by the app, MCP, CLI, mobile bridge, autopilot and the workflow server. Revisions guard concurrent writes; once the file exists, `dashboard.json` is neither read nor written, and `reels store migrate --apply` performs the switch. See [unified store](docs/unified-store.md).
-- **UI**: one design system of tokens and shared components, with the five rules in [design system](docs/design-system.md). Workflow reports use Slack-style message rows and safe Markdown rendering; search has full keyboard access, background workflow notifications and concurrent-review protection. A compact toolbar, one keymap (`src/shared/keymap.ts`) and developer-mode inspection (`⇧⌘C`) turn a selected element plus comment into a reviewable Codex request. See [window layout](docs/workspace-shell.md) and [Workdesk adoption](docs/workdesk-adoption.md).
+- **UI**: one design system of tokens and shared components, with the five rules in [design system](docs/design-system.md). Workflow reports use Slack-style message rows and safe Markdown rendering; search has full keyboard access, background workflow notifications and concurrent-review protection. A compact toolbar, one keymap (`src/shared/lib/keymap.ts`) and developer-mode inspection (`⇧⌘C`) turn a selected element plus comment into a reviewable Codex request. See [window layout](docs/workspace-shell.md) and [Workdesk adoption](docs/workdesk-adoption.md).
 - **App identity**: a dedicated Dock icon and a macOS menu-bar icon with dashboard, app information and quit actions. See [app identity](docs/application-identity.md).
 - **Desktop shell**: `npm start` labels an unpackaged build **Reels Dashboard Dev** (window and editor titles, About panel, tray menu, `DEV` Dock badge and toolbar chip). Only the displayed name changes; the app-data directory (or `REELS_USER_DATA`) and single-instance lock stay where they were.
 - The **terminal** is opt-in (`REELS_DEV_MODE=1 npm start`, or 설정 → 터미널 사용 in any build) and connects the checkout to Codex and shell PTY sessions, local web preview, verification commands and the briefing site. Codex is the default; the provider boundary reserves Claude Code for later. See [development workspace](docs/development-workspace.md).
@@ -123,16 +123,19 @@ The desktop app combines an Electron host, a shared React renderer and bundled m
 
 | Path | Ownership |
 | --- | --- |
-| `src/shared` | Contracts, models, pure logic and design tokens. No app or platform imports. |
-| `src/entities`, `src/features` | Feature slices: dashboard, blog workspace, canonical blog, card news, editor templates, insights, calendar, scheduler, autopilot and the rest. |
-| `src/app` | MCP server, `reels` CLI, workflow server, blog editor host, content evals, observability. |
-| `src/desktop` | Electron main: windows, IPC, native helpers, Photos, schedulers, mobile bridge host, store writers. |
-| `src/renderer` | React shell, shared screens and the editor surface. |
+| `src/backend/<domain>` | Use-case services, stores and integrations, one folder per domain (content, blog, publishing, planning and the rest). |
+| `src/engine` | Editor renderer, GIF, slow motion, OpenCut, native helper clients, model and speech runners. |
+| `src/frontend` | React app: `shell`, `screens`, `features`, the design system in `ui`, and `blog-frame` inside the manuscript iframe. |
+| `src/middleware` | Incoming requests: the IPC contract and trust, agent socket and locks, workflow and blog HTTP servers. Also observability. |
+| `src/agent` | What agents use: tool definitions, MCP server, `reels` CLI, workflow and form commands, batch tools, content evals. |
+| `src/domain/<domain>` | Schemas, types and pure rules shared by all of the above. No IO. |
+| `src/desktop` | Electron main and preload: windows, IPC registration, lifecycle, service creation. |
+| `src/shared` | Helpers that know no domain: `lib` runs anywhere, `node` needs Node. |
 | `apps/mobile-briefing` | Owner-private mobile site (Next.js on Cloudflare Workers + D1, Drizzle). |
 | `packages/briefing` | Shared production overview, source board and topic board views plus their data contract. |
 | `packages/instagram-insights`, `packages/icloud-object-sdk` | Standalone SDKs for private insight collection and S3-shaped read-only iCloud object access. |
 | `native/photosindex` | Swift 6 PhotoKit helper: indexing, search, capture groups, previews. |
-| `native/editor-engine` | Runtime of the editor engine: Swift hardware-encode and slow-motion tools, bundled FFmpeg. The renderer itself is `src/app/editor-engine`. |
+| `native/editor-engine` | Runtime of the editor engine: Swift hardware-encode and slow-motion tools, bundled FFmpeg. The renderer itself is `src/engine/render`. |
 | `native/editsax` | Swift 6 AX helper for the Meta Edits app. |
 | `pipelines/call-shorts`, `pipelines/blog-outreach-bun` | Independent Node/Bun batch pipelines with their own tests. |
 | `scripts` | Build, packaging, signing, audit, verification, the mobile bridge and the Tailscale briefing host. |
@@ -146,7 +149,7 @@ The desktop app combines an Electron host, a shared React renderer and bundled m
 For a focused change, pass the affected unit test files directly, e.g. `npm test -- tests/unit/blog-external-review.test.ts`. With no arguments, `npm test` runs the full unit suite. Both modes run up to two test files at once; `REELS_TEST_WORKERS=1` suits a busy machine. Unit tests share compiled bytecode across workers and runs, and TypeScript caches repeat checks, both under `node_modules/.cache/`.
 
 ```sh
-npm run check:architecture   # FSD layers and package boundaries
+npm run check:architecture   # layers, domains and package boundaries
 npm run typecheck            # tsc --noEmit + the Bun outreach pipeline
 npm test                     # unit suite
 npm run verify:spec          # migrated PhotosIndex tests are byte-identical
@@ -163,7 +166,7 @@ REELS_NATIVE_QA=1 npm run test:electron -- tests/electron/native.spec.ts
 npm run audit:public         # worktree files (tracked and untracked) for private data
 ```
 
-CI (`.github/workflows/verify.yml`) runs the public-source audit over history (`node scripts/audit-public.mjs --history HEAD`), architecture, typecheck, signing and native tests, the unit suite, editor-engine, builds, CLI, web, workflow UI, Electron, a packaged-app check, and the worktree audit again; a separate `mobile-briefing` job builds the site and runs its built, card-draft and preview checks. The call-shorts workflow tests only that pipeline.
+App checks run locally on a Mac before merging; there is no cloud macOS job. The `.githooks` pre-commit and pre-push hooks run the public-source audit. In CI, `mobile-briefing` (`.github/workflows/mobile-briefing.yml`, Linux, pull requests only) checks architecture, builds the site and runs its built, card-draft and preview checks. The call-shorts workflow tests only that pipeline, on pull requests and on pushes to `main`.
 
 `npm run verify:spec` asserts the migrated PhotosIndex baseline is unchanged: **26 original test files and 75 test methods byte-identical**. The editor-phase record from 2026-10-27 (95 Swift tests, 13 TypeScript tests, 58 Chromium UI tests, 11 standalone editor-engine tests, 8 packaged desktop/editor checks and one live Photos-to-editor check) is kept in [the editor workflow](docs/editor-workflow.md), [editor web QA](docs/editor-web-qa.md) and [editor Electron QA](docs/editor-electron-qa.md). Live Photos work is only done with explicit user consent; no personal photo was moved or deleted by automated QA. See [verification](docs/verification.md), [web QA](docs/web-qa.md) and [Electron QA](docs/electron-qa.md) for coverage and limits.
 
@@ -181,13 +184,13 @@ CI (`.github/workflows/verify.yml`) runs the public-source audit over history (`
 | Branch, worktree and release flow | [agent-workflow](docs/agent-workflow.md) |
 | Releasing the live app: local packaging by default, cloud packaging only on request | [release](docs/release.md) |
 | App boundary and module contract | [architecture](docs/architecture.md), [agent interface](docs/agent-interface.md) |
-| Agents: MCP, CLI, roles, workflows | [mcp-usage](docs/mcp-usage.md), [cli-usage](docs/cli-usage.md), [agent-roles](docs/agent-roles.md), [workflow-dsl](docs/workflow-dsl.md) |
+| Agents: MCP, CLI, roles, workflows | [mcp-usage](docs/mcp-usage.md), [cli-usage](docs/cli-usage.md), [cli-rules](docs/cli-rules.md), [agent-roles](docs/agent-roles.md), [workflow-dsl](docs/workflow-dsl.md) |
 | Projects, storage, planning | [production-projects](docs/production-projects.md), [unified-store](docs/unified-store.md), [weekly-goals](docs/weekly-goals.md), [publication-calendar](docs/publication-calendar.md) |
 | Photos, editor, cards, media | [photos-find](docs/photos-find.md), [editor-workflow](docs/editor-workflow.md), [editor-engine](docs/editor-engine.md), [card-news](docs/card-news.md), [media-analysis](docs/media-analysis.md) |
 | Blog writing and publishing | [blog-workspace](docs/blog-workspace.md), [markup-editor-integration](docs/markup-editor-integration.md), [blog-markup-source](docs/blog-markup-source.md), [blog-voice-intake](docs/blog-voice-intake.md) |
 | Outreach, insights, warehouse | [blog-outreach](pipelines/blog-outreach-bun/README.md), [instagram-insights](docs/instagram-insights.md), [youtube-metrics](docs/youtube-metrics.md), [warehouse](docs/warehouse.md) |
 | Mobile briefing | [mobile-briefing](docs/mobile-briefing.md), [sites-integration](docs/sites-integration.md), [route-map-sync](docs/route-map-sync.md) |
-| Automation | [autopilot](docs/autopilot.md), [scheduler](docs/scheduler.md), [execution-logs](docs/execution-logs.md), [ai-observability](docs/ai-observability.md) |
+| Automation | [autopilot](docs/autopilot.md), [scheduler](docs/scheduler.md), [photos-sync](docs/photos-sync.md), [execution-logs](docs/execution-logs.md), [ai-observability](docs/ai-observability.md) |
 | Migration and release history | [test specification](docs/photosindex-test-spec.md), [native migration](docs/native-migration.md), [acceptance matrix](docs/acceptance-matrix.md), [release audit](docs/release-audit.md), [privacy review](docs/privacy-review.md) |
 
 ## Boundaries

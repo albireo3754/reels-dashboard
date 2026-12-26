@@ -6,8 +6,8 @@ import { join } from "node:path";
 import {
   readRecall,
   appendRecall,
-} from "../../src/app/workflow/markdown-recall";
-import type { WorkflowRun } from "../../src/shared/workflow";
+} from "../../src/backend/workflow/markdown-recall";
+import type { WorkflowRun } from "../../src/domain/workflow/workflow";
 // @ts-expect-error plain JS bridge
 import { createRecallBoard, createRecallSync } from "../../scripts/mobile-briefing/recall-sync.mjs";
 test("phone notes append once even after local edit and lost acknowledgement", async (t) => {

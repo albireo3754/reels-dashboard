@@ -3,9 +3,9 @@ import {mkdtemp,writeFile,readFile,rm} from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import {markupFixture} from "../fixtures/markup-editor";
-import {startCanonicalEditor} from "../../src/app/blog-editor/server";
-import type {ChatCall} from "../../src/app/blog-editor/blog-chat";
-import type {BlogChatInput} from "../../src/shared/blog-chat";
+import {startCanonicalEditor} from "../../src/middleware/blog-http/server";
+import type {ChatCall} from "../../src/middleware/blog-http/blog-chat";
+import type {BlogChatInput} from "../../src/domain/blog/blog-chat";
 
 // Synthetic manuscript only; the chat engine is a fake passed to the editor server.
 const P3="벤치에서 잠시 쉬었어요. 바람이 좋았어요.";

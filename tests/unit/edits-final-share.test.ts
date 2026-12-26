@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 import type { PowerMonitor } from "electron";
-import { EditsFinalShare } from "../../src/desktop/edits-final-share";
-import { EditsShareSession } from "../../src/desktop/edits-share-session";
-import type { Project } from "../../src/shared/contracts";
-import { countEditsCaption, isEditsCaption } from "../../src/shared/edits-final-share";
-import type { EditsNativePort } from "../../src/shared/edits";
+import { EditsFinalShare } from "../../src/backend/publishing/edits-final-share";
+import { EditsShareSession } from "../../src/desktop/windows/edits-share-session";
+import type { Project } from "../../src/domain/content/project";
+import { countEditsCaption, isEditsCaption } from "../../src/domain/publishing/edits-final-share";
+import type { EditsNativePort } from "../../src/domain/publishing/edits";
 
 const preview = {
   fingerprint: "a".repeat(64), windowKey: "b".repeat(64),
@@ -181,7 +181,7 @@ test("unverified caption, different sharing window or invalid body cannot author
 });
 
 test("scripted export applies copy to the prepared window and a repeated now reuses its receipt", async t => {
-  const { publishInstagram } = await import("../../src/desktop/instagram-publish");
+  const { publishInstagram } = await import("../../src/backend/publishing/instagram-publish");
   const { writeFile } = await import("node:fs/promises");
   const root = await mkdtemp(path.join(tmpdir(), "reels-ig-script-"));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -230,8 +230,8 @@ test("scripted export applies copy to the prepared window and a repeated now reu
 });
 
 test("existing exports are rehearsal-only and cannot identify two projects by the same title", async t => {
-  const { instagramPublishInput } = await import("../../src/shared/instagram-publish");
-  const { uniqueEditsProjectTitle } = await import("../../src/features/edits-automation");
+  const { instagramPublishInput } = await import("../../src/domain/publishing/instagram-publish");
+  const { uniqueEditsProjectTitle } = await import("../../src/engine/edits");
   const { DatabaseSync } = await import("node:sqlite");
   const { mkdir } = await import("node:fs/promises");
   const id = "12345678-1234-4123-8123-123456789012";
