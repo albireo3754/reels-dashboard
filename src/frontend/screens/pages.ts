@@ -23,7 +23,7 @@ type Page = {
 export const pages: Record<Tab, Page> = {
   shorts: { label: "쇼츠", title: "통화 녹음 쇼츠", description: "메모에서 가져온 통화 녹음과 영상 제작 현황을 확인해요." },
   insights: { label: "Instagram 인사이트", title: "게시물 반응과 업로드 시각", description: "계정 통계를 비공개로 수집하고 게시물별 성과와 요일·시간대를 비교해요." },
-  monitoring: { label: "모니터링", title: "지표를 한 그래프로", description: "분석 창고에 모인 채널 지표와 AI 사용량의 일별 추이를 확인해요." },
+  monitoring: { label: "모니터링", title: "지표 한눈에 보기", description: "분석 창고에 모인 채널 지표와 AI 사용량의 일별 추이를 확인해요." },
   calendar: { label: "캘린더", title: "이번 주와 다음 주 게시 일정", description: "Google Calendar 일정과 Linear 할 일로 주간 목표를 확인해요." },
   dashboard: {
     label: "대시보드",

@@ -20,7 +20,7 @@ const longDay = (day: string) =>
 const stamp = (iso: string) =>
   new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
-const height = 280;
+const height = 196;
 const pad = { left: 52, right: 16, top: 14, bottom: 28 };
 
 /** One series over time: a 2px line broken where a day was not collected, with a crosshair that reads one day. */
@@ -31,7 +31,7 @@ function Graph({ series }: { series: MonitoringSeries }) {
   useEffect(() => {
     const node = frame.current;
     if (!node) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(320, Math.round(entry.contentRect.width))));
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(180, Math.round(entry.contentRect.width))));
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
@@ -146,11 +146,53 @@ function Table({ series }: { series: MonitoringSeries }) {
   );
 }
 
-/** The numbers the warehouse already holds, one at a time on one graph. Reading only: nothing is collected here. */
+function MetricPanel({ series }: { series: MonitoringSeries }) {
+  const summary = useMemo(() => summarizeSeries(series.points), [series]);
+  return (
+    <details className="mon-panel" open>
+      <summary>
+        <span>{series.group}</span> {series.label}
+      </summary>
+      <dl className="mon-stats">
+        <div>
+          <dt>{series.points.length}일 합계</dt>
+          <dd>
+            {full(summary.total)}
+            <small>{series.unit}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>일 평균</dt>
+          <dd>
+            {summary.average === null ? "—" : full(summary.average)}
+            <small>{series.unit}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>{summary.latest ? `최근 값 · ${shortDay(summary.latest.day)}` : "최근 값"}</dt>
+          <dd>
+            {summary.latest ? full(summary.latest.value!) : "—"}
+            <small>{series.unit}</small>
+          </dd>
+        </div>
+        <div>
+          <dt>수집된 날</dt>
+          <dd>
+            {summary.measured}
+            <small>/ {series.points.length}일</small>
+          </dd>
+        </div>
+      </dl>
+      {summary.measured ? <Graph series={series} /> : <p className="mon-empty">이 기간에 수집된 값이 없어요.</p>}
+      <p className="mon-note">{series.note} · 선이 끊긴 날은 수집되지 않은 날이에요.</p>
+      <Table series={series} />
+    </details>
+  );
+}
+
 export function MonitoringScreen({ api }: { api: MonitoringBridge }) {
   const [days, setDays] = useState<MonitoringRange>(30);
   const [data, setData] = useState<Monitoring | null>(null);
-  const [picked, setPicked] = useState("");
   const [error, setError] = useState("");
   const [turn, setTurn] = useState(0);
   useEffect(() => {
@@ -165,8 +207,6 @@ export function MonitoringScreen({ api }: { api: MonitoringBridge }) {
     };
   }, [api, days, turn]);
 
-  const series = data?.series.find((s) => s.id === picked) ?? data?.series.find((s) => s.points.some((p) => p.value !== null)) ?? data?.series[0];
-  const summary = useMemo(() => (series ? summarizeSeries(series.points) : null), [series]);
   return (
     <section className="mon" data-testid="monitoring" aria-label="모니터링">
       <header className="mon-top">
@@ -184,51 +224,11 @@ export function MonitoringScreen({ api }: { api: MonitoringBridge }) {
         </button>
       </header>
       {error && <p className="mon-empty" role="alert">{error}</p>}
-      {!error && data && !series && <p className="mon-empty">{data.issue ?? "표시할 지표가 없어요."}</p>}
-      {series && summary && (
-        <>
-          <div className="mon-metrics" role="group" aria-label="지표">
-            {data!.series.map((s) => (
-              <button key={s.id} aria-pressed={s.id === series.id} onClick={() => setPicked(s.id)}>
-                <small>{s.group}</small>
-                {s.label}
-              </button>
-            ))}
-          </div>
-          <dl className="mon-stats">
-            <div>
-              <dt>{days}일 합계</dt>
-              <dd>
-                {full(summary.total)}
-                <small>{series.unit}</small>
-              </dd>
-            </div>
-            <div>
-              <dt>일 평균</dt>
-              <dd>
-                {summary.average === null ? "—" : full(summary.average)}
-                <small>{series.unit}</small>
-              </dd>
-            </div>
-            <div>
-              <dt>{summary.latest ? `최근 값 · ${shortDay(summary.latest.day)}` : "최근 값"}</dt>
-              <dd>
-                {summary.latest ? full(summary.latest.value!) : "—"}
-                <small>{series.unit}</small>
-              </dd>
-            </div>
-            <div>
-              <dt>수집된 날</dt>
-              <dd>
-                {summary.measured}
-                <small>/ {series.points.length}일</small>
-              </dd>
-            </div>
-          </dl>
-          {summary.measured ? <Graph series={series} /> : <p className="mon-empty">이 기간에 수집된 값이 없어요.</p>}
-          <p className="mon-note">{series.note} · 선이 끊긴 날은 수집되지 않은 날이에요.</p>
-          <Table series={series} />
-        </>
+      {!error && data && !data.series.length && <p className="mon-empty">{data.issue ?? "표시할 지표가 없어요."}</p>}
+      {data && data.series.length > 0 && (
+        <div className="mon-panels">
+          {data.series.map((series) => <MetricPanel key={series.id} series={series} />)}
+        </div>
       )}
     </section>
   );

@@ -40,7 +40,7 @@ npm start
 | **블로그** | Manuscript projects, references, URL extraction, restoration previews and the canonical Markdown editor. | [blog workspace](docs/blog-workspace.md) |
 | **쇼츠** | Call recordings synced through Apple Notes, local transcription and the call-shorts batch pipeline's status. | [call shorts](pipelines/call-shorts/README.md) |
 | **캘린더** | This/next week's posting goal, publications, imported Google Calendar events and Linear issue links. | [publication calendar](docs/publication-calendar.md) |
-| **모니터링** | One graph of a daily number read from the private warehouse: blog views, reel and YouTube view gains, profile views, net follows, AI tokens. Read-only; the dashboard stays the place for work and agents. | [Monitoring](docs/monitoring.md) |
+| **모니터링** | Collapsible panels show daily trends from the private warehouse side by side: blog views, reel and YouTube view gains, profile views, net follows, AI tokens. Read-only; the dashboard stays the place for work and agents. | [Monitoring](docs/monitoring.md) |
 | **Instagram 인사이트** | Private reach/reaction/save/share history compared by weekday, 6-hour time slot and topic. | [Instagram insights](docs/instagram-insights.md) |
 | **내보내기** | Reviewed, digest-bound copy and move plans from registered media. | [local content library](docs/local-content-library.md) |
 | **실행 로그** | Progress, process exit, diagnostics and restart-preserved history for media operations the app started. | [execution logs](docs/execution-logs.md) |
