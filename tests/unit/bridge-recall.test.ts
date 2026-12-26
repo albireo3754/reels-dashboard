@@ -29,7 +29,7 @@ test("phone notes append once even after local edit and lost acknowledgement", a
     workflow: (a: string, k: any) =>
       a === "recall-read" ? readRecall(run) : appendRecall(run, k),
     request: async (p: string, opt: any) => {
-      if (!opt) return Response.json(remote, { headers: { etag: '"abc"' } });
+      if (!opt) return p.endsWith("/draft") ? Response.json(null) : Response.json(remote, { headers: { etag: '"abc"' } });
       if (p.endsWith("/draft")) {
         assert.ok(!opt.body.includes("비공개"));
         return;
@@ -67,7 +67,7 @@ test("every waiting recall run goes up, and one that left the step is removed un
     request: async (p: string, opt: any) => {
       const id = p.split("/")[4];
       if (!id) return Response.json({ items: [...remote].map(([key, state]) => ({ id: key, pending: !!state.pending })) });
-      if (!opt) return Response.json(remote.get(id) ?? null, remote.has(id) ? { headers: { etag: '"e"' } } : {});
+      if (!opt) return p.endsWith("/draft") ? Response.json(null) : Response.json(remote.get(id) ?? null, remote.has(id) ? { headers: { etag: '"e"' } } : {});
       if (opt.method === "DELETE") remote.delete(id);
       else if (p.endsWith("/draft")) drafts.push(id);
       else remote.set(id, JSON.parse(opt.body));
@@ -85,4 +85,28 @@ test("every waiting recall run goes up, and one that left the step is removed un
   remote.get("run-b").pending = { id: "1", text: "남은 메모" };
   await tick();
   assert.deepEqual([...remote.keys()], ["run-b"]);
+});
+
+test("draft photos go up once each and the draft names them by content hash", async () => {
+  const puts: string[] = [];
+  const png = "data:image/png;base64," + Buffer.from("photo").toString("base64");
+  const sync = createRecallSync({
+    target: { runId: "run-c", taskId: "run-c:1", projectId: "c", title: "카드 제목" },
+    workflow: async (action: string) =>
+      action === "recall-image"
+        ? { src: png }
+        : { draft: "안녕하세요 로지입니다.\n\n![가게](/recall-image/a.jpg)\n\n![같은 사진](/recall-image/b.jpg)", text: "", revision: "r", noteLength: 0 },
+    request: async (p: string, opt: any) => {
+      if (!opt) return Response.json(null);
+      puts.push(opt.method + " " + p.split("/").slice(5, 6).join("") + (opt.headers["Content-Type"] === "image/png" ? " png" : ""));
+      if (p.endsWith("/draft")) {
+        const { blocks } = JSON.parse(opt.body);
+        assert.match(blocks[1].src, /^\/api\/recall\/run-c\/image\/[a-f0-9]{64}$/);
+        assert.equal(blocks[1].src, blocks[2].src);
+        assert.ok(!opt.body.includes("base64"));
+      } else if (!p.includes("/image/")) assert.equal(JSON.parse(opt.body).title, "카드 제목");
+    },
+  });
+  await sync();
+  assert.deepEqual(puts, ["PUT image png", "PUT draft", "PUT "]);
 });
