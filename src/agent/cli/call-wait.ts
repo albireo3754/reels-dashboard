@@ -96,8 +96,9 @@ export async function waitForJob(value: unknown, options: WaitOptions) {
                 guidance(code, {}, "reels_get_render_job"),
               );
         Object.assign(failure.details, context, { job });
+        // The id was right when the wait began; no other input brings the job back.
         if (failure.code === "RENDER_JOB_NOT_FOUND")
-          failure.details.next = ["reels status"];
+          Object.assign(failure.details, { next: ["reels status"], retry: "no" });
         throw failure;
       }
     }

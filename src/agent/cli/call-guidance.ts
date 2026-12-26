@@ -1,8 +1,10 @@
 // What an agent can read next after a failed tool call, filled in from the input it sent.
 import { z } from "zod";
 import {
+  errorKind,
   toolDefinitions,
   type IdKind,
+  type NotFoundCode,
   type ReadCommand,
   type ToolFailure,
   type ToolName,
@@ -98,27 +100,67 @@ function idSource(tool: ToolName, field: string): Guidance | undefined {
   const kind = (cli?.ids as Record<string, IdKind> | undefined)?.[field];
   return kind && idSources[kind];
 }
-/** App errors for an id that names nothing, by the field that carried it. */
-const missingIds: Record<string, string> = {
-  RENDER_JOB_NOT_FOUND: "jobId",
-  JOB_NOT_FOUND: "jobId",
-  SLOWMO_JOB: "jobId",
-  DELIVERY_NOT_FOUND: "jobId",
-  COPY_NOT_FOUND: "copyId",
+/** Where to find a real id after the app found nothing under the one it got: by its kind, or in what a read lists. */
+const missingIds: Record<NotFoundCode, IdKind | { read?: string; field: string }> = {
+  CONTENT_NOT_FOUND: "content-card",
+  PROJECT_MERGED: "content-card",
+  EDIT_NOT_FOUND: { read: "list-project-edits", field: "[].id" },
+  // Without `read` the list is in the state the tool already declares.
+  PITCH_NOT_FOUND: { field: ".project.pitches[].id" },
+  EDITOR_PROJECT_NOT_FOUND: "editor-project",
+  RENDER_JOB_NOT_FOUND: "render-job",
+  SLOWMO_JOB: "slowmo-job",
+  JOB_NOT_FOUND: "download-job",
+  COPY_NOT_FOUND: "download-copy",
+  DELIVERY_NOT_FOUND: "delivery-job",
+  NOT_FOUND: { read: "list-blog-comments", field: ".comments[].id" },
+  SCHEDULE_NOT_FOUND: "schedule",
+  PHOTOS_DAY_NOT_SAVED: { read: "photos-catalog", field: ".days[].localDate" },
+  CANDIDATE_NOT_FOUND: { field: ".candidates[].sampleId" },
+  YOUTUBE_SNAPSHOT: { read: "get-youtube-metrics", field: ".history[].id" },
 };
+function missingGuidance(code: NotFoundCode, tool: ToolName, input: Input): Guidance {
+  const source = missingIds[code];
+  if (typeof source === "string") return idSources[source];
+  const read = source.read ? `reels ${source.read}` : stateRead(tool, input);
+  return read ? { next: [read], hint: `Use a value from .data${source.field}.` } : {};
+}
+
+/** The app refused or failed a write with an error that does not say how far it got. */
+function unclassified(tool: ToolName, input: Input): Guidance {
+  if (toolDefinitions[tool].readOnly) return {};
+  const read = stateRead(tool, input);
+  const { hint } = failureOf(tool);
+  return {
+    ...(read ? { next: [read] } : {}),
+    hint: [
+      "This error does not say whether part of the write was applied.",
+      ...(read ? ["Check the state before repeating it."] : []),
+      ...(hint ? [hint] : []),
+    ].join(" "),
+  };
+}
 
 /** What an agent can do next, filled in from the input it just sent. */
 export function guidance(code: string, input: Input, tool: ToolName): Guidance {
-  if (code === "CONTEXT_REVISION_REQUIRED" || /^STALE_/.test(code))
-    return staleGuidance(tool, input);
-  const missing = missingIds[code];
-  if (missing) return idSource(tool, missing) ?? {};
   if (code === "APP_OFFLINE") return { next: ["reels status"], hint: openApp };
   if (code === "UNKNOWN_TOOL")
     return {
       hint: "Rebuild and restart Reels Dashboard; the running app predates this tool.",
     };
-  return {};
+  // Setting the folder changes the card, so it is advice and not a next command.
+  if (code === "OUTBOUND_NOT_CONFIGURED")
+    return { hint: "Bind the project's folder once with reels set-project-outbound, then deliver." };
+  switch (errorKind(code)) {
+    case "stale":
+      return staleGuidance(tool, input);
+    case "not_found":
+      return missingGuidance(code as NotFoundCode, tool, input);
+    case undefined:
+      return unclassified(tool, input);
+    default:
+      return {};
+  }
 }
 
 export function idGuidance(name: ToolName, issues: readonly z.core.$ZodIssue[]) {

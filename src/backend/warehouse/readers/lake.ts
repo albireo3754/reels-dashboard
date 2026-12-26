@@ -18,7 +18,7 @@ export function readLake(file: string, target: DB) {
   let count = 0;
   {
     if (snapshot.version > 2)
-      fail("SOURCE_VERSION", "Unsupported lake source schema.", 5);
+      fail("SOURCE_VERSION", "Unsupported lake source schema.", "mismatch");
     const {
       media_dim: media,
       content_channel_map: map,

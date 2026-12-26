@@ -47,7 +47,7 @@ function workerScript(io: CliIO): string {
     throw new WarehouseError(
       "QUERY_WORKER_FAILED",
       "CLI script location is unavailable.",
-      11,
+      "local_io",
     );
   return io.script;
 }

@@ -87,12 +87,12 @@ stdout is one line of JSON, including errors and help. stderr is for people. No 
 - Success: `{"ok":true,"tool":"…","data":…}`.
 - Failure: `{"ok":false,"error":{"code","message","exitCode","retry","writeOutcome",…}}`, sometimes with `next`, `hint`, `issues`, `usage` or `didYouMean`.
 - `retry`: `safe`, `fix_input`, `refresh_first`, `wait`, `inspect_first` or `no`.
-- `writeOutcome`: `not_applied`, `applied`, `unknown` or `none` (read-only).
+- `writeOutcome`: `not_applied` (nothing changed, so correct the cause and call again), `applied`, `unknown` or `none` (read-only).
 - `next`: commands you can run as they are. `hint`: advice that is not a command.
 
-**When `writeOutcome` is `unknown`, never retry the write.** The app may have applied it. Run the `next` read first and decide from the state you see; without a `next`, do what `hint` says to check. Treat an empty stdout from a write the same way.
+**When `writeOutcome` is `unknown`, never retry the write.** The app may have applied it, or part of it. Run the `next` read first and decide from the state you see; without a `next`, do what `hint` says to check. Treat an empty stdout from a write the same way.
 
-Exit codes (`reels help exit-codes` has all of them): 0 ok, 2 usage (nothing sent), 3 app offline (nothing sent), 4 tool error, 5 stale revision, 6 busy, 7 outcome unknown, 8 render failed, 9 render cancelled, 10 stopped waiting (the render keeps running), 11 local file or program failed.
+Exit codes (`reels help exit-codes` has all of them): 0 ok, 2 refused input or an output file that already exists (nothing changed), 3 app offline (nothing sent), 4 not found, unavailable or another app error, 5 stale revision or mismatched data, 6 busy, 7 outcome unknown, 8 job failed, 9 job cancelled, 10 time limit reached (with a `jobId` the job keeps running), 11 local file or program failed. Branch on `retry` and `writeOutcome`; the number is only a coarse group.
 
 ## More
 

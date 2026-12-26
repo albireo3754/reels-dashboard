@@ -23,16 +23,16 @@
       "text": [
         "0  Success, including offline status and a completed --wait.",
         "1  CLI bug.",
-        "2  Bad command, flag, JSON or input; nothing was sent.",
+        "2  Refused: a bad command, flag, JSON or input, or an output file that already exists. Nothing changed.",
         "3  The app cannot be called; nothing was sent.",
-        "4  The app returned an error.",
-        "5  Revision conflict: read again, then write with the new revision.",
+        "4  Refused or failed for another reason; retry and writeOutcome say what that means.",
+        "5  Out of step: an old revision (read again, then write with the new one), or saved data that does not match.",
         "6  The app is busy: wait, then try again.",
         "7  The outcome is unknown: inspect state before repeating a write.",
-        "8  The render failed.",
-        "9  The render was cancelled.",
-        "10  Stopped waiting; the render keeps running.",
-        "11  A local file or program failed: saving an image, a prepare-media copy, reading dashboard.json, writing stdout, or (blog-outreach) the missing bun or blog-outreach.js.",
+        "8  The job failed.",
+        "9  The job was cancelled.",
+        "10  Time limit reached. With a jobId the job is still running in the app.",
+        "11  A local file or program failed: saving an image, a prepare-media copy, reading the saved data or the warehouse, FFmpeg or a credential (briefing-draft), writing stdout, or the missing bun or blog-outreach.js (blog-outreach).",
         "129  SIGHUP: stopped; the error says what happened to the work.",
         "130  SIGINT: stopped; the error says what happened to the work.",
         "143  SIGTERM: stopped; the error says what happened to the work."
@@ -6475,8 +6475,9 @@
         "code": "WAREHOUSE_MISSING",
         "message": "Run reels warehouse sync first.",
         "exitCode": 2,
-        "retry": "inspect_first",
-        "writeOutcome": "none"
+        "retry": "fix_input",
+        "writeOutcome": "none",
+        "hint": "Build it with reels warehouse sync. That reads the sources and writes only the warehouse."
       }
     },
     "reels warehouse status --limit 3": {
@@ -6538,17 +6539,20 @@
     "edits-status": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"},
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "edits-ax-tree": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"},
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "edits-ax-find": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"},
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "edits-ax-press": {
       "stale": {
@@ -6566,7 +6570,22 @@
         "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITS_CONTROL_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "edits-ax-set-value": {
       "stale": {
@@ -6584,7 +6603,22 @@
         "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITS_CONTROL_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "edits-menu": {
       "stale": {
@@ -6602,12 +6636,28 @@
         "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITS_CONTROL_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "edits-screenshot": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"},
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "edits-open-project": {
       "stale": {
@@ -6625,7 +6675,22 @@
         "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITS_CONTROL_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "edits-import-media": {
       "stale": {
@@ -6643,12 +6708,28 @@
         "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITS_CONTROL_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "edits-clip-list": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"},
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "edits-clip-trim": {
       "stale": {
@@ -6666,7 +6747,22 @@
         "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"EDITS_CLIP_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITS_CLIP_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "edits-clip-mute": {
       "stale": {
@@ -6684,7 +6780,22 @@
         "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"EDITS_CLIP_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITS_CLIP_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "edits-text-add": {
       "stale": {
@@ -6702,7 +6813,22 @@
         "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITS_CONTROL_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "edits-text-set": {
       "stale": {
@@ -6720,7 +6846,22 @@
         "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"EDITS_CLIP_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITS_CLIP_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "edits-audio-search": {
       "stale": {
@@ -6738,7 +6879,22 @@
         "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITS_CONTROL_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "edits-audio-add": {
       "stale": {
@@ -6756,7 +6912,22 @@
         "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITS_CONTROL_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "edits-audio-volume": {
       "stale": {
@@ -6774,7 +6945,22 @@
         "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITS_CONTROL_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "edits-audio-segment": {
       "stale": {
@@ -6792,7 +6978,22 @@
         "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITS_CONTROL_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "edits-export": {
       "stale": {
@@ -6810,12 +7011,27 @@
         "next": ["reels edits-status"],
         "hint": "The app may still apply this write. Check its state before repeating it. The status does not list exports, so also look for the file at outputPath."
       },
-      "notFound": {"code":"EDITS_CONTROL_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITS_CONTROL_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it. The status does not list exports, so also look for the file at outputPath."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels edits-status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it. The status does not list exports, so also look for the file at outputPath."
+      }
     },
     "get-youtube-metrics": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "refresh-youtube-metrics": {
       "stale": {
@@ -6833,7 +7049,14 @@
         "next": ["reels get-youtube-metrics"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-youtube-metrics"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "set-youtube-watch": {
       "stale": {
@@ -6851,12 +7074,19 @@
         "next": ["reels get-youtube-metrics"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-youtube-metrics"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "get-instagram-insights": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "refresh-instagram-insights": {
       "stale": {
@@ -6874,7 +7104,14 @@
         "next": ["reels get-instagram-insights"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-instagram-insights"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "set-instagram-topics": {
       "stale": {
@@ -6892,17 +7129,24 @@
         "next": ["reels get-instagram-insights"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-instagram-insights"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "get-planning": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "get-weekly-goals": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "sync-planning": {
       "stale": {
@@ -6921,12 +7165,19 @@
         "next": ["reels get-planning"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-planning"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "get-cover-preferences": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "set-cover-preferences": {
       "stale": {
@@ -6944,7 +7195,14 @@
         "next": ["reels get-cover-preferences"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-cover-preferences"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "create-clip-upload-bundle": {
       "stale": {
@@ -6962,7 +7220,21 @@
         "writeOutcome": "unknown",
         "hint": "The app may still apply this write. No command lists upload bundles. Each call makes its own new /tmp/reels-clip-* folder and nothing else; the folder with receipt.json is a finished one."
       },
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "hint": "This error does not say whether part of the write was applied. No command lists upload bundles. Each call makes its own new /tmp/reels-clip-* folder and nothing else; the folder with receipt.json is a finished one."
+      }
     },
     "convert-gif": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"not_applied"},
@@ -6973,7 +7245,13 @@
         "writeOutcome": "unknown",
         "hint": "The app may still apply this write. No command lists GIF conversions. The file appears at outputPath only when it is finished, so look for it there."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "hint": "This error does not say whether part of the write was applied. No command lists GIF conversions. The file appears at outputPath only when it is finished, so look for it there."
+      }
     },
     "start-slowmo": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"not_applied"},
@@ -6984,7 +7262,13 @@
         "writeOutcome": "unknown",
         "hint": "The app may still apply this write. No command lists slow-motion jobs. The file appears at outputPath only when it is finished, so look for it there."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "hint": "This error does not say whether part of the write was applied. No command lists slow-motion jobs. The file appears at outputPath only when it is finished, so look for it there."
+      }
     },
     "get-slowmo-job": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
@@ -6992,10 +7276,11 @@
       "notFound": {
         "code": "SLOWMO_JOB",
         "exitCode": 4,
-        "retry": "no",
+        "retry": "fix_input",
         "writeOutcome": "none",
         "hint": "Only the answer of start-slowmo has this id, and the app forgets it when it quits. If the job is gone, look for the file at its outputPath."
-      }
+      },
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "cancel-slowmo": {
       "stale": {
@@ -7016,9 +7301,17 @@
       "notFound": {
         "code": "SLOWMO_JOB",
         "exitCode": 4,
-        "retry": "no",
-        "writeOutcome": "unknown",
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
         "hint": "Only the answer of start-slowmo has this id, and the app forgets it when it quits. If the job is gone, look for the file at its outputPath."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-slowmo-job --job-id JOB_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
       }
     },
     "set-project-outbound": {
@@ -7038,7 +7331,22 @@
         "next": ["reels get-content --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "start-icloud-download": {
       "stale": {
@@ -7056,7 +7364,14 @@
         "next": ["reels get-app-state"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-app-state"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "get-icloud-download-job": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
@@ -7064,11 +7379,12 @@
       "notFound": {
         "code": "JOB_NOT_FOUND",
         "exitCode": 4,
-        "retry": "no",
+        "retry": "fix_input",
         "writeOutcome": "none",
         "next": ["reels get-app-state"],
         "hint": "Use a jobId from .data.icloudDownloads.jobs."
-      }
+      },
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "cancel-icloud-download": {
       "stale": {
@@ -7089,10 +7405,18 @@
       "notFound": {
         "code": "JOB_NOT_FOUND",
         "exitCode": 4,
-        "retry": "no",
-        "writeOutcome": "unknown",
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
         "next": ["reels get-app-state"],
         "hint": "Use a jobId from .data.icloudDownloads.jobs."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-icloud-download-job --job-id JOB_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
       }
     },
     "cleanup-icloud-download-copy": {
@@ -7114,16 +7438,24 @@
       "notFound": {
         "code": "COPY_NOT_FOUND",
         "exitCode": 4,
-        "retry": "no",
-        "writeOutcome": "unknown",
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
         "next": ["reels get-app-state"],
         "hint": "Use a copyId from .data.icloudDownloads.copies."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-app-state"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
       }
     },
     "icloud-status": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "start-icloud-delivery": {
       "stale": {
@@ -7142,12 +7474,35 @@
         "next": ["reels get-app-state"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-app-state"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "get-publish-readiness": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "none",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "get-icloud-delivery": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
@@ -7155,16 +7510,17 @@
       "notFound": {
         "code": "DELIVERY_NOT_FOUND",
         "exitCode": 4,
-        "retry": "no",
+        "retry": "fix_input",
         "writeOutcome": "none",
         "next": ["reels get-app-state"],
         "hint": "Use an id from .data.deliveries."
-      }
+      },
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "form-wait": {
       "stale": {"code":"STALE_FORM","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "form-artifact": {
       "stale": {
@@ -7175,12 +7531,20 @@
         "next": ["reels form-get --form-id FORM_ID"]
       },
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "forms-list": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "none",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "form-create": {
       "stale": {
@@ -7198,12 +7562,27 @@
         "next": ["reels form-get --form-id FORM_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels form-get --form-id FORM_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "form-get": {
       "stale": {"code":"STALE_FORM","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "form-save": {
       "stale": {
@@ -7222,12 +7601,19 @@
         "next": ["reels form-get --form-id FORM_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels form-get --form-id FORM_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "form-results": {
       "stale": {"code":"STALE_FORM","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "form-media": {
       "stale": {
@@ -7238,7 +7624,7 @@
         "next": ["reels form-get --form-id FORM_ID"]
       },
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "form-apply": {
       "stale": {
@@ -7257,7 +7643,14 @@
         "next": ["reels form-get --form-id FORM_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels form-get --form-id FORM_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "form-open": {
       "stale": {
@@ -7275,7 +7668,14 @@
         "next": ["reels form-get --form-id FORM_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels form-get --form-id FORM_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "form-sync": {
       "stale": {
@@ -7293,7 +7693,14 @@
         "next": ["reels form-get --form-id FORM_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels form-get --form-id FORM_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "open-input-form": {
       "stale": {
@@ -7311,12 +7718,20 @@
         "next": ["reels form-get --form-id FORM_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels form-get --form-id FORM_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "get-analysis-selection": {
       "stale": {"code":"STALE_SELECTION","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"CANDIDATE_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {"code":"CANDIDATE_NOT_FOUND","exitCode":4,"retry":"fix_input","writeOutcome":"none"},
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "run-analysis-selection": {
       "stale": {
@@ -7335,7 +7750,22 @@
         "next": ["reels get-analysis-selection --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"CANDIDATE_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CANDIDATE_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels get-analysis-selection --project-id PROJECT_ID"],
+        "hint": "Use a value from .data.candidates[].sampleId."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-analysis-selection --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "update-analysis-selection": {
       "stale": {
@@ -7354,7 +7784,22 @@
         "next": ["reels get-analysis-selection --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"CANDIDATE_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CANDIDATE_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels get-analysis-selection --project-id PROJECT_ID"],
+        "hint": "Use a value from .data.candidates[].sampleId."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-analysis-selection --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "start-analysis": {
       "stale": {
@@ -7373,12 +7818,35 @@
         "next": ["reels search-analysis --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels search-analysis --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "search-analysis": {
       "stale": {"code":"STALE_ANALYSIS","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "none",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "correct-analysis": {
       "stale": {
@@ -7397,7 +7865,22 @@
         "next": ["reels search-analysis --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels search-analysis --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "publish-instagram": {
       "stale": {
@@ -7415,7 +7898,22 @@
         "next": ["reels publish-instagram --mode status --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels publish-instagram --mode status --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "publish-blog": {
       "stale": {
@@ -7433,7 +7931,22 @@
         "next": ["reels get-content --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it. The card changes only after the publishing task has checked Naver, so also look for its tab in Herdr."
       },
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it. The card changes only after the publishing task has checked Naver, so also look for its tab in Herdr."
+      }
     },
     "extract-blog-reference": {
       "stale": {
@@ -7451,12 +7964,19 @@
         "next": ["reels list-blog-references"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels list-blog-references"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "list-blog-references": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "link-blog-reference": {
       "stale": {
@@ -7474,7 +7994,14 @@
         "next": ["reels list-blog-references"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels list-blog-references"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "unlink-blog-reference": {
       "stale": {
@@ -7492,12 +8019,19 @@
         "next": ["reels list-blog-references"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels list-blog-references"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "list-blog-comments": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "create-blog-comment": {
       "stale": {
@@ -7515,7 +8049,22 @@
         "next": ["reels list-blog-comments"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-blog-comments"],
+        "hint": "Use a value from .data.comments[].id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels list-blog-comments"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "update-blog-comment": {
       "stale": {
@@ -7534,7 +8083,22 @@
         "next": ["reels list-blog-comments"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-blog-comments"],
+        "hint": "Use a value from .data.comments[].id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels list-blog-comments"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "remove-blog-comment": {
       "stale": {
@@ -7553,12 +8117,34 @@
         "next": ["reels list-blog-comments"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-blog-comments"],
+        "hint": "Use a value from .data.comments[].id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels list-blog-comments"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "get-schedules": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"SCHEDULE_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {
+        "code": "SCHEDULE_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "none",
+        "next": ["reels get-schedules"]
+      },
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "set-schedule": {
       "stale": {
@@ -7576,7 +8162,21 @@
         "next": ["reels get-schedules"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"SCHEDULE_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "SCHEDULE_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels get-schedules"]
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-schedules"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "run-schedule-now": {
       "stale": {
@@ -7594,12 +8194,33 @@
         "next": ["reels get-schedule-runs"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"SCHEDULE_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "SCHEDULE_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels get-schedules"]
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-schedule-runs"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "get-schedule-runs": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"SCHEDULE_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {
+        "code": "SCHEDULE_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "none",
+        "next": ["reels get-schedules"]
+      },
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "merge-projects": {
       "stale": {
@@ -7618,7 +8239,22 @@
         "next": ["reels get-content --project-id TARGET_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-content --project-id TARGET_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "link-project-edit": {
       "stale": {
@@ -7637,22 +8273,45 @@
         "next": ["reels get-content --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"EDIT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDIT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-project-edits"],
+        "hint": "Use a value from .data[].id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "scan-orphan-edits": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "list-project-edits": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "get-content": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "none",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "upsert-content": {
       "stale": {
@@ -7671,7 +8330,22 @@
         "next": ["reels list-projects"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels list-projects"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "set-publication": {
       "stale": {
@@ -7690,17 +8364,40 @@
         "next": ["reels get-content --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "get-topic-board": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "get-source-board": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "none",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "set-source-board": {
       "stale": {
@@ -7719,7 +8416,22 @@
         "next": ["reels get-source-board --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-source-board --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "set-pitches": {
       "stale": {
@@ -7738,7 +8450,22 @@
         "next": ["reels get-content --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "decide-pitch": {
       "stale": {
@@ -7757,27 +8484,50 @@
         "next": ["reels get-content --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"PITCH_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "PITCH_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "Use a value from .data.project.pitches[].id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "list-local-media": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "get-app-state": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "list-projects": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "get-project": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"ENOENT","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {
+        "code": "EDITOR_PROJECT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "none",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id."
+      },
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "open-project": {
       "stale": {
@@ -7795,7 +8545,22 @@
         "next": ["reels status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"ENOENT","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITOR_PROJECT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "import-video": {
       "stale": {
@@ -7814,7 +8579,14 @@
         "next": ["reels list-projects"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels list-projects"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "update-project": {
       "stale": {
@@ -7833,7 +8605,22 @@
         "next": ["reels get-project --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"ENOENT","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITOR_PROJECT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-project --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "set-cover-source": {
       "stale": {
@@ -7852,7 +8639,22 @@
         "next": ["reels get-project --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"ENOENT","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITOR_PROJECT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-project --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "preview-frame": {
       "stale": {
@@ -7864,7 +8666,15 @@
         "hint": "Use .data.updatedAt as expectedUpdatedAt."
       },
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"ENOENT","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "notFound": {
+        "code": "EDITOR_PROJECT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "none",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id."
+      },
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "start-render": {
       "stale": {
@@ -7883,7 +8693,22 @@
         "next": ["reels status"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"ENOENT","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "EDITOR_PROJECT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes an editing project id: .data.editorProjects[].id, not a dashboard id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels status"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "get-render-job": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
@@ -7891,11 +8716,12 @@
       "notFound": {
         "code": "RENDER_JOB_NOT_FOUND",
         "exitCode": 4,
-        "retry": "no",
+        "retry": "fix_input",
         "writeOutcome": "none",
         "next": ["reels status"],
         "hint": "Use a render job id from .data.app.jobs[].id."
-      }
+      },
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "cancel-render": {
       "stale": {
@@ -7916,21 +8742,29 @@
       "notFound": {
         "code": "RENDER_JOB_NOT_FOUND",
         "exitCode": 4,
-        "retry": "no",
-        "writeOutcome": "unknown",
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
         "next": ["reels status"],
         "hint": "Use a render job id from .data.app.jobs[].id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-render-job --job-id JOB_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
       }
     },
     "list-templates": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "photos-status": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "photos-find": {
       "stale": {
@@ -7948,17 +8782,24 @@
         "next": ["reels photos-groups --level coarse"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels photos-groups --level coarse"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "photos-search": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "photos-search-page": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "photos-index": {
       "stale": {
@@ -7976,12 +8817,19 @@
         "next": ["reels photos-groups --level coarse"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels photos-groups --level coarse"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "photos-groups": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "photos-group": {
       "stale": {
@@ -7993,7 +8841,7 @@
         "hint": "Use .data.indexRunID as indexRunId."
       },
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "photos-inspect": {
       "stale": {
@@ -8005,12 +8853,12 @@
         "hint": "Use .data.indexRunID as indexRunId."
       },
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "photos-catalog": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "photos-catalog-select": {
       "stale": {
@@ -8028,7 +8876,14 @@
         "next": ["reels photos-catalog --local-date LOCAL_DATE"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels photos-catalog --local-date LOCAL_DATE"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "photos-catalog-verify": {
       "stale": {
@@ -8046,12 +8901,19 @@
         "next": ["reels photos-catalog --local-date LOCAL_DATE"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels photos-catalog --local-date LOCAL_DATE"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "get-photos-sync": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "import-photos-bundle": {
       "stale": {
@@ -8070,7 +8932,22 @@
         "next": ["reels get-content --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "import-photos-video": {
       "stale": {
@@ -8089,12 +8966,19 @@
         "next": ["reels list-projects"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels list-projects"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     },
     "get-api-credits": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"none"},
       "timeout": {"code":"REQUEST_TIMEOUT","exitCode":7,"retry":"safe","writeOutcome":"none"},
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"none"}
+      "unlisted": {"code":"TOOL_ERROR","exitCode":4,"retry":"no","writeOutcome":"none"}
     },
     "transcribe-audio": {
       "stale": {"code":"STALE_INPUT","exitCode":5,"retry":"refresh_first","writeOutcome":"not_applied"},
@@ -8105,7 +8989,13 @@
         "writeOutcome": "unknown",
         "hint": "The app may still apply this write. No command returns a lost transcript. With outputPath the finished text is in that file; without it only a new, paid call returns it."
       },
-      "notFound": {"code":"NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "hint": "This error does not say whether part of the write was applied. No command returns a lost transcript. With outputPath the finished text is in that file; without it only a new, paid call returns it."
+      }
     },
     "transcribe-episode": {
       "stale": {
@@ -8123,7 +9013,22 @@
         "next": ["reels get-content --project-id PROJECT_ID"],
         "hint": "The app may still apply this write. Check its state before repeating it."
       },
-      "notFound": {"code":"CONTENT_NOT_FOUND","exitCode":4,"retry":"no","writeOutcome":"unknown"}
+      "notFound": {
+        "code": "CONTENT_NOT_FOUND",
+        "exitCode": 4,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "next": ["reels list-projects"],
+        "hint": "This flag takes a content card id: .data.dashboard.projects[].id, not an editing project id."
+      },
+      "unlisted": {
+        "code": "TOOL_ERROR",
+        "exitCode": 4,
+        "retry": "inspect_first",
+        "writeOutcome": "unknown",
+        "next": ["reels get-content --project-id PROJECT_ID"],
+        "hint": "This error does not say whether part of the write was applied. Check the state before repeating it."
+      }
     }
   }
 }

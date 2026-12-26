@@ -208,7 +208,7 @@ export function searchWarehouse(
     fail(
       "RESULT_TOO_LARGE",
       "Search result exceeds 2 MiB. Remove --include or reduce --limit.",
-      11,
+      "local_io",
     );
   return result;
 }

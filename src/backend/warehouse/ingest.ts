@@ -39,7 +39,7 @@ export async function ingestReference(
             version(source) > SCHEMA_VERSION
               ? "Warehouse is newer than this CLI; update the CLI."
               : "Warehouse schema is older; run reels warehouse sync before ingest-ref.",
-            5,
+            "mismatch",
           );
         verifyJournalPrefix(source, dbPath);
         verifyAgentJournalPrefix(source, dbPath);
@@ -90,7 +90,7 @@ export async function ingestReference(
         throw new WarehouseError(
           "INGEST_DURABILITY_UNCERTAIN",
           "Reference is durable and warehouse was replaced; inspect status before retrying.",
-          7,
+          "uncertain",
           {
             durable: true,
             warehouseApplied: true,
@@ -102,7 +102,7 @@ export async function ingestReference(
       throw new WarehouseError(
         "INGEST_DURABLE_NOT_APPLIED",
         "Reference is durable; run sync or retry this event to apply it.",
-        11,
+        "local_io",
         {
           durable: true,
           warehouseApplied: false,

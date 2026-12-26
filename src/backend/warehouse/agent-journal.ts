@@ -101,7 +101,7 @@ export function readAgentJournal(dbPath: string) {
         entry.event_id !== (entry.payload as Row).event_id ||
         hash(entry.payload) !== entry.hash
       )
-        fail("JOURNAL_CORRUPT", "Agent journal checksum is invalid.", 11);
+        fail("JOURNAL_CORRUPT", "Agent journal checksum is invalid.", "local_io");
       return entry.hash as string;
     },
   });
@@ -124,7 +124,7 @@ export function verifyAgentJournalPrefix(db: DB, dbPath: string) {
     fail(
       "JOURNAL_CORRUPT",
       "Applied agent journal prefix changed or is missing.",
-      11,
+      "local_io",
     );
   return journal;
 }

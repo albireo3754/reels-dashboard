@@ -124,7 +124,7 @@ test("dispatch routes reels_get_api_credits, reels_transcribe_audio, and reels_t
 
   await assert.rejects(
     dispatch("reels_transcribe_audio", { filePath: "relative/path.m4a" }),
-    /starts_with/,
+    /^Error: INVALID_INPUT: filePath: .*start with "\/"/,
   );
   assert.equal(calls.length, 3);
 });

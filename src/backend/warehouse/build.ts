@@ -68,7 +68,7 @@ export function sourceOptions(options: BuildOptions): SourceOptions {
         fail(
           "SCHEMA_VERSION",
           "Warehouse is newer than this CLI; update the CLI.",
-          5,
+          "mismatch",
         );
       verifyJournalPrefix(db, options.dbPath);
       verifyAgentJournalPrefix(db, options.dbPath);
@@ -154,7 +154,7 @@ export function validateDatabase(db: DB) {
     db.prepare("PRAGMA foreign_key_check").all().length ||
     db.prepare("PRAGMA integrity_check").get()!.integrity_check !== "ok"
   )
-    fail("BUILD_INTEGRITY", "Warehouse integrity validation failed.", 5);
+    fail("BUILD_INTEGRITY", "Warehouse integrity validation failed.", "mismatch");
   const objects = db
     .prepare(
       "SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%'",
@@ -167,7 +167,7 @@ export function validateDatabase(db: DB) {
     objects.length !== tables.length ||
     objects.some((n) => !tables.some((t) => t.table_name === n))
   )
-    fail("CATALOG_INCOMPLETE", "Warehouse catalog is incomplete.", 5);
+    fail("CATALOG_INCOMPLETE", "Warehouse catalog is incomplete.", "mismatch");
   for (const name of objects) {
     const cols = db.prepare(`PRAGMA table_xinfo("${name}")`).all();
     if (
@@ -178,7 +178,7 @@ export function validateDatabase(db: DB) {
           .get(name)!.n,
       )
     )
-      fail("CATALOG_INCOMPLETE", "Warehouse column catalog is incomplete.", 5);
+      fail("CATALOG_INCOMPLETE", "Warehouse column catalog is incomplete.", "mismatch");
   }
   for (const q of rows(db, "agents_queries")) db.prepare(q.sql_template);
   for (const m of rows(db, "agents_metrics"))
@@ -197,7 +197,7 @@ export function validateDatabase(db: DB) {
  (entity_type='agent_failure_sig' AND NOT EXISTS(SELECT 1 FROM fact_agent_failures r WHERE r.recurrence_key=d.entity_id)) LIMIT 1`,
     )
     .get();
-  if (invalid) fail("DOCUMENT_ENTITY", "Document entity does not exist.", 5);
+  if (invalid) fail("DOCUMENT_ENTITY", "Document entity does not exist.", "mismatch");
   if (
     db
       .prepare(
@@ -205,7 +205,7 @@ export function validateDatabase(db: DB) {
       )
       .get()
   )
-    fail("USAGE_INCOMPLETE", "Complete usage is missing components.", 5);
+    fail("USAGE_INCOMPLETE", "Complete usage is missing components.", "mismatch");
 }
 export function publishTemp(
   temp: string,
@@ -216,7 +216,7 @@ export function publishTemp(
   try {
     fs.fsyncSync(fd);
     if ((fs.fstatSync(fd).mode & 0o777) !== 0o600)
-      fail("UNSAFE_MODE", "Temporary warehouse must be private.", 11);
+      fail("UNSAFE_MODE", "Temporary warehouse must be private.", "local_io");
   } finally {
     fs.closeSync(fd);
   }
@@ -234,7 +234,7 @@ export function publishTemp(
     throw new WarehouseError(
       "WAREHOUSE_DURABILITY_UNCERTAIN",
       "Warehouse was replaced but directory durability could not be confirmed.",
-      7,
+      "uncertain",
       { warehouseApplied: true, writeOutcome: "unknown" },
     );
   }
@@ -245,10 +245,10 @@ export function verifyJournalPrefix(db: DB, dbPath: string) {
     prefix = meta(db, "refs_prefix_hash");
   if (applied && prefix) {
     if (journal.bytes < applied)
-      fail("JOURNAL_CORRUPT", "Applied journal prefix is missing.", 11);
+      fail("JOURNAL_CORRUPT", "Applied journal prefix is missing.", "local_io");
     const bytes = fs.readFileSync(journalPath(dbPath)).subarray(0, applied);
     if (hash(bytes.toString("utf8")) !== prefix)
-      fail("JOURNAL_CORRUPT", "Applied journal prefix changed.", 11);
+      fail("JOURNAL_CORRUPT", "Applied journal prefix changed.", "local_io");
   }
   return journal;
 }
@@ -497,14 +497,14 @@ export function syncWarehouse(options: BuildOptions) {
     return statusWarehouse(dbPath);
   } catch (error) {
     if (error instanceof WarehouseError)
-      throw new WarehouseError(error.code, error.message, error.exitCode, {
+      throw new WarehouseError(error.code, error.message, error.kind, {
         ...error.details,
         phase: error.details?.phase ?? phase,
       });
     throw new WarehouseError(
       "WAREHOUSE_IO",
       "Warehouse sync failed; previous complete data is preserved. Inspect source formats and access.",
-      11,
+      "local_io",
       { phase, detail: safeWarehouseErrorDetail(error, catalogTargets) },
     );
   } finally {

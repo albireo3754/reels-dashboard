@@ -1036,7 +1036,7 @@ test("app errors map to the documented exit codes", async () => {
       4,
       "RENDER_JOB_NOT_FOUND",
     ],
-    ["FORM_ID_CONFLICT: 중복", undefined, 4, "FORM_ID_CONFLICT"],
+    ["FORM_ID_CONFLICT: 중복", undefined, 2, "FORM_ID_CONFLICT"],
     ["PROJECT_ALIAS_CONFLICT: 충돌", undefined, 4, "PROJECT_ALIAS_CONFLICT"],
     ["UNSUPPORTED", undefined, 4, "UNSUPPORTED"],
     ["UNKNOWN_TOOL: 지원하지 않는 도구예요.", undefined, 4, "UNKNOWN_TOOL"],

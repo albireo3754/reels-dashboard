@@ -226,7 +226,7 @@ test("H-04 lightweight hits retain identity/rank, include combinations and scope
         assert.equal(searchWarehouse(db, text, { entityType: "owned_project" }).scopeDocCount, 1);
         assert.equal(searchWarehouse(db, text, { channel: "naver-clip" }).scopeDocCount, 0);
       }
-      assert.throws(() => searchWarehouse(db, "초밥", { include: ["bogus"] as unknown as SearchOptions["include"] }), (e: any) => e.code === "INVALID_INPUT" && e.exitCode === 2);
+      assert.throws(() => searchWarehouse(db, "초밥", { include: ["bogus"] as unknown as SearchOptions["include"] }), (e: any) => e.code === "INVALID_INPUT" && e.kind === "invalid");
     } finally { db.close(); }
     const invalid = await hardeningCli(f, ["search", "초밥", "--include", "bogus"]);
     assert.equal(invalid.exit, 2);

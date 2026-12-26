@@ -33,7 +33,7 @@ export function readAppendJournal<
     const digest = options.validate(raw);
     const entry = raw as TEntry;
     if (seen.has(entry.event_id) && seen.get(entry.event_id) !== digest)
-      fail("EVENT_CONFLICT", options.conflictMessage, 5);
+      fail("EVENT_CONFLICT", options.conflictMessage, "mismatch");
     if (!seen.has(entry.event_id)) entries.push(entry);
     seen.set(entry.event_id, digest);
   }
@@ -52,11 +52,11 @@ export function appendJournalEvent<
   buildEvent: () => TEntry;
 }): { event: TEntry; duplicate: boolean } {
   const journal = options.read();
-  if (journal.pending) fail("JOURNAL_CORRUPT", options.tailMessage, 11);
+  if (journal.pending) fail("JOURNAL_CORRUPT", options.tailMessage, "local_io");
   const prior = journal.entries.find((e) => e.event_id === options.eventId);
   if (prior) {
     if (prior.hash !== options.digest)
-      fail("EVENT_CONFLICT", "Event ID already has a different payload.", 5);
+      fail("EVENT_CONFLICT", "Event ID already has a different payload.", "mismatch");
     return { event: prior, duplicate: true };
   }
   const dir = sourcesPath(options.db);

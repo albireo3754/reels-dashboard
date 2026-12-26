@@ -1,10 +1,5 @@
 import { parseArgs } from "node:util";
-import {
-  resolveDbPath,
-  safeWarehouseErrorDetail,
-  statusWarehouse,
-  WarehouseError,
-} from "../../../backend/warehouse";
+import { resolveDbPath, statusWarehouse } from "../../../backend/warehouse";
 import { CliError } from "../outcome";
 import { localPath, wantsHelp, type CliIO } from "../tool-command";
 import {
@@ -16,6 +11,7 @@ import {
   syncWarehouseCommand,
   type WarehouseScope,
 } from "./warehouse-commands";
+import { warehouseFailure } from "./warehouse-errors";
 import {
   parseWarehouseOptions,
   warehouseHelp,
@@ -71,9 +67,11 @@ export async function warehouseCommand(
     return { data: { help: warehouseHelp } };
   const [command, ...rest] = args;
   scope.readOnly = warehouseReadOnlyCommands.includes(command);
+  let db: string | undefined;
   try {
     const { positional, optionArgs } = splitQueryArgs(command, rest);
     const o = parseWarehouseOptions(optionArgs);
+    db = o.db;
     const permitted = warehousePermittedOptions[command];
     if (
       !permitted ||
@@ -82,7 +80,7 @@ export async function warehouseCommand(
       throw new CliError("USAGE", "Invalid warehouse command or option.", {
         usage: warehouseUsage,
       });
-    const selected = o.db ?? io.env.REELS_WAREHOUSE_PATH;
+    const selected = db ?? io.env.REELS_WAREHOUSE_PATH;
     const dbPath = resolveDbPath(
       root,
       selected ? localPath(selected, "--db", io) : undefined,
@@ -123,27 +121,6 @@ export async function warehouseCommand(
         });
     }
   } catch (error) {
-    if (error instanceof CliError) throw error;
-    if (error instanceof WarehouseError)
-      throw new CliError(error.code, error.message, {
-        exitCode: error.exitCode,
-        retry: error.exitCode === 6 ? "wait" : "inspect_first",
-        writeOutcome: error.details?.durable
-          ? "applied"
-          : scope.readOnly
-            ? "none"
-            : "not_applied",
-        ...error.details,
-      });
-    throw new CliError(
-      "WAREHOUSE_IO",
-      "Warehouse operation failed; previous complete data is preserved. Inspect source formats and access.",
-      {
-        exitCode: 11,
-        writeOutcome: scope.readOnly ? "none" : "not_applied",
-        phase: command,
-        detail: safeWarehouseErrorDetail(error),
-      },
-    );
+    throw warehouseFailure(error, { command, readOnly: scope.readOnly, db });
   }
 }

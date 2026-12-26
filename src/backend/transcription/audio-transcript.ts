@@ -1,5 +1,6 @@
 import { lstat } from "node:fs/promises";
 import type { TranscribeAudioInput, TranscribeAudioResult } from "../../domain/transcription/transcription";
+import { codedError } from "../../shared/lib/errors";
 import { writeNew } from "./episode-api-transcript";
 import type { MeetingNotes } from "./meeting-notes";
 
@@ -11,7 +12,7 @@ export async function transcribeAudio(
   if (input.outputPath) {
     // Asked before the paid call, not only when the file is written.
     const exists = await lstat(input.outputPath).then(() => true, () => false);
-    if (exists) throw new Error("outputPath에 이미 파일이 있어요. 기존 파일은 덮어쓰지 않아요.");
+    if (exists) throw codedError("OUTPUT_EXISTS", "outputPath에 이미 파일이 있어요. 기존 파일은 덮어쓰지 않아요.");
   }
   const result = await meeting.transcribe(
     input.filePath,

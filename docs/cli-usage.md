@@ -172,30 +172,34 @@ Code: `src/agent/cli/doctor.ts` and `doctor` in `src/agent/cli/builtins.ts`.
 | --- | --- | --- | --- | --- |
 | 0 | Success | Includes offline `status`, every `doctor` result and a completed `--wait` | | |
 | 1 | CLI bug | `INTERNAL` | `unknown` | `no` |
-| 2 | Usage | `USAGE`, `UNKNOWN_TOOL` (from the CLI), `INVALID_JSON`, `INVALID_INPUT`, `REQUEST_TOO_LARGE`, `OUTPUT_EXISTS`. Includes every `prepare-media` refusal before the destination exists | `not_applied` | `fix_input` |
+| 2 | Refused input or an output file that already exists; nothing changed | From the CLI, before anything is sent: `USAGE`, `UNKNOWN_TOOL`, `INVALID_JSON`, `INVALID_INPUT`, `REQUEST_TOO_LARGE`, `OUTPUT_EXISTS` for `--out`, and every `prepare-media` refusal before the destination exists. From the app: `INVALID_INPUT`, an input it cannot use (`INVALID_POST_URL`, `INVALID_RESOURCE`, `GIF_RANGE`, `SLOWMO_SOURCE`, `UPLOAD_SELECTION`, …) and a name already taken (`OUTPUT_EXISTS`, `GIF_OUTPUT_EXISTS`, `SLOWMO_OUTPUT_EXISTS`, `EDITS_OUTPUT_EXISTS`, `DUPLICATE`, `FORM_ID_CONFLICT`) | `not_applied` | `fix_input` |
 | 3 | App offline | `APP_OFFLINE` | `not_applied` | `safe`, after opening the app |
-| 4 | Tool error | Anything else, such as `CONTENT_NOT_FOUND`, `RENDER_JOB_NOT_FOUND`, `*_CONFLICT`, `UNSUPPORTED`, `UNKNOWN_TOOL` (from the app, which needs rebuilding), or `TOOL_ERROR` for an error without a code | `unknown`; `not_applied` for `UNSUPPORTED` and `UNKNOWN_TOOL` | `no` |
-| 5 | Revision conflict | `STALE_*`, `CONTEXT_REVISION_REQUIRED` | `not_applied` | `refresh_first` |
+| 4 | Not found | `CONTENT_NOT_FOUND`, `EDITOR_PROJECT_NOT_FOUND`, `RENDER_JOB_NOT_FOUND`, `SCHEDULE_NOT_FOUND`, `PITCH_NOT_FOUND`, `PROJECT_MERGED`, …; `next` lists the ids that exist | `not_applied` | `fix_input` |
+| 4 | Unavailable | `UNSUPPORTED`, `UNKNOWN_TOOL` (from the app, which needs rebuilding), `INSUFFICIENT_SPACE`, `OUTBOUND_NOT_CONFIGURED`, `*_NOT_CONNECTED`, `EDITS_UNAVAILABLE`, `*_MERGE_CONFLICT`, … | `not_applied` | `no` |
+| 4 | Not classified | Any other code, or `TOOL_ERROR` for an error without one | `unknown` | writes `inspect_first`, reads `no` |
+| 5 | Out of step | An old revision: `STALE_*`, `stale-index-run` (Photos), `CONTEXT_REVISION_REQUIRED`. Saved data that does not match: `STORE_DIVERGED`, `STORE_MISMATCH`, and the warehouse's `SCHEMA_VERSION`, `EVENT_CONFLICT` | `not_applied` | `refresh_first` for a revision, otherwise `inspect_first` |
 | 6 | Busy | `BUSY`, `*_BUSY`, such as `EDITOR_BUSY`, `BLOG_EXTRACT_BUSY`, `RENDER_SAVE_BUSY` | `not_applied` | `wait` |
-| 7 | Outcome uncertain | `REQUEST_TIMEOUT`, `CONNECTION_LOST`, `RESPONSE_INVALID` | `unknown` | writes `inspect_first`, reads `safe` |
-| 8 | Render failed | `RENDER_FAILED` | `applied` | `no` |
-| 9 | Render cancelled | `RENDER_CANCELLED` | `applied` | `no` |
-| 10 | Wait timed out; the job is still running | `WAIT_TIMEOUT` | `applied` | `safe` |
-| 11 | Local file failure | `OUTPUT_WRITE_FAILED` (the app call succeeded, saving the image did not, and nothing is left at `--out`), `PREPARE_FAILED` (after the destination folder was created), `STORE_UNREADABLE` (`prepare-media` could not use `dashboard.json`), `MEDIA_TOOLS_MISSING`, `TRANSCODE_FAILED` and `CREDENTIAL_UNAVAILABLE` (`briefing-draft`: FFmpeg or the bridge credential is missing), `BUN_NOT_FOUND` and `RUNNER_NOT_FOUND` (`reels blog-outreach` found no bun, or not the bundled `blog-outreach.js`; nothing ran). Also a stdout that could not be written, which has no document | `none`, `unknown`, `not_applied` | `safe`, `inspect_first`, `no` |
+| 7 | Outcome uncertain | `REQUEST_TIMEOUT`, `CONNECTION_LOST`, `RESPONSE_INVALID`, a stopped `warehouse` query (`QUERY_ABORTED`) | `unknown` | writes `inspect_first`, reads `safe` |
+| 8 | Job failed | `RENDER_FAILED` | `applied` | `no` |
+| 9 | Job cancelled | `RENDER_CANCELLED` | `applied` | `no` |
+| 10 | Time limit reached | `WAIT_TIMEOUT`: the job in `jobId` is still running. `QUERY_TIMEOUT`: a `warehouse` query was stopped and nothing is left running | `applied`; `none` for a query | `safe` |
+| 11 | Local file failure | `OUTPUT_WRITE_FAILED` (the app call succeeded, saving the image did not, and nothing is left at `--out`), `PREPARE_FAILED` (after the destination folder was created), `STORE_UNREADABLE` (`prepare-media` could not use `dashboard.json`), `MEDIA_TOOLS_MISSING`, `TRANSCODE_FAILED` and `CREDENTIAL_UNAVAILABLE` (`briefing-draft`: FFmpeg or the bridge credential is missing), `BUN_NOT_FOUND` and `RUNNER_NOT_FOUND` (`reels blog-outreach` found no bun, or not the bundled `blog-outreach.js`; nothing ran). `WAREHOUSE_IO`, `JOURNAL_CORRUPT`, `RESULT_TOO_LARGE` (narrow the query) and the other local failures of `warehouse`. Also a stdout that could not be written, which has no document | `none`, `unknown`, `not_applied` | `safe`, `inspect_first`, `fix_input`, `no` |
 | 129, 130, 143 | SIGHUP, SIGINT or SIGTERM before the input was sent | `INTERRUPTED` | `not_applied` | `safe` |
 | 129, 130, 143 | SIGHUP, SIGINT or SIGTERM during an app call or a `prepare-media` copy, including the first call of `start-render --wait` | `INTERRUPTED` | `unknown` | writes `inspect_first`, reads `safe` |
 | 129, 130, 143 | SIGHUP, SIGINT or SIGTERM while `--wait` follows a job whose id it holds | `INTERRUPTED` | `applied` for `start-render` | `safe`, meaning the `next` command |
 
 Read-only commands report `writeOutcome: "none"` in every row.
 
-**Never retry a write while `writeOutcome` is `unknown`.** That covers exit 7 and an interrupted call: the app may have applied it, and may still be applying it. Inspect state first: `next` holds the read for that write, filled in from your input. Each tool declares its own: `reels get-project` for an editing write, `reels get-content` for a card write, `reels list-projects` for `import-video` and `upsert-content`, `reels status` for `start-render`, whose running jobs it lists. Four writes leave nothing the app can list: `start-slowmo`, `convert-gif`, `transcribe-audio` and `create-clip-upload-bundle`. They have no `next`; `hint` says which file or folder to look for.
+`not_applied` is a promise: every place in the app that throws such a code comes before the call's first write. Two calls have done something that leaves no trace to look for: `photos-find` has rebuilt the temporary date index when it answers `stale-index-run`, and `create-clip-upload-bundle` has already removed its unfinished folder. The codes and their kinds are in `src/agent/tools/model/error-codes.ts`; the CLI carries that list and reads the codes of an older app with it. A code that can follow a write stays out of that list and reads as `unknown`; `tests/unit/cli-error-codes.test.ts` names those with the reason and fails on a new code that is in neither. The number for each kind is set only in `src/agent/cli/outcome.ts`.
+
+**Never retry a write while `writeOutcome` is `unknown`.** That covers exit 7, an interrupted call and an app error that is not classified: the app may have applied the write, or part of it, and may still be applying it. Inspect state first: `next` holds the read for that write, filled in from your input. Each tool declares its own: `reels get-project` for an editing write, `reels get-content` for a card write, `reels list-projects` for `import-video` and `upsert-content`, `reels status` for `start-render`, whose running jobs it lists. Four writes leave nothing the app can list: `start-slowmo`, `convert-gif`, `transcribe-audio` and `create-clip-upload-bundle`. They have no `next`; `hint` says which file or folder to look for.
 
 On exit 5, `next` is the read that returns the current revision for that tool, whatever the `STALE_*` code is called, and `hint` names the field to take and the input it goes to. An editing project reads `get-project`, a card `get-content` (`upsert-content` reads `list-projects`, because the card may not exist yet), a form `form-get`, planning `get-planning`, an analysis `search-analysis`, a selection `get-analysis-selection`, a comment `list-blog-comments` and a Photos group `photos-groups`.
 
 When `--wait` fails after a job is known, the error carries the job id and the last known job. `writeOutcome` is `applied` for `start-render --wait` and `none` for `get-render-job --wait`. `next` depends on the failure:
 
 - `WAIT_TIMEOUT`, `INTERRUPTED` and a failed poll such as `APP_OFFLINE`: `next` resumes waiting.
-- `RENDER_JOB_NOT_FOUND`: the job is gone, so `next` is `reels status`.
+- `RENDER_JOB_NOT_FOUND`: the job is gone, so `retry` is `no` and `next` is `reels status`.
 - `RENDER_FAILED` and `RENDER_CANCELLED`: the job is finished, so there is no `next`.
 
 ## Writing safely

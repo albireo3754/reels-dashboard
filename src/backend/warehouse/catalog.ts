@@ -437,7 +437,7 @@ export function seedCatalog(db: DB) {
     if (shadow(table)) continue;
     const cols = db.prepare(`PRAGMA table_xinfo("${table}")`).all();
     if (!grains[table])
-      fail("CATALOG_INCOMPLETE", "Table semantics are missing.", 5);
+      fail("CATALOG_INCOMPLETE", "Table semantics are missing.", "mismatch");
     insert(db, "agents_tables", {
       table_name: table,
       layer:
@@ -476,7 +476,7 @@ export function seedCatalog(db: DB) {
         fail(
           "CATALOG_INCOMPLETE",
           `Explicit type missing for ${table}.${name}.`,
-          5,
+          "mismatch",
         );
       insert(db, "agents_columns", {
         table_name: table,

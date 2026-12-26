@@ -1,6 +1,8 @@
 import { AgentCallError } from "../../middleware/agent/agent-socket";
 import { parseDataUrl } from "../../shared/lib/data-url";
+import type { ErrorKind } from "../../shared/lib/error-kind";
 import { errorMessage } from "../../shared/lib/errors";
+import { errorKind } from "../tools";
 import { editsErrorDetails, type TreeDiagnostics } from "../../domain/publishing/edits";
 
 export type Retry =
@@ -35,28 +37,63 @@ export const exitCodes = {
 export const exitCodeMeanings = {
   ok: "Success, including offline status and a completed --wait.",
   internal: "CLI bug.",
-  usage: "Bad command, flag, JSON or input; nothing was sent.",
+  usage:
+    "Refused: a bad command, flag, JSON or input, or an output file that already exists. Nothing changed.",
   appOffline: "The app cannot be called; nothing was sent.",
-  toolError: "The app returned an error.",
-  conflict: "Revision conflict: read again, then write with the new revision.",
+  toolError:
+    "Refused or failed for another reason; retry and writeOutcome say what that means.",
+  conflict:
+    "Out of step: an old revision (read again, then write with the new one), or saved data that does not match.",
   busy: "The app is busy: wait, then try again.",
   uncertain: "The outcome is unknown: inspect state before repeating a write.",
-  jobFailed: "The render failed.",
-  jobCancelled: "The render was cancelled.",
-  waitTimeout: "Stopped waiting; the render keeps running.",
+  jobFailed: "The job failed.",
+  jobCancelled: "The job was cancelled.",
+  waitTimeout:
+    "Time limit reached. With a jobId the job is still running in the app.",
   localIo:
-    "A local file or program failed: saving an image, a prepare-media copy, reading dashboard.json, writing stdout, or (blog-outreach) the missing bun or blog-outreach.js.",
+    "A local file or program failed: saving an image, a prepare-media copy, reading the saved data or the warehouse, FFmpeg or a credential (briefing-draft), writing stdout, or the missing bun or blog-outreach.js (blog-outreach).",
   hangup: "SIGHUP: stopped; the error says what happened to the work.",
   interrupted: "SIGINT: stopped; the error says what happened to the work.",
   terminated: "SIGTERM: stopped; the error says what happened to the work.",
 } satisfies Record<keyof typeof exitCodes, string>;
 
-const usage: Rule = {
-  exitCode: exitCodes.usage,
-  retry: "fix_input",
+const refused = (exitCode: number, retry: Retry): Rule => ({
+  exitCode,
+  retry,
   writeOutcome: "not_applied",
+});
+/** The only place where a kind becomes an exit code. */
+const kindRules: Record<ErrorKind, Rule> = {
+  invalid: refused(exitCodes.usage, "fix_input"),
+  exists: refused(exitCodes.usage, "fix_input"),
+  not_found: refused(exitCodes.toolError, "fix_input"),
+  unavailable: refused(exitCodes.toolError, "no"),
+  stale: refused(exitCodes.conflict, "refresh_first"),
+  busy: refused(exitCodes.busy, "wait"),
+  mismatch: refused(exitCodes.conflict, "inspect_first"),
+  timeout: {
+    exitCode: exitCodes.waitTimeout,
+    retry: "inspect_first",
+    writeOutcome: "unknown",
+  },
+  local_io: refused(exitCodes.localIo, "inspect_first"),
+  uncertain: {
+    exitCode: exitCodes.uncertain,
+    retry: "inspect_first",
+    writeOutcome: "unknown",
+  },
 };
-/** Codes the CLI produces itself. A same-named code from the app goes through `remoteRule`. */
+/** A read that ended without an answer can simply run again. */
+const forRead = (rule: Rule): Rule => ({
+  ...rule,
+  retry: rule.writeOutcome === "unknown" && rule.retry === "inspect_first" ? "safe" : rule.retry,
+  writeOutcome: "none",
+});
+export const ruleOf = (kind: ErrorKind, readOnly?: boolean) =>
+  readOnly ? forRead(kindRules[kind]) : kindRules[kind];
+
+const usage = kindRules.invalid;
+/** Codes the CLI produces itself. A same-named code from the app goes through `appRule`. */
 const localRules: Record<string, Rule> = {
   INTERNAL: {
     exitCode: exitCodes.internal,
@@ -116,40 +153,21 @@ const localRules: Record<string, Rule> = {
   },
 };
 
-function remoteRule(code: string): Rule {
-  if (code === "APP_OFFLINE")
-    return {
-      exitCode: exitCodes.appOffline,
-      retry: "safe",
-      writeOutcome: "not_applied",
-    };
-  if (code === "REQUEST_TOO_LARGE" || code === "OUTPUT_EXISTS") return usage;
-  if (/^STALE_/.test(code) || code === "CONTEXT_REVISION_REQUIRED")
-    return {
-      exitCode: exitCodes.conflict,
-      retry: "refresh_first",
-      writeOutcome: "not_applied",
-    };
-  if (/(^|_)BUSY$/.test(code))
-    return {
-      exitCode: exitCodes.busy,
-      retry: "wait",
-      writeOutcome: "not_applied",
-    };
-  if (["REQUEST_TIMEOUT", "CONNECTION_LOST", "RESPONSE_INVALID"].includes(code))
-    return {
-      exitCode: exitCodes.uncertain,
-      retry: "inspect_first",
-      writeOutcome: "unknown",
-    };
-  return {
-    exitCode: exitCodes.toolError,
-    retry: "no",
-    writeOutcome:
-      code === "UNSUPPORTED" || code === "UNKNOWN_TOOL"
-        ? "not_applied"
-        : "unknown",
-  };
+const offline: Rule = {
+  exitCode: exitCodes.appOffline,
+  retry: "safe",
+  writeOutcome: "not_applied",
+};
+/** A code in no list: the app may have stopped halfway, so nothing here claims that it did not write. */
+const unclassified: Rule = {
+  exitCode: exitCodes.toolError,
+  retry: "no",
+  writeOutcome: "unknown",
+};
+function appRule(code: string): Rule {
+  if (code === "APP_OFFLINE") return offline;
+  const kind = errorKind(code);
+  return kind ? kindRules[kind] : unclassified;
 }
 
 /** `next` holds commands an agent can run as they are; anything else goes in `hint`. */
@@ -194,6 +212,14 @@ export class CliError extends Error {
 }
 
 const codePrefix = /^([A-Z][A-Z0-9_]+)(?::|$)/;
+/** The Photos helper's codes look like any hyphenated word, so only a listed one counts. */
+const helperPrefix = /^([a-z]+(?:-[a-z]+)+)(?::|$)/;
+function prefixedCode(text: string) {
+  const code = codePrefix.exec(text)?.[1];
+  if (code) return code;
+  const helper = helperPrefix.exec(text)?.[1];
+  return helper && errorKind(helper) ? helper : undefined;
+}
 
 /** Classify what `callAgent` threw: `error.code`, then the message prefix, then `TOOL_ERROR`. */
 export function agentFailure(
@@ -207,7 +233,7 @@ export function agentFailure(
     ? "APP_OFFLINE"
     : typeof explicit === "string"
       ? explicit
-      : (codePrefix.exec(text)?.[1] ?? "TOOL_ERROR");
+      : (prefixedCode(text) ?? "TOOL_ERROR");
   const reason = unauthorized
     ? "unresponsive"
     : error instanceof AgentCallError
@@ -215,7 +241,8 @@ export function agentFailure(
       : undefined;
   return new CliError(
     code,
-    text.replace(/^[A-Z][A-Z0-9_]+:\s*/, "") || text,
+    // The code has its own field, so the message does not repeat it.
+    text.slice(prefixedCode(text)?.length ?? 0).replace(/^:\s*/, "") || text,
     {
       ...(reason ? { reason } : {}),
       ...guidance(code),
@@ -229,13 +256,16 @@ export function failureDocument(
   error: CliError,
   scope: { tool?: string; readOnly?: boolean; inFlight?: Guidance },
 ) {
-  const rule =
-    (!error.remote && localRules[error.code]) || remoteRule(error.code);
+  const known = (!error.remote && localRules[error.code]) || appRule(error.code);
+  const rule = scope.readOnly ? forRead(known) : known;
   const { exitCode, retry, writeOutcome, ...extra } = error.details;
   const code = exitCode ?? rule.exitCode;
+  const outcome = scope.readOnly
+    ? ("none" as const)
+    : (writeOutcome ?? rule.writeOutcome);
   // A write with an unknown outcome says what to inspect, however it was cut off.
   const inspect =
-    rule.exitCode === exitCodes.uncertain && !scope.readOnly && !extra.next
+    known.exitCode === exitCodes.uncertain && !scope.readOnly && !extra.next
       ? { next: scope.inFlight?.next, hint: scope.inFlight?.hint }
       : {};
   return {
@@ -247,14 +277,13 @@ export function failureDocument(
         code: error.code,
         message: error.message,
         exitCode: code,
+        // The app's own unlisted error leaves a write to look at; one of this CLI's commands says so itself.
         retry:
           retry ??
-          (rule.exitCode === exitCodes.uncertain && scope.readOnly
-            ? ("safe" as const)
+          (known === unclassified && error.remote && outcome === "unknown"
+            ? ("inspect_first" as const)
             : rule.retry),
-        writeOutcome: scope.readOnly
-          ? ("none" as const)
-          : (writeOutcome ?? rule.writeOutcome),
+        writeOutcome: outcome,
         ...inspect,
         ...extra,
       },

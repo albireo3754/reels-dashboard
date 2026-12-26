@@ -16,7 +16,7 @@ export function readOnly(file: string, warehouse = false): DB {
     fail(
       "SOURCE_SNAPSHOT_UNAVAILABLE",
       "Readable WAL and SHM sidecars are required.",
-      11,
+      "local_io",
     );
   if (!lstatSync(file).isFile())
     fail("UNSAFE_PATH", "A regular SQLite file is required.");
@@ -34,13 +34,13 @@ export function readOnly(file: string, warehouse = false): DB {
         fail(
           "SCHEMA_VERSION",
           "Warehouse schema is newer; update the CLI.",
-          5,
+          "mismatch",
         );
       if (current < SCHEMA_VERSION)
         fail(
           "SCHEMA_VERSION",
           "Warehouse schema is older; run reels warehouse sync.",
-          5,
+          "mismatch",
         );
     }
     return db;

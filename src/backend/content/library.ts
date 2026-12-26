@@ -219,7 +219,8 @@ export class ContentLibrary {
         try {
           return await this.resolve(r);
         } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ENOENT" || !stored.has(key(r))) throw error;
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          if (!stored.has(key(r))) throw new Error(`INVALID_RESOURCE: 연결할 파일이 없어요(ENOENT): ${r.path}`);
           kept.add(key(r));
           return { role: r.role, path: r.path, label: r.label };
         }
@@ -255,7 +256,8 @@ export class ContentLibrary {
       return current;
     }, expectedUpdatedAt);
     this.changed(dashboard);
-    return this.get(input.id);
+    // Described from this write, not read again: a card removed meanwhile must not turn a saved write into an error.
+    return this.describe(input.id, dashboard);
   }
 
   /**
@@ -325,7 +327,7 @@ export class ContentLibrary {
       return current;
     }, input.expectedUpdatedAt);
     this.changed(dashboard);
-    return this.get(input.projectId);
+    return this.describe(input.projectId, dashboard);
   }
 
   /** Records the user's pick or drop of one pitch. Choosing never changes the stage or channels. */
@@ -338,7 +340,7 @@ export class ContentLibrary {
       return current;
     }, input.expectedUpdatedAt);
     this.changed(dashboard);
-    return this.get(input.projectId);
+    return this.describe(input.projectId, dashboard);
   }
 
   private boardOwner(current: Dashboard, projectId: string) {
@@ -397,7 +399,7 @@ export class ContentLibrary {
       return current;
     }, expectedUpdatedAt);
     this.changed(dashboard);
-    return this.get(projectId);
+    return this.describe(projectId, dashboard);
   }
 
   async completeOutbound(projectId: string, directory: string, generation: number, files: OutboundFile[], receiptPath: string, archives: Array<{path:string; backup:string}>) {
@@ -417,7 +419,7 @@ export class ContentLibrary {
       return current;
     });
     this.changed(dashboard);
-    return this.get(projectId);
+    return this.describe(projectId, dashboard);
   }
 
   // Authorize every read against the current record, including folder descendants.

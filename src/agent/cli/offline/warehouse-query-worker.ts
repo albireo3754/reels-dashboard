@@ -55,7 +55,7 @@ export function workerMain() {
           r.kind === "search"
             ? "Response exceeds 2 MiB. Remove --include or reduce --limit."
             : "Response exceeds 2 MiB. Reduce --limit.",
-          11,
+          "local_io",
         );
       process.send!(response, () => process.exit(0));
     } catch (error) {
@@ -65,7 +65,7 @@ export function workerMain() {
           : new WarehouseError(
               "QUERY_FAILED",
               "Query could not be executed within warehouse constraints.",
-              2,
+              "invalid",
               { detail: queryErrorDetail(error) },
             );
       process.send!(
@@ -74,11 +74,12 @@ export function workerMain() {
           error: {
             code: e.code,
             message: e.message,
-            exitCode: e.exitCode,
+            kind: e.kind,
             details: e.details,
           },
         },
-        () => process.exit(e.exitCode),
+        // The parent reads the message, never this code.
+        () => process.exit(1),
       );
     } finally {
       db?.close();
@@ -121,7 +122,7 @@ export function runWorker(
           new WarehouseError(
             "QUERY_TIMEOUT",
             "Warehouse query exceeded 5 seconds.",
-            10,
+            "timeout",
           ),
         ),
       5000,
@@ -131,7 +132,7 @@ export function runWorker(
         new WarehouseError(
           "QUERY_ABORTED",
           "Warehouse query was interrupted.",
-          7,
+          "uncertain",
         ),
       );
     signal?.addEventListener("abort", abort, { once: true });
@@ -144,7 +145,7 @@ export function runWorker(
             request.kind === "search"
               ? "Worker output exceeds 2 MiB. Remove --include or reduce --limit."
               : "Worker output exceeds 2 MiB. Reduce --limit.",
-            11,
+            "local_io",
           ),
         );
     };
@@ -155,7 +156,7 @@ export function runWorker(
         new WarehouseError(
           "QUERY_WORKER_FAILED",
           "Query worker could not start.",
-          11,
+          "local_io",
         ),
       ),
     );
@@ -165,7 +166,7 @@ export function runWorker(
           new WarehouseError(
             "QUERY_WORKER_FAILED",
             "Query worker stopped without a response.",
-            11,
+            "local_io",
           ),
         );
     });
@@ -178,7 +179,7 @@ export function runWorker(
           new WarehouseError(
             response.error.code,
             response.error.message,
-            response.error.exitCode,
+            response.error.kind,
             response.error.details,
           ),
         );
@@ -189,7 +190,7 @@ export function runWorker(
           new WarehouseError(
             "QUERY_WORKER_FAILED",
             "Could not send query request.",
-            11,
+            "local_io",
           ),
         );
     });

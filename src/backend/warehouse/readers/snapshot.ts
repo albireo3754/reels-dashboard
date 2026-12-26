@@ -47,7 +47,7 @@ try {
  const tables={};
  for(const name of request.tables) tables[name]=db.prepare('SELECT * FROM "'+name+'"').all();
  process.stdout.write(JSON.stringify({version,tables}));
-} catch { process.exitCode=11; } finally {if(db)db.close();if(scratch)fs.rmSync(scratch,{recursive:true,force:true});}
+} catch { process.exitCode=1; } finally {if(db)db.close();if(scratch)fs.rmSync(scratch,{recursive:true,force:true});}
 `;
 export function sourceSnapshot(file: string, tables: string[]) {
   if (tables.some((t) => !supportedTables.has(t)))
@@ -73,7 +73,7 @@ export function sourceSnapshot(file: string, tables: string[]) {
       fail(
         "SOURCE_SNAPSHOT_UNAVAILABLE",
         "WAL source requires readable existing WAL/SHM sidecars.",
-        11,
+        "local_io",
       );
     const sandbox =
       process.platform === "darwin" && fs.existsSync("/usr/bin/sandbox-exec");
@@ -122,7 +122,7 @@ export function sourceSnapshot(file: string, tables: string[]) {
         return fail(
           "SOURCE_SNAPSHOT_UNAVAILABLE",
           "OS-enforced read-only WAL snapshot is unavailable.",
-          11,
+          "local_io",
         );
       }
     } else {
@@ -138,7 +138,7 @@ export function sourceSnapshot(file: string, tables: string[]) {
           fail(
             "SOURCE_SNAPSHOT_UNAVAILABLE",
             "WAL source requires OS-enforced read-only access.",
-            11,
+            "local_io",
           );
       }
       const db = readOnly(file);

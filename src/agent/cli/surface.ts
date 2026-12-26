@@ -239,7 +239,7 @@ function staleCode(name: ToolName) {
   return "STALE_INPUT";
 }
 
-/** The code the app answers with when the input names something that is not there. */
+/** The code the app answers with when the input names something that is not there, if it has one for this tool. */
 function notFoundCode(name: ToolName) {
   const slug = toolSlug(name);
   const flags = toolFlags(name);
@@ -254,12 +254,12 @@ function notFoundCode(name: ToolName) {
   if (slug.startsWith("edits-")) return has("clipId") ? "EDITS_CLIP_NOT_FOUND" : "EDITS_CONTROL_NOT_FOUND";
   if (has("copyId")) return "COPY_NOT_FOUND";
   if (has("jobId")) return slug.endsWith("slowmo-job") || slug === "cancel-slowmo" ? "SLOWMO_JOB" : "JOB_NOT_FOUND";
-  // An editing project is a folder, so a missing one is the file system's own code.
-  if (flags.some(({ property, format }) => property === "projectId" && format === "uuid")) return "ENOENT";
-  return has("projectId") || has("targetId") || has("content") ? "CONTENT_NOT_FOUND" : "NOT_FOUND";
+  if (flags.some(({ property, format }) => property === "projectId" && format === "uuid")) return "EDITOR_PROJECT_NOT_FOUND";
+  if (slug.endsWith("-blog-comment")) return "NOT_FOUND";
+  return has("projectId") || has("targetId") || has("content") ? "CONTENT_NOT_FOUND" : undefined;
 }
 
-/** What each tool says after the app refused an old revision, gave no answer in time, or found nothing. */
+/** What each tool says after an old revision, no answer in time, an id that names nothing, and an error in no list. */
 function failures() {
   return Object.fromEntries(
     toolNames.map((name) => {
@@ -271,12 +271,14 @@ function failures() {
         const { message: _, ...rest } = document.error;
         return rest;
       };
+      const missing = notFoundCode(name);
       return [
         toolSlug(name),
         {
           stale: answer(new Error(`${staleCode(name)}: x`)),
           timeout: answer(new AgentCallError("REQUEST_TIMEOUT", "x", true)),
-          notFound: answer(new Error(`${notFoundCode(name)}: x`)),
+          ...(missing ? { notFound: answer(new Error(`${missing}: x`)) } : {}),
+          unlisted: answer(new Error("x")),
         },
       ];
     }),
