@@ -74,14 +74,14 @@ projects ─┬─< outputs (project_id, channel) ─┬─< workflow_runs (proj
 
 `src/domain/content/project-progress.ts`의 순수 함수가 run 기록에서 계산한다. 카드의 `stage`·`nextAction`은 사용자가 정한 값으로 남는다.
 
-- **카드 진행** `projectProgress(runs)`: 열린 run(waiting·blocked) 중 최근 갱신 → 없으면 최근 완료(ready) → 없으면 최근 취소 run 하나. 요약은 `정의 · 단계 · 대기 사유`(예: `블로그 · 기억 되살리기 · 입력 대기`), `runId`, 열린 run 수(워크플로 화면 링크 `link`는 2026-12-16 탭 제거와 함께 없앴다). 앱 카드(`ProjectCard`의 "진행 · …" 줄), 블로그 탭 행, MCP `reels_list_projects.projectProgress`·`reels_get_content.progress`, `reels store status`가 이 값을 보여준다. 앱은 IPC `projects:progress`로 받는다. 대시보드의 지금 제작 중·콘텐츠 카드·자료 상세는 같은 진행 요약을 표시한다. 최종 검토가 끝난 run도 표시하며, 사용자가 정한 카드 단계와 채널별 게시 상태는 따로 읽을 수 있다.
+- **카드 진행** `projectProgress(runs)`: 열린 run(waiting·blocked) 중 최근 갱신 → 없으면 최근 완료(ready) → 없으면 최근 취소 run 하나. 요약은 `정의 · 단계 · 대기 사유`(예: `블로그 · 기억 되살리기 · 입력 대기`), `runId`, 열린 run 수(워크플로 화면 링크 `link`는 2026-12-16 탭 제거와 함께 없앴다). 앱 카드(`ProjectCard`의 "진행 · …" 줄), 블로그 탭 행, MCP `reels_list_projects`(기본 요약은 카드의 `progress` 한 줄, `view: "full"`은 `projectProgress`)·`reels_get_content.progress`, `reels store status`가 이 값을 보여준다. 앱은 IPC `projects:progress`로 받는다. 대시보드의 지금 제작 중·콘텐츠 카드·자료 상세는 같은 진행 요약을 표시한다. 최종 검토가 끝난 run도 표시하며, 사용자가 정한 카드 단계와 채널별 게시 상태는 따로 읽을 수 있다.
 - **블로그 프로젝트 목록**: 블로그 output이 있는 카드(블로그 게시 기록, 블로그 run, 또는 등록). 전환 뒤 카드에 blog-markup 원고를 새로 연결하면 블로그 목록을 읽을 때 그 카드의 블로그 output을 **등록**한다(마이그레이션과 같은 규칙). 원고(frontmatter `markup: 1`)는 목록에 넣을지가 아니라 **편집기를 열 수 있는지**만 정한다. 원고가 없으면 `manuscript: false`로 목록에 있고 "원고 없음"으로 열기가 막힌다. 마이그레이션 전에는 이전 규칙(원고가 있는 카드) 그대로다.
 - **weekly goals의 블로그 final 판정**: 저장소가 있으면 `finishedBlogProjects(runs)`(정의 id가 `blog`·`blog-v3`인 run이 ready인 카드. 내장 이름이나 파일 경로가 아니라 run에 저장된 정의의 `id`로 보므로 작업공간 공유 정의 `workflows/blog.yaml`로 돈 run과 옛 `builtin:blog-v3` run이 함께 잡힌다). 없으면 이전처럼 워크플로 서버 `list`(같은 규칙: `run.definition.definition.id`).
 
 ## 파일로 남는 것
 
 - **문서 본문**: 글 원고, `STATUS.md`, recall 메모, 리뷰 레이어, 레이아웃 초안(`blog-drafts/`), 미디어는 지금처럼 파일이다. 저장소에는 카드의 `resources[].path`(경로)만 있다. 해시가 필요한 run은 엔진이 `trackedFiles` 해시를 checkpoint에 둔다.
-- **JSON export**: 모바일 사이트 스냅샷(`registry.json`·사이트 payload)은 브리지가 MCP `reels_list_projects`의 `dashboard`로 만든다. `dashboard` 모양은 바뀌지 않았으므로 **사이트 스키마 변경·사이트 선배포는 필요 없다**. `public/snapshot.json`(공개 스냅샷 export)도 같은 `Dashboard`에서 만든다. 이들은 저장소에서 만드는 읽기 전용 결과물이고 다시 읽어 들이지 않는다.
+- **JSON export**: 모바일 사이트 스냅샷(`registry.json`·사이트 payload)은 브리지가 MCP `reels_list_projects`의 전체 보기(`view: "full"`) `dashboard`로 만든다. `dashboard` 모양은 바뀌지 않았으므로 **사이트 스키마 변경·사이트 선배포는 필요 없다**. `public/snapshot.json`(공개 스냅샷 export)도 같은 `Dashboard`에서 만든다. 이들은 저장소에서 만드는 읽기 전용 결과물이고 다시 읽어 들이지 않는다.
 - 마이그레이션 뒤 `dashboard.json`·`blog-results.json`은 손대지 않고 그 자리에 남지만 **정본이 아니다**(아무도 읽거나 쓰지 않는다). 백업은 `store-backups/<시각>/`에 따로 있다.
 
 ## 프로필 파일 분류

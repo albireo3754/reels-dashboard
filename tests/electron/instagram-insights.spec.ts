@@ -116,14 +116,14 @@ test("Instagram token stays in main while MCP collection, private history and UI
     await expect(
       page.getByRole("table").getByText("500", { exact: true }),
     ).toBeVisible();
-    const listed = await call("reels_list_projects");
+    const listed = await call("reels_list_projects", { view: "full" });
     expect(listed.instagramReels).toMatchObject({
       status: "available", total: 1, unlinked: 1,
       items: [{ shortcode: "Example101", projectIds: [], title: "Synthetic private insight" }],
     });
     expect(JSON.stringify(listed.instagramReels)).not.toContain(token);
     const { stdout } = await promisify(execFile)(
-      process.execPath, [path.resolve("dist-cli/reels.mjs"), "list-projects"],
+      process.execPath, [path.resolve("dist-cli/reels.mjs"), "list-projects", "--view", "full"],
       { env: { ...process.env, REELS_USER_DATA: profile } },
     );
     expect(JSON.parse(stdout).data.instagramReels).toEqual(listed.instagramReels);

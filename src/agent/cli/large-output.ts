@@ -9,11 +9,17 @@ export type Warning = { code: "LARGE_OUTPUT"; message: string; use?: string };
 
 type Input = Record<string, unknown>;
 
-/** The call with the first of the tool's shorter forms that it does not have yet. */
+/**
+ * The call with the first of the tool's shorter forms that it does not have yet. A list is short by default, so a view
+ * the call does not name is the short one already; a limit it does not name is still to be set.
+ */
 export function smallerCall(name: ToolName, input: Input) {
   const { cli }: ToolRecord = toolDefinitions[name];
-  const shorter = (key: string, value: unknown) =>
-    typeof value === "number" && typeof input[key] === "number" ? input[key] > value : input[key] !== value;
+  const shorter = (key: string, value: unknown) => {
+    const given = input[key];
+    if (typeof value === "number") return typeof given !== "number" || given > value;
+    return given !== undefined && given !== value;
+  };
   const step = (cli?.smaller as readonly Input[] | undefined)?.find((values) =>
     Object.entries(values).some(([key, value]) => shorter(key, value)),
   );

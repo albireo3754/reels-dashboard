@@ -16,8 +16,8 @@ steps:
       폼 형식은 공통 입력폼 서비스 문서를 따른다.
     skills: []
     tools:
-      - {server: reels_dashboard, name: reels_list_projects, purpose: 기존 프로젝트와 연결 자료 조회}
-      - {server: reels_dashboard, name: reels_get_content, purpose: 프로젝트의 최신 상태 확인}
+      - {server: reels_dashboard, name: reels_list_projects, purpose: 기존 프로젝트 찾기}
+      - {server: reels_dashboard, name: reels_get_content, purpose: 프로젝트의 최신 상태와 연결 자료 확인}
     inputs: [brief.md]
     outputs: [source-notes.md, experience-form.json]
     completion: [관련 촬영물과 출처 확인, 확인되지 않은 경험을 질문으로 분리]
