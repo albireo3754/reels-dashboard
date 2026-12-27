@@ -10,7 +10,7 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkS
 import { constants as osConstants, homedir } from "node:os";
 import path from "node:path";
 import { type Db, type Env, clock, isoSeconds as iso, now as dbNow, transaction } from "./db";
-import { tryAsideLock } from "./aside-lock";
+import { heldGuards, waitAsideLock } from "./aside-lock";
 import { Preview } from "./html-preview";
 import {
   PyError,
@@ -44,6 +44,8 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 /** How long a slot's ballot stays valid; start refuses a slot it could not vote on anymore. */
 export const BALLOT_TTL = 2 * HOUR;
+/** How long a vote waits for its turn on the Aside profile. */
+export const VOTE_LOCK_WAIT_MS = 15 * MINUTE;
 const SEOUL = 9 * HOUR;
 const ANSI_RESET = "\x1b[0m";
 export const FALLBACK_MODEL = "openai-codex/gpt-6.2-sol";
@@ -162,7 +164,7 @@ export type Deps = {
 export const runProcess: Exec = (argv, { input, timeoutMs }) =>
   new Promise((resolve, reject) => {
     // Like subprocess.run without input: stdin is inherited.
-    const child = spawn(argv[0], argv.slice(1), { stdio: [input === undefined ? "inherit" : "pipe", "pipe", "pipe"] });
+    const child = spawn(argv[0], argv.slice(1), { stdio: [input === undefined ? "inherit" : "pipe", "pipe", "pipe", ...heldGuards()] });
     const out: Uint8Array[] = [];
     const err: Uint8Array[] = [];
     let timedOut = false;
@@ -804,8 +806,8 @@ export async function handle(deps: Deps, db: Db, action: string, url: string, re
 
 /** Up to RETRIES posts: a post Aside opened and left alone (sponsored, already a neighbor…) is filtered. */
 export async function decide(deps: Deps, db: Db, comments: string, slot: number, urls: string[]) {
-  // Nothing is reserved yet: a busy profile (neighbor-sync reading the lists) leaves the slot unused.
-  const lock = tryAsideLock(deps, "outreach");
+  // Nothing is reserved yet: wait in line for the profile, and leave the slot unused if it stays busy.
+  const lock = await waitAsideLock(deps, "outreach", VOTE_LOCK_WAIT_MS);
   if (!("release" in lock)) return `Aside 프로필 사용 중(${lock.holder})으로 이번 회차 건너뜀`;
   try {
     return await decideLocked(deps, db, comments, slot, urls);

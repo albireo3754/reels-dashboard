@@ -1,82 +1,82 @@
 /**
- * One Aside browser profile serves both the outreach run and neighbor-sync. A lock file next to the DB
- * keeps them from driving it at the same time: outreach skips its slot while the lock is held, and
- * neighbor-sync waits for it. A lock whose process is gone, or older than STALE_MS, is taken over.
+ * One Aside browser profile serves outreach, neighbor-sync and the scripts outside this repository. The rules
+ * (queue, claims, takeover, log) live once in the shared helper, aside_lock.py; here the caller only keeps the
+ * guard file open. The Aside child inherits it, so the profile stays taken until that child ends even if this
+ * process is killed.
  */
-import { randomUUID } from "node:crypto";
-import { linkSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { closeSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
-import { isoSeconds } from "./db";
 
-/** Longer than either holder can run: neighbor-sync 2 × 30 min, outreach 3 posts × (15 + 5) min. */
-export const STALE_MS = 2 * 60 * 60_000;
-const POLL_MS = 15_000;
+const HELPER = path.join(homedir(), "OpenBot/Shared/blog-outreach/aside_lock.py");
+const POLL_MS = 1000;
 
 type Clock = { dbFile: string; now(): number; sleep(ms: number): Promise<void> };
 export type AsideLock = { release(): void };
-export type Busy = { holder: string };
+export type Busy = { holder: string; ticket?: string };
 
 export const lockFile = (deps: { dbFile: string }) => path.join(path.dirname(deps.dbFile), "aside-profile.lock");
 
-function alive(pid: number) {
+const guards = new Set<number>();
+/** Descriptors an Aside child must inherit. */
+export const heldGuards = () => [...guards];
+
+function take(file: string, owner: string, waitMs: number, ticket = ""): AsideLock | Busy {
+  mkdirSync(path.dirname(file), { recursive: true });
+  const fd = openSync(`${file}.guard`, "a+", 0o600);
+  const step = (...args: string[]) => {
+    const proc = spawnSync("python3", ["-I", HELPER, "_bridge", file, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe", fd] });
+    if (proc.status !== 0) throw proc.error ?? new Error(`aside_lock: ${proc.stderr || proc.status}`);
+    return proc.stdout;
+  };
+  let taken = false;
   try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    const [content, holder, next] = JSON.parse(step("take", owner, String(Math.max(0, waitMs) / 1000), ticket)) as [string | null, string, string | null];
+    if (content === null) return { holder: String(holder), ticket: next ?? undefined };
+    taken = true;
+    guards.add(fd);
+    return {
+      release() {
+        if (!guards.delete(fd)) return;
+        try {
+          step("release", content);
+        } catch {
+          // Closing the guard below frees the profile; the next owner replaces the leftover file.
+        } finally {
+          closeSync(fd);
+        }
+      },
+    };
+  } finally {
+    if (!taken) closeSync(fd);
   }
 }
 
-function readLock(file: string) {
+/** While the named owner is alive there is no need to ask the helper again. */
+function heldBy(file: string) {
   try {
-    return readFileSync(file, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw error;
+    const held = JSON.parse(readFileSync(file, "utf8")) as { owner: unknown; pid: number };
+    process.kill(held.pid, 0);
+    return String(held.owner);
+  } catch {
+    return null;
   }
 }
 
-/** Takes the lock now, or names who holds it. */
-export function tryAsideLock(deps: Clock, owner: string): AsideLock | Busy {
-  const file = lockFile(deps);
-  const content = JSON.stringify({ owner, pid: process.pid, at: isoSeconds(deps.now()), id: randomUUID() });
-  for (let attempt = 0; attempt < 3; attempt++) {
-    // Written whole, then linked: link fails if the lock exists, so no one reads a half-written lock.
-    const temp = `${file}.${process.pid}.${randomUUID()}`;
-    writeFileSync(temp, content, { mode: 0o600 });
-    try {
-      linkSync(temp, file);
-      return {
-        release() {
-          if (readLock(file) === content) unlinkSync(file);
-        },
-      };
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-    } finally {
-      unlinkSync(temp);
-    }
-    const seen = readLock(file);
-    if (seen === null) continue;
-    let held: { owner?: unknown; pid?: unknown; at?: unknown } = {};
-    try {
-      held = JSON.parse(seen);
-    } catch {
-      // A lock is always written whole, so unreadable content is debris.
-    }
-    const fresh = typeof held.pid === "number" && alive(held.pid) && typeof held.at === "string" && Date.parse(held.at) > deps.now() - STALE_MS;
-    if (fresh) return { holder: String(held.owner) };
-    if (readLock(file) === seen) unlinkSync(file);
-  }
-  return { holder: "unknown" };
-}
+/** Takes the lock now, or names who holds it or is next in line. */
+export const tryAsideLock = (deps: Clock, owner: string) => take(lockFile(deps), owner, 0);
 
-/** Polls for the lock until waitMs has passed. */
+/** Queues, then takes the lock in turn; gives up after waitMs. */
 export async function waitAsideLock(deps: Clock, owner: string, waitMs: number): Promise<AsideLock | Busy> {
+  const file = lockFile(deps);
   const until = deps.now() + waitMs;
-  for (;;) {
-    const lock = tryAsideLock(deps, owner);
-    if ("release" in lock || deps.now() >= until) return lock;
+  let lock = take(file, owner, waitMs);
+  for (let round = 1; !("release" in lock) && deps.now() < until; round++) {
     await deps.sleep(POLL_MS);
+    const holder = deps.now() < until && heldBy(file); // the last try goes to the helper, which leaves the line
+    // The helper also notices a reused pid, so it is asked now and then even when the pid answers.
+    lock = holder && round % 60 ? { holder, ticket: lock.ticket } : take(file, owner, until - deps.now(), lock.ticket);
   }
+  return lock;
 }
