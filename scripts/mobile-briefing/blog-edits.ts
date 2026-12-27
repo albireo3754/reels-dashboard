@@ -19,6 +19,7 @@ const PROJECTS_TTL_MS = 60_000;
 const MAX_FAILURES = 3;
 /** The site's limits for one sync and one paragraph list. */
 const MAX_OUTLINES = 300;
+const MAX_SYNC_BYTES = 64 * 1024;
 const MAX_PARAGRAPHS = 600;
 const MAX_OUTLINE_BYTES = 1024 * 1024;
 const MAX_CONTENT_ID = 160;
@@ -86,6 +87,13 @@ function queuedEdit(value: unknown): QueuedEdit | null {
   return v as unknown as QueuedEdit;
 }
 
+/** The code of a failure, never its message: messages can carry local paths. */
+function codeOf(error: unknown): string {
+  const { code } = (error ?? {}) as { code?: unknown };
+  if (typeof code === "string" && /^[A-Z][A-Z0-9_]{0,63}$/.test(code)) return code;
+  return messageOf(error) === "PROFILE_MISSING" ? "PROFILE_MISSING" : "UNKNOWN";
+}
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "");
 
 async function kickLaunchAgent(label: string) {
@@ -109,6 +117,17 @@ export function createBlogEditRunner(deps: {
   const outlines = new Map<string, Outline>();
   let cached: { at: number; list: EditableProject[] } | null = null;
   const app = () => import("../../src/backend/blog/remote-edit");
+  /** Problems that are still there, by subject. The loop runs every 10 seconds, so each is logged once. */
+  const problems = new Map<string, string>();
+  function setProblem(subject: string, problem: string | null) {
+    const known = problems.get(subject);
+    if (problem === null) {
+      if (problems.delete(subject)) log(`${subject} RECOVERED`);
+    } else if (known !== problem) {
+      problems.set(subject, problem);
+      log(`${subject} ${problem}`);
+    }
+  }
   const send = (method: string, route: string, body: string) =>
     request("/api/bridge/blog-edits/" + route, {
       method,
@@ -136,29 +155,37 @@ export function createBlogEditRunner(deps: {
   /** Uploads what changed; returns the queued proposals, or null when the site is off or old. */
   async function sync(projects: EditableProject[]): Promise<unknown[] | null> {
     const bodies = new Map<string, { revision: string; body: string }>();
+    const entries: string[] = [];
+    let bytes = Buffer.byteLength('{"outlines":[]}');
+    let left = 0;
     for (const project of projects) {
       // One id the site cannot take would make it refuse the whole sync.
       if (!project.id || project.id.length > MAX_CONTENT_ID) continue;
       try {
         const outline = await readOutline(project);
+        setProblem(`blog outline ${project.id}`, null);
         const body = JSON.stringify({ contentId: project.id, ...outline });
         const shown = [outline.title, ...outline.paragraphs.flatMap((p) => [p.bundle, p.text])];
         if (shown.some((s) => INTERNAL_TEXT.test(s))) continue;
         if (outline.paragraphs.length > MAX_PARAGRAPHS || Buffer.byteLength(body) > MAX_OUTLINE_BYTES)
           continue;
+        const entry = JSON.stringify({ contentId: project.id, revision: outline.revision });
+        const size = Buffer.byteLength(entry) + (entries.length ? 1 : 0);
+        // A list over the limit is refused whole, which would stop every manuscript.
+        if (left || entries.length === MAX_OUTLINES || bytes + size > MAX_SYNC_BYTES) {
+          left++;
+          continue;
+        }
+        bytes += size;
+        entries.push(entry);
         bodies.set(project.id, { revision: outline.revision, body });
       } catch {
-        log(`blog outline ${project.id} UNREADABLE`);
+        setProblem(`blog outline ${project.id}`, "UNREADABLE");
       }
-      if (bodies.size === MAX_OUTLINES) break;
     }
-    const response = await send(
-      "POST",
-      "sync",
-      JSON.stringify({
-        outlines: [...bodies].map(([contentId, { revision }]) => ({ contentId, revision })),
-      }),
-    );
+    setProblem("blog sync list", left ? `OVER_LIMIT ${left} left out` : null);
+    const response = await send("POST", "sync", `{"outlines":[${entries.join(",")}]}`);
+    setProblem("blog sync", response.status === 200 ? null : `HTTP_${response.status}`);
     if (response.status !== 200) return null;
     const reply = (await response.json()) as Record<string, unknown> | null;
     if (reply?.enabled !== true) return null;
@@ -167,7 +194,7 @@ export function createBlogEditRunner(deps: {
       if (!outline || refused.get(id) === outline.revision) continue;
       const { status } = await send("PUT", "outline", outline.body);
       if (status === 400 || status === 413) refused.set(id, outline.revision);
-      if (status !== 200) log(`blog outline ${id} HTTP_${status}`);
+      setProblem(`blog upload ${id}`, status === 200 ? null : `HTTP_${status}`);
     }
     return Array.isArray(reply.edits) ? reply.edits : [];
   }
@@ -180,7 +207,7 @@ export function createBlogEditRunner(deps: {
       () => 0,
     );
     if ([200, 404, 409].includes(status)) await unlink(ledgerFile(id));
-    else log(`blog edit ${id} REPORT_FAILED ${status}`);
+    setProblem(`blog report ${id}`, [200, 404, 409].includes(status) ? null : `FAILED ${status}`);
   }
 
   /** Outcomes whose report was lost, including for proposals cancelled on the site meanwhile. */
@@ -213,7 +240,7 @@ export function createBlogEditRunner(deps: {
       return await (await app()).applyRemoteEdit(project.config, remote);
     } catch (error) {
       if (messageOf(error) === "BUSY") {
-        log(`blog edit ${edit.id} BUSY`);
+        setProblem(`blog edit ${edit.id}`, "BUSY");
         return null;
       }
       const count = (failures.get(edit.id) ?? 0) + 1;
@@ -229,27 +256,28 @@ export function createBlogEditRunner(deps: {
     let projects: EditableProject[];
     try {
       projects = await editable();
-    } catch {
+      setProblem("Blog edit projects", null);
+    } catch (error) {
       // An empty list would make the site drop every outline, so this tick sends nothing.
-      log("Blog edit projects unavailable.");
+      setProblem("Blog edit projects", `unavailable (${codeOf(error)})`);
       return;
     }
     const queued = await sync(projects);
     if (!queued) return;
     await ensurePrivateDir(ledger);
     const settled = await reportLeftovers();
+    const unusable = queued.some((value) => !queuedEdit(value));
+    setProblem("blog edit queue", unusable ? "PROPOSAL_INVALID" : null);
     let applied = false;
     for (const value of queued) {
       const edit = queuedEdit(value);
-      if (!edit) {
-        log("blog edit PROPOSAL_INVALID");
-        continue;
-      }
+      if (!edit) continue;
       if (settled.has(edit.id)) continue;
       const outcome = await settle(edit, projects);
       if (!outcome) continue;
       await writePrivateFile(ledgerFile(edit.id), JSON.stringify(outcome));
       failures.delete(edit.id);
+      problems.delete(`blog edit ${edit.id}`);
       applied ||= outcome.status === "applied";
       log(
         `blog edit ${edit.id} ${outcome.status}` +

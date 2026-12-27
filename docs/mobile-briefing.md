@@ -314,6 +314,8 @@ Mac에서 Python 3.10 이상과 Pillow로 scripts/mobile-briefing/blog-reader-sy
 
 Mac이 꺼져 있으면 제안은 사이트에 만료 없이 남았다가 브리지가 다시 돌 때 반영된다. 원고 이력(`.history/<파일>/content-evals/transactions/`)의 `context.origin`에 `mobile:<제안 id>` 또는 `chat:<제안 id>`가 남는다. 로그에는 카드·제안 id와 상태 코드만 있다.
 
+이어지는 문제는 생겼을 때와 풀렸을 때(`RECOVERED`)만 한 번씩 로그에 남는다. `sync` 본문이 사이트 한도 64KiB나 300편을 넘으면 카드 순서대로 들어가는 만큼만 보내고 `blog sync list OVER_LIMIT <빠진 수> left out`을 남긴다. 빠진 글은 휴대폰 수정 목록에 나오지 않는다. `Blog edit projects unavailable (ERR_MODULE_NOT_FOUND)`는 브리지가 떠 있는 동안 main 폴더의 소스가 옮겨졌다는 뜻이니 브리지를 다시 띄운다(2026-12-26: 15:32 파일 이동 릴리스 뒤 재시작하지 않아 다음 날 01:11 재시작까지 동기화가 멈췄다).
+
 ### 켜는 값
 
 | 위치 | 값 | 뜻 |

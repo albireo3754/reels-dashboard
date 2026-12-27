@@ -1,5 +1,10 @@
 # Reels Dashboard 진행 상태
 
+## 운영 점검에서 나온 과제 — 2026-12-27
+
+- [ ] 예약이 같은 사유로 연속 실패하면 묶어서 알리고 멈춘다. 지금은 실패할 때마다 소리 없는 macOS 알림을 한 번 띄울 뿐 연속 횟수를 세지 않고, 계정 확인이 필요한 경우(`blocked:`)에만 예약을 멈춘다(`src/backend/scheduler/scheduler.ts`). 서로이웃 루프가 11-28부터 12-26까지 매일 실패했는데도 12-27에 사람이 끌 때까지 계속 돌았다.
+- [ ] 휴대폰에서 바로 올린 릴스가 문안 목록에 들어오지 않는다. 인사이트를 수집할 때 연결된 문서나 카드가 없는 게시물을 표시한다. 12-25~12-27에 올린 4편이 목록에 없었다.
+
 ## 편집 엔진 TypeScript 이식 — 2026-12-12
 
 - [x] Python·Pillow·PyInstaller 편집 엔진(`native/editor-engine/*.py`, `reels_editor/`)을 TypeScript(`src/app/editor-engine`, `@napi-rs/canvas`)로 옮기고 Python 소스를 지웠다. 요청·결과 계약(`probe`·`proxy`·`preview`·`cover`·`render`·`card-frames`·`face-mosaic`)은 그대로다. FFmpeg 사설 빌드 스크립트도 `scripts/build-media.mjs`로 옮겼다. [엔진 문서](docs/editor-engine.md#typescript-engine--2026-12-12)
