@@ -1,6 +1,7 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { sha256Hex } from "../../shared/node/hash";
 import {
   downloadStartInput,
   type DownloadJobState,
@@ -139,9 +140,7 @@ export class ICloudDownload {
   async start(value: DownloadStart) {
     const input = downloadStartInput.parse(value);
     const paths = input.paths.map((p) => normalized(path.resolve(p))).sort();
-    const digest = createHash("sha256")
-      .update(JSON.stringify([paths, input.recursive]))
-      .digest("hex");
+    const digest = sha256Hex(JSON.stringify([paths, input.recursive]));
     const name =
       paths.length === 1
         ? Array.from(path.basename(paths[0])).slice(0, 48).join("") +

@@ -1,5 +1,5 @@
 import { Cron } from "croner";
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../../shared/node/hash";
 import type { RunTrigger, Schedule, ScheduleTrigger } from "../../../domain/scheduler/schema";
 
 const MINUTE = 60_000;
@@ -22,7 +22,7 @@ export function nextRunAt(trigger: ScheduleTrigger, from: Date): Date | null {
 
 /** The catch-up cursor restarts when the trigger (expression or timezone) changes. */
 export function definitionHash(trigger: ScheduleTrigger) {
-  return createHash("sha256").update(JSON.stringify([trigger.type, trigger.expr, trigger.timezone])).digest("hex").slice(0, 16);
+  return sha256Hex(JSON.stringify([trigger.type, trigger.expr, trigger.timezone])).slice(0, 16);
 }
 
 export const catchUpWindowMs = (schedule: Pick<Schedule, "misfire">) =>
