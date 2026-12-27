@@ -14,6 +14,7 @@ import { fingerprint } from "../../src/backend/blog/blog-markup-source";
 import { markupFixture } from "../fixtures/markup-editor";
 
 const ID = (n: number) => "00000000-0000-4000-8000-" + String(n).padStart(12, "0");
+const SITE_SYNC_BYTES = 64 * 1024;
 const SECRET = "본문은 로그에 남으면 안 됨";
 type Outline = { revision: string; title: string; paragraphs: { id: string; text: string }[] };
 
@@ -46,6 +47,7 @@ class FakeSite {
     if (route === "/api/bridge/blog-edits/sync") {
       assert.equal(init.method, "POST");
       assert.deepEqual(Object.keys(body), ["outlines"]);
+      if (Buffer.byteLength(init.body ?? "") > SITE_SYNC_BYTES) return reply(413, {});
       if (this.syncStatus !== 200) return reply(this.syncStatus, {});
       if (!this.enabled) return reply(200, { enabled: false, want: [], edits: [] });
       const ids = body.outlines.map((o: any) => o.contentId);
@@ -161,6 +163,56 @@ test("an old site, a disabled site or an unreadable profile changes nothing", as
   await s.make().tick();
   assert.equal(s.site.calls.length, 2);
   assert.equal(await s.read(), before);
+});
+
+test("a lasting problem is logged once, with its code and without paths, and again when it ends", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  const s = await setup();
+  const working = s.source.projects;
+  const moved = Object.assign(new Error(`Cannot find module '${s.root}'`), { code: "ERR_MODULE_NOT_FOUND" });
+  s.source.projects = () => Promise.reject(moved);
+  for (let i = 0; i < 5; i++) await s.runner.tick();
+  assert.deepEqual(s.logs, ["Blog edit projects unavailable (ERR_MODULE_NOT_FOUND)"]);
+  s.source.projects = () => Promise.reject(new Error("PROFILE_MISSING"));
+  for (let i = 0; i < 5; i++) await s.runner.tick();
+  assert.deepEqual(s.logs.slice(1), ["Blog edit projects unavailable (PROFILE_MISSING)"]);
+  s.source.projects = working;
+  for (let i = 0; i < 2; i++) await s.runner.tick();
+  assert.deepEqual(s.logs.slice(2), ["Blog edit projects RECOVERED"]);
+});
+
+test("a manuscript that stays unreadable is logged once", async () => {
+  const s = await setup();
+  s.projects.push({ id: "gone", title: "Gone", config: { ...s.projects[0].config, canon: path.join(s.root, "gone.md") } });
+  for (let i = 0; i < 3; i++) await s.runner.tick();
+  assert.deepEqual(s.logs, ["blog outline gone UNREADABLE"]);
+  assert.ok(s.site.outlines.has("card"));
+});
+
+test("a refused sync is logged once instead of ending in silence", async () => {
+  const s = await setup();
+  s.site.syncStatus = 500;
+  for (let i = 0; i < 3; i++) await s.runner.tick();
+  assert.deepEqual(s.logs, ["blog sync HTTP_500"]);
+  s.site.syncStatus = 200;
+  await s.runner.tick();
+  assert.deepEqual(s.logs.slice(1), ["blog sync RECOVERED"]);
+});
+
+test("a manuscript list over the site's 64 KiB is cut to fit and the rest is logged", async () => {
+  const s = await setup();
+  s.site.propose(1, "P2", "Second line", "New");
+  const longId = (n: number) => "가".repeat(150) + String(n).padStart(3, "0");
+  for (let n = 0; n < 200; n++) s.projects.push({ ...s.projects[0], id: longId(n) });
+  await s.runner.tick();
+  assert.equal(s.site.results[0]?.body.status, "applied");
+  const listed = s.site.calls[0].body.outlines.length;
+  assert.ok(listed > 100 && listed < 201, String(listed));
+  assert.equal(s.site.outlines.size, listed);
+  assert.equal(s.logs[0], `blog sync list OVER_LIMIT ${201 - listed} left out`);
+  const logged = s.logs.length;
+  await s.runner.tick();
+  assert.equal(s.logs.length, logged);
 });
 
 test("an applied edit is reported, re-uploaded and wakes the reader sync in the same tick", async () => {
