@@ -1,9 +1,7 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../shared/node/hash";
 import { fail, hashable } from "./types";
 export const hash = (v: unknown) =>
-  createHash("sha256")
-    .update(typeof v === "string" ? v : hashable(v))
-    .digest("hex");
+  sha256Hex(typeof v === "string" ? v : hashable(v));
 export const outputId = (project: string, channel: string) =>
   hash([project, channel]);
 export const contentKey = (platform: string, native: string) =>

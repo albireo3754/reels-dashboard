@@ -1,8 +1,9 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, link, unlink, readdir } from 'node:fs/promises';
 import path from 'node:path';
+import { sha256Hex } from '../../shared/node/hash';
 
-export const contentHash = (text:string|Uint8Array) => createHash('sha256').update(text).digest('hex');
+export const contentHash = (text:string|Uint8Array) => sha256Hex(text);
 export const contentHistoryDir = (file:string) => path.join(path.dirname(file), '.history', path.basename(file), 'content-evals');
 export type HistoryActor = 'user'|'agent'|'unknown';
 /** Publish complete records exclusively: readers never see a half-written JSON object. */

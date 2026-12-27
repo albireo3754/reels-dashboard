@@ -1,7 +1,7 @@
 import path from "node:path";
-import { createHash } from "node:crypto";
 import { copyFile, link, lstat, mkdir, realpath, stat } from "node:fs/promises";
 import { localRuntime, runLocalWhisper } from "../../engine/speech/call-shorts-local-stt";
+import { sha256Hex } from "../../shared/node/hash";
 
 export const episodeFiles = ["transcript.json", "words.json", "transcript.md"] as const;
 
@@ -86,7 +86,7 @@ async function fixtureEpisode(source: string, directory: string) {
   const fixture = process.env.REELS_EPISODE_STT_FIXTURE!;
   const names = [...episodeFiles];
   const info = await stat(source);
-  const key = createHash("sha256").update(`${source}|${info.dev}|${info.ino}|${info.size}|${info.mtimeMs}`).digest("hex").slice(0, 24);
+  const key = sha256Hex(`${source}|${info.dev}|${info.ino}|${info.size}|${info.mtimeMs}`).slice(0, 24);
   const target = path.join(directory, "원본전사", key);
   const reused = Boolean((await stat(target).catch(() => undefined))?.isDirectory());
   if (!reused) {
