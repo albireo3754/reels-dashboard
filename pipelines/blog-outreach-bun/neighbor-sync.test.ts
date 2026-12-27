@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -212,7 +212,9 @@ test("--lock-wait-min sets the wait: 0 gives up at once, a negative value is ref
 test("outreach leaves its slot unused while neighbor-sync holds the profile; a dead holder's lock is taken over", async () => {
   const held = tryAsideLock(deps(), "neighbor-sync");
   if (!("release" in held)) throw new Error("lock");
-  expect(await w.decide(deps(), db, path.join(root, "blog-comments.json"), Date.parse("2026-12-01T00:00:00Z"), [])).toBe("Aside 프로필 사용 중(neighbor-sync)으로 이번 회차 건너뜀");
+  let clock = Date.now();
+  const timed: w.Deps = { ...deps(), now: () => clock, sleep: async (ms) => void (clock += ms) };
+  expect(await w.decide(timed, db, path.join(root, "blog-comments.json"), Date.parse("2026-12-01T00:00:00Z"), [])).toBe("Aside 프로필 사용 중(neighbor-sync)으로 이번 회차 건너뜀");
   expect(db.get<{ n: number }>("SELECT count(*) AS n FROM actions")!.n).toBe(0);
   held.release();
   writeFileSync(lockFile(deps()), JSON.stringify({ owner: "neighbor-sync", pid: 2 ** 22 + 12345, at: new Date().toISOString() }));
@@ -220,6 +222,28 @@ test("outreach leaves its slot unused while neighbor-sync holds the profile; a d
   expect("release" in taken).toBe(true);
   if ("release" in taken) taken.release();
   expect(existsSync(lockFile(deps()))).toBe(false);
+});
+
+test("the profile stays taken while an Aside child outlives its killed caller", async () => {
+  const script = path.join(root, "caller.ts");
+  writeFileSync(script, `
+    import { tryAsideLock } from ${JSON.stringify(path.join(import.meta.dir, "aside-lock.ts"))};
+    import { runProcess } from ${JSON.stringify(path.join(import.meta.dir, "workflow.ts"))};
+    tryAsideLock({ dbFile: ${JSON.stringify(deps().dbFile)}, now: Date.now, sleep: async () => {} }, "caller");
+    console.log("ready");
+    await runProcess(["sleep", "2.5"], { input: "", timeoutMs: 9000 });`);
+  const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  const caller = spawn(process.execPath, [script], { stdio: ["ignore", "pipe", "inherit"] });
+  await new Promise((done) => caller.stdout.once("data", done));
+  await pause(300);
+  const ended = new Promise((done) => caller.once("exit", done));
+  caller.kill("SIGKILL");
+  await ended;
+  expect("release" in tryAsideLock(deps(), "other")).toBe(false);
+  await pause(2500);
+  const later = tryAsideLock(deps(), "other");
+  expect("release" in later).toBe(true);
+  if ("release" in later) later.release();
 });
 
 test("a complete read from a file updates statuses, and lowers those no longer listed", async () => {
