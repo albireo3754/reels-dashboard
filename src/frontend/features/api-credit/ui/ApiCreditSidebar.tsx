@@ -20,13 +20,13 @@ const consoleUrl: Record<CreditProvider, string> = {
   openai: "platform.openai.com/settings/organization/billing/credit-grants",
   claude: "platform.claude.com/spending/billing",
 };
-function reasonDetail(credit?: ApiCredit): string {
+function reasonDetail(credit: ApiCredit | undefined, provider: CreditProvider): string {
   switch (credit?.reason) {
     case "stale-observation": return `${day(credit.observedAt)}에 확인한 잔액이 8일을 넘겨 표시하지 않아요. 호출은 그대로 나가요. 콘솔에서 지금 잔액을 확인해 다시 입력하면 다시 보여요.`;
     case "credit-expired": return `${day(credit.expiresAt)}에 크레딧이 만료됐어요. 새 크레딧을 받았으면 그 잔액과 만료 시각을 입력하세요.`;
     case "invalid-observation": return "저장된 잔액 입력을 읽을 수 없어요. 콘솔 잔액을 다시 입력하면 바로잡혀요.";
     case "invalid-ledger": return "로컬 사용 기록(예약·정산 원장)을 읽을 수 없어 잔액을 계산하지 않았어요.";
-    case "no-key": return "공식 API 키를 찾지 못했어요. ~/.config/reels-dashboard/meeting-credentials.env를 확인하세요.";
+    case "no-key": return `쓸 수 있는 ${labels[provider]} API 키가 없어 유료 기능을 쓸 수 없어요.`;
     case "no-observation": return "아직 콘솔 잔액을 입력하지 않았어요.";
     default: return "";
   }
@@ -60,11 +60,14 @@ function localInput(iso?: string) {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }
 
-function CreditDialog({ provider, credit, record, onClose }: {
+function CreditDialog({ provider, credit, record, onConnect, onClose }: {
   provider: CreditProvider; credit?: ApiCredit;
-  record: (input: ApiCreditObservation) => Promise<ApiCredit[]>; onClose(): void;
+  record: (input: ApiCreditObservation) => Promise<ApiCredit[]>; onConnect(): void; onClose(): void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const connect = useRef<HTMLButtonElement>(null);
+  // A balance does not turn anything on without a key, so connecting one comes first.
+  const noKey = credit?.reason === "no-key";
   const [total, setTotal] = useState(credit?.totalUsd !== undefined ? String(credit.totalUsd) : "");
   const [remaining, setRemaining] = useState("");
   const [expires, setExpires] = useState(credit?.reason === "credit-expired" ? "" : localInput(credit?.expiresAt));
@@ -72,7 +75,7 @@ function CreditDialog({ provider, credit, record, onClose }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  useEffect(() => { if (dialog.current && !dialog.current.open) dialog.current.showModal(); }, []);
+  useEffect(() => { if (dialog.current && !dialog.current.open) dialog.current.showModal(); connect.current?.focus(); }, []);
   async function save() {
     const totalUsd = Number(total), remainingUsd = Number(remaining), at = Date.parse(expires);
     if (!total.trim() || !(totalUsd > 0)) return setError("총 크레딧을 달러로 입력하세요.");
@@ -89,13 +92,14 @@ function CreditDialog({ provider, credit, record, onClose }: {
       setError((e instanceof Error ? e.message : "저장하지 못했어요.").replace(/^Error invoking remote method '[^']+': (?:\w*Error: )?/, ""));
     } finally { setBusy(false); }
   }
-  const detail = reasonDetail(credit);
+  const detail = reasonDetail(credit, provider);
   return (
     <dialog ref={dialog} className="ui-dialog api-credit-dialog" aria-labelledby="api-credit-dialog-title"
       onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
       <form noValidate onSubmit={event => { event.preventDefault(); if (!busy && !notice) void save(); }}>
         <h2 id="api-credit-dialog-title">{labels[provider]} API 크레딧</h2>
         {detail && <p role="status">{detail}</p>}
+        {noKey && <button ref={connect} type="button" className="primary api-credit-connect" onClick={onConnect} disabled={busy}>설정에서 API 키 연결</button>}
         {credit?.observedRemainingUsd !== undefined && credit.observedAt && (
           <p>
             마지막 확인 <time dateTime={credit.observedAt}>{when(credit.observedAt)}</time>
@@ -107,7 +111,7 @@ function CreditDialog({ provider, credit, record, onClose }: {
         )}
         <p><code>{consoleUrl[provider]}</code>에서 확인한 잔액을 입력하면 지금 시각부터 8일 동안 표시해요.</p>
         <label>총 크레딧(USD) <input inputMode="decimal" value={total} onChange={e => setTotal(e.target.value)} disabled={busy} /></label>
-        <label>남은 잔액(USD) <input inputMode="decimal" value={remaining} onChange={e => setRemaining(e.target.value)} disabled={busy} autoFocus /></label>
+        <label>남은 잔액(USD) <input inputMode="decimal" value={remaining} onChange={e => setRemaining(e.target.value)} disabled={busy} autoFocus={!noKey} /></label>
         <label>만료 시각 <input type="datetime-local" value={expires} onChange={e => setExpires(e.target.value)} disabled={busy} /></label>
         <label className="api-credit-check"><input type="checkbox" checked={exclusive} onChange={e => setExclusive(e.target.checked)} disabled={busy} />
           이 크레딧은 이 앱에서만 써요(기록용). 체크나 잔액 입력과 상관없이 유료 호출은 나가요. 다른 도구와 같이 쓰면 남은 잔액이 실제보다 많게 보일 수 있어요.
@@ -132,10 +136,10 @@ function CreditDialog({ provider, credit, record, onClose }: {
         {notice && <p role="status">{notice}</p>}
         <div className="api-credit-actions">
           {notice
-            ? <button type="button" className="primary" onClick={onClose}>닫기</button>
+            ? <button type="button" className={noKey ? "secondary" : "primary"} onClick={onClose}>닫기</button>
             : <>
               <button type="button" className="secondary" onClick={onClose} disabled={busy}>취소</button>
-              <button type="submit" className="primary" disabled={busy}>{busy ? "저장 중…" : "저장"}</button>
+              <button type="submit" className={noKey ? "secondary" : "primary"} disabled={busy}>{busy ? "저장 중…" : "저장"}</button>
             </>}
         </div>
       </form>
@@ -144,21 +148,26 @@ function CreditDialog({ provider, credit, record, onClose }: {
 }
 
 /** Sidebar rings for the shared credit; a ring opens the balance entry for that provider. */
-export function ApiCreditSidebar({ credits, record }: {
+export function ApiCreditSidebar({ credits, record, onConnect }: {
   credits: ApiCredit[]; record?: (input: ApiCreditObservation) => Promise<ApiCredit[]>;
+  /** Opens the settings at this provider's key. */
+  onConnect: (provider: CreditProvider) => void;
 }) {
   const [editing, setEditing] = useState<CreditProvider | null>(null);
   return <section className="sidebar-credits" aria-label="API 크레딧 잔액">
     {providers.map(provider => {
       const credit = credits.find(item => item.provider === provider);
+      // The name replaces the text inside the button, so it has to say this itself.
+      const name = `${labels[provider]} 잔액 입력${credit?.reason === "no-key" ? ", API 키 없음" : ""}`;
       return record
-        ? <button key={provider} type="button" className="api-credit-button" title={`${labels[provider]} 잔액 입력`}
-          aria-label={`${labels[provider]} 잔액 입력`} onClick={() => setEditing(provider)}>
+        ? <button key={provider} type="button" className="api-credit-button" title={name}
+          aria-label={name} onClick={() => setEditing(provider)}>
           <CreditRing provider={provider} credit={credit} />
         </button>
         : <CreditRing key={provider} provider={provider} credit={credit} />;
     })}
     {record && editing && <CreditDialog key={editing} provider={editing} record={record}
-      credit={credits.find(item => item.provider === editing)} onClose={() => setEditing(null)} />}
+      credit={credits.find(item => item.provider === editing)} onClose={() => setEditing(null)}
+      onConnect={() => { setEditing(null); onConnect(editing); }} />}
   </section>;
 }

@@ -63,9 +63,9 @@ const answer = { grades: [{ id: 2, food: 0, reels: 0, flag: "E" }, { id: 1, food
 const usage = { input_tokens: 1000, output_tokens: 100 };
 const openai = (value: unknown = answer, status = "completed") => ({ status, usage, output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(value) }] }] });
 function provider(body: unknown, status = 200) {
-  const calls: { url: string; body: string }[] = [];
+  const calls: { url: string; body: string; authorization: string | null }[] = [];
   const fetcher = (async (url: string, init: RequestInit) => {
-    calls.push({ url, body: String(init.body) });
+    calls.push({ url, body: String(init.body), authorization: new Headers(init.headers).get("authorization") });
     return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
   }) as typeof fetch;
   return { calls, fetcher };
@@ -115,6 +115,19 @@ test("claude answers through the same contract", async () => {
   const api = provider({ stop_reason: "tool_use", usage, content: [{ type: "tool_use", input: answer }] });
   expect(await grade(run, ballot(run), api.fetcher)).toEqual({ ok: true, grades: "43H 00H" });
   expect(api.calls[0].url).toBe("https://api.anthropic.com/v1/messages");
+});
+
+test("the key saved in the app's settings is the one this command sends, ahead of the environment", async () => {
+  const saved = "sk-proj-" + "a".repeat(40);
+  writeFileSync(path.join(root, "api-keys.json"), JSON.stringify({ openai: saved }), { mode: 0o600 });
+  const environments: Record<string, string>[] = [{ OPENAI_API_KEY: "", REELS_API_CREDENTIALS_FILE: "" }, { OPENAI_API_KEY: "sk-proj-fake" }];
+  for (const env of environments) {
+    const run = deps("openai", env);
+    const api = provider(openai());
+    expect(await grade(run, ballot(run), api.fetcher)).toEqual({ ok: true, grades: "43H 00H" });
+    expect(api.calls.map((call) => call.authorization)).toEqual([`Bearer ${saved}`]);
+    rmSync(w.pendingDir(run), { recursive: true });
+  }
 });
 
 test("off or an unusable ballot never call the provider; a low or expired balance reading still does", async () => {

@@ -55,6 +55,12 @@ test("desktop shows private credit rings and blocks unchecked submissions", asyn
     const saved = JSON.parse(await readFile(path.join(profile, "meeting-credit-observations.json"), "utf8"));
     expect(saved.claude).toMatchObject({ totalUsd: 50, remainingUsd: 40, exclusiveSpend: false });
     expect(saved.openai.remainingUsd).toBe(22);
+
+    await page.getByRole("button", { name: "설정", exact: true }).click();
+    const key = page.getByRole("group", { name: "OpenAI", exact: true });
+    await expect(key).toContainText("앱을 켤 때 지정한 키 파일을 찾을 수 없어요.");
+    await expect(key.getByRole("textbox")).toHaveCount(0);
+    await expect(page.getByLabel("OpenAI API 키", { exact: true })).toHaveCount(0);
   } finally {
     if (app) await closeApp(app);
     await cleanProfile(profile);

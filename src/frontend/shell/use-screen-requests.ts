@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import type { DashboardBridge } from "../../middleware/ipc/contract";
 import type { CanonicalEditorTab } from "../../domain/blog/blog";
 import type { EditRef } from "../../domain/content/production-project";
+import type { CreditProvider } from "../../domain/credit/api-credit";
 import type { EditorProject } from "../../domain/editing/editor";
 import type { Tab } from "../screens/pages";
+import type { ApiKeyRequest } from "../screens/settings/ApiKeyPanel";
 import type { ShellStatus } from "./use-shell-status";
 
 /**
@@ -31,6 +33,17 @@ export function useScreenRequests(bridge: DashboardBridge, setTab: (tab: Tab) =>
     },
     [setTab],
   );
+  // "API 키 없음" anywhere leads to that provider's field in the settings. The panel clears the request once it has
+  // the focus, so opening the settings later does not move it.
+  const [apiKeyRequest, setApiKeyRequest] = useState<ApiKeyRequest>();
+  const openApiKey = useCallback(
+    (provider: CreditProvider) => {
+      setApiKeyRequest({ provider });
+      setTab("settings");
+    },
+    [setTab],
+  );
+  const clearApiKeyRequest = useCallback(() => setApiKeyRequest(undefined), []);
   return {
     editorProject,
     setEditorProject,
@@ -48,5 +61,8 @@ export function useScreenRequests(bridge: DashboardBridge, setTab: (tab: Tab) =>
       }),
     recall,
     openRecall,
+    apiKeyRequest,
+    openApiKey,
+    clearApiKeyRequest,
   };
 }

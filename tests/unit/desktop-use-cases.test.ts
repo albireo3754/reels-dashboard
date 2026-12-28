@@ -274,6 +274,18 @@ test("an audio transcript is saved to a new file only, and silence writes none",
   transcribed.length = 0;
 });
 
+test("a key file named at the start is used instead of the settings, and a bad request repeats nothing it was sent", async () => {
+  const value = "sk-proj-" + "a".repeat(40);
+  assert.deepEqual(await main.invoke("apiCredits:saveKey", { provider: "openai", value }), { ok: false, issue: "pinned" });
+  const [openai, claude] = await main.invoke("apiCredits:keys");
+  assert.deepEqual([openai.pinned, openai.stored, openai.active], [true, false, { source: "file", tail: "" }]);
+  assert.deepEqual([claude.pinned, claude.active], [true, { source: null, tail: "" }]);
+  for (const bad of [{ provider: "openai", value, more: 1 }, { provider: value, value }, { provider: "openai", value: value.repeat(200) }, value, undefined])
+    await assert.rejects(main.invoke("apiCredits:saveKey", bad), (error: Error) => !/aaaa/.test(String(error.stack)) && /API 키 요청/.test(error.message));
+  await assert.rejects(main.invoke("apiCredits:removeKey", value), (error: Error) => !/aaaa/.test(String(error.stack)));
+  await assert.rejects(stat(path.join(main.profile, "api-keys.json")), /ENOENT/);
+});
+
 test("an episode transcript is linked to its card, from the card and from the agent tool", { skip: process.platform !== "darwin" }, async () => {
   const source = path.join(episode, "source/talk.mov"), work = path.join(episode, "work");
   const whisper = ["transcript.json", "words.json", "transcript.md"], api = ["transcript.api.json", "transcript.api.md"];

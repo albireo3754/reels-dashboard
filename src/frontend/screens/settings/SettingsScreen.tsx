@@ -1,4 +1,5 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { ApiKeyPanel, type ApiKeyRequest } from "./ApiKeyPanel";
 import { CoverPreferencesPanel } from "./CoverPreferencesPanel";
 import type { DashboardBridge } from "../../../middleware/ipc/contract";
 import type { Dashboard } from "../../../domain/content/project";
@@ -20,6 +21,9 @@ export function SettingsScreen({
   setEndpoint,
   token,
   setToken,
+  onApiKeysChanged,
+  apiKeyRequest,
+  onApiKeyRequestDone,
 }: {
   readOnly: boolean;
   connection: ReactNode;
@@ -33,6 +37,9 @@ export function SettingsScreen({
   setEndpoint: Dispatch<SetStateAction<string>>;
   token: string;
   setToken: Dispatch<SetStateAction<string>>;
+  onApiKeysChanged: () => unknown;
+  apiKeyRequest?: ApiKeyRequest;
+  onApiKeyRequestDone: () => void;
 }) {
   return (
     <>
@@ -46,6 +53,14 @@ export function SettingsScreen({
         </Section>
       ) : (
         nativeNotice
+      )}
+      {bridge.mode === "desktop" && bridge.apiCredits && (
+        <ApiKeyPanel
+          api={bridge.apiCredits}
+          onChanged={onApiKeysChanged}
+          request={apiKeyRequest}
+          onRequestDone={onApiKeyRequestDone}
+        />
       )}
       {!readOnly && <CoverPreferencesPanel bridge={bridge} />}
       {!readOnly && <TerminalSettingPanel bridge={bridge} />}

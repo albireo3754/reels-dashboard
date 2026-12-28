@@ -206,3 +206,15 @@ test("REELS_API_CREDENTIALS_FILE names the shared key file ahead of the older me
   assert.equal(await officialApiKey("openai", { REELS_API_CREDENTIALS_FILE: file, REELS_MEETING_CREDENTIALS_FILE: path.join(root, "none.env") }), keyEnv.OPENAI_API_KEY);
   assert.equal(await officialApiKey("openai", { REELS_MEETING_CREDENTIALS_FILE: file }), keyEnv.OPENAI_API_KEY);
 }));
+test("a key saved in the settings is what the guard leases, from the next call on", async () => fixture(async root => {
+  const guard = new ApiCreditGuard(root, { REELS_API_CREDENTIALS_FILE: "" }, () => NOW);
+  assert.equal((await guard.credits())[0].reason, "no-key");
+  assert.equal(await reserveKey(guard, "openai", .01), undefined);
+  const key = "sk-proj-" + "a".repeat(40);
+  assert.ok((await guard.keys.save("openai", key)).ok);
+  assert.equal((await guard.credits())[0].enabled, true);
+  assert.equal(await reserveKey(guard, "openai", .01), key);
+  assert.ok(!JSON.stringify(await guard.credits()).includes("aaaa"), "the credit list shows no part of the key");
+  assert.ok((await guard.keys.remove("openai")).ok);
+  assert.equal(await reserveKey(guard, "openai", .01), undefined);
+}));

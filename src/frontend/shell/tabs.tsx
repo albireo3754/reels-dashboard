@@ -43,10 +43,15 @@ const connectionStrip = ({ photosConnection, status }: Shell) => (
 export const tabs: Record<Tab, ShellTab> = {
   dashboard: {
     heading: (shell) => <DashboardHeading shell={shell} />,
-    aboveNotices: ({ bridge, apiCredits }) =>
+    aboveNotices: ({ bridge, apiCredits, requests }) =>
       bridge.mode === "desktop" &&
       bridge.meetingNotes && (
-        <MeetingNotesPanel bridge={bridge.meetingNotes} credits={apiCredits.credits} load={apiCredits.load} />
+        <MeetingNotesPanel
+          bridge={bridge.meetingNotes}
+          credits={apiCredits.credits}
+          load={apiCredits.load}
+          onConnect={() => requests.openApiKey("openai")}
+        />
       ),
     belowNotices: (shell) => <DashboardNowMaking shell={shell} />,
     body: (shell) => <DashboardScreen shell={shell} />,
@@ -167,6 +172,9 @@ export const tabs: Record<Tab, ShellTab> = {
         setEndpoint={shell.sync.setEndpoint}
         token={shell.sync.token}
         setToken={shell.sync.setToken}
+        onApiKeysChanged={shell.apiCredits.load}
+        apiKeyRequest={shell.requests.apiKeyRequest}
+        onApiKeyRequestDone={shell.requests.clearApiKeyRequest}
       />
     ),
   },

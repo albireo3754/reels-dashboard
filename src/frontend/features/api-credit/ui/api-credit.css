@@ -17,6 +17,7 @@
 .api-credit-dialog p { margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
 .api-credit-dialog label:not(.api-credit-check) { display: grid; gap: .2rem; font-weight: 600; }
 .api-credit-check { display: flex; align-items: baseline; gap: .45rem; }
+.api-credit-connect { justify-self: start; }
 .api-credit-actions { display: flex; justify-content: flex-end; gap: .4rem; }
 .api-credit-features { border-collapse: collapse; font-size: .85rem; width: 100%; }
 .api-credit-features caption { text-align: start; font-weight: 600; padding-bottom: .2rem; }

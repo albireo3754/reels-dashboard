@@ -117,11 +117,15 @@ function explainUnavailableCredit(credits: readonly ApiCredit[]): string {
   const base = "OpenAI 전사를 호출할 수 없어요.";
   if (!openai) return `${base} 이미 전사한 텍스트를 붙여넣을 수 있어요.`;
   const reasonDetail: Record<string, string> = {
-    "no-key": "OpenAI 공식 API 키(sk-proj-)가 없어요. ~/.config/reels-dashboard/meeting-credentials.env 또는 OPENAI_API_KEY를 확인하세요.",
+    "no-key": "OpenAI API 키(sk-proj-)가 없어요. 앱의 설정 → API 키에서 연결해 주세요.",
   };
   const detail = openai.reason ? reasonDetail[openai.reason] : undefined;
   return detail ? `${base} (${detail})` : `${base} 이미 전사한 텍스트를 붙여넣을 수 있어요.`;
 }
+
+/** HTTP 401 is the one answer that is about the key; the panel, the episode card and the CLI all show this text. */
+const refusedKey = (who: string, answer: string) =>
+  `${who}가 API 키를 거절했어요(HTTP ${answer}). 앱의 설정 → API 키에서 키를 교체해 주세요.`;
 
 export class MeetingNotes {
   private request: typeof fetch;
@@ -177,13 +181,16 @@ export class MeetingNotes {
       // Say a refusal apart from a call that never finished, so an expired credit is not guessed at.
       const { status, code } = extractSdkErrorInfo(e);
       if (status !== undefined) {
-        throw new Error(`OpenAI가 전사 요청을 거절했어요(HTTP ${status}${code ? ` ${code}` : ""}). 음성은 다른 제공자로 자동 전송하지 않아요.`);
+        const answer = `${status}${code ? ` ${code}` : ""}`;
+        const refusal = status === 401 ? refusedKey("OpenAI", answer) : `OpenAI가 전사 요청을 거절했어요(HTTP ${answer}).`;
+        throw new Error(`${refusal} 음성은 다른 제공자로 자동 전송하지 않아요.`);
       }
       throw new Error("OpenAI 전사 요청을 완료하지 못했어요. 음성은 다른 제공자로 자동 전송하지 않아요.");
     }
   }
   async summarize(raw: unknown): Promise<MeetingResult> {
     const input = meetingSummaryInput.parse(raw);
+    const keyRefusedBy: string[] = [];
     for (const provider of ["openai", "claude"] as const) {
       const lease = await this.acquire(provider, meetingSummaryReserve(provider, input), "meeting-notes");
       if (!lease) continue;
@@ -214,12 +221,16 @@ export class MeetingNotes {
           if (actualUsd !== undefined) await this.settleIfTracked(provider, lease.id, actualUsd);
           return { provider, text };
         }
-      } catch { /* Never expose credential-dependent provider error details. */ }
+      } catch (e) {
+        // Never expose credential-dependent provider error details.
+        if (extractSdkErrorInfo(e).status === 401) keyRefusedBy.push(provider === "openai" ? "OpenAI" : "Claude");
+      }
     }
     if (input.allowCodexSession) {
       const text = await this.session(input).catch(() => "");
       if (text) return { provider: "codex-session", text };
     }
-    throw new Error("사용 가능한 API 키나 Codex 세션이 없어요. 전사 원문은 그대로 남아 있어요.");
+    throw new Error((keyRefusedBy.length ? refusedKey(keyRefusedBy.join("와 "), "401") : "사용 가능한 API 키나 Codex 세션이 없어요.") +
+      " 전사 원문은 그대로 남아 있어요.");
   }
 }
