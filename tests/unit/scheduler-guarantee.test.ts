@@ -12,8 +12,7 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const TZ = "Asia/Seoul";
 const CATCH_UP = 300;
-/** mulberry32: a fixed seed makes the timeline reproducible. */
-function random(seed: number) {
+function mulberry32(seed: number) {
   return () => {
     seed |= 0;
     seed = (seed + 0x6d2b79f5) | 0;
@@ -23,8 +22,7 @@ function random(seed: number) {
   };
 }
 
-/** Runs end when the timeline says so (they may span ticks); a start yields like a real one. */
-class TimelineRunner extends FakeRunner {
+class StartAfterQuitDetector extends FakeRunner {
   violations: string[] = [];
   constructor(private state: { disposed: boolean }) {
     super();
@@ -51,26 +49,25 @@ for (const config of configs)
         result: undefined,
       }));
       const occurrence = (day: string) => new Date(`${day}T${config.time}:00+09:00`).getTime();
-      /** The occurrence day whose catch-up window holds `at`, if any. The deadline itself is outside. */
-      const windowDay = (at: Date) =>
+      const dayWithOpenCatchUpWindow = (at: Date) =>
         [dayIn(at, TZ), dayIn(new Date(at.getTime() - DAY), TZ)].find(
           (day) => at.getTime() >= occurrence(day) && at.getTime() < occurrence(day) + CATCH_UP * MINUTE,
         );
-      const rand = random(seed);
+      const rand = mulberry32(seed);
       const between = (min: number, max: number) => min + Math.floor(rand() * (max - min + 1));
       let real = Date.parse("2026-11-01T00:00:00Z");
       const end = real + 30 * DAY;
-      let offset = 0; // the wall clock may be set back
-      const clock = () => new Date(real - offset);
+      let wallClockSetBackMs = 0;
+      const clock = () => new Date(real - wallClockSetBackMs);
       const live = new Set<number>();
       let nextPid = 100;
-      const instances: { scheduler: Scheduler; pid: number; runner: TimelineRunner; state: { disposed: boolean } }[] = [];
-      const runners: TimelineRunner[] = [];
+      const instances: { scheduler: Scheduler; pid: number; runner: StartAfterQuitDetector; state: { disposed: boolean } }[] = [];
+      const runners: StartAfterQuitDetector[] = [];
       const start = () => {
         const pid = nextPid++;
         live.add(pid);
         const state = { disposed: false };
-        const runner = new TimelineRunner(state);
+        const runner = new StartAfterQuitDetector(state);
         runners.push(runner);
         instances.push({
           pid,
@@ -100,19 +97,29 @@ for (const config of configs)
       start();
       let sleepingUntil = 0;
       let maxSeen = 0;
-      const windowTicks = new Set<string>(); // occurrence days with a completed in-window tick on a clock that did not go back
-      const anyWindowTicks = new Set<string>(); // ...any in-window tick, on any clock
-      const manualDays = new Set<string>(); // days a manual run was accepted
+      const daysTickedInWindowOnMonotonicClock = new Set<string>();
+      const daysTickedInWindowOnAnyClock = new Set<string>();
+      const daysWithAcceptedManualRun = new Set<string>();
       const monotonicTicks: number[] = [];
       const counts = { off: 0, quitMidTick: 0, sleep: 0, clock: 0, edit: 0, manual: 0, twin: 0, longRun: 0 };
-      while (real < end) {
-        real += between(7, 13) * MINUTE;
-        // Runs end at their own pace: some within the tick, some several ticks later (or at the timeout).
+      const finishSomeRunsAndLetOthersSpanTicks = () => {
         for (const runner of runners)
           for (const handle of runner.handles)
             if (handle.finished) continue;
             else if (rand() < 0.6) handle.finish({ status: "ok" });
             else counts.longRun++;
+      };
+      const quitWhileTicksAreInFlight = async () => {
+        const now = clock();
+        const ticking = Promise.all(instances.map((i) => i.scheduler.tick()));
+        for (const instance of [...instances]) await stop(instance);
+        await ticking;
+        const day = dayWithOpenCatchUpWindow(now);
+        if (day) daysTickedInWindowOnAnyClock.add(day);
+      };
+      while (real < end) {
+        real += between(7, 13) * MINUTE;
+        finishSomeRunsAndLetOthersSpanTicks();
         await settle();
         if (!instances.length) {
           if (rand() < 0.012) {
@@ -125,14 +132,8 @@ for (const config of configs)
           if (r < 0.01) {
             counts.off++;
             if (rand() < 0.5) {
-              // Quit while a tick is in flight.
               counts.quitMidTick++;
-              const now = clock();
-              const ticking = Promise.all(instances.map((i) => i.scheduler.tick()));
-              for (const instance of [...instances]) await stop(instance);
-              await ticking;
-              const day = windowDay(now);
-              if (day) anyWindowTicks.add(day);
+              await quitWhileTicksAreInFlight();
               continue;
             }
             for (const instance of [...instances]) await stop(instance);
@@ -143,7 +144,7 @@ for (const config of configs)
             continue;
           } else if (r < 0.019) {
             counts.clock++;
-            offset += between(10, 40) * MINUTE;
+            wallClockSetBackMs += between(10, 40) * MINUTE;
           } else if (r < 0.022) {
             counts.edit++;
             const file = JSON.parse(await readFile(files.path, "utf8"));
@@ -156,7 +157,7 @@ for (const config of configs)
               () => true,
               () => false,
             );
-            if (accepted) manualDays.add(dayIn(clock(), TZ));
+            if (accepted) daysWithAcceptedManualRun.add(dayIn(clock(), TZ));
           } else if (r < 0.03) {
             counts.twin++;
             if (instances.length > 1) await stop(instances[0]);
@@ -169,10 +170,10 @@ for (const config of configs)
         const monotonic = now.getTime() >= maxSeen;
         maxSeen = Math.max(maxSeen, now.getTime());
         if (monotonic) monotonicTicks.push(now.getTime());
-        const day = windowDay(now);
+        const day = dayWithOpenCatchUpWindow(now);
         if (day) {
-          anyWindowTicks.add(day);
-          if (monotonic) windowTicks.add(day);
+          daysTickedInWindowOnAnyClock.add(day);
+          if (monotonic) daysTickedInWindowOnMonotonicClock.add(day);
         }
       }
       for (const instance of [...instances]) await stop(instance);
@@ -190,20 +191,17 @@ for (const config of configs)
         scheduled_at: string;
       }[];
       assert.ok(!rows.some((r) => r.status === "running" || r.status === "pending"), "every run ended");
-      // There is no daily limit: manual runs come on top. The cron (or catch-up) run of an occurrence
-      // starts at most once, counted on the day it was due (a catch-up after midnight belongs to the day before).
-      const startedByDay = new Map<string, typeof rows>();
+      const cronRunsStartedByDueDay = new Map<string, typeof rows>();
       for (const row of rows.filter((r) => r.started_at && r.trigger !== "manual")) {
-        const day = dayIn(new Date(row.scheduled_at), TZ);
-        startedByDay.set(day, [...(startedByDay.get(day) ?? []), row]);
+        const dueDay = dayIn(new Date(row.scheduled_at), TZ);
+        cronRunsStartedByDueDay.set(dueDay, [...(cronRunsStartedByDueDay.get(dueDay) ?? []), row]);
       }
-      for (const [day, list] of startedByDay) assert.ok(list.length <= 1, `${day}: ${list.length} cron runs started`);
+      for (const [day, list] of cronRunsStartedByDueDay) assert.ok(list.length <= 1, `${day}: ${list.length} cron runs started`);
       let cronDays = 0;
-      for (const day of windowTicks) {
-        const started = startedByDay.get(day) ?? [];
-        // A manual run still running at the occurrence skips it (already-running); otherwise it runs.
-        // A manual run never takes the day's cron run away.
-        if (manualDays.has(day) && !started.length) {
+      for (const day of daysTickedInWindowOnMonotonicClock) {
+        const started = cronRunsStartedByDueDay.get(day) ?? [];
+        const mustHaveMetRunningManualRun = daysWithAcceptedManualRun.has(day) && !started.length;
+        if (mustHaveMetRunningManualRun) {
           const skipped = rows.find((r) => r.trigger !== "manual" && Date.parse(r.scheduled_at) === occurrence(day));
           assert.ok(skipped, `${day}: manual day, ticked in the window but no cron row`);
           assert.deepEqual([skipped.status, skipped.reason], ["skipped", "already-running"], `${day}: manual day, the cron run neither started nor met a running run`);
@@ -221,7 +219,7 @@ for (const config of configs)
       let quietDays = 0;
       for (let at = occurrence("2026-11-01"); at < end - DAY; at += DAY) {
         const day = dayIn(new Date(at), TZ);
-        if (anyWindowTicks.has(day)) continue;
+        if (daysTickedInWindowOnAnyClock.has(day)) continue;
         quietDays++;
         const scheduled = rows.filter((r) => Date.parse(r.scheduled_at) === occurrence(day) && r.trigger !== "manual");
         assert.ok(!scheduled.some((r) => r.started_at), `${day}: a cron run started without an in-window tick`);

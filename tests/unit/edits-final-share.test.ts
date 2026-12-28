@@ -189,12 +189,12 @@ test("scripted export applies copy to the prepared window and a repeated now reu
   let presses = 0;
   let exports = 0;
   const locks: string[] = [];
-  const fallbacks: unknown[] = [];
+  const firstFrameFallbacks: unknown[] = [];
   const local = { exportDirectory: root, lock: async (action: string) => { locks.push(action); } };
   const share = new EditsFinalShare(root, { async invoke(op, args) {
     if (op === "final-share-prepare") {
       assert.equal(args.witness, "visible-clip");
-      fallbacks.push(args.coverFallback);
+      firstFrameFallbacks.push(args.coverFallback);
       await writeFile(path.join(root, "new-" + ++exports + ".mp4"), "synthetic export");
       return { windowKey: String(exports).padStart(64, "a"), cover: args.cover ? "file" : "first-frame" };
     }
@@ -225,8 +225,8 @@ test("scripted export applies copy to the prepared window and a repeated now reu
   assert.deepEqual(await share.previous(storeProject.id), confirmed);
   assert.equal(presses, 1);
   assert.deepEqual(locks, ["acquire", "release", "acquire", "release", "acquire", "release"]);
-  // Only rehearsals may fall back to the first frame; publication never does.
-  assert.deepEqual(fallbacks, [true, false, true]);
+  const allowedInRehearsal = true, refusedInPublication = false;
+  assert.deepEqual(firstFrameFallbacks, [allowedInRehearsal, refusedInPublication, allowedInRehearsal]);
 });
 
 test("existing exports are rehearsal-only and cannot identify two projects by the same title", async t => {

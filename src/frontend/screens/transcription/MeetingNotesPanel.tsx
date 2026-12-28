@@ -6,7 +6,11 @@ import "./meeting-notes.css";
 const labels = { openai: "OpenAI", claude: "Claude", "codex-session": "Codex 세션" };
 
 /** Meeting notes is one feature on the shared API credit; the balance lives in the sidebar. */
-export function MeetingNotesPanel({ bridge, credits, load }: { bridge: MeetingNotesBridge; credits: ApiCredit[]; load(): Promise<void> }) {
+export function MeetingNotesPanel({ bridge, credits, load, onConnect }: {
+  bridge: MeetingNotesBridge; credits: ApiCredit[]; load(): Promise<void>;
+  /** Opens the settings at the OpenAI key. */
+  onConnect(): void;
+}) {
   const [context, setContext] = useState("");
   const [transcript, setTranscript] = useState("");
   const [result, setResult] = useState<MeetingResult>();
@@ -32,6 +36,8 @@ export function MeetingNotesPanel({ bridge, credits, load }: { bridge: MeetingNo
     } finally { setBusy(null); await load(); }
   }
   const openaiEnabled = Boolean(featureCredit(credits, "openai", "meeting-notes")?.callable);
+  // An empty list is still being read, not a missing key.
+  const keyMissing = credits.find(item => item.provider === "openai")?.reason === "no-key";
   const notesEnabled = openaiEnabled || Boolean(featureCredit(credits, "claude", "meeting-notes")?.callable) || allowCodexSession;
   return (
     <details className="meeting-panel">
@@ -49,6 +55,9 @@ export function MeetingNotesPanel({ bridge, credits, load }: { bridge: MeetingNo
         <label className="meeting-check"><input type="checkbox" checked={allowCodexSession} disabled={!!busy} onChange={event => setAllowCodexSession(event.target.checked)} />
           API로 회의록을 만들 수 없으면 기존 Codex 구독 세션 사용
         </label>
+        {keyMissing && <p className="meeting-key">
+          음성을 전사하려면 OpenAI API 키가 필요해요. <button type="button" className="secondary" onClick={onConnect}>설정에서 연결</button>
+        </p>}
         <div className="meeting-actions">
           <button type="button" className="secondary" disabled={!!busy || !consent || !openaiEnabled} onClick={() => void run("audio")}>음성 선택·전사</button>
           <button type="button" className="primary" disabled={!!busy || !consent || !notesEnabled || !transcript.trim() || transcript.length > 48_000} onClick={() => void run("text")}>회의록 만들기</button>

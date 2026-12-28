@@ -792,6 +792,22 @@ dialog.clip-upload-dialog {
   align-items: end;
   justify-content: start;
 }
+.api-key .ui-notice {
+  margin: 0;
+}
+.api-key-form {
+  grid-template-columns: minmax(0, 420px) repeat(3, auto);
+  align-items: end;
+  justify-content: start;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-1);
+}
+.api-key-message {
+  min-height: var(--space-5);
+}
+.api-key-message > .ui-status {
+  white-space: normal;
+}
 
 /* ---------- 콘텐츠 기록 다이얼로그 (.ui-dialog) ---------- */
 .project-dialog {

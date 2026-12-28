@@ -16,10 +16,10 @@ const request = (...chunks: Buffer[]) =>
 
 test("request bodies keep multi-byte characters split across chunks", async () => {
   const bytes = Buffer.from(JSON.stringify({ text: "벤치에서 차를 마셨어요" }));
-  const split = bytes.indexOf(Buffer.from("치")) + 1; // inside a 3-byte character
+  const insideThreeByteCharacter = bytes.indexOf(Buffer.from("치")) + 1;
   assert.deepEqual(
     await readJsonBody(
-      request(bytes.subarray(0, split), bytes.subarray(split)),
+      request(bytes.subarray(0, insideThreeByteCharacter), bytes.subarray(insideThreeByteCharacter)),
       1024,
     ),
     { text: "벤치에서 차를 마셨어요" },

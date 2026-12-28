@@ -4,7 +4,7 @@ import { promisify } from "node:util";
 import { readFile, readdir, statfs } from "node:fs/promises";
 import { cpus, homedir } from "node:os";
 import { join } from "node:path";
-import { createHash } from "node:crypto";
+import { sha256Hex } from "../../shared/node/hash";
 import {
   priority,
   summarize,
@@ -78,10 +78,7 @@ export function tick(at: number, status: string, error: unknown): Tick {
     state,
     at,
     hint,
-    cause: createHash("sha256")
-      .update(hint || msg.replace(/\d+/g, "#"))
-      .digest("hex")
-      .slice(0, 12),
+    cause: sha256Hex(hint || msg.replace(/\d+/g, "#")).slice(0, 12),
   };
 }
 function schedules(d: Operations) {

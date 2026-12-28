@@ -1,4 +1,4 @@
-import {test,expect} from "@playwright/test";
+import {test,expect,type ElectronApplication} from "@playwright/test";
 import {readFile} from "node:fs/promises";
 import {launchApp,makeProfile,closeApp,cleanProfile} from "./helpers";
 import {closeEditorTab,openBlogEditor} from "./blog-editor-helpers";
@@ -6,14 +6,16 @@ import {markupFixture} from "../fixtures/markup-editor";
 import {chooseEditorMenu} from "../web/canonical-editor-helpers";
 import { writeBlogCards } from "../fixtures/blog-cards";
 
+const captureNativeClipboardWrites=(app:ElectronApplication)=>
+  app.evaluate(({clipboard})=>{clipboard.writeText=async(text:string)=>{(globalThis as any).stickerCopiedText=text;};});
+
 test("desktop sticker planning saves and reopens with clipboard handoff",async()=>{
   const profile=await makeProfile();let app;
   try{
     const config=await markupFixture(profile);
     await writeBlogCards(profile, [{id:"example",title:"Example project",config}]);
     app=await launchApp(profile);
-    // Verify the native clipboard bridge without replacing the user's clipboard.
-    await app.evaluate(({clipboard})=>{clipboard.writeText=async(text:string)=>{(globalThis as any).stickerCopiedText=text;};});
+    await captureNativeClipboardWrites(app);
     const main=await app.firstWindow();
     await main.getByRole("button",{name:"블로그",exact:true}).click();
     const editor=await openBlogEditor(app,main,"example");

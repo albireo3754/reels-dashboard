@@ -24,9 +24,7 @@ import {
   workflowAction,
 } from "../../src/domain/workflow/workflow";
 
-// Synthetic only: every server here listens on an ephemeral port with a temp data
-// dir. Nothing touches 127.0.0.1:4318 or ~/.local/share/reels-dashboard.
-const PORT = "45999"; // never bound: probe/start are injected for this port
+const NEVER_BOUND_PORT = "45999";
 const fakeHandle = (url: string, closed: string[] = []): WorkflowServerHandle => ({
   url,
   close: async () => {
@@ -38,7 +36,7 @@ type ProbeAnswer = WorkflowProbe | WorkflowProbeResult;
 function host(
   probe: ProbeAnswer | (() => Promise<ProbeAnswer>),
   start: () => Promise<WorkflowServerHandle>,
-  env: NodeJS.ProcessEnv = { REELS_WORKFLOW_PORT: PORT },
+  env: NodeJS.ProcessEnv = { REELS_WORKFLOW_PORT: NEVER_BOUND_PORT },
   now?: () => number,
   root = "/nonexistent-test-root",
 ) {
@@ -61,18 +59,26 @@ function host(
   });
   return { instance, calls, env };
 }
+const connectionRefused = () => Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
+function requestRefusedOnce(instance: DesktopWorkflowHost) {
+  let attempts = 0;
+  return instance.request(async () => {
+    if (++attempts === 1) throw connectionRefused();
+    return "ok";
+  });
+}
 
 test("no server on the port -> starts embedded and publishes its URL", async () => {
-  const { instance, calls, env } = host("none", async () => fakeHandle(`http://127.0.0.1:${PORT}`));
+  const { instance, calls, env } = host("none", async () => fakeHandle(`http://127.0.0.1:${NEVER_BOUND_PORT}`));
   const status = await instance.start();
   assert.equal(status.state, "embedded");
-  assert.equal(env.REELS_WORKFLOW_URL, `http://127.0.0.1:${PORT}`);
+  assert.equal(env.REELS_WORKFLOW_URL, `http://127.0.0.1:${NEVER_BOUND_PORT}`);
   assert.deepEqual(calls, { probe: 1, start: 1 });
 });
 
 test("compatible server -> shared, no second server", async () => {
   const { instance, calls } = host("compatible", async () => assert.fail("must not start"));
-  assert.deepEqual(await instance.start(), { state: "shared", url: `http://127.0.0.1:${PORT}` });
+  assert.deepEqual(await instance.start(), { state: "shared", url: `http://127.0.0.1:${NEVER_BOUND_PORT}` });
   assert.equal(calls.start, 0);
 });
 
@@ -98,7 +104,7 @@ test("start failure -> error with a readable message", async () => {
 });
 
 test("REELS_WORKFLOW_URL at launch -> external: no probe, no start, env untouched", async () => {
-  const env = { REELS_WORKFLOW_URL: "http://127.0.0.1:45998", REELS_WORKFLOW_PORT: PORT };
+  const env = { REELS_WORKFLOW_URL: "http://127.0.0.1:45998", REELS_WORKFLOW_PORT: NEVER_BOUND_PORT };
   const { instance, calls } = host("none", async () => assert.fail("must not start"), env);
   assert.deepEqual(await instance.start(), { state: "external", url: "http://127.0.0.1:45998" });
   assert.deepEqual(calls, { probe: 0, start: 0 });
@@ -119,26 +125,20 @@ test("shared owner disappears -> adopt once per 5s and retry the refused request
   let answer: WorkflowProbe = "compatible";
   const { instance, calls } = host(
     async () => answer,
-    async () => fakeHandle(`http://127.0.0.1:${PORT}`),
-    { REELS_WORKFLOW_PORT: PORT },
+    async () => fakeHandle(`http://127.0.0.1:${NEVER_BOUND_PORT}`),
+    { REELS_WORKFLOW_PORT: NEVER_BOUND_PORT },
     () => clock,
   );
   await instance.start();
   answer = "none";
-  const refused = Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
-  let attempts = 0;
-  const result = await instance.request(async () => {
-    if (++attempts === 1) throw refused;
-    return "ok";
-  });
-  assert.equal(result, "ok");
+  assert.equal(await requestRefusedOnce(instance), "ok");
   assert.equal(instance.status().state, "embedded");
   assert.equal(calls.start, 1);
-  // Embedded now: later refusals are not re-adopted, and other errors pass through.
-  await assert.rejects(instance.request(async () => { throw refused; }), /fetch failed/);
+  const refusedWhileEmbedded = instance.request(async () => { throw connectionRefused(); });
+  await assert.rejects(refusedWhileEmbedded, /fetch failed/);
   clock += 1000;
   assert.equal(await instance.ensure(), false);
-  assert.equal(calls.start, 1);
+  assert.equal(calls.start, 1, "an embedded host is not adopted again");
 });
 
 test("adoption is rate limited", async () => {
@@ -148,7 +148,7 @@ test("adoption is rate limited", async () => {
     async () => {
       throw new Error("EADDRINUSE");
     },
-    { REELS_WORKFLOW_PORT: PORT },
+    { REELS_WORKFLOW_PORT: NEVER_BOUND_PORT },
     () => clock,
   );
   await instance.start();
@@ -172,14 +172,10 @@ test("compatibility requires this protocol version, every action and a data root
     workflowCapabilitiesCompatible({ server: { ...current, actions: [...workflowAction.options, "future"] } }),
     true,
   );
-  // Same action set, older handler code: the protocol version decides.
-  assert.equal(workflowCapabilitiesCompatible({ server: { actions: workflowAction.options, root: "/data" } }), false);
-  assert.equal(
-    workflowCapabilitiesCompatible({
-      server: { ...current, protocol: WORKFLOW_PROTOCOL_VERSION - 1, actions: workflowAction.options },
-    }),
-    false,
-  );
+  const everyActionWithoutProtocol = { actions: workflowAction.options, root: "/data" };
+  assert.equal(workflowCapabilitiesCompatible({ server: everyActionWithoutProtocol }), false);
+  const everyActionOnOlderProtocol = { ...everyActionWithoutProtocol, protocol: WORKFLOW_PROTOCOL_VERSION - 1 };
+  assert.equal(workflowCapabilitiesCompatible({ server: everyActionOnOlderProtocol }), false);
   assert.equal(
     workflowCapabilitiesCompatible({ server: { protocol: WORKFLOW_PROTOCOL_VERSION, actions: workflowAction.options } }),
     false,
@@ -224,9 +220,8 @@ test("a compatible server on another data dir -> error naming both dirs; same di
     assert.ok(other.message!.includes(path.join(await realpath(base), "b")), other.message);
     await symlink(a, path.join(base, "link"));
     assert.deepEqual(await make(path.join(base, "link")).start(), { state: "shared", url: server.url });
-    // Injected probes: a reported root that differs from this.root is never shared.
-    const injected = host({ kind: "compatible", root: "/elsewhere" }, async () => assert.fail("must not start"), { REELS_WORKFLOW_PORT: PORT }, undefined, a);
-    assert.equal((await injected.instance.start()).state, "error");
+    const hostProbingAnotherRoot = host({ kind: "compatible", root: "/elsewhere" }, async () => assert.fail("must not start"), { REELS_WORKFLOW_PORT: NEVER_BOUND_PORT }, undefined, a);
+    assert.equal((await hostProbingAnotherRoot.instance.start()).state, "error");
   } finally {
     await server.close();
     await rm(base, { recursive: true, force: true });
@@ -242,33 +237,29 @@ test("losing a simultaneous start (owner lock or EADDRINUSE) re-probes, shares t
       async () => answers.shift() ?? "none",
       async () => {
         if (++starts === 1) throw new Error(failure);
-        return fakeHandle(`http://127.0.0.1:${PORT}`);
+        return fakeHandle(`http://127.0.0.1:${NEVER_BOUND_PORT}`);
       },
-      { REELS_WORKFLOW_PORT: PORT },
+      { REELS_WORKFLOW_PORT: NEVER_BOUND_PORT },
       () => clock,
     );
-    assert.deepEqual(await instance.start(), { state: "shared", url: `http://127.0.0.1:${PORT}` }, failure);
+    assert.deepEqual(await instance.start(), { state: "shared", url: `http://127.0.0.1:${NEVER_BOUND_PORT}` }, failure);
     assert.equal(calls.probe, 3, "initial probe + two re-probes");
-    // The winner quits: the next refused request takes over the port.
-    const refused = Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
-    let attempts = 0;
-    assert.equal(await instance.request(async () => (++attempts === 1 ? Promise.reject(refused) : "ok")), "ok");
+    const answerAfterWinnerQuits = await requestRefusedOnce(instance);
+    assert.equal(answerAfterWinnerQuits, "ok");
     assert.equal(instance.status().state, "embedded");
   }
-  // Nobody ever answers: keep the readable error (no endless retry).
-  const lost = host("none", async () => {
+  const hostWithoutAnyWinner = host("none", async () => {
     throw new Error("Workflow data directory already has a running server");
   });
-  const status = await lost.instance.start();
+  const status = await hostWithoutAnyWinner.instance.start();
   assert.equal(status.state, "error");
   assert.match(status.message!, /같은 데이터 폴더/);
-  assert.equal(lost.calls.probe, 4, "initial probe + three re-probes");
-  // Port 0 never re-probes: an ephemeral bind cannot collide with another instance.
-  const ephemeral = host("compatible", async () => {
+  assert.equal(hostWithoutAnyWinner.calls.probe, 4, "initial probe + three re-probes");
+  const hostOnEphemeralPort = host("compatible", async () => {
     throw new Error("listen EADDRINUSE");
   }, { REELS_WORKFLOW_PORT: "0" });
-  assert.equal((await ephemeral.instance.start()).state, "error");
-  assert.equal(ephemeral.calls.probe, 0);
+  assert.equal((await hostOnEphemeralPort.instance.start()).state, "error");
+  assert.equal(hostOnEphemeralPort.calls.probe, 0, "an ephemeral bind cannot collide with another instance");
 });
 
 test("takeover that loses the race shares the new winner and retries there", async () => {
@@ -279,14 +270,12 @@ test("takeover that loses the race shares the new winner and retries there", asy
     async () => {
       throw new Error("listen EADDRINUSE");
     },
-    { REELS_WORKFLOW_PORT: PORT },
+    { REELS_WORKFLOW_PORT: NEVER_BOUND_PORT },
     () => clock,
   );
   await instance.start();
-  const refused = Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
-  let attempts = 0;
-  assert.equal(await instance.request(async () => (++attempts === 1 ? Promise.reject(refused) : "ok")), "ok");
-  assert.deepEqual(instance.status(), { state: "shared", url: `http://127.0.0.1:${PORT}` });
+  assert.equal(await requestRefusedOnce(instance), "ok");
+  assert.deepEqual(instance.status(), { state: "shared", url: `http://127.0.0.1:${NEVER_BOUND_PORT}` });
   assert.equal(calls.start, 1);
 });
 
@@ -357,6 +346,16 @@ test("capabilities report server actions, pid and embedded flag; old routes map 
   }
 });
 
+function spawnCodexLikeSdk(sdkEnv: NodeJS.ProcessEnv) {
+  return new Promise<string>((resolve, reject) => {
+    const child = spawn("codex", [], { env: codexEnvironment(sdkEnv) });
+    let text = "";
+    child.stdout.on("data", (chunk) => (text += chunk));
+    child.on("error", reject);
+    child.on("close", () => resolve(text.trim()));
+  });
+}
+
 test("GUI PATH: user bin dirs are prepended and the SDK child resolves codex through them", async () => {
   const home = await mkdtemp(path.join(os.tmpdir(), "workflow-host-home-"));
   try {
@@ -367,15 +366,7 @@ test("GUI PATH: user bin dirs are prepended and the SDK child resolves codex thr
     const env = guiCodexEnvironment({ PATH: "/usr/bin:/bin" }, (dir) => dir === bin, home);
     assert.equal(env.PATH, `${bin}:/usr/bin:/bin`);
     assert.equal(guiCodexEnvironment({ PATH: "/usr/bin", REELS_CODEX_BIN: "/x/codex" }, () => true, home).PATH, "/usr/bin");
-    // Same lookup the Codex SDK performs: spawn("codex", args, { env: codexEnvironment(sdkEnv) }).
-    const output = await new Promise<string>((resolve, reject) => {
-      const child = spawn("codex", [], { env: codexEnvironment(env) });
-      let text = "";
-      child.stdout.on("data", (chunk) => (text += chunk));
-      child.on("error", reject);
-      child.on("close", () => resolve(text.trim()));
-    });
-    assert.equal(output, "synthetic-codex");
+    assert.equal(await spawnCodexLikeSdk(env), "synthetic-codex");
   } finally {
     await rm(home, { recursive: true, force: true });
   }

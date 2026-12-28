@@ -1,23 +1,18 @@
-/**
- * One OS process racing others on the same scheduler database (scheduler-store.test.ts).
- * argv: root, start time (ms), occurrence count. Prints what this process created and claimed.
- */
 import { SchedulerDb } from "../../src/backend/scheduler/scheduler-store";
 import { definitionHash } from "../../src/backend/scheduler/rules";
 
-const [root, startAt, count] = [process.argv[2], Number(process.argv[3]), Number(process.argv[4])];
+const [sharedDatabaseRoot, raceStartMs, occurrenceCount] = [process.argv[2], Number(process.argv[3]), Number(process.argv[4])];
 const trigger = { type: "cron" as const, expr: "10 18 * * *", timezone: "Asia/Seoul" };
 const at = new Date("2026-11-25T09:10:00Z");
 const now = new Date("2026-11-25T09:10:30Z");
-const db = new SchedulerDb(root);
+const db = new SchedulerDb(sharedDatabaseRoot);
 const created: string[] = [];
 const claimed: string[] = [];
 const errors: string[] = [];
-// Sleep instead of spinning: a spinning process starves the lock holder of the write lock it
-// needs to finish, which hung this race on a small CI runner.
-const pause = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, ms));
-pause(startAt - Date.now());
-for (let i = 0; i < count; i++) {
+const sleepWithoutStarvingLockHolder = (ms: number) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(0, ms));
+const retryDelayStaggeredByPid = 2 + (process.pid % 5);
+sleepWithoutStarvingLockHolder(raceStartMs - Date.now());
+for (let i = 0; i < occurrenceCount; i++) {
   const scheduleId = `race-${i}`;
   try {
     const runId = db.plan(
@@ -34,7 +29,7 @@ for (let i = 0; i < count; i++) {
     for (;;) {
       const result = db.claim(row.run_id, { now, hostPid: process.pid, hostPidStarted: "worker" });
       if (result.kind === "locked") {
-        pause(2 + (process.pid % 5)); // another process holds the aside lock for a moment
+        sleepWithoutStarvingLockHolder(retryDelayStaggeredByPid);
         continue;
       }
       if (result.kind === "claimed") {

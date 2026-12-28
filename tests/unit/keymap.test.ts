@@ -200,8 +200,8 @@ test("formatKey prints macOS modifier order and today's host hints", () => {
   assert.equal(formatKey(km.closeTab[0]), "⌘W");
   for (let n = 1; n <= 9; n++)
     assert.equal(formatKey(km[goToTab(n)!][0]), `⌘${n}`);
-  // macOS menu order puts ⇧ before ⌘ (the old hard-coded hint said "⌘⇧C").
-  assert.equal(formatKey(km.inspectUi[0]), "⇧⌘C");
+  const inMacMenuOrder = "⇧⌘C";
+  assert.equal(formatKey(km.inspectUi[0]), inMacMenuOrder);
   assert.deepEqual(km.quickOpen.map(formatKey), ["⌘K", "⌃K"]);
 });
 

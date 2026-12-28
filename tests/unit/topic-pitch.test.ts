@@ -44,8 +44,8 @@ test("the board puts picked first, then readiness and rank, and only counts drop
   );
   assert.deepEqual(board.items.map((i) => i.id), ["chosen", "ready", "edit1", "edit2", "hold"]);
   assert.deepEqual(board.counts, { picked: 1, ready: 1, needs_edit: 2, needs_user: 0, hold: 1, dropped: 1 });
-  // Only gaps a pitch can fill, and only real ones.
-  assert.deepEqual(board.gaps, [{ channel: "instagram", label: "릴스", week: "next", remaining: 2 }]);
+  const openGapWithPitchChannel = { channel: "instagram", label: "릴스", week: "next", remaining: 2 };
+  assert.deepEqual(board.gaps, [openGapWithPitchChannel]);
   assert.equal(board.items[0].projectTitle, "C");
   assert.equal(board.items[1].readinessLabel, "바로 올릴 수 있음");
   assert.equal(boardSummary(board), "다음 주 릴스 2편 남음 · 후보 5 (선정 1 · 바로 1 · 편집 2 · 보류 1)");
@@ -90,11 +90,11 @@ test("setPitches and decidePitch change only the pitches and survive a full upse
     assert.equal(state.project.pitches?.[1].decision, "picked");
     assert.equal(state.project.stage, "idea");
     assert.deepEqual(state.project.publications, content.publications);
-    // A full upsert from an agent that does not know about pitches keeps them.
-    state = await lib.upsert({ ...content, nextAction: "바뀜" }, state.updatedAt);
+    const upsertWithoutPitches: ContentInput = { ...content, nextAction: "바뀜" };
+    state = await lib.upsert(upsertWithoutPitches, state.updatedAt);
     assert.equal(state.project.pitches?.length, 2);
-    // Stale revisions are refused; an empty list removes the pitches.
-    await assert.rejects(lib.setPitches({ projectId: content.id, expectedUpdatedAt: "2026-01-01T00:00:00.000Z", pitches: [] }));
+    const staleRevision = "2026-01-01T00:00:00.000Z";
+    await assert.rejects(lib.setPitches({ projectId: content.id, expectedUpdatedAt: staleRevision, pitches: [] }));
     state = await lib.setPitches({ projectId: content.id, expectedUpdatedAt: state.updatedAt, pitches: [] });
     assert.equal(state.project.pitches, undefined);
     await assert.rejects(lib.decidePitch({ projectId: "nope", pitchId: "d1", decision: "picked", expectedUpdatedAt: state.updatedAt }), /CONTENT_NOT_FOUND/);

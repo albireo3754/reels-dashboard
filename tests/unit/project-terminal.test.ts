@@ -17,19 +17,12 @@ test("project terminal carries exact identity and content request as one quoted 
     project: { id: project.id, title: project.title },
     task,
   })!;
-  // Replace only the executable to inspect the arguments through a real shell.
+  const argumentPrintingCommand = command.replace(
+    "exec 'codex'",
+    "exec /usr/bin/python3 -c 'import sys,json;print(json.dumps(sys.argv[1:]))'",
+  );
   const args = JSON.parse(
-    execFileSync(
-      "/bin/sh",
-      [
-        "-c",
-        command.replace(
-          "exec 'codex'",
-          "exec /usr/bin/python3 -c 'import sys,json;print(json.dumps(sys.argv[1:]))'",
-        ),
-      ],
-      { encoding: "utf8" },
-    ),
+    execFileSync("/bin/sh", ["-c", argumentPrintingCommand], { encoding: "utf8" }),
   );
   assert.equal(args.at(-1), projectWorkPrompt(project, task));
   assert.match(args.at(-1), /콘텐츠 프로젝트 작업/);

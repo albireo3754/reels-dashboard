@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {buildSuggestPrompt,cleanSuggestions,inlineSuggestInput,inlineSuggestResult} from "../../src/domain/blog/inline-suggest";
 
-// Synthetic manuscript text only.
 const input=(over:Record<string,unknown>={})=>({
  id:randomUUID(),
  paragraphId:"P3",
@@ -15,12 +14,8 @@ const input=(over:Record<string,unknown>={})=>({
  guidance:"확인하지 않은 경험을 만들지 않는다.",
  ...over,
 });
-/**
- * cleanSuggestions may return strings or {text}. It may also fit the spacing to the
- * caret (one leading space after a finished sentence), so compare trimmed content.
- */
-const texts=(list:unknown[])=>list.map(s=>(typeof s==="string"?s:(s as {text:string}).text).trim());
-const clean=(suggestions:string[],over:Record<string,unknown>={})=>texts(cleanSuggestions({suggestions:suggestions.map(text=>({text}))} as never,inlineSuggestInput.parse(input(over)) as never) as unknown[]);
+const cleanAtCaret=(suggestions:string[],over:Record<string,unknown>={})=>cleanSuggestions({suggestions:suggestions.map(text=>({text}))},inlineSuggestInput.parse(input(over)));
+const cleanIgnoringCaretSpacing=(suggestions:string[],over:Record<string,unknown>={})=>cleanAtCaret(suggestions,over).map(text=>text.trim());
 
 test("inlineSuggestInput enforces the documented size limits and a uuid id",()=>{
  assert.equal(inlineSuggestInput.safeParse(input()).success,true);
@@ -54,19 +49,19 @@ test("buildSuggestPrompt carries caret context, rules and guidance with plain on
 });
 
 test("cleanSuggestions trims, removes duplicates, empty and markup-only results",()=>{
- assert.deepEqual(clean(["  햇살도 따뜻했어요.  ","햇살도 따뜻했어요."]),["햇살도 따뜻했어요."]);
- assert.deepEqual(clean(["   ","⟦⟧","**"]),[]);
- assert.deepEqual(clean(["⟦정말⟧ **좋은** 하루였어요."]),["정말 좋은 하루였어요."]);
- const tagged=clean(["<b>친구와</b> ==함께== 걸었어요. ¶"]);
+ assert.deepEqual(cleanIgnoringCaretSpacing(["  햇살도 따뜻했어요.  ","햇살도 따뜻했어요."]),["햇살도 따뜻했어요."]);
+ assert.deepEqual(cleanIgnoringCaretSpacing(["   ","⟦⟧","**"]),[]);
+ assert.deepEqual(cleanIgnoringCaretSpacing(["⟦정말⟧ **좋은** 하루였어요."]),["정말 좋은 하루였어요."]);
+ const tagged=cleanIgnoringCaretSpacing(["<b>친구와</b> ==함께== 걸었어요. ¶"]);
  assert.ok(tagged.every(t=>!/[⟦⟧¶<>*=]/.test(t)),JSON.stringify(tagged));
 });
 
 test("cleanSuggestions keeps suggestions single-line and length-capped",()=>{
- const lines=clean(["첫 문장이에요.\n둘째 문장이에요."]);
+ const lines=cleanIgnoringCaretSpacing(["첫 문장이에요.\n둘째 문장이에요."]);
  assert.equal(lines.length,1);
  assert.ok(!/[\r\n]/.test(lines[0]));
  assert.ok(lines[0].startsWith("첫 문장이에요."));
- const long=clean(["가".repeat(300)]);
+ const long=cleanIgnoringCaretSpacing(["가".repeat(300)]);
  assert.ok(long.every(t=>t.length>0&&t.length<=240),String(long.map(t=>t.length)));
 });
 
@@ -78,19 +73,18 @@ test("cleanSuggestions never adds more than one separating space",()=>{
 });
 
 test("cleanSuggestions keeps the word break a mid-sentence continuation needs before AFTER",()=>{
- // Seen with the live engine: "빵을 사서 " between "들러 " and "집에…" must not become "사서집에".
- const over={before:"돌아오는 길에 빵집에 들러 ",after:"집에 와서 바로 먹었어요."};
- const once=cleanSuggestions({suggestions:[{text:"빵을 사서 "}]},inlineSuggestInput.parse(input(over)));
+ const betweenTwoWords={before:"돌아오는 길에 빵집에 들러 ",after:"집에 와서 바로 먹었어요."};
+ const once=cleanAtCaret(["빵을 사서 "],betweenTwoWords);
  assert.deepEqual(once,["빵을 사서 "]);
- assert.deepEqual(cleanSuggestions({suggestions:once},inlineSuggestInput.parse(input(over))),once);
- // Without a trailing space from the model, nothing is invented inside a word.
- assert.deepEqual(cleanSuggestions({suggestions:[{text:"빵을 사"}]},inlineSuggestInput.parse(input({before:"들러 ",after:"서 집에 왔어요."}))),["빵을 사"]);
+ assert.deepEqual(cleanSuggestions({suggestions:once},inlineSuggestInput.parse(input(betweenTwoWords))),once);
+ const insideOneWord={before:"들러 ",after:"서 집에 왔어요."};
+ assert.deepEqual(cleanAtCaret(["빵을 사"],insideOneWord),["빵을 사"]);
 });
 
 test("cleanSuggestions drops text that only repeats what follows the caret and caps at three",()=>{
- assert.deepEqual(clean(["바람이 좋았어요.","새로 이어지는 문장이에요."]),["새로 이어지는 문장이에요."]);
- assert.deepEqual(clean(["바람이 좋았어요"]),[]);
- assert.deepEqual(clean(["하나예요.","둘이에요.","셋이에요.","넷이에요.","다섯이에요."]),["하나예요.","둘이에요.","셋이에요."]);
- // With nothing after the caret every distinct sentence survives.
- assert.deepEqual(clean(["바람이 좋았어요."],{after:""}),["바람이 좋았어요."]);
+ assert.deepEqual(cleanIgnoringCaretSpacing(["바람이 좋았어요.","새로 이어지는 문장이에요."]),["새로 이어지는 문장이에요."]);
+ assert.deepEqual(cleanIgnoringCaretSpacing(["바람이 좋았어요"]),[]);
+ assert.deepEqual(cleanIgnoringCaretSpacing(["하나예요.","둘이에요.","셋이에요.","넷이에요.","다섯이에요."]),["하나예요.","둘이에요.","셋이에요."]);
+ const nothingAfterCaret={after:""};
+ assert.deepEqual(cleanIgnoringCaretSpacing(["바람이 좋았어요."],nothingAfterCaret),["바람이 좋았어요."]);
 });

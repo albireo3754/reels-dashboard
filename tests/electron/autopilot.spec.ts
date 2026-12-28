@@ -51,11 +51,12 @@ test("autopilot reads the private queue through IPC and shows one review without
     await expect(card.getByTestId("autopilot-blocked")).toContainText("오래됐어요");
     await page.screenshot({ path: info.outputPath("autopilot-stale-desktop.png") });
 
-    // The getter and dashboard card must never rewrite a provider snapshot or start production.
-    expect(JSON.parse(await readFile(planningPath, "utf8"))).toEqual(planning);
-    const persisted = await readFile(path.join(profile, "autopilot/state.json"), "utf8")
+    const planningAfterViewing = JSON.parse(await readFile(planningPath, "utf8"));
+    expect(planningAfterViewing).toEqual(planning);
+    const autopilotState = await readFile(path.join(profile, "autopilot/state.json"), "utf8")
       .then((value) => JSON.parse(value), () => null);
-    expect(persisted?.reservations ?? []).toHaveLength(0);
+    const productionStartedByViewing = autopilotState?.reservations ?? [];
+    expect(productionStartedByViewing).toHaveLength(0);
   } finally {
     await closeApp(app);
     await cleanProfile(profile);

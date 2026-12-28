@@ -45,8 +45,8 @@ test("selection formatting survives palette focus, saves exact sizes and clears 
     const frame = page.frameLocator('iframe[title="정본 본문 편집"]');
     const paragraph = frame.locator('[data-tid="T1"]');
     await expect(paragraph).toContainText("잠시");
-    // Formatting controls appear only while a phrase is selected.
-    await expect(page.getByLabel("글자 크기", { exact: true })).toHaveCount(0);
+    const sizeControlOfSelection = page.getByLabel("글자 크기", { exact: true });
+    await expect(sizeControlOfSelection).toHaveCount(0);
     const selectWord = async () =>
       paragraph.evaluate((el) => {
         el.focus();
@@ -66,10 +66,10 @@ test("selection formatting survives palette focus, saves exact sizes and clears 
         }
       });
     await selectWord();
-    await expect(page.getByLabel("글자 크기", { exact: true })).toBeEnabled();
+    await expect(sizeControlOfSelection).toBeEnabled();
     await page.getByRole("button", { name: "글자색", exact: true }).click();
     await page.getByRole("button", { name: "초록 글자", exact: true }).click();
-    await page.getByLabel("글자 크기", { exact: true }).selectOption("24");
+    await sizeControlOfSelection.selectOption("24");
     await page.getByRole("button", { name: "굵게", exact: true }).click();
     await expect(
       page.getByRole("button", { name: "굵게", exact: true }),
@@ -95,31 +95,26 @@ test("selection formatting survives palette focus, saves exact sizes and clears 
     await page.reload();
     await expect(paragraph).toHaveText("벤치에서 잠시 쉬었어요바람이 좋았어요");
     await selectWord();
-    await expect(page.getByLabel("글자 크기", { exact: true })).toHaveValue(
-      "24",
-    );
-    // The legacy review has no text receipt, so its format proposal is stale
-    // ("본문 변경됨"): the manuscript draws nothing for it (no in-text diff, marker
-    // or popover) and the panel explains why, with apply locked.
+    await expect(sizeControlOfSelection).toHaveValue("24");
     await page.waitForTimeout(600);
     expect(
       await paragraph.evaluate((el) => !!el.querySelector("[data-review-ui]")),
     ).toBe(false);
     await expect(frame.locator('[data-review-ui][data-pid="f1"]')).toHaveCount(0);
     await expect(frame.locator('[data-review-ui="hint"]')).toHaveCount(0);
-    const proposal = page.locator('.ce-proposal[data-proposal="f1"]');
-    await expect(proposal).toBeVisible();
-    await expect(proposal).toHaveAttribute("data-state", "changed");
-    await expect(proposal.locator(".ce-chip")).toHaveText("본문 변경됨");
-    await expect(proposal.locator(".ce-proposal-reason")).toBeVisible();
+    const proposalWithoutTextReceipt = page.locator('.ce-proposal[data-proposal="f1"]');
+    await expect(proposalWithoutTextReceipt).toBeVisible();
+    await expect(proposalWithoutTextReceipt).toHaveAttribute("data-state", "changed");
+    await expect(proposalWithoutTextReceipt.locator(".ce-chip")).toHaveText("본문 변경됨");
+    await expect(proposalWithoutTextReceipt.locator(".ce-proposal-reason")).toBeVisible();
     await expect(
-      proposal.getByRole("button", { name: "적용", exact: true }),
+      proposalWithoutTextReceipt.getByRole("button", { name: "적용", exact: true }),
     ).toHaveCount(0);
     await expect(
-      proposal.getByRole("button", { name: "본문에서 보기", exact: true }),
+      proposalWithoutTextReceipt.getByRole("button", { name: "본문에서 보기", exact: true }),
     ).toHaveCount(0);
     await expect(
-      proposal.getByRole("button", { name: "현재 유지", exact: true }),
+      proposalWithoutTextReceipt.getByRole("button", { name: "현재 유지", exact: true }),
     ).toBeEnabled();
     await expect(paragraph).toHaveText("벤치에서 잠시 쉬었어요바람이 좋았어요");
     await page.screenshot({ path: info.outputPath("formatting-desktop.png") });

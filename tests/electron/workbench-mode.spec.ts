@@ -1,19 +1,46 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type ElectronApplication } from "@playwright/test";
 import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cleanProfile, closeApp, launchApp, makeProfile } from "./helpers";
+
+async function invokeWorkbenchHandlersBypassingPreload(
+  app: ElectronApplication,
+  methods: string[],
+) {
+  return app.evaluate(async ({ BrowserWindow }, methods) => {
+    const probe = new BrowserWindow({
+      show: false,
+      webPreferences: {
+        nodeIntegration: true,
+        contextIsolation: false,
+        sandbox: false,
+      },
+    });
+    try {
+      await probe.loadURL("about:blank");
+      return (await probe.webContents.executeJavaScript(`
+        Promise.all(${JSON.stringify(methods)}.map(async method => {
+          try { await require('electron').ipcRenderer.invoke('reels:workbench:' + method); return 'accepted'; }
+          catch (error) { return String(error); }
+        }))
+      `)) as string[];
+    } finally {
+      probe.destroy();
+    }
+  }, methods);
+}
 
 for (const flag of [undefined, "0", "true"]) {
   test(`workbench is unavailable when REELS_DEV_MODE=${flag ?? "unset"}`, async () => {
     const profile = await makeProfile();
     let app;
     try {
-      // Corrupt saved settings must not affect normal mode or cause it to expose
-      // workbench recovery UI. Neither a demo nor an ambient Vite flag enables it.
-      await writeFile(join(profile, "workbench.json"), "invalid json");
+      const corruptSettings = "invalid json";
+      const ignoredAmbientViteFlag = { VITE_REELS_DEV_MODE: "1" };
+      await writeFile(join(profile, "workbench.json"), corruptSettings);
       app = await launchApp(profile, true, {
         REELS_DEV_MODE: flag,
-        VITE_REELS_DEV_MODE: "1",
+        ...ignoredAmbientViteFlag,
       });
       const page = await app.firstWindow();
       await expect(
@@ -26,34 +53,20 @@ for (const flag of [undefined, "0", "true"]) {
         await page.evaluate(() => window.reels!.workbench),
       ).toBeUndefined();
 
-      // A test-only renderer sends real IPC requests, independent of the hidden
-      // preload API. Disabled mode must have no terminal handlers at all.
-      const errors = await app.evaluate(async ({ BrowserWindow }) => {
-        const probe = new BrowserWindow({
-          show: false,
-          webPreferences: {
-            nodeIntegration: true,
-            contextIsolation: false,
-            sandbox: false,
-          },
-        });
-        try {
-          await probe.loadURL("about:blank");
-          return (await probe.webContents.executeJavaScript(`
-            Promise.all(${JSON.stringify(["state", "start", "write", "chooseWorkspace", "openPreview", "close", "hideWindow"])}.map(async method => {
-              try { await require('electron').ipcRenderer.invoke('reels:workbench:' + method); return 'accepted'; }
-              catch (error) { return String(error); }
-            }))
-          `)) as string[];
-        } finally {
-          probe.destroy();
-        }
-      });
+      const errors = await invokeWorkbenchHandlersBypassingPreload(app, [
+        "state",
+        "start",
+        "write",
+        "chooseWorkspace",
+        "openPreview",
+        "close",
+        "hideWindow",
+      ]);
       expect(errors).toHaveLength(7);
       for (const error of errors)
         expect(error).toContain("No handler registered");
       expect(await readFile(join(profile, "workbench.json"), "utf8")).toBe(
-        "invalid json",
+        corruptSettings,
       );
     } finally {
       await closeApp(app);

@@ -2,8 +2,6 @@ import { constants } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, open, rename, unlink } from "node:fs/promises";
 import path from "node:path";
-import os from "node:os";
-import { parseEnv } from "node:util";
 import { z } from "zod";
 import {
   apiCreditFeatureOn, apiCreditFeatures, creditProviderList, isApiCreditFeature,
@@ -11,6 +9,9 @@ import {
   type CreditProvider,
 } from "../../domain/credit/api-credit";
 import { isPrivateFile, readPrivateFile } from "../../shared/node/private-file";
+import { ApiKeySettings, officialApiKey } from "./official-key";
+
+export { officialApiKey };
 
 // A reading older than this is shown as stale. It does not stop calls.
 const MAX_AGE = 8 * 24 * 60 * 60 * 1000;
@@ -30,42 +31,8 @@ const ledgerFiles = {
   journal: "meeting-credit-reservations.jsonl",
   lock: "meeting-credit.lock",
 } as const;
-const keyName = { openai: "OPENAI_API_KEY", claude: "ANTHROPIC_API_KEY" } as const;
-const scopeName = { openai: "OPENAI_BASE_URL", claude: "ANTHROPIC_BASE_URL" } as const;
-const baseUrl = { openai: "https://api.openai.com/v1", claude: "https://api.anthropic.com/v1" } as const;
-const claudeConsoleKey = /^sk-ant-(?:api[A-Za-z0-9_-]+|(?!admin|oat|ort|oauth|svc|workload)[A-Za-z0-9_-]{99})$/;
 const validUsd = (usd: unknown): usd is number => typeof usd === "number" &&
   Number.isFinite(usd) && usd >= 0 && usd <= 10_000;
-
-/**
- * The official console key for a provider: the process environment, or an owner-only dotenv named by
- * REELS_API_CREDENTIALS_FILE (older name REELS_MEETING_CREDENTIALS_FILE), else the default file.
- */
-export async function officialApiKey(provider: CreditProvider, env: NodeJS.ProcessEnv = process.env): Promise<string | undefined> {
-  const named = env.REELS_API_CREDENTIALS_FILE ?? env.REELS_MEETING_CREDENTIALS_FILE;
-  const file = named ?? (!env[keyName[provider]]
-    ? path.join(os.homedir(), ".config", "reels-dashboard", "meeting-credentials.env") : undefined);
-  let config = env;
-  if (file) {
-    if (!path.isAbsolute(file)) return;
-    config = await readPrivateFile(file, 128 * 1024).then(parseEnv).catch(() => ({}));
-  }
-  // Never re-target a provider-compatible proxy's key to the official API.
-  const scope = config[scopeName[provider]] ?? env[scopeName[provider]];
-  if (scope) {
-    try {
-      const parsed = new URL(scope);
-      if (parsed.username || parsed.password || parsed.search || parsed.hash ||
-        parsed.origin !== new URL(baseUrl[provider]).origin ||
-        !["", "/", "/v1", "/v1/"].includes(parsed.pathname)) return;
-    } catch { return; }
-  }
-  const key = config[keyName[provider]]?.trim();
-  if (!key || /\s/.test(key)) return;
-  // Claude Console issues workspace keys with and without the older api marker.
-  if (provider === "openai" ? !key.startsWith("sk-proj-") : !claudeConsoleKey.test(key)) return;
-  return key;
-}
 
 type CreditValue = {
   observedAt: string; expiresAt: string; totalUsd: number; remainingUsd: number;
@@ -105,7 +72,11 @@ export class ApiCreditGuard {
   // The desktop single-instance lock plus this serialized in-process queue make
   // reservations atomic across simultaneous requests in the only app instance.
   private queue = Promise.resolve();
-  constructor(private root: string, private env = process.env, private now = Date.now) {}
+  /** The keys saved in the settings screen: the same profile and environment the calls look a key up in. */
+  readonly keys: ApiKeySettings;
+  constructor(private root: string, private env = process.env, private now = Date.now) {
+    this.keys = new ApiKeySettings(root, env);
+  }
   private files() {
     return {
       observations: path.join(this.root, ledgerFiles.observations),
@@ -120,7 +91,7 @@ export class ApiCreditGuard {
   private async inspect(provider: CreditProvider) {
     const now = this.now();
     const { observations, journal } = this.files();
-    const key = await officialApiKey(provider, this.env);
+    const key = await officialApiKey(provider, this.env, this.root);
     const ready = Boolean(key);
     const build = (balance: Partial<ApiCredit>, balanceReason?: ApiCreditReason, spent = new Map<string, number>()) => {
       const features: ApiCreditFeatureState[] = (Object.keys(apiCreditFeatures) as ApiCreditFeatureId[])

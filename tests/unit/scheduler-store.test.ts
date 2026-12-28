@@ -74,7 +74,7 @@ test("claim keeps no daily count: a morning manual run, a second manual run and 
   const dir = await root(t);
   const db = new SchedulerDb(dir);
   t.after(() => db.close());
-  const morning = at("2026-11-25T01:00:00Z"); // 10:00 KST
+  const morning = at("2026-11-25T10:00:00+09:00");
   for (const minute of [0, 20]) {
     const when = new Date(morning.getTime() + minute * 60_000);
     const manual = db.insertManual("example-loop", when, new Date(when.getTime() + 10 * 60_000));
@@ -164,18 +164,19 @@ test("retention never drops a started run startedToday still counts (a frequent 
   const dir = await root(t);
   const db = new SchedulerDb(dir);
   t.after(() => db.close());
-  const now = at("2026-11-25T09:00:00Z"); // 18:00 KST
+  const now = at("2026-11-25T18:00:00+09:00");
   const options = claimOptions(now);
   const first = db.insertManual("example-loop", at("2026-11-25T00:00:00Z"), at("2026-11-25T00:10:00Z"));
   assert.equal(db.claim(first, { ...options, now: at("2026-11-25T00:00:00Z") }).kind, "claimed");
   db.finish(first, { status: "ok" }, at("2026-11-25T00:05:00Z"));
-  // Every minute since: skipped/already-running rows, more than the 200 kept per schedule.
-  const insert = db.db.prepare(
+  const rowsKeptPerSchedule = 200;
+  const minutesSkippedSince = rowsKeptPerSchedule + 100;
+  const insertSkipped = db.db.prepare(
     "INSERT INTO runs(run_id, schedule_id, occurrence_key, trigger, scheduled_at, deadline_at, status, reason, created_at) VALUES(?, 'example-loop', ?, 'cron', ?, ?, 'skipped', 'already-running', ?)",
   );
-  for (let i = 1; i <= 300; i++) {
+  for (let i = 1; i <= minutesSkippedSince; i++) {
     const when = new Date(Date.parse("2026-11-25T00:00:00Z") + i * 60_000).toISOString();
-    insert.run(`r_skip_${i}`, `cron:${when}`, when, when, when);
+    insertSkipped.run(`r_skip_${i}`, `cron:${when}`, when, when, when);
   }
   assert.equal(db.startedToday("example-loop", now, "Asia/Seoul"), 1);
   db.prune(now);
@@ -210,18 +211,19 @@ test("a claim after the deadline closes the run as missed instead of starting it
   const dir = await root(t);
   const db = new SchedulerDb(dir);
   t.after(() => db.close());
-  const late = at("2026-11-25T14:10:05Z"); // 5 s past the 23:10 KST deadline
+  const fiveSecondsPastDeadline = at("2026-11-25T23:10:05+09:00");
   const run = planOnce(db, "cron:2026-11-25T09:10:00.000Z", at("2026-11-25T14:09:50Z"))!;
-  assert.deepEqual(db.claim(run, claimOptions(late)), { kind: "expired" });
+  assert.deepEqual(db.claim(run, claimOptions(fiveSecondsPastDeadline)), { kind: "expired" });
   assert.deepEqual([db.get(run)?.status, db.get(run)?.reason, db.get(run)?.started_at], ["missed", "deadline", null]);
   const manual = db.insertManual("example-loop", at("2026-11-25T14:00:00Z"), at("2026-11-25T14:10:00Z"));
-  assert.deepEqual(db.claim(manual, claimOptions(late)), { kind: "expired" });
+  assert.deepEqual(db.claim(manual, claimOptions(fiveSecondsPastDeadline)), { kind: "expired" });
   assert.deepEqual([db.get(manual)?.status, db.get(manual)?.reason], ["missed", "deadline"]);
 });
 
 test("separate OS processes racing on one database: each occurrence is created once and claimed once", async (t) => {
   const dir = await root(t);
-  new SchedulerDb(dir).close(); // migrate once before the race
+  const migrateSchema = () => new SchedulerDb(dir).close();
+  migrateSchema();
   const worker = path.resolve("tests/fixtures/scheduler-claim-worker.ts");
   const startAt = Date.now() + 1500;
   const count = 25;

@@ -1,4 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
+
+const mouseBack = 3;
+const mouseForward = 4;
 
 test("compact shell provides navigation history, search and settings without losing editor state", async ({
   page,
@@ -154,19 +157,9 @@ test("search caps each group, reaches overflow by query and keeps keyboard focus
   await expect(input).toBeFocused();
 });
 
-test("a queued native close event cannot dismiss a reopened search", async ({
-  page,
-}) => {
-  await page.goto("/?demo=1");
-  const searchButton = page
-    .getByRole("banner", { name: "작업공간 도구" })
-    .getByRole("button", { name: "검색", exact: true });
-  await searchButton.click();
-  const search = page.getByRole("dialog", { name: "작업공간 검색" });
-  // close() queues a native close event. Reopen in the next microtask, before
-  // that event is delivered, to reproduce fast Escape/shortcut interaction.
-  await search.evaluate(async (element) => {
-    const closed = new Promise<void>((resolve) => {
+const closeAndReopenBeforeCloseEventIsDelivered = (search: Locator) =>
+  search.evaluate(async (element) => {
+    const closeEventDelivered = new Promise<void>((resolve) => {
       element.addEventListener(
         "close",
         () => requestAnimationFrame(() => resolve()),
@@ -176,14 +169,26 @@ test("a queued native close event cannot dismiss a reopened search", async ({
     element
       .querySelector<HTMLButtonElement>('[aria-label="검색·히스토리 닫기"]')!
       .click();
-    await Promise.resolve();
+    const nextMicrotask = Promise.resolve();
+    await nextMicrotask;
     document
       .querySelector<HTMLButtonElement>(
         '.workspace-toolbar [aria-label="검색"]',
       )!
       .click();
-    await closed;
+    await closeEventDelivered;
   });
+
+test("a queued native close event cannot dismiss a reopened search", async ({
+  page,
+}) => {
+  await page.goto("/?demo=1");
+  const searchButton = page
+    .getByRole("banner", { name: "작업공간 도구" })
+    .getByRole("button", { name: "검색", exact: true });
+  await searchButton.click();
+  const search = page.getByRole("dialog", { name: "작업공간 검색" });
+  await closeAndReopenBeforeCloseEventIsDelivered(search);
   const input = search.getByRole("textbox", { name: "메뉴·콘텐츠 검색" });
   await expect(input).toBeVisible();
   await input.fill("영상 편집");
@@ -195,28 +200,32 @@ test("holding Cmd reveals shortcut hints only while held and only for live short
   page,
 }) => {
   const hints = page.locator("[data-shortcut-hint]");
-  await page.goto("/?demo=1");
+  const openWithoutDevBridge = () => page.goto("/?demo=1");
+  const openWithDevBridge = () =>
+    page.goto("/tests/web/fixtures/ui-inspector.html?enabled=1");
+  await openWithoutDevBridge();
   await expect(
     page.getByRole("button", { name: "대시보드", exact: true }),
   ).toBeVisible();
   await expect(hints).toHaveCount(0);
   await page.keyboard.down("Meta");
-  // Without the dev workbench bridge only the renderer search shortcut is live.
   await expect(page.locator('[data-shortcut-hint="quickOpen"]')).toHaveText("⌘K");
   await expect(hints).toHaveCount(1);
   await page.keyboard.up("Meta");
   await expect(hints).toHaveCount(0);
 
-  await page.goto("/tests/web/fixtures/ui-inspector.html?enabled=1");
+  await openWithDevBridge();
   const nav = page.getByRole("navigation", { name: "주요 메뉴" });
   await expect(nav.getByRole("button", { name: "대시보드", exact: true })).toBeVisible();
   await page.keyboard.down("Meta");
   await expect(page.locator('[data-shortcut-hint="quickOpen"]')).toHaveCount(1);
   await expect(page.locator('[data-shortcut-hint="inspectUi"]')).toHaveText("⇧⌘C");
   await expect(page.locator('[data-shortcut-hint="toggleDrawer"]')).toHaveText("⌘N");
-  // The drawer is closed, so ⌘1-9 targets the sidebar screens.
-  const screens = await nav.getByRole("button").count();
-  await expect(nav.locator("[data-shortcut-hint]")).toHaveCount(Math.min(screens, 9));
+  const sidebarScreens = await nav.getByRole("button").count();
+  const screensReachableByDigitWhileDrawerClosed = Math.min(sidebarScreens, 9);
+  await expect(nav.locator("[data-shortcut-hint]")).toHaveCount(
+    screensReachableByDigitWhileDrawerClosed,
+  );
   await expect(
     nav.getByRole("button", { name: "대시보드", exact: true }).locator("[data-shortcut-hint]"),
   ).toHaveText("⌘1");
@@ -251,14 +260,16 @@ test("Cmd+[ / Cmd+] and mouse side buttons step the same history as the toolbar 
   ).toBeVisible();
   await expect(backButton).toBeDisabled();
 
-  // At the start of history ⌘[ is a no-op and no goBack hint is revealed.
-  await page.keyboard.press("Meta+BracketLeft");
-  await expect(backButton).toBeDisabled();
-  await page.keyboard.down("Meta");
-  await expect(page.locator('[data-shortcut-hint="quickOpen"]')).toHaveCount(1);
-  await expect(page.locator('[data-shortcut-hint="goBack"]')).toHaveCount(0);
-  await expect(page.locator('[data-shortcut-hint="goForward"]')).toHaveCount(0);
-  await page.keyboard.up("Meta");
+  const expectBackKeyInertAtStartOfHistory = async () => {
+    await page.keyboard.press("Meta+BracketLeft");
+    await expect(backButton).toBeDisabled();
+    await page.keyboard.down("Meta");
+    await expect(page.locator('[data-shortcut-hint="quickOpen"]')).toHaveCount(1);
+    await expect(page.locator('[data-shortcut-hint="goBack"]')).toHaveCount(0);
+    await expect(page.locator('[data-shortcut-hint="goForward"]')).toHaveCount(0);
+    await page.keyboard.up("Meta");
+  };
+  await expectBackKeyInertAtStartOfHistory();
 
   await page.getByRole("button", { name: "영상 편집", exact: true }).click();
   await expect(editor).toBeVisible();
@@ -282,7 +293,7 @@ test("Cmd+[ / Cmd+] and mouse side buttons step the same history as the toolbar 
   await expect(settings).toBeVisible();
   await expect(forwardButton).toBeDisabled();
 
-  const mouseUp = (button: number) =>
+  const appHandlesMouseUp = (button: number) =>
     page.evaluate((button) => {
       const event = new MouseEvent("mouseup", {
         button,
@@ -292,17 +303,17 @@ test("Cmd+[ / Cmd+] and mouse side buttons step the same history as the toolbar 
       document.body.dispatchEvent(event);
       return event.defaultPrevented;
     }, button);
-  expect(await mouseUp(3)).toBe(true);
+  expect(await appHandlesMouseUp(mouseBack)).toBe(true);
   await expect(editor).toBeVisible();
-  expect(await mouseUp(4)).toBe(true);
+  expect(await appHandlesMouseUp(mouseForward)).toBe(true);
   await expect(settings).toBeVisible();
-  // At the end of history the forward button is not live, so it falls through.
-  expect(await mouseUp(4)).toBe(false);
+  const forwardHandledAtEndOfHistory = await appHandlesMouseUp(mouseForward);
+  expect(forwardHandledAtEndOfHistory).toBe(false);
   await expect(settings).toBeVisible();
-  expect(await mouseUp(3)).toBe(true);
-  expect(await mouseUp(3)).toBe(true);
+  expect(await appHandlesMouseUp(mouseBack)).toBe(true);
+  expect(await appHandlesMouseUp(mouseBack)).toBe(true);
   await expect(backButton).toBeDisabled();
-  expect(await mouseUp(3)).toBe(false);
+  expect(await appHandlesMouseUp(mouseBack)).toBe(false);
   await expect(forwardButton).toBeEnabled();
 });
 
@@ -321,9 +332,9 @@ test("history keys stay out of the open content form, and a held history key ste
   await expect(dashboard).toBeVisible();
   await expect(backButton).toBeEnabled();
 
-  type Synthetic = { mouse?: number; repeat?: boolean };
-  const synthetic = (init: Synthetic): Promise<boolean> =>
-    page.evaluate(({ mouse, repeat }: Synthetic) => {
+  type HistoryInput = { mouse?: number; repeat?: boolean };
+  const appHandles = (input: HistoryInput): Promise<boolean> =>
+    page.evaluate(({ mouse, repeat }: HistoryInput) => {
       const event =
         mouse !== undefined
           ? new MouseEvent("mouseup", { button: mouse, bubbles: true, cancelable: true })
@@ -337,26 +348,26 @@ test("history keys stay out of the open content form, and a held history key ste
             });
       (document.activeElement ?? document.body).dispatchEvent(event);
       return event.defaultPrevented;
-    }, init);
-  const back: Synthetic = {};
+    }, input);
+  const backKey: HistoryInput = {};
+  const autoRepeatedBackKey: HistoryInput = { repeat: true };
+  const backMouseButton: HistoryInput = { mouse: mouseBack };
 
   await page.getByRole("button", { name: "새 콘텐츠", exact: true }).click();
   const form = page.getByRole("dialog", { name: "콘텐츠 기록" });
   await expect(form).toBeVisible();
-  // Not live while the form is open: the keys fall through and the screen stays.
-  expect(await synthetic(back)).toBe(false);
-  expect(await synthetic({ mouse: 3 })).toBe(false);
+  expect(await appHandles(backKey)).toBe(false);
+  expect(await appHandles(backMouseButton)).toBe(false);
   await expect(form).toBeVisible();
   await expect(dashboard).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(form).toHaveCount(0);
 
-  // A live key's auto-repeat is consumed (no browser fallback) but does not step again.
   await toolbar.getByRole("button", { name: "설정", exact: true }).click();
   await expect(settings).toBeVisible();
-  expect(await synthetic(back)).toBe(true);
+  expect(await appHandles(backKey)).toBe(true);
   await expect(dashboard).toBeVisible();
-  expect(await synthetic({ ...back, repeat: true })).toBe(true);
+  expect(await appHandles(autoRepeatedBackKey)).toBe(true);
   await expect(dashboard).toBeVisible();
   await expect(editor).not.toBeVisible();
 });

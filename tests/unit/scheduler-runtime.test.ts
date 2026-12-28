@@ -15,7 +15,8 @@ async function setup(t: test.TestContext, schedule: Schedule | null = exampleSch
   const root = await mkdtemp(path.join(tmpdir(), "scheduler-runtime-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   if (schedule) await new ScheduleFileStore(root).update(() => ({ schedules: [schedule], result: undefined }));
-  const clock = { now: new Date("2026-11-25T03:00:00Z") }; // 12:00 KST
+  const noonKst = new Date("2026-11-25T12:00:00+09:00");
+  const clock = { now: noonKst };
   const notices: { title: string; body: string }[] = [];
   const live = new Set<number>();
   const make = (runner: FakeRunner, hostPid = 1001) => {
@@ -36,7 +37,23 @@ async function setup(t: test.TestContext, schedule: Schedule | null = exampleSch
     return scheduler;
   };
   const set = (iso: string) => (clock.now = new Date(iso));
-  return { root, clock, set, make, notices, live };
+  const setKst = (localTime: string) => set(`${localTime}+09:00`);
+  return { root, clock, set, setKst, make, notices, live };
+}
+const otherInstancePid = 4000;
+function holdAsideLockFromOtherInstance(db: SchedulerDb, live: Set<number>, run: { startedAt: string; deadlineAt: string; sessionId?: string }) {
+  live.add(otherInstancePid);
+  db.db
+    .prepare(
+      `INSERT INTO runs(run_id, schedule_id, occurrence_key, trigger, scheduled_at, deadline_at, status, lock_key, host_pid, host_pid_started, session_id, created_at, started_at)
+       VALUES('r_other', 'other-loop', 'manual:r_other', 'manual', ?, ?, 'running', 'aside', ?, ?, ?, ?, ?)`,
+    )
+    .run(run.startedAt, run.deadlineAt, otherInstancePid, `start-${otherInstancePid}`, run.sessionId ?? null, run.startedAt, run.startedAt);
+}
+async function editScheduleFileByHand(root: string, patch: Partial<Schedule>) {
+  const files = new ScheduleFileStore(root);
+  const [schedule] = await files.read();
+  await files.update(() => ({ schedules: [{ ...schedule, ...patch }], result: undefined }));
 }
 const started = (scheduler: Scheduler) => scheduler.db.list({ limit: 50 }).filter((r) => r.started_at);
 
@@ -44,7 +61,8 @@ test("the 18:10 run starts once on time; a second tick in the same minute does n
   const { make, set } = await setup(t);
   const runner = new FakeRunner(ok);
   const scheduler = make(runner);
-  await scheduler.tick(); // first activation at 12:00 KST: cursor only
+  await scheduler.tick();
+  assert.deepEqual(started(scheduler), [], "the first activation only sets the cursor");
   set("2026-11-25T09:10:20Z");
   await scheduler.tick();
   await scheduler.tick();
@@ -71,12 +89,12 @@ test("app closed 17:00-19:30 runs one catch-up after it opens", async (t) => {
 });
 
 test("opened after the catch-up window: recorded as missed, nothing runs", async (t) => {
-  const { make, set } = await setup(t);
+  const { make, setKst } = await setup(t);
   const first = make(new FakeRunner(ok));
-  set("2026-11-25T08:00:00Z");
+  setKst("2026-11-25T17:00:00");
   await first.tick();
   await first.dispose();
-  set("2026-11-25T14:30:00Z"); // 23:30 KST, past 23:10
+  setKst("2026-11-25T23:30:00");
   const runner = new FakeRunner(ok);
   const second = make(runner, 1002);
   await second.tick();
@@ -99,12 +117,12 @@ test("two app instances on one profile ticking together start the run once", asy
 });
 
 test("waking from sleep ticks at once and catches up", async (t) => {
-  const { make, set } = await setup(t);
+  const { make, setKst } = await setup(t);
   const runner = new FakeRunner(ok);
   const scheduler = make(runner);
-  set("2026-11-25T09:00:00Z");
+  setKst("2026-11-25T18:00:00");
   await scheduler.tick();
-  set("2026-11-25T11:45:00Z"); // asleep through 18:10, awake at 20:45 KST
+  setKst("2026-11-25T20:45:00");
   await scheduler.wake();
   await scheduler.idle();
   assert.deepEqual(scheduler.db.list({ limit: 10 }).map((r) => [r.trigger, r.status]), [["catchup", "ok"]]);
@@ -138,7 +156,8 @@ test("timeout stops the run and records failed/timeout", async (t) => {
   set("2026-11-25T09:40:00Z");
   await scheduler.tick();
   assert.equal(runner.handles[0].stopped, false);
-  set("2026-11-25T09:56:00Z"); // 45 min after start
+  const pastTimeout = "2026-11-25T09:56:00Z";
+  set(pastTimeout);
   await scheduler.tick();
   await scheduler.idle();
   assert.equal(runner.handles[0].stopped, true);
@@ -188,13 +207,7 @@ test("a pending run while another schedule holds the aside lock stays pending, t
   set("2026-11-25T09:30:00Z");
   const db = new SchedulerDb(root);
   t.after(() => db.close());
-  live.add(4000); // another live app instance runs another schedule with the aside lock
-  db.db
-    .prepare(
-      `INSERT INTO runs(run_id, schedule_id, occurrence_key, trigger, scheduled_at, deadline_at, status, lock_key, host_pid, host_pid_started, created_at, started_at)
-       VALUES('r_other', 'other-loop', 'manual:r_other', 'manual', ?, ?, 'running', 'aside', 4000, 'start-4000', ?, ?)`,
-    )
-    .run("2026-11-25T09:25:00Z", "2026-11-25T09:35:00Z", "2026-11-25T09:25:00Z", "2026-11-25T09:25:00Z");
+  holdAsideLockFromOtherInstance(db, live, { startedAt: "2026-11-25T09:25:00Z", deadlineAt: "2026-11-25T09:35:00Z" });
   const { runId } = await scheduler.runNow({ id: "example-loop" });
   await scheduler.tick();
   assert.equal(runner.starts.length, 0);
@@ -214,16 +227,11 @@ test("a pending run that never got the aside lock ends missed/deadline without a
   set("2026-11-25T09:30:00Z");
   const db = new SchedulerDb(root);
   t.after(() => db.close());
-  live.add(4000);
-  db.db
-    .prepare(
-      `INSERT INTO runs(run_id, schedule_id, occurrence_key, trigger, scheduled_at, deadline_at, status, lock_key, host_pid, host_pid_started, created_at, started_at)
-       VALUES('r_other', 'other-loop', 'manual:r_other', 'manual', ?, ?, 'running', 'aside', 4000, 'start-4000', ?, ?)`,
-    )
-    .run("2026-11-25T09:25:00Z", "2026-11-25T09:35:00Z", "2026-11-25T09:25:00Z", "2026-11-25T09:25:00Z");
+  holdAsideLockFromOtherInstance(db, live, { startedAt: "2026-11-25T09:25:00Z", deadlineAt: "2026-11-25T09:35:00Z" });
   const { runId } = await scheduler.runNow({ id: "example-loop" });
   await scheduler.tick();
-  set("2026-11-25T09:41:00Z"); // past the 10-minute manual deadline
+  const pastManualDeadline = "2026-11-25T09:41:00Z";
+  set(pastManualDeadline);
   await scheduler.tick();
   assert.equal(runner.starts.length, 0);
   assert.deepEqual([scheduler.db.get(runId)?.status, scheduler.db.get(runId)?.reason], ["missed", "deadline"]);
@@ -235,7 +243,7 @@ test("pausing while reclaim waits on aside closes the pending run instead of sta
   class HeldRunner extends FakeRunner {
     entered!: () => void;
     release!: () => void;
-    readonly reached = new Promise<void>((resolve) => (this.entered = resolve));
+    readonly stoppingSession = new Promise<void>((resolve) => (this.entered = resolve));
     private readonly gate = new Promise<void>((resolve) => (this.release = resolve));
     override async stopSession(id: string) {
       this.entered();
@@ -248,23 +256,18 @@ test("pausing while reclaim waits on aside closes the pending run instead of sta
   await scheduler.tick();
   const db = new SchedulerDb(root);
   t.after(() => db.close());
-  live.add(4000); // another instance holds the aside lock at 18:10, so the cron run stays pending
-  db.db
-    .prepare(
-      `INSERT INTO runs(run_id, schedule_id, occurrence_key, trigger, scheduled_at, deadline_at, status, lock_key, host_pid, host_pid_started, session_id, created_at, started_at)
-       VALUES('r_other', 'other-loop', 'manual:r_other', 'manual', ?, ?, 'running', 'aside', 4000, 'start-4000', 'SessOther', ?, ?)`,
-    )
-    .run("2026-11-25T09:05:00Z", "2026-11-25T09:15:00Z", "2026-11-25T09:05:00Z", "2026-11-25T09:05:00Z");
+  holdAsideLockFromOtherInstance(db, live, { startedAt: "2026-11-25T09:05:00Z", deadlineAt: "2026-11-25T09:15:00Z", sessionId: "SessOther" });
   set("2026-11-25T09:10:20Z");
   await scheduler.tick();
   assert.deepEqual(scheduler.db.list({ limit: 5 }).filter((r) => r.schedule_id === "example-loop").map((r) => [r.trigger, r.status]), [["cron", "pending"]]);
-  live.delete(4000); // that instance died: the next tick reclaims its run and waits on aside session stop
+  const otherInstanceDies = () => live.delete(otherInstancePid);
+  otherInstanceDies();
   set("2026-11-25T09:11:00Z");
-  const ticking = scheduler.tick();
-  await runner.reached;
+  const reclaimingTick = scheduler.tick();
+  await runner.stoppingSession;
   await scheduler.setSchedule({ id: "example-loop", enabled: false });
   runner.release();
-  await ticking;
+  await reclaimingTick;
   await scheduler.idle();
   assert.equal(runner.starts.length, 0);
   assert.deepEqual(runner.stoppedSessions, ["SessOther"]);
@@ -287,12 +290,11 @@ test("a captcha stop pauses the schedule; the next day has no run", async (t) =>
   await scheduler.tick();
   assert.equal(runner.starts.length, 1);
   assert.equal(scheduler.db.list({ limit: 10 }).length, 1);
-  // Re-enabling clears the reason and does not replay the paused day.
   set("2026-11-26T10:00:00Z");
   const { schedule: resumed } = (await scheduler.setSchedule({ id: "example-loop", enabled: true })) as { schedule: Schedule };
   assert.equal(resumed.pausedReason, undefined);
   await scheduler.tick();
-  assert.equal(runner.starts.length, 1);
+  assert.equal(runner.starts.length, 1, "the paused day is not replayed");
 });
 
 test("reclaim: a live other instance is left alone; orphans of a gone host are stopped or recorded", async (t) => {
@@ -310,12 +312,15 @@ test("reclaim: a live other instance is left alone; orphans of a gone host are s
       )
       .run(id, schedule, `manual:${id}`, "2026-11-25T09:00:00Z", "2026-11-25T09:10:00Z", values.host, `start-${values.host}`, values.pid ?? null, values.pidStarted ?? null, values.session ?? null, "2026-11-25T09:00:00Z", "2026-11-25T09:00:00Z");
   };
-  live.add(4000); // another live app instance
-  row("r_other", "a-loop", { host: 4000, pid: 4001, pidStarted: "start-4001" });
-  live.add(5001); // orphan child of a dead host, same start time
-  row("r_orphan", "b-loop", { host: 5000, pid: 5001, pidStarted: "start-5001", session: "SessOrphan" });
-  live.add(6001); // pid reused by an unrelated process
-  row("r_reused", "c-loop", { host: 6000, pid: 6001, pidStarted: "start-older" });
+  live.add(otherInstancePid);
+  row("r_other", "a-loop", { host: otherInstancePid, pid: 4001, pidStarted: "start-4001" });
+  const deadHostPid = 5000;
+  const orphanPid = 5001;
+  live.add(orphanPid);
+  row("r_orphan", "b-loop", { host: deadHostPid, pid: orphanPid, pidStarted: `start-${orphanPid}`, session: "SessOrphan" });
+  const pidReusedByUnrelatedProcess = 6001;
+  live.add(pidReusedByUnrelatedProcess);
+  row("r_reused", "c-loop", { host: 6000, pid: pidReusedByUnrelatedProcess, pidStarted: "start-older" });
   row("r_dead", "d-loop", { host: 7000, pid: 7001, pidStarted: "start-7001", session: "SessDead" });
   await scheduler.tick();
   const status = (id: string) => [scheduler.db.get(id)?.status, scheduler.db.get(id)?.reason];
@@ -323,7 +328,7 @@ test("reclaim: a live other instance is left alone; orphans of a gone host are s
   assert.deepEqual(status("r_orphan"), ["interrupted", "orphan-stopped"]);
   assert.deepEqual(status("r_reused"), ["interrupted", "pid-reused"]);
   assert.deepEqual(status("r_dead"), ["interrupted", "host-exited"]);
-  assert.deepEqual(runner.orphans, [{ pid: 5001, sessionId: "SessOrphan" }]);
+  assert.deepEqual(runner.orphans, [{ pid: orphanPid, sessionId: "SessOrphan" }]);
   assert.deepEqual(runner.stoppedSessions, ["SessDead"]);
 });
 
@@ -394,12 +399,12 @@ test("set_schedule rejects executable paths and path pieces in skill, and needs 
 });
 
 test("a trigger change restarts catch-up at now instead of replaying", async (t) => {
-  const { make, set } = await setup(t);
+  const { make, setKst } = await setup(t);
   const runner = new FakeRunner(ok);
   const scheduler = make(runner);
-  set("2026-11-25T08:00:00Z");
+  setKst("2026-11-25T17:00:00");
   await scheduler.tick();
-  set("2026-11-25T10:00:00Z"); // 19:00 KST: 18:10 passed; the trigger moves to 18:30 at the same moment
+  setKst("2026-11-25T19:00:00");
   await scheduler.setSchedule({ id: "example-loop", trigger: { expr: "30 18 * * *" } });
   await scheduler.tick();
   await scheduler.idle();
@@ -427,15 +432,15 @@ test("the repository example is a valid set_schedule input with public values on
 });
 
 test("a catch-up after midnight and the next day's occurrence both run", async (t) => {
-  const { make, set } = await setup(t, exampleSchedule({ trigger: { type: "cron", expr: "0 22 * * *", timezone: "Asia/Seoul" } }));
+  const { make, setKst } = await setup(t, exampleSchedule({ trigger: { type: "cron", expr: "0 22 * * *", timezone: "Asia/Seoul" } }));
   const runner = new FakeRunner(ok);
   const scheduler = make(runner);
-  set("2026-11-25T12:00:00Z"); // 21:00 KST
+  setKst("2026-11-25T21:00:00");
   await scheduler.tick();
-  set("2026-11-25T16:00:00Z"); // 01:00 KST the next day: the 22:00 run catches up
+  setKst("2026-11-26T01:00:00");
   await scheduler.tick();
   await scheduler.idle();
-  set("2026-11-26T13:00:30Z"); // 22:00 KST that day
+  setKst("2026-11-26T22:00:30");
   await scheduler.tick();
   await scheduler.idle();
   assert.deepEqual(
@@ -448,47 +453,41 @@ test("a catch-up after midnight and the next day's occurrence both run", async (
 });
 
 test("paused when the app closed, turned on before the first tick: the paused time is not caught up", async (t) => {
-  const { make, set, root } = await setup(t);
+  const { make, setKst, root } = await setup(t);
   const first = make(new FakeRunner(ok));
-  set("2026-11-25T08:00:00Z"); // 17:00 KST
+  setKst("2026-11-25T17:00:00");
   await first.tick();
   await first.setSchedule({ id: "example-loop", enabled: false });
   await first.tick();
   await first.dispose();
-  // Turned back on by hand while the app is closed (updatedAt left as it was).
-  const files = new ScheduleFileStore(root);
-  const [paused] = await files.read();
-  await files.update(() => ({ schedules: [{ ...paused, enabled: true }], result: undefined }));
-  set("2026-11-25T10:00:00Z"); // 19:00 KST
+  await editScheduleFileByHand(root, { enabled: true });
+  setKst("2026-11-25T19:00:00");
   const runner = new FakeRunner(ok);
   const second = make(runner, 1002);
   await second.tick();
   await second.idle();
-  assert.equal(runner.starts.length, 0, "hand edit");
-  // Or turned on with set_schedule right after the app opened, before its first tick.
+  assert.equal(runner.starts.length, 0, "turned on by a hand edit while the app was closed");
   await second.setSchedule({ id: "example-loop", enabled: false });
   await second.tick();
   await second.dispose();
-  set("2026-11-26T10:00:00Z"); // the next day, 19:00 KST
+  setKst("2026-11-26T19:00:00");
   const third = make(runner, 1003);
   await third.setSchedule({ id: "example-loop", enabled: true });
   await third.tick();
   await third.idle();
-  assert.equal(runner.starts.length, 0, "set_schedule");
+  assert.equal(runner.starts.length, 0, "turned on with set_schedule after the app opened");
   assert.deepEqual(third.db.list({ limit: 5 }), []);
 });
 
 test("turned on by hand before the time while closed: the run still catches up", async (t) => {
-  const { make, set, root } = await setup(t);
+  const { make, setKst, root } = await setup(t);
   const first = make(new FakeRunner(ok));
-  set("2026-11-25T08:00:00Z"); // 17:00 KST
+  setKst("2026-11-25T17:00:00");
   await first.setSchedule({ id: "example-loop", enabled: false });
   await first.tick();
   await first.dispose();
-  const files = new ScheduleFileStore(root);
-  const [paused] = await files.read();
-  await files.update(() => ({ schedules: [{ ...paused, enabled: true, updatedAt: "2026-11-25T08:30:00.000Z" }], result: undefined }));
-  set("2026-11-25T10:00:00Z"); // 19:00 KST
+  await editScheduleFileByHand(root, { enabled: true, updatedAt: "2026-11-25T08:30:00.000Z" });
+  setKst("2026-11-25T19:00:00");
   const runner = new FakeRunner(ok);
   const second = make(runner, 1002);
   await second.tick();
@@ -518,26 +517,19 @@ test("an unreadable schedules.json at start leaves pending runs pending until it
 
 test("a newer occurrence supersedes an older one still pending", async (t) => {
   const hourly = exampleSchedule({ trigger: { type: "cron", expr: "0 * * * *", timezone: "Asia/Seoul" } });
-  const { make, set, live, root } = await setup(t, hourly);
+  const { make, setKst, live, root } = await setup(t, hourly);
   const runner = new FakeRunner(ok);
   const scheduler = make(runner);
-  set("2026-11-25T08:30:00Z");
+  setKst("2026-11-25T17:30:00");
   await scheduler.tick();
-  // 18:00 KST: another instance's aside run holds the lock, so the occurrence waits pending.
   const db = new SchedulerDb(root);
   t.after(() => db.close());
-  live.add(4000);
-  db.db
-    .prepare(
-      `INSERT INTO runs(run_id, schedule_id, occurrence_key, trigger, scheduled_at, deadline_at, status, lock_key, host_pid, host_pid_started, created_at, started_at)
-       VALUES('r_other', 'other-loop', 'manual:r_other', 'manual', ?, ?, 'running', 'aside', 4000, 'start-4000', ?, ?)`,
-    )
-    .run("2026-11-25T08:59:00Z", "2026-11-25T09:09:00Z", "2026-11-25T08:59:00Z", "2026-11-25T08:59:00Z");
-  set("2026-11-25T09:00:30Z");
+  holdAsideLockFromOtherInstance(db, live, { startedAt: "2026-11-25T08:59:00Z", deadlineAt: "2026-11-25T09:09:00Z" });
+  setKst("2026-11-25T18:00:30");
   await scheduler.tick();
   assert.equal(runner.starts.length, 0);
   db.finish("r_other", { status: "ok" }, new Date("2026-11-25T09:30:00Z"));
-  set("2026-11-25T10:30:00Z"); // asleep until 19:30 KST
+  setKst("2026-11-25T19:30:00");
   await scheduler.wake();
   await scheduler.idle();
   assert.deepEqual(
@@ -573,10 +565,14 @@ test("a run that another instance's finish unblocks is never claimed and then dr
   const scheduler = make(runner);
   set("2026-11-25T09:30:00Z");
   const run = scheduler.db.insertManual("example-loop", new Date("2026-11-25T09:30:00Z"), new Date("2026-11-25T09:40:00Z"));
-  // The first look sees another instance's run; it has finished by the next look.
-  const real = scheduler.db.runningFor.bind(scheduler.db);
-  let calls = 0;
-  scheduler.db.runningFor = (id: string) => (calls++ === 0 ? ({ run_id: "r_other" } as ReturnType<typeof real>) : real(id));
+  const runningFor = scheduler.db.runningFor.bind(scheduler.db);
+  const otherInstanceRun = { run_id: "r_other" } as ReturnType<typeof runningFor>;
+  let otherInstanceFinished = false;
+  scheduler.db.runningFor = (id: string) => {
+    if (otherInstanceFinished) return runningFor(id);
+    otherInstanceFinished = true;
+    return otherInstanceRun;
+  };
   await scheduler.tick();
   await scheduler.idle();
   set("2026-11-25T09:31:00Z");

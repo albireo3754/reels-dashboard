@@ -23,6 +23,7 @@ test("installed Codex and Claude Code reach an interactive screen without submit
       codex: /codex|trust|sign.in|theme/i,
       claude: /claude|trust|sign.in|log.?in|theme|welcome|permission/i,
     } as const;
+    const bypassedPermissionMode = /bypass permissions on/i;
     for (const kind of ["codex", "claude"] as const) {
       const session = await page.evaluate(
         async (kind) => window.reels!.workbench!.start({ kind }),
@@ -39,8 +40,7 @@ test("installed Codex and Claude Code reach an interactive screen without submit
             expect(snapshot.output).not.toMatch(
               /command not found|unknown option|bad option/,
             );
-            // Never run Claude with a bypassed permission mode.
-            expect(snapshot.output).not.toMatch(/bypass permissions on/i);
+            expect(snapshot.output).not.toMatch(bypassedPermissionMode);
             return screens[kind].test(snapshot.output);
           },
           { timeout: 20000 },
@@ -143,12 +143,15 @@ test.describe("one development app", () => {
       )
       .toContain("PTY_READY");
     await page.getByRole("button", { name: "대시보드", exact: true }).click();
-    // The toolbar toggles the drawer; reopening preserves the existing PTY.
-    await page.getByRole("button", { name: "터미널", exact: true }).click();
+    const drawerToggle = page.getByRole("button", {
+      name: "터미널",
+      exact: true,
+    });
+    await drawerToggle.click();
     await expect(
       page.getByRole("region", { name: "터미널", exact: true }),
     ).toHaveAttribute("data-drawer-state", "folded");
-    await page.getByRole("button", { name: "터미널", exact: true }).click();
+    await drawerToggle.click();
     await expect(
       page.locator(`.dev-terminal[data-session-id="${id}"]`),
     ).toContainText("PTY_READY");
@@ -192,8 +195,8 @@ test.describe("one development app", () => {
       path: testInfo.outputPath("workbench.png"),
       fullPage: true,
     });
-    // Session actions live in the tab bar's ⋯ menu instead of an always-visible meta bar.
-    await page.getByTestId("dev-more-menu").click();
+    const sessionActionsMenu = page.getByTestId("dev-more-menu");
+    await sessionActionsMenu.click();
     await page.getByRole("menuitem", { name: "목록에서 지우기" }).click();
     await expect(
       page.getByRole("tablist", { name: "터미널 세션" }).getByRole("tab"),

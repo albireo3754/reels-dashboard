@@ -90,21 +90,20 @@ test("merge rejects self, missing sources, publication conflicts without changin
 
 test("export upsert dates new projects in local time, keeps published state and replaces same path+role resources", () => {
   const edit = { kind: "video" as const, id: "edit-1" };
-  const late = new Date("2026-11-01T16:30:00.000Z"); // 2026-11-02 01:30 KST
+  const nextDayInKst = new Date("2026-11-01T16:30:00.000Z");
   const out = { role: "final" as const, path: "/tmp/out.mp4", label: "v1" };
   const update = { title: "clip", stage: "review" as const, nextAction: "check", resources: [out], exported: [out] };
-  const created = upsertExportedProject(board([]), edit, update, late, randomUUID).projects[0];
-  // Local calendar date, not UTC: 01:30 KST must not be recorded as the previous day.
-  assert.equal(created.date, localDate(late));
+  const created = upsertExportedProject(board([]), edit, update, nextDayInKst, randomUUID).projects[0];
+  assert.equal(created.date, localDate(nextDayInKst), "the local calendar date, not the UTC one");
   assert.equal(created.dateBasis, undefined);
   assert.equal(editOwner(board([created]), edit)?.id, "edit-1");
   const published = { ...created, stage: "published" as const, nextAction: "done", resources: [{ ...out, label: "old" }, { role: "cover" as const, path: "/tmp/c.png", label: "c" }] };
-  const again = upsertExportedProject(board([published]), edit, { ...update, dateBasis: "record" }, late, randomUUID).projects[0];
+  const again = upsertExportedProject(board([published]), edit, { ...update, dateBasis: "record" }, nextDayInKst, randomUUID).projects[0];
   assert.equal(again.stage, "published");
   assert.equal(again.nextAction, "done");
   assert.equal(again.dateBasis, "record");
   assert.deepEqual(again.resources?.map((r) => r.label), ["c", "v1"]);
-  assert.equal(again.production!.exports.length, 1); // same output path is recorded once
+  assert.equal(again.production!.exports.length, 1, "the same output path is recorded once");
 });
 
 test("re-exporting a done project keeps it done with its next action", () => {

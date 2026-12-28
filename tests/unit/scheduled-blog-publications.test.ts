@@ -336,18 +336,18 @@ test("each booking is checked ten minutes after its time, retried, and caught up
   assert.equal(await tick(min(40)), min(100));
   assert.equal(await tick(min(100)), min(160));
   assert.equal(feeds, 4);
-  // A restart keeps the schedule, and its catch-up checks at once.
-  const reopened = blogBookingChecker(new LocalStore(f.store.root), set, { read, published });
-  assert.equal(await reopened(min(101)), min(160));
+  const afterRestart = blogBookingChecker(new LocalStore(f.store.root), set, { read, published });
+  assert.equal(await afterRestart(min(101)), min(160));
   assert.equal(feeds, 4);
-  await reopened(min(101), true);
+  const catchUp = true;
+  await afterRestart(min(101), catchUp);
   assert.equal(feeds, 5);
-  assert.equal(await reopened(min(24 * 60)), Infinity);
+  assert.equal(await afterRestart(min(24 * 60)), Infinity);
   assert.equal((await state()).nextAttemptAt, null);
-  await reopened(min(24 * 60 + 60));
+  await afterRestart(min(24 * 60 + 60));
   assert.equal(feeds, 6);
   online = true;
-  await reopened(min(48 * 60), true);
+  await afterRestart(min(48 * 60), catchUp);
   assert.deepEqual(posts, [{ url, title, pubDate: "2026-11-19T00:10:00+09:00" }]);
   assert.equal(publicationOn((await f.store.load()).projects[0], "blog")?.status, "published");
   assert.equal(await state(), undefined);

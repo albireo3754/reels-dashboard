@@ -18,9 +18,6 @@ import { LocalStore } from "../../src/backend/storage/local-store";
 import { WarehouseError } from "../../src/backend/warehouse/types";
 import type { ErrorKind } from "../../src/shared/lib/error-kind";
 
-// One table says what each error code of the app means and one place turns that into an exit code. What a wrong
-// entry costs is a write done twice, so a code gets in only after every place that throws it was read.
-
 const kinds: Record<ErrorKind, [exitCode: number, retry: string, writeOutcome: string, readRetry: string]> = {
   invalid: [2, "fix_input", "not_applied", "fix_input"],
   exists: [2, "fix_input", "not_applied", "fix_input"],
@@ -54,28 +51,23 @@ test("every listed code reaches the caller with the meaning of its kind", () => 
     assert.deepEqual(answer(code, false), [exitCode, retry, writeOutcome], code);
     assert.deepEqual(answer(code, true), [exitCode, readRetry, "none"], `${code}, a read`);
   }
-  // Names that only look like a family.
-  for (const code of ["LOCK_GUARD_STALE", "BUSYBODY", "constructor"]) assert.equal(errorKind(code), undefined, code);
+  const lookalikesOfCodeFamilies = ["LOCK_GUARD_STALE", "BUSYBODY", "constructor"];
+  for (const code of lookalikesOfCodeFamilies) assert.equal(errorKind(code), undefined, code);
 });
 
 test("an id that names nothing says where the real ones are", () => {
   const missing = Object.entries(errorCodes).flatMap(([code, kind]) => (kind === "not_found" ? [code] : []));
   const input = { projectId: "content:a" };
   for (const code of missing) {
-    // The tools whose declared state holds the list.
-    const tool = code === "PITCH_NOT_FOUND" ? "reels_decide_pitch"
+    const toolWhoseStateListsTheIds = code === "PITCH_NOT_FOUND" ? "reels_decide_pitch"
       : code === "CANDIDATE_NOT_FOUND" ? "reels_update_analysis_selection" : "reels_get_content";
-    const { next, hint } = guidance(code, input, tool);
+    const { next, hint } = guidance(code, input, toolWhoseStateListsTheIds);
     assert.ok(next?.length || hint, code);
     for (const command of next ?? []) assert.match(command, /^reels (list|get|photos|forms|edits|status)/, code);
   }
 });
 
-/**
- * Codes the source throws that the table leaves out on purpose, by reason. A write that fails with one of them reads
- * as "unknown" and names the read that shows its state. To move a code into the table, read every place that throws it.
- */
-const leftOut: Record<string, string[]> = {
+const leftOutByReason: Record<string, string[]> = {
   "can follow a press or another change in the Edits app": [
     "AX_ACTION_FORBIDDEN", "EDITS_CLIP_NOT_FOUND", "EDITS_CONTROL_AMBIGUOUS", "EDITS_CONTROL_NOT_FOUND",
     "EDITS_EXPORT_COPY_MISMATCH", "EDITS_EXPORT_FILE_AMBIGUOUS", "EDITS_EXPORT_NOT_STABLE", "EDITS_FPS_UNVERIFIED",
@@ -115,26 +107,25 @@ const leftOut: Record<string, string[]> = {
   ],
 };
 
-/** Commands with their own error types and tables: warehouse-errors.ts, autopilot-errors.ts, briefing-draft-errors.ts. */
-const ownTables = /^src\/(frontend|agent\/(cli|mcp|batch|evals|workflow)|backend\/(warehouse|autopilot|briefing|migration|workbench)|middleware\/(?!agent\/))/;
+const sourcesWithOwnErrorTables = /^src\/(frontend|agent\/(cli|mcp|batch|evals|workflow)|backend\/(warehouse|autopilot|briefing|migration|workbench)|middleware\/(?!agent\/))/;
 
 function thrownCodes() {
   const found = new Set<string>();
-  const patterns = [
-    // `CODE: text` anywhere, and a bare code or a helper's code handed to an error.
-    /["'`]([A-Z][A-Z0-9]*_[A-Z0-9_]+): /g,
-    /(?:Error|fail)\(\s*["'`]([A-Z][A-Z0-9_]{3,})(?::|["'`])/g,
-    /Error\(\s*["'`]([a-z]+(?:-[a-z]+)+)(?::|["'`])/g,
-    /\bcode: ["']([A-Z][A-Z0-9_]{3,})["']/g,
-  ];
+  const codePatterns = {
+    messagePrefix: /["'`]([A-Z][A-Z0-9]*_[A-Z0-9_]+): /g,
+    errorArgument: /(?:Error|fail)\(\s*["'`]([A-Z][A-Z0-9_]{3,})(?::|["'`])/g,
+    kebabCaseErrorArgument: /Error\(\s*["'`]([a-z]+(?:-[a-z]+)+)(?::|["'`])/g,
+    codeProperty: /\bcode: ["']([A-Z][A-Z0-9_]{3,})["']/g,
+  };
+  const errorCallArguments = /(?:Error|fail)\(([^;]{0,200})/g;
+  const quotedCode = /["'`]([A-Z][A-Z0-9]*_[A-Z0-9_]+)["'`]/g;
   for (const file of globSync("src/**/*.{ts,mjs}")) {
     const name = file.split(path.sep).join("/");
-    if (ownTables.test(name) || name === "src/agent/tools/model/error-codes.ts") continue;
+    if (sourcesWithOwnErrorTables.test(name) || name === "src/agent/tools/model/error-codes.ts") continue;
     const text = readFileSync(file, "utf8");
-    for (const pattern of patterns) for (const [, code] of text.matchAll(pattern)) found.add(code);
-    // A code picked by a condition: `new Error(found ? "A_B" : "A_C")`.
-    for (const [, argument] of text.matchAll(/(?:Error|fail)\(([^;]{0,200})/g))
-      for (const [, code] of argument.matchAll(/["'`]([A-Z][A-Z0-9]*_[A-Z0-9_]+)["'`]/g)) found.add(code);
+    for (const pattern of Object.values(codePatterns)) for (const [, code] of text.matchAll(pattern)) found.add(code);
+    for (const [, codeOrCondition] of text.matchAll(errorCallArguments))
+      for (const [, code] of codeOrCondition.matchAll(quotedCode)) found.add(code);
   }
   for (const file of globSync("native/photosindex/Sources/PhotosIndexApp/*.swift"))
     for (const [, code] of readFileSync(file, "utf8").matchAll(/code: "([a-z-]+)"/g)) if (Object.hasOwn(errorCodes, code)) found.add(code);
@@ -143,20 +134,20 @@ function thrownCodes() {
 
 test("a new error code is put in the table or left out with a reason", () => {
   const found = thrownCodes();
-  const out = Object.values(leftOut).flat();
+  const out = Object.values(leftOutByReason).flat();
   assert.equal(new Set(out).size, out.length, "each code is left out once");
   const unread = [...found].filter((code) => !errorKind(code) && !out.includes(code)).sort();
-  assert.deepEqual(unread, [], "read where each is thrown, then add it to error-codes.ts or to leftOut above");
+  assert.deepEqual(unread, [], "read where each is thrown, then add it to error-codes.ts or to leftOutByReason above");
   assert.deepEqual(out.filter((code) => errorKind(code) || !found.has(code)), [], "left out, but listed or gone");
   assert.deepEqual(Object.keys(errorCodes).filter((code) => !found.has(code)), [], "listed, but thrown nowhere");
 });
 
 test("a card removed right after it was saved does not turn the saved write into a refusal", async () => {
   const saved = { schemaVersion: 1, updatedAt: "2026-11-02T00:00:00.000Z", projects: [{ id: "a", title: "a", date: "2026-11-02", stage: "idea", nextAction: "", publicURL: "", shared: false }] };
+  const removedByAnotherProcess = { ...saved, projects: [] };
   const store = {
     update: async (change: (current: unknown) => unknown) => change(structuredClone(saved)),
-    // Another process removed the card between the write and a read.
-    load: async () => ({ ...saved, projects: [] }),
+    load: async () => removedByAnotherProcess,
   };
   const library = new ContentLibrary(store as unknown as LocalStore);
   const { project } = await library.setPitches({ projectId: "a", pitches: [], expectedUpdatedAt: saved.updatedAt }) as { project: { id: string } };
@@ -187,8 +178,8 @@ test("a warehouse error keeps its exit code and says what to do", () => {
   assert.partialDeepStrictEqual(details(new WarehouseError("QUERY_TIMEOUT", "x", "timeout")), { exitCode: 10, retry: "safe", writeOutcome: "none" });
   assert.partialDeepStrictEqual(details(new WarehouseError("QUERY_ABORTED", "x", "uncertain")), { exitCode: 7, retry: "safe", writeOutcome: "none" });
   assert.partialDeepStrictEqual(details(new WarehouseError("SCHEMA_VERSION", "x", "mismatch")), { exitCode: 5, retry: "inspect_first" });
-  // Too much output is the caller's to narrow, although the number stays the one of a local failure.
-  assert.partialDeepStrictEqual(details(new WarehouseError("RESULT_TOO_LARGE", "x", "local_io")), { exitCode: 11, retry: "fix_input" });
+  const outputTheCallerCanNarrow = new WarehouseError("RESULT_TOO_LARGE", "x", "local_io");
+  assert.partialDeepStrictEqual(details(outputTheCallerCanNarrow), { exitCode: 11, retry: "fix_input" });
   const saved = new WarehouseError("INGEST_DURABLE_NOT_APPLIED", "x", "local_io", { durable: true });
   assert.partialDeepStrictEqual(details(saved, false), { exitCode: 11, writeOutcome: "applied" });
   const unsure = new WarehouseError("INGEST_DURABILITY_UNCERTAIN", "x", "uncertain", { durable: true, writeOutcome: "unknown" });

@@ -7,22 +7,17 @@ import { promisify } from "node:util";
 import type { ElectronApplication } from "@playwright/test";
 import { cleanProfile, closeApp, launchApp, makeProfile } from "./helpers";
 
-// herdr session-backend scenarios. Every test runs against its own isolated
-// `reels-qa-<random>` herdr session (never the user's default session) and only
-// that session is stopped and deleted afterwards. Assertions go through the
-// desktop bridge (window.reels.workbench) and terminal output, not UI selectors.
-
 const execFileAsync = promisify(execFile);
 const PREFIX = "reels-dashboard:";
 const QA_SESSION = /^reels-qa-[A-Za-z0-9._-]+$/;
-/** A login zsh (oh-my-zsh, ssh-add) was measured reading its first input after ~19 s. */
-const SHELL_READY_MS = 60_000;
+const SLOW_LOGIN_SHELL_READY_MS = 60_000;
 const SHELL_OUTPUT_MS = 20_000;
-/** An isolated session left by an interrupted run: nothing in its directory changed for this long. */
-const STALE_SESSION_MS = 15 * 60_000;
-/** `reels-dashboard:<kind>:<uuid>:<first 12 hex of sha256(realpath of the source folder)>` */
+const IDLE_MS_OF_ABANDONED_SESSION = 15 * 60_000;
+const LAUNCHES_AND_SLOW_SHELL_TIMEOUT_MS = 180_000;
+const sourceFolderTag = (realSourceFolder: string) =>
+  createHash("sha256").update(realSourceFolder).digest("hex").slice(0, 12);
 const labelFor = (kind: string, id: string, workspace: string) =>
-  `${PREFIX}${kind}:${id}:${createHash("sha256").update(workspace).digest("hex").slice(0, 12)}`;
+  `${PREFIX}${kind}:${id}:${sourceFolderTag(workspace)}`;
 const herdrEnv = Object.fromEntries(
   Object.entries(process.env).filter(
     ([key, value]) => !key.startsWith("HERDR_") && typeof value === "string",
@@ -57,7 +52,6 @@ async function terminalIdOf(session: string, workspaceId: string) {
   return parsed.result.panes[0].terminal_id as string;
 }
 type SessionInfo = { name: string; running: boolean; session_dir?: string };
-/** Throws unless herdr answered with a session list, so an empty result is never a failed query. */
 async function sessionList(): Promise<SessionInfo[]> {
   const parsed = JSON.parse(await herdr(null, "session", "list", "--json"));
   if (
@@ -67,8 +61,7 @@ async function sessionList(): Promise<SessionInfo[]> {
     throw new Error(`unexpected herdr session list: ${JSON.stringify(parsed).slice(0, 300)}`);
   return parsed.sessions;
 }
-/** The workspace list, or [] only when the isolated server is not running (any other failure throws). */
-async function workspacesOrNone(session: string): Promise<Workspace[]> {
+async function workspacesOrNoneIfServerStopped(session: string): Promise<Workspace[]> {
   try {
     return await workspaces(session);
   } catch (error) {
@@ -77,8 +70,7 @@ async function workspacesOrNone(session: string): Promise<Workspace[]> {
     throw error;
   }
 }
-/** Stops and deletes one isolated QA session; fails loudly if it stays listed. */
-async function removeSession(name: string) {
+async function removeIsolatedSession(name: string) {
   if (!QA_SESSION.test(name)) throw new Error(`refusing to remove non-QA session ${name}`);
   const found = (await sessionList()).find((s) => s.name === name);
   if (!found) return;
@@ -93,8 +85,7 @@ async function removeSession(name: string) {
   await herdr(null, "session", "delete", name);
   expect((await sessionList()).map((s) => s.name)).not.toContain(name);
 }
-/** Newest modification time inside a session directory (its logs and socket). */
-async function lastActivity(dir: string) {
+async function newestModificationIn(dir: string) {
   let newest = (await stat(dir)).mtimeMs;
   for (const entry of await readdir(dir))
     newest = Math.max(newest, (await stat(join(dir, entry)).catch(() => null))?.mtimeMs ?? 0);
@@ -118,12 +109,11 @@ function newSession() {
 test.afterEach(async () => {
   for (const child of externalClients.splice(0)) killGroup(child);
   const failures: string[] = [];
-  // Without herdr (CI runners) no session could have been created, and listing them would fail.
-  if (!herdrInstalled) sessions.splice(0);
-  for (const name of sessions.splice(0)) {
-    // Only the isolated session this test created; never "default".
+  const namesUsedByThisTest = sessions.splice(0);
+  const sessionsHerdrMayHaveCreated = herdrInstalled ? namesUsedByThisTest : [];
+  for (const name of sessionsHerdrMayHaveCreated) {
     try {
-      await removeSession(name);
+      await removeIsolatedSession(name);
     } catch (error) {
       failures.push(`${name}: ${String(error).slice(0, 300)}`);
     }
@@ -132,18 +122,17 @@ test.afterEach(async () => {
     throw new Error(`isolated herdr session cleanup failed:\n${failures.join("\n")}`);
 });
 
-// A run that was interrupted (SIGINT, crash) never reached afterEach. Sweep only
-// `reels-qa-*` sessions whose directory has been idle long enough that no other
-// run can be using them; the user's sessions are never candidates.
-test.beforeAll(async () => {
-  if (!herdrInstalled) return;
+async function removeSessionsAbandonedByInterruptedRuns() {
   for (const s of await sessionList()) {
     if (!QA_SESSION.test(s.name) || !s.session_dir) continue;
-    const idle = Date.now() - (await lastActivity(s.session_dir).catch(() => Date.now()));
-    if (idle < STALE_SESSION_MS) continue;
+    const idle = Date.now() - (await newestModificationIn(s.session_dir).catch(() => Date.now()));
+    if (idle < IDLE_MS_OF_ABANDONED_SESSION) continue;
     console.warn(`removing stale herdr QA session ${s.name} (idle ${Math.round(idle / 60_000)} min)`);
-    await removeSession(s.name);
+    await removeIsolatedSession(s.name);
   }
+}
+test.beforeAll(async () => {
+  if (herdrInstalled) await removeSessionsAbandonedByInterruptedRuns();
 });
 
 const bridgeState = (page: Page) =>
@@ -158,24 +147,22 @@ const write = (page: Page, id: string, text: string) =>
     async ({ id, text }) => window.reels!.workbench!.write(id, text),
     { id, text },
   );
-/**
- * Waits until the shell has executed a probe line (the echoed input holds `$((40+2))`, only the
- * result holds `42`). The probe is re-sent in case a startup script discarded early input.
- */
 async function waitForShell(page: Page, id: string) {
   const mark = `ready${randomUUID().slice(0, 8)}`;
-  const deadline = Date.now() + SHELL_READY_MS;
+  const typedProbe = ` echo ${mark}-$((40+2))\r`;
+  const executedProbe = `${mark}-42`;
+  const deadline = Date.now() + SLOW_LOGIN_SHELL_READY_MS;
   let resendAt = 0;
   while (Date.now() < deadline) {
     if (Date.now() >= resendAt) {
-      await write(page, id, ` echo ${mark}-$((40+2))\r`);
+      await write(page, id, typedProbe);
       resendAt = Date.now() + 15_000;
     }
-    if ((await output(page, id)).includes(`${mark}-42`)) return;
+    if ((await output(page, id)).includes(executedProbe)) return;
     await page.waitForTimeout(250);
   }
   throw new Error(
-    `shell ${id} did not run input within ${SHELL_READY_MS} ms; tail: ${JSON.stringify((await output(page, id)).slice(-400))}`,
+    `shell ${id} did not run input within ${SLOW_LOGIN_SHELL_READY_MS} ms; tail: ${JSON.stringify((await output(page, id)).slice(-400))}`,
   );
 }
 
@@ -192,8 +179,8 @@ async function makeCheckout(profile: string) {
       },
     }),
   );
-  // Stands in for the Vite preview server: stays alive until stopped.
-  await writeFile(join(workspace, "dev.js"), "setTimeout(() => {}, 120000);\n");
+  const previewServerThatStaysAlive = "setTimeout(() => {}, 120000);\n";
+  await writeFile(join(workspace, "dev.js"), previewServerThatStaysAlive);
   return realpath(workspace);
 }
 
@@ -223,8 +210,7 @@ async function connect(page: Page) {
 
 test.describe("herdr session backend", () => {
   test.skip(!herdrInstalled, "herdr is not installed");
-  // App launches plus a login shell that can take ~20 s to read input.
-  test.setTimeout(180_000);
+  test.setTimeout(LAUNCHES_AND_SLOW_SHELL_TIMEOUT_MS);
 
   test("1. shell runs in a herdr workspace and shows command output", async () => {
     const profile = await makeProfile();
@@ -280,21 +266,17 @@ test.describe("herdr session backend", () => {
         window.reels!.workbench!.start({ kind: "shell" }),
       );
       await waitForShell(first.page, terminal.id);
-      // Leaving the source folder must not stop the restore (ownership is the label's source tag).
-      await write(
-        first.page,
-        terminal.id,
-        `export REELS_QA_MARK=${mark}; cd /; echo set-$REELS_QA_MARK-$PWD\r`,
-      );
+      const setMarkAndLeaveSourceFolder = `export REELS_QA_MARK=${mark}; cd /; echo set-$REELS_QA_MARK-$PWD\r`;
+      await write(first.page, terminal.id, setMarkAndLeaveSourceFolder);
       await expect
         .poll(() => output(first.page, terminal.id), { timeout: SHELL_OUTPUT_MS })
         .toContain(`set-${mark}-/`);
       await closeApp(app);
       app = undefined;
 
-      // Quitting the app only drops the attach client; the workspace remains.
       const label = labelFor("shell", terminal.id, workspace);
-      expect((await workspaces(session)).map((w) => w.label)).toContain(label);
+      const labelsAfterQuit = (await workspaces(session)).map((w) => w.label);
+      expect(labelsAfterQuit).toContain(label);
 
       const second = await launch(profile, session, workspace);
       app = second.app;
@@ -333,17 +315,9 @@ test.describe("herdr session backend", () => {
       const terminal = await page.evaluate(() =>
         window.reels!.workbench!.start({ kind: "shell" }),
       );
-      // The app started the isolated server; add a workspace the app must not touch.
-      await herdr(
-        session,
-        "workspace",
-        "create",
-        "--cwd",
-        workspace,
-        "--label",
-        "qa-foreign-workspace",
-        "--no-focus",
-      );
+      const createWorkspaceOutsideApp = (label: string) =>
+        herdr(session, "workspace", "create", "--cwd", workspace, "--label", label, "--no-focus");
+      await createWorkspaceOutsideApp("qa-foreign-workspace");
       const label = labelFor("shell", terminal.id, workspace);
       expect((await workspaces(session)).map((w) => w.label)).toEqual(
         expect.arrayContaining([label, "qa-foreign-workspace"]),
@@ -376,9 +350,6 @@ test.describe("herdr session backend", () => {
       const { page } = launched;
       await connect(page);
       expect((await bridgeState(page)).terminalBackend.effective).toBe("herdr");
-      // The synthetic checkout's dev script and typecheck are trivial, so these
-      // run quickly; checks fails at the missing architecture script, which is
-      // irrelevant here. Only the backend field matters.
       const preview = await page.evaluate(() =>
         window.reels!.workbench!.start({ kind: "preview" }),
       );
@@ -398,15 +369,13 @@ test.describe("herdr session backend", () => {
               ?.state,
         )
         .toBe("exited");
-      // Neither created a herdr workspace. The server may not be running yet, but any
-      // other query failure fails the test instead of passing as "no workspaces".
-      const labels = (await workspacesOrNone(session)).map((w) => w.label ?? "");
-      expect(labels.filter((l) => l.startsWith(PREFIX))).toEqual([]);
-      // A shell started afterwards still goes through herdr.
-      const shell = await page.evaluate(() =>
+      const labels = (await workspacesOrNoneIfServerStopped(session)).map((w) => w.label ?? "");
+      const labelsCreatedByApp = labels.filter((l) => l.startsWith(PREFIX));
+      expect(labelsCreatedByApp).toEqual([]);
+      const shellAfterDirectSessions = await page.evaluate(() =>
         window.reels!.workbench!.start({ kind: "shell" }),
       );
-      expect(shell.backend).toBe("herdr");
+      expect(shellAfterDirectSessions.backend).toBe("herdr");
     } finally {
       await closeApp(app);
       await cleanProfile(profile);
@@ -435,15 +404,15 @@ test.describe("herdr session backend", () => {
       const found = (await workspaces(session)).find((w) => w.label === label)!;
       const terminalId = await terminalIdOf(session, found.workspace_id);
 
-      // `script` gives the external client a TTY; without a window size herdr
-      // rejects the attach ("zero-sized grid"), so set one first.
-      // `script` also needs a pipe (not Playwright's socket) on stdin, so a
-      // `sleep` feeds it; the whole process group is killed at the end.
+      const holdStdinPipeOpen = "sleep 120";
+      const setNonZeroGrid = "stty rows 30 cols 100";
+      const takeOverTerminal = 'exec herdr --session "$0" terminal attach "$1" --takeover';
+      const runInTty = (command: string) => `script -q /dev/null sh -c '${command}' "$0" "$1"`;
       const external = spawn(
         "sh",
         [
           "-c",
-          'sleep 120 | script -q /dev/null sh -c \'stty rows 30 cols 100; exec herdr --session "$0" terminal attach "$1" --takeover\' "$0" "$1"',
+          `${holdStdinPipeOpen} | ${runInTty(`${setNonZeroGrid}; ${takeOverTerminal}`)}`,
           session,
           terminalId,
         ],
@@ -469,9 +438,9 @@ test.describe("herdr session backend", () => {
           `${String(error).slice(0, 300)}\nexternal client ${externalExit}; output tail: ${JSON.stringify(externalOutput.slice(-400))}`,
         );
       }
-      // The workspace is alive, and typing into a detached tab is refused.
-      expect((await workspaces(session)).map((w) => w.label)).toContain(label);
-      const refused = await page.evaluate(async (id) => {
+      const labelsAfterTakeover = (await workspaces(session)).map((w) => w.label);
+      expect(labelsAfterTakeover).toContain(label);
+      const typingWhileDetached = await page.evaluate(async (id) => {
         try {
           await window.reels!.workbench!.write(id, "x");
           return "accepted";
@@ -479,7 +448,7 @@ test.describe("herdr session backend", () => {
           return String(error);
         }
       }, terminal.id);
-      expect(refused).toContain("연결이 끊긴 세션");
+      expect(typingWhileDetached).toContain("연결이 끊긴 세션");
 
       killGroup(external);
       const reattached = await page.evaluate(
@@ -513,7 +482,6 @@ test.describe("herdr session backend", () => {
       await waitForShell(page, terminal.id);
       const label = labelFor("shell", terminal.id, workspace);
       await herdr(session, "server", "stop");
-      // The server is down, which is not the same as the workspace being gone.
       await expect
         .poll(
           async () =>
@@ -521,14 +489,14 @@ test.describe("herdr session backend", () => {
           { timeout: 20_000 },
         )
         .toBe("detached");
-      expect(await workspacesOrNone(session)).toEqual([]);
+      expect(await workspacesOrNoneIfServerStopped(session)).toEqual([]);
       const reattached = await page.evaluate(
         async (id) => window.reels!.workbench!.reattach(id),
         terminal.id,
       );
       expect(reattached.state).toBe("running");
-      // herdr restored the labelled workspace when the server started again.
-      expect((await workspaces(session)).map((w) => w.label)).toContain(label);
+      const labelsAfterServerRestart = (await workspaces(session)).map((w) => w.label);
+      expect(labelsAfterServerRestart).toContain(label);
       await waitForShell(page, terminal.id);
       await page.evaluate(async (id) => window.reels!.workbench!.close(id), terminal.id);
       await expect
@@ -566,11 +534,10 @@ test.describe("herdr session backend", () => {
         async (id) => window.reels!.workbench!.close(id),
         terminal.id,
       );
-      // With nothing live the same request is accepted and persisted.
-      const next = await page.evaluate(() =>
+      const switchedOnceIdle = await page.evaluate(() =>
         window.reels!.workbench!.setTerminalBackend("direct"),
       );
-      expect(next.terminalBackend.forcedByEnv).toBe(true);
+      expect(switchedOnceIdle.terminalBackend.forcedByEnv).toBe(true);
       expect(
         JSON.parse(await readFile(join(profile, "workbench.json"), "utf8")),
       ).toMatchObject({ terminalBackend: "direct" });
@@ -582,7 +549,7 @@ test.describe("herdr session backend", () => {
 });
 
 test("6. REELS_TERMINAL_BACKEND=direct stays direct even with herdr installed", async () => {
-  test.setTimeout(180_000);
+  test.setTimeout(LAUNCHES_AND_SLOW_SHELL_TIMEOUT_MS);
   const profile = await makeProfile();
   const session = newSession();
   let app: ElectronApplication | undefined;

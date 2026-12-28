@@ -39,9 +39,13 @@ export function useShell(bridge: DashboardBridge) {
   });
   const [endpoint, setEndpoint] = useState("");
   const [token, setToken] = useState("");
+  const { clearApiKeyRequest } = requests;
   useEffect(() => {
-    if (tab !== "settings") setToken("");
-  }, [tab]);
+    if (tab === "settings") return;
+    setToken("");
+    // Left before the keys were read: the request must not take the focus on a later visit.
+    clearApiKeyRequest();
+  }, [tab, clearApiKeyRequest]);
   const apiCredits = useApiCredits(bridge.mode === "desktop" ? bridge.apiCredits : undefined);
   return {
     bridge,

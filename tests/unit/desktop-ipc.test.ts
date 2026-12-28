@@ -1,7 +1,6 @@
-// The channels as the dashboard window calls them, through the real main process code. Demo mode has no
-// channel for a real account or app (Edits, Muse, transcription); tests/electron covers those.
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
+import { stat } from "node:fs/promises";
 import path from "node:path";
 import { runInThisContext } from "node:vm";
 import { build } from "esbuild";
@@ -16,8 +15,7 @@ after(() => main.stop());
 const assets = Array.from({ length: 15 }, (_, i) => `demo-asset-${i + 1}`);
 const names = (groups: Partial<typeof channels>) =>
   Object.values(groups).flatMap((group) => Object.values(group).map(ipcName)).sort();
-/** Indexes the day again and stores a decision that includes every photo of it. */
-async function decide() {
+async function reindexAndIncludeEveryPhoto() {
   const { indexRunID } = await main.invoke("request", "sync", { date: "2026-08-13" });
   await main.invoke("request", "groups.list", { level: "fine" });
   const decision = {
@@ -61,7 +59,7 @@ test("the preload uses every name of the table and no other", async () => {
 });
 
 test("indexing Photos fills the saved list, and the channels read it back", async () => {
-  await decide();
+  await reindexAndIncludeEveryPhoto();
   const overview = await main.invoke("photosCatalog:overview");
   assert.deepEqual(overview.days.map((day: any) => [day.localDate, day.counts.assets]), [["2026-08-13", 15]]);
   assert.deepEqual((await main.invoke("photosCatalog:day", { localDate: "2026-08-13" })).groups[0].assetIds, assets);
@@ -70,19 +68,19 @@ test("indexing Photos fills the saved list, and the channels read it back", asyn
 });
 
 test("a Photos request reads only a file and a folder that this session chose", async () => {
-  const decision = await decide();
+  const decision = await reindexAndIncludeEveryPhoto();
   await assert.rejects(main.invoke("request", "groups.delete", {}), /Unsupported command/);
   await assert.rejects(main.invoke("request", "export.apply", { plan: "/etc/hosts" }), /File access was not granted/);
   await assert.rejects(main.invoke("request", "export.plan", { decision, to: "/demo/iCloud/Exports" }), /Choose a destination directory first/);
   await assert.rejects(main.invoke("imageURL", "/etc/hosts"), /Image access was not granted/);
   const to = await main.invoke("chooseDestination");
   assert.deepEqual((await main.invoke("request", "export.plan", { decision, to })).plan.includedAssetIDs, assets);
-  await decide();
+  await reindexAndIncludeEveryPhoto();
   await assert.rejects(main.invoke("request", "export.plan", { decision, to }), /PHOTOS_CATALOG_STALE/);
 });
 
 test("moving originals asks first, and cancelling is the default", async () => {
-  const decision = await decide(), to = await main.invoke("chooseDestination");
+  const decision = await reindexAndIncludeEveryPhoto(), to = await main.invoke("chooseDestination");
   const envelope = await main.invoke("request", "move.plan", { decision, to });
   const plan = await main.invoke("saveDocument", "move-plan", envelope.plan);
   const apply = () => main.invoke("request", "move.apply", { plan, digest: envelope.digest });
@@ -123,4 +121,13 @@ test("demo mode answers without a credential and refuses what it cannot make", a
   await assert.rejects(main.invoke("contentMedia:gif", "a", "b.mov"), /UNSUPPORTED: 데모 화면에서는 GIF를/);
   await assert.rejects(main.invoke("contentMedia:slowmo", "a", "b.mov"), /UNSUPPORTED: 데모 화면에서는 슬로우 영상을/);
   await assert.rejects(main.invoke("mobileBriefing:open"), /브리핑 사이트 연결 정보를 확인해주세요/);
+});
+
+test("demo mode saves no API key, and an embedded frame cannot send one", async () => {
+  const input = { provider: "openai", value: "sk-proj-" + "a".repeat(40) };
+  assert.deepEqual(await main.invoke("apiCredits:keys"), []);
+  await assert.rejects(main.invoke("apiCredits:saveKey", input), /UNSUPPORTED/);
+  await assert.rejects(main.invoke("apiCredits:removeKey", "openai"), /UNSUPPORTED/);
+  await assert.rejects(main.invokeFromSubframe("apiCredits:saveKey", input), /Untrusted IPC sender/);
+  await assert.rejects(stat(path.join(main.profile, "api-keys.json")), /ENOENT/);
 });

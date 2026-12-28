@@ -84,9 +84,8 @@ test("BUSY is waited out, surfaces only while the lock stays, and a crashed lock
  assert.match(await readFile(config.canon,"utf8"),/After the lock/);
  const now=await store.load();
  await writeFile(lock,"");
- // The released-lock case above exercises a real delay. Keep the file locked here
- // and run each retry on the next event-loop turn until the retry budget is exhausted.
- const retryTimer=t.mock.method(globalThis,"setTimeout",(resume:()=>void)=>setImmediate(resume));
+ const retryWithoutDelay=(resume:()=>void)=>setImmediate(resume);
+ const retryTimer=t.mock.method(globalThis,"setTimeout",retryWithoutDelay);
  try {
   await assert.rejects(store.save({revision:now.revision,edits:[{id:"P2",source:"Blocked"}]}),/BUSY/);
   assert.ok(retryTimer.mock.callCount()>0);
@@ -111,9 +110,8 @@ test("merge paths: outside and page edits combine; a true conflict keeps the wri
  const copies=(await history(config.canon)).filter(n=>n.startsWith("conflict-"));
  assert.equal(copies.length,1);
  assert.match(await readFile(path.join(path.dirname(config.canon),".history",path.basename(config.canon),copies[0]),"utf8"),/Theirs again/);
- // A later save is not blocked by the conflict.
- const after=await store.save({revision:clash.document.revision,edits:[{id:"P2",source:"Keeps going"}]});
- assert.deepEqual(after.conflicts,[]);
+ const afterConflict=await store.save({revision:clash.document.revision,edits:[{id:"P2",source:"Keeps going"}]});
+ assert.deepEqual(afterConflict.conflicts,[]);
 }));
 test("a paragraph deleted outside comes back with the writer's edit, in place",()=>withStore(async(store,config)=>{
  const d=await store.load();
@@ -221,8 +219,8 @@ test("a split of a paragraph with an old invalid size saves, and a failing new p
  assert.deepEqual((await paragraphs(config.canon)).map(p=>p.id),["P1","P3","P2"]);
  assert.match(await readFile(config.canon,"utf8"),/Other saved/);
  const next=await store.load();
- // A size the file never had, in the new part: that edit waits, the other one still saves.
- const bad=await store.save({revision:next.revision,edits:[{id:"P1",source:p1.replace("\n","\n\n").replace(">First<",">Fresh<")},{id:"P2",source:"Other again"}]});
+ const newPartWithUnknownSize=p1.replace("\n","\n\n").replace(">First<",">Fresh<");
+ const bad=await store.save({revision:next.revision,edits:[{id:"P1",source:newPartWithUnknownSize},{id:"P2",source:"Other again"}]});
  assert.deepEqual(bad.skipped.map(s=>[s.kind,s.id]),[["paragraph","P1"]]);
  assert.match(await readFile(config.canon,"utf8"),/Other again/);
 }));

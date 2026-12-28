@@ -25,13 +25,13 @@ steps:
     on: {done: $complete}
 `,
     );
-    // A run belongs to an existing content card (the embedded server checks the profile).
+    const existingCard = { id: "fixture", title: "Synthetic fixture", date: "2026-11-01", stage: "idea", nextAction: "", publicURL: "", shared: false };
     await writeFile(
       path.join(profile, "dashboard.json"),
       JSON.stringify({
         schemaVersion: 1,
         updatedAt: "2026-11-01T00:00:00.000Z",
-        projects: [{ id: "fixture", title: "Synthetic fixture", date: "2026-11-01", stage: "idea", nextAction: "", publicURL: "", shared: false }],
+        projects: [existingCard],
       }),
     );
     app = await launchApp(profile, true);
@@ -46,7 +46,7 @@ steps:
       {
         workspace: profile,
         definitionFile: "workflow.yaml",
-        projectId: "fixture",
+        projectId: existingCard.id,
         title: "Desktop DSL fixture",
         instructions: "Synthetic only",
         trackedFiles: ["brief.md"],

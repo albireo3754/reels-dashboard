@@ -44,8 +44,7 @@ test("normal mode does not install workbench keyboard shortcuts", async () => {
   }
 });
 
-// Each ⌘-hold hint names the control it sits on; pressing the key must act on it.
-const hintTargets = async (page: Page) => {
+const controlsMarkedByShortcutHints = async (page: Page) => {
   await page.keyboard.down("Meta");
   await expect(page.locator('[data-shortcut-hint="quickOpen"]')).toHaveCount(1);
   const targets = await page.evaluate(() =>
@@ -413,51 +412,49 @@ test.describe("one development app", () => {
     await expect(page.locator(".dev-connect code")).toContainText(
       "reels-dashboard",
     );
-    // Drawer closed: ⌘1-9 hints sit on the sidebar screens; ⌘W hides the window.
-    let hints = await hintTargets(page);
-    expect(hints.goToTab1).toBe("대시보드");
-    // 대시보드 · 캘린더 · Instagram 인사이트 · 촬영 보관함 · 영상 편집
-    expect(hints.goToTab5).toBe("영상 편집");
-    expect(hints.closeTab).toBeUndefined();
-    expect(hints.inspectUi).toBe("화면 검사");
-    expect(hints.toggleDrawer).toBe("터미널");
+    const firstSidebarScreen = "대시보드";
+    const fifthSidebarScreen = "영상 편집";
+    const hintsWhenClosed = await controlsMarkedByShortcutHints(page);
+    expect(hintsWhenClosed.goToTab1).toBe(firstSidebarScreen);
+    expect(hintsWhenClosed.goToTab5).toBe(fifthSidebarScreen);
+    expect(hintsWhenClosed.closeTab).toBeUndefined();
+    expect(hintsWhenClosed.inspectUi).toBe("화면 검사");
+    expect(hintsWhenClosed.toggleDrawer).toBe("터미널");
 
     await pressWorkbenchKey(app, "t");
     await expect.poll(async () => (await state(page)).sessions.length).toBe(1);
     await pressWorkbenchKey(app, "t");
     await expect.poll(async () => (await state(page)).sessions.length).toBe(2);
     const [first, second] = (await state(page)).sessions;
-    // Drawer open: ⌘1-9 hints move to the session tabs, ⌘W to the selected tab's ×.
-    hints = await hintTargets(page);
-    expect(hints.goToTab1).toBe(`dev-tab-${first.id}`);
-    expect(hints.goToTab2).toBe(`dev-tab-${second.id}`);
-    expect(hints.goToTab3).toBeUndefined();
-    expect(hints.closeTab).toBe(`${second.title} 세션 닫기`);
-    expect(hints.newTerminal).toBe("새 터미널");
+    const hintsWhenOpen = await controlsMarkedByShortcutHints(page);
+    expect(hintsWhenOpen.goToTab1).toBe(`dev-tab-${first.id}`);
+    expect(hintsWhenOpen.goToTab2).toBe(`dev-tab-${second.id}`);
+    expect(hintsWhenOpen.goToTab3).toBeUndefined();
+    expect(hintsWhenOpen.closeTab).toBe(`${second.title} 세션 닫기`);
+    expect(hintsWhenOpen.newTerminal).toBe("새 터미널");
 
     await pressWorkbenchKey(app, "1");
-    await expect(page.locator(`[id="${hints.goToTab1}"]`)).toHaveAttribute(
+    await expect(page.locator(`[id="${hintsWhenOpen.goToTab1}"]`)).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    hints = await hintTargets(page);
-    expect(hints.closeTab).toBe(`${first.title} 세션 닫기`);
+    const hintsWithFirstTabSelected = await controlsMarkedByShortcutHints(page);
+    expect(hintsWithFirstTabSelected.closeTab).toBe(`${first.title} 세션 닫기`);
     await pressWorkbenchKey(app, "w");
     await expect
       .poll(async () => (await state(page)).sessions.map((s) => s.id))
       .toEqual([second.id]);
 
-    // Fold: ⌘4 hint is back on 영상 편집 (the fourth screen after 캘린더), and ⌘4 opens it.
     await pressWorkbenchKey(app, "n");
     await expect(
       page.locator('[aria-label="터미널"][data-drawer-state]'),
     ).toHaveAttribute("data-drawer-state", "folded");
-    hints = await hintTargets(page);
-    expect(hints.goToTab5).toBe("영상 편집");
-    expect(hints.closeTab).toBeUndefined();
+    const hintsWhenFolded = await controlsMarkedByShortcutHints(page);
+    expect(hintsWhenFolded.goToTab5).toBe(fifthSidebarScreen);
+    expect(hintsWhenFolded.closeTab).toBeUndefined();
     await pressWorkbenchKey(app, "5");
     await expect(
-      page.getByRole("button", { name: "영상 편집", exact: true }),
+      page.getByRole("button", { name: fifthSidebarScreen, exact: true }),
     ).toHaveAttribute("aria-current", "page");
   });
 });

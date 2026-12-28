@@ -50,9 +50,9 @@ test("ambiguous, renamed, published and outside-root cards get no suggestion or 
   assert.deepEqual(suggestions(board([owner("t1", "/clips/2026-10-26_y"), orphan(A, file)]), docs), [[A, null]]);
   assert.deepEqual(suggestions(board([owner("t1", "/clips/2026-10-25_x"), orphan(A, file, { title: "직접 붙인 제목" })]), docs), []);
   assert.deepEqual(suggestions(board([owner("t1", "/clips/2026-10-25_x"), orphan(A, file, { stage: "published" })]), docs), []);
-  // Without a clip root only footage inside a linked folder matches.
-  assert.deepEqual(suggestions(board([owner("t1", "/clips/2026-10-25_x/originals"), orphan(A, file)]), docs, null), [[A, null]]);
-  assert.deepEqual(suggestions(board([owner("t1", "/clips/2026-10-25_x"), orphan(A, file)]), docs, null), [[A, "t1"]]);
+  const noClipRoot = null;
+  assert.deepEqual(suggestions(board([owner("t1", "/clips/2026-10-25_x/originals"), orphan(A, file)]), docs, noClipRoot), [[A, null]]);
+  assert.deepEqual(suggestions(board([owner("t1", "/clips/2026-10-25_x"), orphan(A, file)]), docs, noClipRoot), [[A, "t1"]]);
 });
 
 test("ContentLibrary.scanOrphanEdits reads linked documents and changes nothing", async () => {

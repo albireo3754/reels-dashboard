@@ -11,18 +11,13 @@ import { store } from "../../src/agent/cli/offline/store";
 import { warehouse } from "../../src/agent/cli/offline/warehouse";
 import { workCopy } from "../../src/agent/cli/offline/work-copy";
 
-// What each command that works without the app makes of its arguments: the same values as the parser each one had of
-// its own before the records. Nothing runs here. blog-outreach leaves its arguments to the Bun program
-// (blog-outreach-cli.test.ts).
-
-const records = Object.fromEntries(
+const offlineRecords = Object.fromEntries(
   ([autopilot, briefingDraft, collectInstagram, prepareMedia, report, store, warehouse, workCopy] as CommandRecord<unknown>[]).map(
     (record) => [record.name, record],
   ),
 );
-/** The action a command line reaches, with its options, other arguments and whether it only reads. */
-async function read([name, ...args]: string[]) {
-  const record = records[name];
+async function parseWithoutRunning([name, ...args]: string[]) {
+  const record = offlineRecords[name];
   assert.ok(record, name);
   const actions = Object.fromEntries(
     Object.entries(record.actions).map(([action, entry]) => [
@@ -37,19 +32,19 @@ async function read([name, ...args]: string[]) {
 type Call = [args: string[], action: string, values: Record<string, unknown>, rest?: string[], reads?: true];
 async function expect(calls: Call[]) {
   for (const [args, action, values, rest = [], reads = false] of calls)
-    assert.deepEqual(await read(args), { action, values, rest, reads }, args.join(" "));
+    assert.deepEqual(await parseWithoutRunning(args), { action, values, rest, reads }, args.join(" "));
 }
 
 test("the lines that run unattended mean what they did", async () => {
-  await expect([
-    // LaunchAgents, the executor a tick starts, and the lines the app and the mobile site print
+  const autopilotLines: Call[] = [
     [["autopilot", "tick"], "tick", {}],
     [["autopilot", "tick", "--refresh-only"], "tick", { "refresh-only": true }],
     [["autopilot", "execute", "--run", "20261116-a_b"], "execute", { run: "20261116-a_b" }],
     [["autopilot", "inbox"], "inbox", {}, [], true],
     [["autopilot", "resolve", "linear:i1"], "resolve", {}, ["linear:i1"]],
     [["autopilot", "connect-linear"], "connect-linear", {}],
-    // Daily collection and analysis scripts
+  ];
+  const dailyScriptLines: Call[] = [
     [["collect-instagram-insights", "--source", "scheduled"], "", { source: "scheduled" }],
     [["warehouse", "sync"], "sync", {}],
     [["warehouse", "query", "SELECT count(*) items FROM dim_content_items"], "query", {}, ["SELECT count(*) items FROM dim_content_items"], true],
@@ -60,7 +55,8 @@ test("the lines that run unattended mean what they did", async () => {
       ["초밥"],
       true,
     ],
-  ]);
+  ];
+  await expect([...autopilotLines, ...dailyScriptLines]);
 });
 
 test("the LaunchAgent templates call actions that exist", async () => {
@@ -70,11 +66,12 @@ test("the LaunchAgent templates call actions that exist", async () => {
     const list = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(readFileSync(file, "utf8"))![1];
     const words = [...list.matchAll(/<string>([\s\S]*?)<\/string>/g)].flatMap(([, word]) => word.split(/\s+/));
     const [name, action, ...rest] = words.slice(words.indexOf("autopilot"));
-    assert.equal((await read([name, action, ...rest.filter((word) => word.startsWith("--"))])).action, "tick", file);
+    assert.equal((await parseWithoutRunning([name, action, ...rest.filter((word) => word.startsWith("--"))])).action, "tick", file);
   }
 });
 
 test("every other option arrives as it was given", async () => {
+  const contradictoryMigrate: Call = [["store", "migrate", "--dry-run", "--apply"], "migrate", { "dry-run": true, apply: true }];
   await expect([
     [["report", "--out", "./x.html", "--now=2026-11-17T09:00:00+09:00"], "", { out: "./x.html", now: "2026-11-17T09:00:00+09:00" }],
     [["prepare-media", "--list"], "", { list: true }, [], true],
@@ -93,8 +90,7 @@ test("every other option arrives as it was given", async () => {
       { apply: true, link: ["r1=a", "r2=b"], "accept-missing-run": ["r3"], "workflow-data": "/abs/w" },
     ],
     [["store", "migrate", "--verify"], "migrate", { verify: true }, [], true],
-    // Neither read nor write can be told from it, so it is not called a read.
-    [["store", "migrate", "--dry-run", "--apply"], "migrate", { "dry-run": true, apply: true }],
+    contradictoryMigrate,
     [["store", "link-run", "run", "content:a"], "link-run", {}, ["run", "content:a"]],
     [["autopilot", "tick", "--dry-run", "--now", "2026-11-16T05:00:00Z"], "tick", { "dry-run": true, now: "2026-11-16T05:00:00Z" }, [], true],
     [["autopilot", "run", "--manual", "a", "b"], "run", { manual: true }, ["a", "b"]],
@@ -109,25 +105,24 @@ test("every other option arrives as it was given", async () => {
   ]);
 });
 
-/** The `reels` calls in one example line, as the shell would split them. */
-const callsIn = (example: string) =>
+const reelsCallsInShellLine = (example: string) =>
   example
     .split(/ (?:&&|\|) /)
     .map((part) => [...part.matchAll(/'([^']*)'|"([^"]*)"|(\S+)/g)].map(([, single, double, bare]) => single ?? double ?? bare))
     .flatMap(([program, ...args]) => (program === "reels" ? [args] : []));
 
 test("every example and usage a help page prints is one its command accepts", async () => {
-  for (const record of Object.values(records)) {
+  for (const record of Object.values(offlineRecords)) {
     const examples = [...(record.examples ?? []), ...Object.values(record.actions).flatMap((action) => action.examples)];
     for (const example of examples) {
-      const calls = callsIn(example);
+      const calls = reelsCallsInShellLine(example);
       assert.ok(calls.length, example);
-      for (const call of calls) assert.equal(typeof (await read(call)).action, "string", example);
+      for (const call of calls) assert.equal(typeof (await parseWithoutRunning(call)).action, "string", example);
     }
     for (const [name, action] of Object.entries(record.actions)) {
       assert.equal(action.examples.length > 0, !action.hidden, `${record.name} ${name}`);
-      // Usage written by hand names only options there are.
-      for (const [, flag] of (action.usage ?? "").matchAll(/--([a-z][a-z-]*)/g))
+      const handWrittenUsage = action.usage ?? "";
+      for (const [, flag] of handWrittenUsage.matchAll(/--([a-z][a-z-]*)/g))
         assert.ok(Object.hasOwn(action.options, flag), `${record.name} ${name}: --${flag}`);
     }
   }

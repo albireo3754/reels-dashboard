@@ -15,20 +15,18 @@ import {CodexExecutor,type SdkFactory} from "../../src/backend/workflow/codex-ex
 import {WorkflowRuntime} from "../../src/backend/workflow/runtime";
 import type {CodexObservationPort} from "../../src/backend/workflow/codex-observation";
 
-// Synthetic fixtures only; no real manuscript or credential is used.
 const post=(base:string,body:unknown)=>fetch(base+"/api/blog/chat",{method:"POST",headers:{"Content-Type":"application/json",Origin:base},body:JSON.stringify(body)});
 
 test("cleanChatResult keeps only rewrites whose quote is unique in an attached paragraph",()=>{
  const attachments=[{paragraphId:"P1",quote:"맛있었어요",paragraph:"커피가 맛있었어요. 빵도 맛있었어요."},{paragraphId:"P2",quote:"쉬었어요",paragraph:"벤치에서 쉬었어요."}];
- const out=cleanChatResult({reply:"  바꿔 볼게요.\u0007 ",rewrites:[
-  {paragraphId:"P1",quote:"맛있었어요",replacement:"진했어요"},          // ambiguous: twice in P1
-  {paragraphId:"P1",quote:"커피가 맛있었어요",replacement:"⟦커피가⟧ **진했어요**"}, // markup stripped
-  {paragraphId:"P3",quote:"쉬었어요",replacement:"쉬었다"},             // not attached
-  {paragraphId:"P2",quote:"없는 말",replacement:"x"},                  // not in paragraph
-  {paragraphId:"P2",quote:"쉬었어요",replacement:"쉬었어요"},           // no-op
-  {paragraphId:"P2",quote:"쉬었어요",replacement:"쉬었다"},
-  {paragraphId:"P2",quote:"쉬었어요",replacement:"쉬었다"},             // duplicate
- ]},{attachments});
+ const quotedTwiceInParagraph={paragraphId:"P1",quote:"맛있었어요",replacement:"진했어요"};
+ const withMarkup={paragraphId:"P1",quote:"커피가 맛있었어요",replacement:"⟦커피가⟧ **진했어요**"};
+ const paragraphNotAttached={paragraphId:"P3",quote:"쉬었어요",replacement:"쉬었다"};
+ const quoteNotInParagraph={paragraphId:"P2",quote:"없는 말",replacement:"x"};
+ const unchanged={paragraphId:"P2",quote:"쉬었어요",replacement:"쉬었어요"};
+ const valid={paragraphId:"P2",quote:"쉬었어요",replacement:"쉬었다"};
+ const duplicate={...valid};
+ const out=cleanChatResult({reply:"  바꿔 볼게요.\u0007 ",rewrites:[quotedTwiceInParagraph,withMarkup,paragraphNotAttached,quoteNotInParagraph,unchanged,valid,duplicate]},{attachments});
  assert.equal(out.reply,"바꿔 볼게요.");
  assert.deepEqual(out.rewrites,[{paragraphId:"P1",quote:"커피가 맛있었어요",replacement:"커피가 진했어요"},{paragraphId:"P2",quote:"쉬었어요",replacement:"쉬었다"}]);
  assert.deepEqual(cleanChatResult("nonsense",{attachments}),{reply:"",rewrites:[]});
@@ -69,16 +67,15 @@ test("/api/blog/chat sends unsaved attached text, never writes files, and reject
   assert.ok(!JSON.stringify(input).includes("Private history"),"notes outside ## 규칙 stay private");
   assert.equal(input.history.length,2);
 
-  // Without attachments the selected bundle is the context.
   assert.equal((await post(server.url,{revision:doc.revision,bundleId:"B1",attachments:[],history:[],question:"이 묶음 어때요?"})).status,200);
-  assert.match(received[1].context,/Second line/);
+  assert.match(received[1].context,/Second line/,"without attachments the selected bundle is the context");
 
-  // The quote must still be in the paragraph text; unknown paragraphs are rejected. An old revision
-  // is fine: autosave moves it all the time and the question reads the current file.
   const stale=await post(server.url,{revision:doc.revision,attachments:[{paragraphId:"P2",quote:"gone",source:"Second line"}],history:[],question:"?"});
   assert.equal(stale.status,400);assert.match((await stale.json()).error,/바뀌었어요/);
-  assert.equal((await post(server.url,{revision:doc.revision,attachments:[{paragraphId:"P9",quote:"x",source:"x"}],history:[],question:"?"})).status,400);
-  assert.equal((await post(server.url,{revision:"old",attachments:[],history:[],question:"?"})).status,200);
+  const unknownParagraph={paragraphId:"P9",quote:"x",source:"x"};
+  assert.equal((await post(server.url,{revision:doc.revision,attachments:[unknownParagraph],history:[],question:"?"})).status,400);
+  const revisionBeforeAutosave="old";
+  assert.equal((await post(server.url,{revision:revisionBeforeAutosave,attachments:[],history:[],question:"?"})).status,200,"a question reads the current file, whatever the revision");
   assert.equal((await post(server.url,{revision:doc.revision,attachments:[],history:[],question:"   "})).status,400);
   assert.equal(received.length,3);
 

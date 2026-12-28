@@ -183,10 +183,13 @@ test("preview opens in view below a long list, switches targets and returns focu
   const buttons=page.getByRole("button",{name:"템플릿 미리보기 열기",exact:true});
   await expect(buttons).toHaveCount(8);
   const panel=page.getByRole("region",{name:"템플릿 미리보기",exact:true});
-  for(const index of [0,7,0,0]){
-   // Verify keyboard activation too, including repeated opens of a cached preview URL.
+  const openPreviewWithKeyboard=async(index:number)=>{
    await buttons.nth(index).focus();
    await buttons.nth(index).press("Enter");
+  };
+  const previewsWithCachedReopens=[0,7,0,0];
+  for(const index of previewsWithCachedReopens){
+   await openPreviewWithKeyboard(index);
    await expect(panel.getByRole("heading",{name:"Reference "+index+" · 미리보기",exact:true})).toBeInViewport();
    await expect(panel).toBeFocused();
    await expect(page.frameLocator('iframe[title="저장된 블로그 템플릿 미리보기"]').getByRole("heading",{name:"Preview "+index,exact:true})).toBeVisible();

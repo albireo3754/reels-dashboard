@@ -81,7 +81,8 @@ test("provider failure stops before effective output; a rerun retries only what 
   const f = await fixture(t), calls: string[][] = [];
   const failed = await runEvidenceLoop(f.spec, f.out, analyzer(calls, undefined, true), { retryDelaysMs: [0, 0, 0] });
   assert.equal(failed.stage, "base");assert.equal(failed.pass, false);
-  assert.equal(calls.length, 4); // one batch: first call plus three retries
+  const firstCallAndThreeRetries = 4;
+  assert.equal(calls.length, firstCallAndThreeRetries);
   assert.equal((await readdir(f.out)).includes("effective"), false);
   assert.equal((await runEvidenceLoop(f.spec, f.out, analyzer(calls))).pass, true);
 });
@@ -134,8 +135,8 @@ test("connect links only a verified result through the project's pointer file", 
   assert.equal((await connectEvidence(f.out, data, "p")).changed, false);
   assert.deepEqual(await readdir(config.layers), ["media-evidence.json"]);
   await assert.rejects(connectEvidence(f.out, data, "nope"), /Unknown blog project/);
-  // A manuscript that names its own evidence is changed there, not behind its back.
-  await writeBlogCards(data, [{ id: "p", title: "P", config: { ...config, mediaEvidence: path.join(f.root, "other.json") } }]);
+  const manuscriptNamingItsOwnEvidence = { ...config, mediaEvidence: path.join(f.root, "other.json") };
+  await writeBlogCards(data, [{ id: "p", title: "P", config: manuscriptNamingItsOwnEvidence }]);
   await assert.rejects(connectEvidence(f.out, data, "p"), /editor\.mediaEvidence/);
 });
 test("frames are extracted with times, once, into the archive", async (t) => {

@@ -23,9 +23,7 @@ import {
 import { ContentLibrary, BoardMedia } from "../../src/backend/content";
 import { EditorService } from "../../src/backend/editing/reels";
 
-// A stand-in for the bundled `reels-editor`: probe reports fixed metadata and proxy
-// writes a marker file, counting calls so tests can prove when a copy is made.
-async function fakeRuntime(root: string) {
+async function installFakeReelsEditor(root: string) {
   const runtime = path.join(root, "runtime");
   await mkdir(runtime, { recursive: true });
   const script = path.join(runtime, "reels-editor");
@@ -40,11 +38,11 @@ esac
 `,
   );
   await chmod(script, 0o755);
-  const calls = async () =>
+  const copiesMade = async () =>
     (await readFile(path.join(runtime, "proxy-calls"), "utf8").catch(() => ""))
       .split("\n")
       .filter(Boolean).length;
-  return { runtime, calls };
+  return { runtime, copiesMade };
 }
 
 test("dataless detection trusts st_flags, falls back to blocks and defaults to local", async () => {
@@ -54,17 +52,18 @@ test("dataless detection trusts st_flags, falls back to blocks and defaults to l
   assert.equal(hasDatalessFlag(0x40), false);
   assert.equal(hasDatalessFlag(Number.NaN), false);
   const darwin = { platform: "darwin" as const };
+  const flagsWithoutDataless = async () => 0x40;
+  const flagsUnavailable = async () => null;
   assert.equal(
     await isDatalessFile("/x", { ...darwin, readFlags: async () => SF_DATALESS, info: local }),
     true,
   );
-  // The flag wins over the heuristic in both directions.
   assert.equal(
-    await isDatalessFile("/x", { ...darwin, readFlags: async () => 0x40, info: evicted }),
+    await isDatalessFile("/x", { ...darwin, readFlags: flagsWithoutDataless, info: evicted }),
     false,
   );
   assert.equal(
-    await isDatalessFile("/x", { ...darwin, readFlags: async () => null, info: evicted }),
+    await isDatalessFile("/x", { ...darwin, readFlags: flagsUnavailable, info: evicted }),
     true,
   );
   assert.equal(
@@ -77,9 +76,9 @@ test("dataless detection trusts st_flags, falls back to blocks and defaults to l
     }),
     false,
   );
-  // Undeterminable (missing file, no flags) means "play the original".
+  const missingFile = "/definitely/missing.mov";
   assert.equal(
-    await isDatalessFile("/definitely/missing.mov", { ...darwin, readFlags: async () => null }),
+    await isDatalessFile(missingFile, { ...darwin, readFlags: flagsUnavailable }),
     false,
   );
   assert.equal(
@@ -102,7 +101,7 @@ test("dataless detection trusts st_flags, falls back to blocks and defaults to l
 
 test("board videos stream the original and make a copy only on request or for dataless files", async () => {
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "board-playback-")));
-  const { runtime, calls } = await fakeRuntime(root);
+  const { runtime, copiesMade } = await installFakeReelsEditor(root);
   const store = new LocalStore(root);
   await store.initialize();
   const library = new ContentLibrary(store);
@@ -150,7 +149,7 @@ test("board videos stream the original and make a copy only on request or for da
     );
     assert.equal(range.status, 206);
     assert.equal(await range.text(), "ORIGINAL");
-    assert.equal(await calls(), 0, "playing an original must not make a copy");
+    assert.equal(await copiesMade(), 0, "playing an original must not make a copy");
     assert.equal(
       (await service.media(new Request(original.url, { headers: { Origin: "https://evil.example" } }))).status,
       403,
@@ -161,15 +160,14 @@ test("board videos stream the original and make a copy only on request or for da
     const copied = await service.media(new Request(fallback.url));
     assert.equal(copied.headers.get("content-type"), "video/mp4");
     assert.equal(await copied.text(), "PLAYBACK-COPY");
-    assert.equal(await calls(), 1);
-    // The cached copy is reused for the same original.
+    assert.equal(await copiesMade(), 1);
     await service.open("playback", local, { copy: true });
-    assert.equal(await calls(), 1);
+    assert.equal(await copiesMade(), 1, "the cached copy is reused");
 
     const cloud = await service.open("playback", evicted);
     assert.equal(cloud.playback, "copy");
     assert.equal(await (await service.media(new Request(cloud.url))).text(), "PLAYBACK-COPY");
-    assert.equal(await calls(), 2);
+    assert.equal(await copiesMade(), 2);
     assert.equal(await readFile(local, "utf8"), "ORIGINAL-HDR-BYTES");
   } finally {
     service.dispose();
@@ -179,10 +177,10 @@ test("board videos stream the original and make a copy only on request or for da
 
 test("editor imports without a copy, streams the original and makes a copy only after a playback failure", async () => {
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "editor-playback-")));
-  const { runtime, calls } = await fakeRuntime(root);
+  const { runtime, copiesMade } = await installFakeReelsEditor(root);
   const store = new LocalStore(root);
   await store.initialize();
-  let dataless = false;
+  let evictedFromLocalDisk = false;
   const service = new EditorService({
     logs: new ExecutionLogs(root),
     root,
@@ -194,7 +192,7 @@ test("editor imports without a copy, streams the original and makes a copy only 
       throw new Error("unused");
     },
     reveal: () => {},
-    dataless: async () => dataless,
+    dataless: async () => evictedFromLocalDisk,
   });
   const source = path.join(root, "원본 HDR.mov");
   await writeFile(source, "SOURCE-HLG-10BIT");
@@ -203,7 +201,7 @@ test("editor imports without a copy, streams the original and makes a copy only 
     const dir = path.join(root, "editor", project.id);
     assert.equal(project.source.videoURL, `reels-media://video/${project.id}`);
     assert.equal(project.source.hdr, true);
-    assert.equal(await calls(), 0, "import must not prepare a playback copy");
+    assert.equal(await copiesMade(), 0, "import must not prepare a playback copy");
     assert.equal(await stat(path.join(dir, "playback.mp4")).catch(() => null), null);
     const record = JSON.parse(await readFile(path.join(dir, "project.json"), "utf8"));
     assert.equal("proxyPath" in record, false);
@@ -221,13 +219,11 @@ test("editor imports without a copy, streams the original and makes a copy only 
       (await service.media(new Request(project.source.videoURL, { headers: { Origin: "https://evil.example" } }))).status,
       403,
     );
-    // No copy yet, unknown variants and nested paths are refused.
-    assert.equal((await service.media(new Request(`${project.source.videoURL}/copy`))).status, 404);
-    assert.equal((await service.media(new Request(`${project.source.videoURL}/source`))).status, 404);
-    assert.equal((await service.media(new Request(`${project.source.videoURL}/copy/x`))).status, 404);
+    const copyNotMadeYet = "copy", unknownVariant = "source", nestedPath = "copy/x";
+    for (const variant of [copyNotMadeYet, unknownVariant, nestedPath])
+      assert.equal((await service.media(new Request(`${project.source.videoURL}/${variant}`))).status, 404, variant);
 
-    // An evicted iCloud original is refused at the start so the renderer falls back.
-    dataless = true;
+    evictedFromLocalDisk = true;
     assert.equal((await service.media(new Request(project.source.videoURL))).status, 503);
     assert.equal(
       (
@@ -237,7 +233,7 @@ test("editor imports without a copy, streams the original and makes a copy only 
       ).status,
       503,
     );
-    dataless = false;
+    evictedFromLocalDisk = false;
 
     const [first, second] = await Promise.all([
       service.playbackCopy(project.id),
@@ -245,18 +241,17 @@ test("editor imports without a copy, streams the original and makes a copy only 
     ]);
     assert.equal(first, `reels-media://video/${project.id}/copy`);
     assert.equal(second, first);
-    assert.equal(await calls(), 1, "concurrent requests share one copy");
+    assert.equal(await copiesMade(), 1, "concurrent requests share one copy");
     const copy = await service.media(new Request(first));
     assert.equal(copy.headers.get("content-type"), "video/mp4");
     assert.equal(await copy.text(), "PLAYBACK-COPY");
     await service.playbackCopy(project.id);
-    assert.equal(await calls(), 1, "an existing copy is reused");
+    assert.equal(await copiesMade(), 1, "an existing copy is reused");
     await assert.rejects(service.playbackCopy("../../etc/passwd"));
     assert.equal(await readFile(source, "utf8"), "SOURCE-HLG-10BIT");
 
-    // Records saved before original-first playback still load and keep their copy.
-    const legacy = { ...record, proxyPath: path.join(dir, "playback.mp4") };
-    await writeFile(path.join(dir, "project.json"), JSON.stringify(legacy));
+    const savedBeforeOriginalFirstPlayback = { ...record, proxyPath: path.join(dir, "playback.mp4") };
+    await writeFile(path.join(dir, "project.json"), JSON.stringify(savedBeforeOriginalFirstPlayback));
     const reloaded = new EditorService({
       logs: new ExecutionLogs(root),
       root,
@@ -271,7 +266,7 @@ test("editor imports without a copy, streams the original and makes a copy only 
     assert.equal((await reloaded.load(project.id)).source.videoURL, project.source.videoURL);
     assert.equal(await (await reloaded.media(new Request(project.source.videoURL))).text(), "SOURCE-HLG-10BIT");
     assert.equal(await reloaded.playbackCopy(project.id), first);
-    assert.equal(await calls(), 1);
+    assert.equal(await copiesMade(), 1);
     await reloaded.dispose();
   } finally {
     await service.dispose();

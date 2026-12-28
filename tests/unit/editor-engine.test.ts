@@ -27,12 +27,11 @@ const json = (file: string) => JSON.parse(readFileSync(file, "utf8"));
 const manifestOf = (output: string) => json(output.replace(/\.[^.]+$/, ".style.json"));
 const sha = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
 const pixel = async (file: string, x = 20, y = 20) => [...(await Img.open(file)).ctx.getImageData(x, y, 1, 1).data.slice(0, 3)];
-/** [min, max] of every RGB channel inside a box. */
-async function extrema(file: string, box: number[]) {
+async function rgbChannelRange(file: string, box: number[]) {
   const data = (await Img.open(file)).ctx.getImageData(box[0], box[1], box[2] - box[0], box[3] - box[1]).data;
-  let low = 255, high = 0;
-  for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) { low = Math.min(low, data[i + c]); high = Math.max(high, data[i + c]); }
-  return [low, high];
+  let darkest = 255, brightest = 0;
+  for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) { darkest = Math.min(darkest, data[i + c]); brightest = Math.max(brightest, data[i + c]); }
+  return { darkest, brightest };
 }
 async function differs(a: string, b: string, box?: number[]) {
   const [first, second] = [await Img.open(a), await Img.open(b)];
@@ -109,8 +108,8 @@ test("proxy plan keeps frames on VideoToolbox and falls back to CPU tonemapping"
   assert.equal(option(planned.command, "-vf"), "scale_vt=w=608:h=1080:color_matrix=bt709:color_primaries=bt709:color_transfer=bt709");
   assert.equal(option(planned.command, "-c:v"), "h264_videotoolbox");
   assert.equal(option(planned.command, "-allow_sw"), "0");
-  // Either option would insert a CPU scaler that cannot accept hardware frames.
-  assert.ok(!planned.command.includes("-pix_fmt") && !planned.command.includes("-colorspace"));
+  const optionsInsertingCpuScaler = ["-pix_fmt", "-colorspace"];
+  assert.ok(!optionsInsertingCpuScaler.some((name) => planned.command.includes(name)));
   assert.equal(option(gpuProxyCommand("in.mov", "out.mp4", { width: 720, height: 1280, hdr: false }, {})!.command, "-vf"), "scale_vt=w=608:h=1080");
   const stream = (rotation: number, displaymatrix: string) => ({ side_data_list: [{ rotation, displaymatrix }] });
   const cclock = "\n00000000:            0      -65536           0\n00000001:        65536           0           0\n00000002:            0           0  1073741824\n";
@@ -185,10 +184,10 @@ test("template adjustments reach preview, cover and render with the same placeme
     assert.deepEqual([manifest.requested.place_offset_x, manifest.requested.place_offset_y, manifest.requested.offset_y], [0.02, 0.02, 0]);
     assert.ok(manifest.groups.some((group: any) => group.name === "body-captions"));
     if (material === "tape") {
-      // Export must resolve exactly the same placement as preview.
-      const video = path.join(root, "adjusted-export.mp4");
-      call(["render", file, video]);
-      assert.deepEqual(manifestOf(video).groups, manifest.groups);
+      const previewPlacement = manifest.groups;
+      const exported = path.join(root, "adjusted-export.mp4");
+      call(["render", file, exported]);
+      assert.deepEqual(manifestOf(exported).groups, previewPlacement);
     }
   }
   for (const template of ["rosy-auto", "rosy-large"]) {
@@ -209,11 +208,12 @@ test("preview respects caption cues and the description interval", async () => {
   const pin = guide.elements.find((element: any) => element.name === "pin").bbox;
   const description = guide.elements.find((element: any) => element.name === "description").bbox;
   assert.equal(await differs(early, late, pin), false);
-  assert.ok((await extrema(early, description))[1] > 100);
-  assert.deepEqual(await extrema(late, description), [0, 0]);
+  const allBlack = { darkest: 0, brightest: 0 };
+  assert.ok((await rgbChannelRange(early, description)).brightest > 100);
+  assert.deepEqual(await rgbChannelRange(late, description), allBlack);
   const captions = [0, 700, 720, 1000];
   assert.equal(await differs(early, boundary, captions), true);
-  assert.deepEqual(await extrema(late, captions), [0, 0]);
+  assert.deepEqual(await rgbChannelRange(late, captions), allBlack);
 });
 
 test("real render reports progress, keeps audio, and the cover is written with its manifest", async () => {
@@ -292,15 +292,15 @@ test("separate cover original, crop, adjustment and baseline", async () => {
     "color=blue:s=1080x1920:r=10:d=0.6", "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0", "-c:v", "libx264", "-pix_fmt", "yuv420p");
   const gray = lavfi(path.join(root, "gray.mp4"), "-f", "lavfi", "-i", "color=gray:s=1080x1920:r=10:d=1", "-c:v", "libx264", "-pix_fmt", "yuv420p");
   const still = lavfi(path.join(root, "still.png"), "-f", "lavfi", "-i", "color=orange:s=800x1200", "-frames:v", "1");
+  const blueHalfOfColors = 0.8;
   const config = (name: string, changes: Record<string, any> = {}) => {
     const value = request(), { cover = {}, ...rest } = changes;
     Object.assign(value, { sourcePath: short, coverSignature: "@your_account" }, rest);
     value.place.showDuring = "";
     value.captions.items = [];
-    Object.assign(value.cover, { time: 0.8 }, cover);
+    Object.assign(value.cover, { time: blueHalfOfColors }, cover);
     return write(name, value);
   };
-  // 0.8s lands in the blue half of the separate cover original.
   const before = sha(short), separate = path.join(root, "separate.png");
   call(["cover", config("separate.json", { coverSourcePath: colors }), separate]);
   const [red, , blue] = await pixel(separate);
@@ -308,29 +308,28 @@ test("separate cover original, crop, adjustment and baseline", async () => {
   assert.equal(sha(short), before);
   let manifest = manifestOf(separate);
   assert.deepEqual([manifest.cover_source.kind, manifest.cover_source.time, manifest.cover_source.separate, manifest.source, manifest.source_time],
-    ["video", 0.8, true, realpathSync(colors), 0.8]);
-  // A still original is cropped, and the preview and final calls agree byte for byte.
-  const area = { x: 0.25, y: 0.25, width: 0.5, height: 0.5 };
-  const stillConfig = config("still.json", { coverSourcePath: still, cover: { crop: area } });
-  const [preview, final] = [path.join(root, "still-preview.png"), path.join(root, "still-final.png")];
-  call(["cover", stillConfig, preview]);
-  call(["cover", stillConfig, final]);
-  assert.deepEqual(readFileSync(preview), readFileSync(final));
-  assert.deepEqual((await Img.open(final)).size, [400, 600]);
-  const orange = await pixel(final);
+    ["video", blueHalfOfColors, true, realpathSync(colors), blueHalfOfColors]);
+  const centreHalf = { x: 0.25, y: 0.25, width: 0.5, height: 0.5 };
+  const stillConfig = config("still.json", { coverSourcePath: still, cover: { crop: centreHalf } });
+  const [croppedPreview, croppedFinal] = [path.join(root, "still-preview.png"), path.join(root, "still-final.png")];
+  call(["cover", stillConfig, croppedPreview]);
+  call(["cover", stillConfig, croppedFinal]);
+  assert.deepEqual(readFileSync(croppedPreview), readFileSync(croppedFinal));
+  assert.deepEqual((await Img.open(croppedFinal)).size, [400, 600]);
+  const orange = await pixel(croppedFinal);
   assert.ok(orange[0] > 200 && orange[1] > 90 && orange[2] < 60);
-  manifest = manifestOf(final);
+  manifest = manifestOf(croppedFinal);
   assert.deepEqual([manifest.cover_source.kind, manifest.cover_source.time, manifest.cover_crop, manifest.size, manifest.output_size],
-    ["image", null, area, [400, 600], [400, 600]]);
-  // The adjustment darkens the background only; the hook stays white.
-  const [adjusted, plain] = [path.join(root, "adjust.png"), path.join(root, "plain.png")];
-  call(["cover", config("gray.json", { coverSourcePath: gray, cover: { adjust: { brightness: -40, contrast: 0, saturation: 0 } } }), adjusted]);
+    ["image", null, centreHalf, [400, 600], [400, 600]]);
+  const [darkened, plain] = [path.join(root, "adjust.png"), path.join(root, "plain.png")];
+  call(["cover", config("gray.json", { coverSourcePath: gray, cover: { adjust: { brightness: -40, contrast: 0, saturation: 0 } } }), darkened]);
   call(["cover", config("gray-plain.json", { coverSourcePath: gray }), plain]);
-  assert.ok((await pixel(adjusted))[0] < 100 && (await pixel(plain))[0] > 110);
-  const hook = [0, 1150, 1080, 1500];
-  assert.equal((await extrema(adjusted, hook))[1], 255);
-  assert.equal((await extrema(plain, hook))[1], 255);
-  manifest = manifestOf(adjusted);
+  const [darkenedBackground] = await pixel(darkened), [plainBackground] = await pixel(plain);
+  assert.ok(darkenedBackground < 100 && plainBackground > 110);
+  const hookText = [0, 1150, 1080, 1500], white = 255;
+  assert.equal((await rgbChannelRange(darkened, hookText)).brightest, white);
+  assert.equal((await rgbChannelRange(plain, hookText)).brightest, white);
+  manifest = manifestOf(darkened);
   assert.deepEqual([manifest.adjust_applied, manifest.cover_adjust.percent.brightness, manifest.cover_adjust.factor.brightness], [true, -40, 0.6]);
   const baseline = path.join(root, "baseline-preview.png");
   call(["cover", config("baseline.json", { coverSourcePath: gray, coverBaseline: true,
@@ -344,10 +343,9 @@ test("separate cover original, crop, adjustment and baseline", async () => {
     ["adjust-range", { cover: { adjust: { brightness: 60, contrast: 0, saturation: 0 } } }],
     ["bad-source", { coverSourcePath: path.join(root, "missing.mp4") }],
   ] as const) call(["cover", config(name + ".json", changes), path.join(root, name + ".png")], false);
-  // The cover original is read only; writing the PNG over it must fail.
-  const stillBefore = sha(still);
-  call(["cover", config("overwrite.json", { coverSourcePath: still }), still], false);
-  assert.equal(sha(still), stillBefore);
+  const originalHash = sha(still), outputOverOriginal = still;
+  call(["cover", config("overwrite.json", { coverSourcePath: still }), outputOverOriginal], false);
+  assert.equal(sha(still), originalHash);
   const probed = JSON.parse(call(["probe", still]).stdout);
   assert.deepEqual([probed.width, probed.height, probed.duration, probed.hasAudio], [800, 1200, null, false]);
 });
@@ -406,19 +404,19 @@ test("face mosaic writes a new image, previews the reviewed regions and follows 
   assert.deepEqual(await pixel(preview, 10, 10), [255, 0, 0]);
   await assert.rejects(renderMosaic(region, output));
   await assert.rejects(renderMosaic({ ...region, regions: [{ ...region.regions[0], width: 2 }] }, path.join(root, "mosaic-invalid.png")));
-  // Orientation 6: the stored 60x40 image is displayed rotated 90 degrees clockwise, as 40x60.
-  const jpeg = gradient(60, 40).toBuffer("image/jpeg", 100);
-  const exif = Buffer.concat([Buffer.from("Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0", "latin1")]);
+  const [storedWidth, storedHeight] = [60, 40], displayedSize = [storedHeight, storedWidth];
+  const jpeg = gradient(storedWidth, storedHeight).toBuffer("image/jpeg", 100);
+  const exifRotate90Clockwise = Buffer.concat([Buffer.from("Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0", "latin1")]);
   const header = Buffer.alloc(4);
   header.writeUInt16BE(0xffe1, 0);
-  header.writeUInt16BE(exif.length + 2, 2);
+  header.writeUInt16BE(exifRotate90Clockwise.length + 2, 2);
   const rotated = path.join(root, "rotated.jpg");
-  writeFileSync(rotated, Buffer.concat([jpeg.subarray(0, 2), header, exif, jpeg.subarray(2)]));
+  writeFileSync(rotated, Buffer.concat([jpeg.subarray(0, 2), header, exifRotate90Clockwise, jpeg.subarray(2)]));
   const oriented = await Img.open(rotated);
-  assert.deepEqual(oriented.size, [40, 60]);
+  assert.deepEqual(oriented.size, displayedSize);
   const turned = path.join(root, "rotated-output.png");
   await renderMosaic({ sourcePath: rotated, blockSize: 8, regions: [{ x: 0, y: 0, width: 0.5, height: 0.5 }] }, turned);
-  assert.deepEqual((await Img.open(turned)).size, [40, 60]);
+  assert.deepEqual((await Img.open(turned)).size, displayedSize);
   assert.notDeepEqual(await pixel(turned, 5, 5), [...oriented.ctx.getImageData(5, 5, 1, 1).data.slice(0, 3)]);
   assert.deepEqual(await pixel(turned, 30, 45), [...oriented.ctx.getImageData(30, 45, 1, 1).data.slice(0, 3)]);
 });

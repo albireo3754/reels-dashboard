@@ -61,8 +61,8 @@ test('blog completion follows its channel and keeps stage-only completed cards a
     {id:'stage-only',published:true},
     {id:'no-channels',published:true},
   ]);
-  // The row carries the card's own blog record, so the list can say why a row is still in progress.
-  assert.deepEqual(projects.map(({id,blog})=>({id,blog})),[
+  const blogRecordsByRow=projects.map(({id,blog})=>({id,blog}));
+  assert.deepEqual(blogRecordsByRow,[
     {id:'draft',blog:undefined},
     {id:'blog-live',blog:{status:'published',publishedAt:'2026-11-10',url:'https://blog.example/1'}},
     {id:'other-live',blog:undefined},

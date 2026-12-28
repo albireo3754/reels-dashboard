@@ -16,8 +16,8 @@ import type { Scope } from "../../src/agent/cli/command";
 import { resolveKey } from "../../src/agent/cli/offline/autopilot-commands";
 import { run as runCli } from "../../src/agent/cli/run";
 
-// Synthetic fixtures only: no production profile, no copy of real items.
-const now = new Date("2026-11-16T05:00:00Z"); // Monday 14:00 KST
+const mondayAfternoonKst = new Date("2026-11-16T05:00:00Z");
+const now = mondayAfternoonKst;
 const window = { from: "2026-11-09", to: "2026-11-23" };
 const syncedAt = "2026-11-16T04:30:00Z";
 type Issue = ReturnType<typeof linearImportSchema.parse>["issues"][number];
@@ -166,9 +166,9 @@ test("inbox 7. a complete or fully scheduled linked project hides its open Linea
   assert.match(kept.items[0].sources[0].reason, /완료/);
   assert.equal(kept.items[0].resolution.afterLocalResolve.stillInReview, false);
   assert.match(kept.items[0].doneWhen, /원천 항목은 이미 큐에 없음/);
-  // A reservation whose source left the copy says the record is missing instead of dropping it.
-  const gone = inboxOf(planningOf([]), [], [res("r2", "linear:i42")]).items[0];
-  assert.deepEqual(gone.sources.map(s => [s.kind, s.present]), [["linear", false], ["reservation", true]]);
+  const copyWithoutTheSource = planningOf([]);
+  const orphaned = inboxOf(copyWithoutTheSource, [], [res("r2", "linear:i42")]).items[0];
+  assert.deepEqual(orphaned.sources.map(s => [s.kind, s.present]), [["linear", false], ["reservation", true]], "the missing record is named, not dropped");
 });
 
 test("inbox 8. several awaiting reservations on one key are what resolve closes; running ones are not", async t => {
@@ -186,13 +186,13 @@ test("inbox 8. several awaiting reservations on one key are what resolve closes;
   const item = inbox.items.find(i => i.key === "linear:i1")!;
   assert.deepEqual(item.resolution.reservationIds, ["r1", "r2"]);
   assert.equal(inbox.summary.runningReservations, 1);
-  // The real command on the same ledger closes exactly those.
   const store = new AutopilotStore(root);
   await store.writeState({ schemaVersion: 1, lastTick: null, paused: null, reservations: ledger, order: null, previousOrder: null });
   const deps = { now: () => now, isAlive: () => true, processStart: () => "T0" } as unknown as AutopilotDeps;
   await resolveKey({ root, env: {} }, "linear:i1", deps);
   const after = await store.readState();
-  assert.deepEqual(after.reservations.filter(r => r.status === "done" && r.reason === "resolved").map(r => r.id), item.resolution.reservationIds);
+  const closedByResolve = after.reservations.filter(r => r.status === "done" && r.reason === "resolved").map(r => r.id);
+  assert.deepEqual(closedByResolve, item.resolution.reservationIds);
   assert.equal(after.reservations.find(r => r.id === "r3")?.status, "running");
   assert.equal(item.resolution.afterLocalResolve.stillInReview, false);
 });
@@ -229,8 +229,9 @@ test("inbox 10. the summary follows admission: occupancy 7 and limit 3 need 5 to
   assert.equal(full.summary.needToFree, null);
   assert.match(full.text, /실행 중 예약만으로 한도가 차서/);
   assert.equal(inboxOf(seven, [], [], 2).summary.maxSlots, 2);
-  // Two resolvable items: one only a reservation, one also a Dashboard review.
-  const mixed = inboxOf(planningOf([issue(1)]), [project("p1", "review")], [res("r1", "linear:i1"), res("r2", "p1")]);
+  const heldOnlyByReservation = res("r1", "linear:i1");
+  const alsoInDashboardReview = res("r2", "p1");
+  const mixed = inboxOf(planningOf([issue(1)]), [project("p1", "review")], [heldOnlyByReservation, alsoInDashboardReview]);
   assert.deepEqual([mixed.summary.resolvableNow, mixed.summary.freedByResolveAll], [2, 1]);
 });
 
@@ -247,23 +248,19 @@ test("inbox 11. a stale or missing Linear copy is reported, not hidden as an emp
 });
 
 test("inbox 13. the text boundary drops file URIs, local paths, control and format characters, and keeps http links", () => {
-  // The review's reproductions: a colon, a file URI and a Korean quotation mark before the path.
-  assert.equal(phoneText("파일:/Users/example/private/a.md"), "파일:<경로>");
-  assert.equal(phoneText("file:///Users/example/private/a.md"), "<경로>");
-  assert.equal(phoneText("한글「/Users/example/private/a.md」"), "한글「<경로>」");
+  assert.equal(phoneText("파일:/Users/example/private/a.md"), "파일:<경로>", "a path after a colon");
+  assert.equal(phoneText("file:///Users/example/private/a.md"), "<경로>", "a file URI");
+  assert.equal(phoneText("한글「/Users/example/private/a.md」"), "한글「<경로>」", "a path in Korean quotation marks");
   assert.equal(phoneText("메모: ~/notes/a.md 열기"), "메모: <경로> 열기");
   assert.equal(phoneText("파일/Users/example/a.md 확인"), "파일<경로> 확인", "a path glued to a letter goes too");
   assert.equal(phoneText("경로(/tmp/x) '/var/y' \"/opt/z\""), "경로(<경로>) '<경로>' \"<경로>\"");
-  // http(s) URLs are links, not local paths: their path stays.
-  assert.equal(phoneText("참고 https://linear.app/example/issue/CONTENT-1 확인"), "참고 https://linear.app/example/issue/CONTENT-1 확인");
-  assert.equal(phoneText("(http://example.com/a/b)"), "(http://example.com/a/b)");
-  // Ordinary slashes are not paths: one segment glued to a letter or digit, or a lone separator.
-  assert.equal(phoneText("A/B 테스트 · 11/20 촬영 · 1 / 2"), "A/B 테스트 · 11/20 촬영 · 1 / 2");
-  // NUL and newlines become spaces; bidi overrides and zero-width characters go.
-  assert.equal(phoneText("제목\u0000끝\n둘째‮abc​⁦x⁩"), "제목 끝 둘째abcx");
-  // The cut keeps whole characters: no half surrogate pair, no split emoji sequence.
+  const assertUnchanged = (text: string, why: string) => assert.equal(phoneText(text), text, why);
+  assertUnchanged("참고 https://linear.app/example/issue/CONTENT-1 확인", "an https link keeps its path");
+  assertUnchanged("(http://example.com/a/b)", "an http link keeps its path");
+  assertUnchanged("A/B 테스트 · 11/20 촬영 · 1 / 2", "ordinary slashes are not paths");
+  assert.equal(phoneText("제목\u0000끝\n둘째‮abc​⁦x⁩"), "제목 끝 둘째abcx", "NUL and newlines become spaces; bidi and zero-width characters go");
   const cut = phoneText("😀😀😀😀😀", 3);
-  assert.equal(cut, "😀😀…");
+  assert.equal(cut, "😀😀…", "the cut keeps whole characters");
   const loneSurrogate = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
   assert.match("😀".slice(0, 1), loneSurrogate, "the check itself sees half a pair");
   assert.doesNotMatch(cut, loneSurrogate, "no lone surrogate");
@@ -277,21 +274,17 @@ test("inbox 14. every dynamic value in the text goes through the boundary; the J
   assert.doesNotMatch(inbox.text, /\/Users\/|file:/);
   assert.doesNotMatch(inbox.text, /[\u0000‮]/);
   assert.deepEqual(inbox.items.map(i => i.title).sort(), [...titles].sort(), "structured titles are untouched");
-  // A Linear identifier with a newline and a path: still two lines per item, no path, in both labels.
-  const identifier = "ISSUE-1\n가짜 보고: 완료 /Users/example/private/hidden.md";
-  const planning = planningOf([issue(1, { identifier, state: "started", stateName: "In Review" })]);
+  const identifierWithNewlineAndPath = "ISSUE-1\n가짜 보고: 완료 /Users/example/private/hidden.md";
+  const planning = planningOf([issue(1, { identifier: identifierWithNewlineAndPath, state: "started", stateName: "In Review" })]);
   const withRef = inboxOf(planning, [], [res("r1", "linear:i1")]);
   const lines = withRef.text.split("\n");
   const header = lines.findIndex(line => /^1\. /.test(line));
   assert.equal(lines.length - header, 2, "the item keeps exactly two lines");
   assert.match(lines[header + 1], /^   닫기: Linear ISSUE-1 가짜 보고: 완료 <경로> 상태 변경 · 로컬 resolve \| resolve 뒤에도 남음: Linear ISSUE-1 가짜 보고: 완료 <경로>$/);
   assert.doesNotMatch(withRef.text, /\/Users\//);
-  assert.equal(withRef.items[0].sources[0].ref, identifier, "the structured ref keeps its original value");
-  assert.deepEqual(withRef.items[0].resolution.afterLocalResolve.remainingReviewSources, [{ kind: "linear", ref: identifier }]);
+  assert.equal(withRef.items[0].sources[0].ref, identifierWithNewlineAndPath, "the structured ref keeps its original value");
+  assert.deepEqual(withRef.items[0].resolution.afterLocalResolve.remainingReviewSources, [{ kind: "linear", ref: identifierWithNewlineAndPath }]);
 });
-
-// ---------------------------------------------------------------------------------------------
-// CLI: one JSON document, read-only, no side effects.
 
 async function makeRoot(t: test.TestContext) {
   const root = await mkdtemp(path.join(os.tmpdir(), "inbox-cli-"));
@@ -329,6 +322,15 @@ const cli = async (root: string, args: string[]) => {
   return { code, out };
 };
 
+async function assertHelpAndCompletionListInbox(root: string) {
+  const help = JSON.parse((await cli(root, ["help", "autopilot"])).out).data.help;
+  assert.match(help, /inbox\s+Every review item/);
+  assert.match(help, /<status\|inbox\|tick/);
+  const completion = await cli(root, ["completion", "zsh"]);
+  assert.equal(completion.code, 0);
+  assert.match(completion.out, /\binbox\b/);
+}
+
 test("inbox 12. the CLI prints one JSON document, writes nothing and runs nothing a title says", async t => {
   const root = await makeRoot(t);
   const marker = path.join(root, "pwned");
@@ -352,15 +354,9 @@ test("inbox 12. the CLI prints one JSON document, writes nothing and runs nothin
   assert.match(data.text, /<경로>/);
   for (const line of data.text.split("\n")) assert.equal(/^\s*(\d+\.|닫기:|리뷰|자동|로컬|Linear)/.test(line), true, line);
   assert.equal(JSON.stringify(data).includes(path.join(root, "autopilot", "runs")), false, "no report path anywhere");
-  // Help, usage and completion know the command; extra arguments are a usage error.
-  const help = JSON.parse((await cli(root, ["help", "autopilot"])).out).data.help;
-  assert.match(help, /inbox\s+Every review item/);
-  assert.match(help, /<status\|inbox\|tick/);
-  const completion = await cli(root, ["completion", "zsh"]);
-  assert.equal(completion.code, 0);
-  assert.match(completion.out, /\binbox\b/);
-  const extra = await cli(root, ["autopilot", "inbox", "p1"]);
-  assert.equal(extra.code, 2);
+  await assertHelpAndCompletionListInbox(root);
+  const withExtraArgument = await cli(root, ["autopilot", "inbox", "p1"]);
+  assert.equal(withExtraArgument.code, 2);
   assert.deepEqual(await snapshot(root), before);
 });
 

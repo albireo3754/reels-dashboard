@@ -60,9 +60,10 @@ test("component edits keep sibling videos, preserve crop and reject unsafe or st
   }
   assert.equal(await readFile(config.canon,"utf8"),input);
   const components=[video("caption",'한 장면 "둘" & 셋'),video("muted",""),video("file","second clip.mp4"),tags("#여행 #저녁")];
+  const deliverAgainOnPageHide=()=>store.save({revision,edits:[],components});
   const result=await store.save({revision,edits:[{id:"P2",source:"Changed"}],components});
   const saved=await readFile(config.canon,"utf8");
-  await store.save({revision,edits:[],components}); // repeated page-hide delivery
+  await deliverAgainOnPageHide();
   assert.equal(await readFile(config.canon,"utf8"),saved);
   assert.match(saved,/<Video file="first.mov"\/>/);
   assert.match(saved,/file="second clip.mp4" alt="건배" poster="photo.png" caption="한 장면 &quot;둘&quot; &amp; 셋" ratio="4:5" fit="cover" position="50% 70%" loop\/>/);

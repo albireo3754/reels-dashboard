@@ -16,19 +16,17 @@ async function open(page:Page,extra="",prepare?:(config:Awaited<ReturnType<typeo
  await page.goto(server.url+"/?blogEditor=1");
  const frame=page.frameLocator('iframe[title="정본 본문 편집"]'),status=page.locator("#ce-save-status");
  await expect(frame.locator('[data-tid="P2"]')).toBeVisible();
- // Survives only as long as the frame document does, so it proves nothing reloaded.
- await frame.locator("body").evaluate(()=>{(window as any).__sameFrame=true;});
+ await frame.locator("body").evaluate(()=>{(window as any).__markLostOnReload=true;});
  return {config,server,frame,status,
   file:()=>readFile(config.canon,"utf8"),
   outside:async(from:string,to:string)=>writeFile(config.canon,(await readFile(config.canon,"utf8")).replace(from,to)),
-  sameFrame:()=>frame.locator("body").evaluate(()=>(window as any).__sameFrame===true),
+  sameFrame:()=>frame.locator("body").evaluate(()=>(window as any).__markLostOnReload===true),
   close:async()=>{await page.unrouteAll({behavior:"ignoreErrors"});await server.close();await rm(root,{recursive:true,force:true});}};
 }
 const end=(l:ReturnType<ReturnType<Page["frameLocator"]>["locator"]>)=>l.evaluate((el:HTMLElement)=>{const r=document.createRange();r.selectNodeContents(el);r.collapse(false);const s=getSelection()!;s.removeAllRanges();s.addRange(r);});
 const DONE={timeout:10000};
 const start=(l:ReturnType<ReturnType<Page["frameLocator"]>["locator"]>)=>l.evaluate((el:HTMLElement)=>{const r=document.createRange();r.selectNodeContents(el);r.collapse(true);const s=getSelection()!;s.removeAllRanges();s.addRange(r);});
-/** Holds every save until `release` runs. */
-async function hold(page:Page){
+async function holdSaves(page:Page){
  let release=()=>{};const gate=new Promise<void>(r=>release=r);
  await page.route("**/api/blog/save",async r=>{await gate;await r.continue();});
  return ()=>release();
@@ -47,7 +45,6 @@ test("typing a blank line saves by itself: the paragraph splits, the caret stays
   await expect(p2).toHaveText("Second line more");
   await expect.poll(s.file,DONE).toMatch(/¶ P2\nSecond line more\n\n¶ P3\nNew part/);
   await expect(s.status).toContainText("✓ 저장 완료",DONE);
-  // The caret moved with its text, so typing simply continues.
   await page.keyboard.type("!");
   await expect(s.frame.locator('[data-tid="P3"]')).toHaveText("New part!");
   await expect.poll(s.file,DONE).toMatch(/¶ P3\nNew part!/);
@@ -106,15 +103,13 @@ test("the paragraph in focus is not overwritten; it takes the new text when focu
 test("a true conflict keeps the writer's text, says so quietly and never blocks later saves",async({page})=>{
  const s=await open(page);
  try{
-  // Holding the first save keeps this edit local while the file moves underneath it.
-  let release=()=>{};const gate=new Promise<void>(r=>release=r);
-  await page.route("**/api/blog/save",async r=>{await gate;await r.continue();});
+  const releaseFirstSave=await holdSaves(page);
   const p2=s.frame.locator('[data-tid="P2"]');
   await p2.click();await end(p2);
   await page.keyboard.type(" mine");
   await expect(s.status).toContainText("저장 중",DONE);
   await s.outside("Second line","Their line");
-  release();
+  releaseFirstSave();
   await expect(page.locator(".ce-sync-note")).toContainText("P2",DONE);
   await expect(page.locator(".ce-sync-note")).toContainText(".history");
   await expect(p2).toHaveText("Second line mine");
@@ -166,7 +161,7 @@ test("delete stays undoable for a few seconds, then saves by itself while typing
 test("taking typing back while its save is on the way wins over that save",async({page})=>{
  const s=await open(page);
  try{
-  const release=await hold(page);
+  const release=await holdSaves(page);
   const p2=s.frame.locator('[data-tid="P2"]');
   await p2.click();await end(p2);
   await page.keyboard.type("X");
@@ -183,7 +178,7 @@ test("taking typing back while its save is on the way wins over that save",async
 test("a delete already on its way cannot be cancelled, so nothing claims it was",async({page})=>{
  const s=await open(page,'\n<Bundle id="B2" name="Second" question="what">\n¶ P3\nMiddle\n</Bundle>\n');
  try{
-  const release=await hold(page);
+  const release=await holdSaves(page);
   await page.getByRole("navigation",{name:"정본 묶음"}).getByRole("button",{name:/Second/}).click();
   await chooseEditorMenu(page,"묶음 삭제");
   await page.keyboard.press("ControlOrMeta+s");
@@ -284,7 +279,7 @@ test("newer typing stands on the text it came from: an outside line edit in the 
   const p2=s.frame.locator('[data-tid="P2"]');
   await expect(p2).toContainText("L2",DONE);
   await expect(s.status).toContainText("✓ 저장 완료",DONE);
-  const release=await hold(page);
+  const release=await holdSaves(page);
   await p2.click();await start(p2);
   await page.keyboard.type("a");
   await expect(s.status).toContainText("저장 중",DONE);
@@ -298,7 +293,7 @@ test("newer typing stands on the text it came from: an outside line edit in the 
 test("a selection survives the split it sits in",async({page})=>{
  const s=await open(page);
  try{
-  const release=await hold(page);
+  const release=await holdSaves(page);
   const p2=s.frame.locator('[data-tid="P2"]');
   await p2.click();await end(p2);
   await page.keyboard.press("Enter");await page.keyboard.press("Enter");
@@ -316,7 +311,7 @@ test("a selection survives the split it sits in",async({page})=>{
 test("a frame reload puts an unsaved title back",async({page})=>{
  const s=await open(page);
  try{
-  const release=await hold(page);
+  const release=await holdSaves(page);
   const title=s.frame.locator('[data-tid="$title"]');
   await title.click();await end(title);
   await page.keyboard.type("A");
@@ -339,9 +334,9 @@ test("a proposal applied from the body counts as a change, and the old text wait
  try{
   const p2=s.frame.locator('[data-tid="P2"]');
   await p2.click();await end(p2);
-  // The file moves while the caret is here: that text waits for focus to leave.
+  const outsideEditDetectedMs=2500;
   await s.outside("Second line","Second line.");
-  await page.waitForTimeout(2500);
+  await page.waitForTimeout(outsideEditDetectedMs);
   await s.frame.locator('[data-review-ui="ins"][data-pid="f1"]').first().click();
   await s.frame.locator('[data-review-ui="hint"]').getByRole("button",{name:"적용"}).click();
   await expect.poll(s.file,DONE).toContain("Other line.");
@@ -358,7 +353,7 @@ test("a sync note stays in sight while the body is scrolled",async({page})=>{
  const s=await open(page,`\n<Bundle id="B2" name="Second" question="what">\n${Array.from({length:60},(_,i)=>`¶ P${i+10}\nFiller line ${i}\n`).join("\n")}</Bundle>\n`);
  try{
   await page.setViewportSize({width:360,height:700});
-  const release=await hold(page);
+  const release=await holdSaves(page);
   const last=s.frame.locator('[data-tid="P69"]');
   await last.click();await end(last);
   await page.keyboard.type(" mine");

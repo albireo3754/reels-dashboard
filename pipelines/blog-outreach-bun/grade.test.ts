@@ -1,5 +1,3 @@
-// grade <token>: fake provider, fake keys, a temporary profile and ledger. Nothing leaves the machine
-// and no post is acted on.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -52,20 +50,22 @@ function deps(gradeApi: string | undefined = "openai", env: Record<string, strin
   };
 }
 const posts = [[1, "첫 글", "발췌", 1, 1], [2, "둘째 글", "발췌", 0, 0]];
-function ballot(run: w.Deps) {
-  // vote stores scores against posts start has already ingested.
+function ingestPostsAsStartDoes(run: w.Deps) {
   const db = openDb(run.dbFile);
   ingest(db, URLS.map((url, index) => ({ source_room: "r", message_id: String(index), sent_at: iso(SLOT - 60_000), message_text: url })));
   db.close();
+}
+function ballot(run: w.Deps) {
+  ingestPostsAsStartDoes(run);
   return w.saveBallot(run, SLOT, URLS, URLS, posts);
 }
 const answer = { grades: [{ id: 2, food: 0, reels: 0, flag: "E" }, { id: 1, food: 4, reels: 3, flag: "H" }] };
 const usage = { input_tokens: 1000, output_tokens: 100 };
 const openai = (value: unknown = answer, status = "completed") => ({ status, usage, output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(value) }] }] });
 function provider(body: unknown, status = 200) {
-  const calls: { url: string; body: string }[] = [];
+  const calls: { url: string; body: string; authorization: string | null }[] = [];
   const fetcher = (async (url: string, init: RequestInit) => {
-    calls.push({ url, body: String(init.body) });
+    calls.push({ url, body: String(init.body), authorization: new Headers(init.headers).get("authorization") });
     return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
   }) as typeof fetch;
   return { calls, fetcher };
@@ -96,14 +96,16 @@ test("start's ballot is graded once, voted once by the caller, and grade itself 
   for (const secret of ["first_blog", "example_owner", "sk-proj"]) expect(api.calls[0].body).not.toContain(secret);
   expect(journal().map((entry) => entry.type)).toEqual(["reserve", "settle"]);
   expect(external).toEqual([]);
-  expect(readdirSync(w.pendingDir(run))).toContain(`vote-${token}.json`); // still the caller's to vote
+  const ballotAwaitingVote = `vote-${token}.json`;
+  expect(readdirSync(w.pendingDir(run))).toContain(ballotAwaitingVote);
 
-  // Hold grades: vote picks nothing, so no Aside call; the ballot is single use.
+  const holdGrades = result.grades.split(" ");
   let report = "";
-  const code = await w.workflowMain("vote", [token, ...result.grades.split(" ")], run, (text) => (report += text));
+  const code = await w.workflowMain("vote", [token, ...holdGrades], run, (text) => (report += text));
   expect([code, report.trim()]).toEqual([0, "조건에 맞는 새 후보 없음"]);
   expect(report.trim()).toBe("조건에 맞는 새 후보 없음");
-  expect(await w.workflowMain("vote", [token, ...result.grades.split(" ")], run, () => {})).toBe(1);
+  const spentBallotCode = await w.workflowMain("vote", [token, ...holdGrades], run, () => {});
+  expect(spentBallotCode).toBe(1);
   expect(external).toEqual([]);
 });
 
@@ -113,6 +115,19 @@ test("claude answers through the same contract", async () => {
   const api = provider({ stop_reason: "tool_use", usage, content: [{ type: "tool_use", input: answer }] });
   expect(await grade(run, ballot(run), api.fetcher)).toEqual({ ok: true, grades: "43H 00H" });
   expect(api.calls[0].url).toBe("https://api.anthropic.com/v1/messages");
+});
+
+test("the key saved in the app's settings is the one this command sends, ahead of the environment", async () => {
+  const saved = "sk-proj-" + "a".repeat(40);
+  writeFileSync(path.join(root, "api-keys.json"), JSON.stringify({ openai: saved }), { mode: 0o600 });
+  const environments: Record<string, string>[] = [{ OPENAI_API_KEY: "", REELS_API_CREDENTIALS_FILE: "" }, { OPENAI_API_KEY: "sk-proj-fake" }];
+  for (const env of environments) {
+    const run = deps("openai", env);
+    const api = provider(openai());
+    expect(await grade(run, ballot(run), api.fetcher)).toEqual({ ok: true, grades: "43H 00H" });
+    expect(api.calls.map((call) => call.authorization)).toEqual([`Bearer ${saved}`]);
+    rmSync(w.pendingDir(run), { recursive: true });
+  }
 });
 
 test("off or an unusable ballot never call the provider; a low or expired balance reading still does", async () => {

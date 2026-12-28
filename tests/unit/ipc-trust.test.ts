@@ -25,9 +25,9 @@ test("other windows, destroyed frames and a destroyed dashboard are rejected", (
   assert.equal(trustedIpcSender(base({ frame: null })), false);
   assert.equal(trustedIpcSender(base({ sender: undefined })), false);
   assert.equal(trustedIpcSender(base({ dashboard: undefined })), false);
-  // The main frame of another window does not match the dashboard's contents.
+  const anotherWindow = { id: "editor" };
   assert.equal(
-    trustedIpcSender(base({ sender: { id: "editor" }, frame: dashboard.frame })),
+    trustedIpcSender(base({ sender: anotherWindow, frame: dashboard.frame })),
     false,
   );
 });

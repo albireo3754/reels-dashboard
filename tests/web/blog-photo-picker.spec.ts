@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import { mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -9,8 +9,8 @@ import { parse } from "../../src/domain/blog/blog-markup";
 import { stickerKey } from "../../src/domain/blog/blog-stickers";
 import { chooseEditorMenu, closeEditorMenu, openEditorMenu } from "./canonical-editor-helpers";
 
-// Synthetic images only; the 1×1 fixture PNG stands in for analyzed frames.
-const fields = (description: string, ocr: string[], faces = 0) => ({ description, tags: ["synthetic"], ocr, contextNotes: ["Writer's record"], uncertainties: ["Unclear sauce"], faceRegions: Array(faces).fill({ x: 0, y: 0, width: 1, height: 1 }) });
+const syntheticAnalysis = (description: string, ocr: string[], faces = 0) => ({ description, tags: ["synthetic"], ocr, contextNotes: ["Writer's record"], uncertainties: ["Unclear sauce"], faceRegions: Array(faces).fill({ x: 0, y: 0, width: 1, height: 1 }) });
+const rejectSaves = (page: Page) => page.route("**/api/blog/save",r=>r.fulfill({status:409,contentType:"application/json",body:JSON.stringify({error:"test conflict"})}));
 const photos = (text: string) => parse(text).bundles.flatMap(b => b.nodes).flatMap(n => n.kind === "component" && n.tag === "Photo" ? [n.attrs] : []);
 
 test("search, inspect, place at a clicked gap, keep through a failed save, save and reopen",async({page},info)=>{
@@ -24,9 +24,9 @@ test("search, inspect, place at a clicked gap, keep through a failed save, save 
     const sha=(b:Buffer)=>createHash("sha256").update(b).digest("hex");
     const results=path.join(root,"results.json");
     await writeFile(results,JSON.stringify({images:[
-      {id:"im-used",captureId:"A.MOV",path:source,kind:"video-frame",time:"0",sha256:sha(png),status:"resolved",fields:fields("Exterior sign.",["SINCE 1978"])},
-      {id:"im-new",captureId:"B.MOV",path:otherSource,kind:"video-frame",time:"2.5",sha256:sha(other),status:"resolved",fields:fields("Red noodle bowl. Steam rises.",["MENU"],1)},
-      ...Array.from({length:70},(_,i)=>({id:"im-x"+i,captureId:"C.MOV",path:otherSource,kind:"video-frame",time:String(i),sha256:sha(other),status:"resolved",fields:fields("Filler frame "+i+".",[])})),
+      {id:"im-used",captureId:"A.MOV",path:source,kind:"video-frame",time:"0",sha256:sha(png),status:"resolved",fields:syntheticAnalysis("Exterior sign.",["SINCE 1978"])},
+      {id:"im-new",captureId:"B.MOV",path:otherSource,kind:"video-frame",time:"2.5",sha256:sha(other),status:"resolved",fields:syntheticAnalysis("Red noodle bowl. Steam rises.",["MENU"],1)},
+      ...Array.from({length:70},(_,i)=>({id:"im-x"+i,captureId:"C.MOV",path:otherSource,kind:"video-frame",time:String(i),sha256:sha(other),status:"resolved",fields:syntheticAnalysis("Filler frame "+i+".",[])})),
     ]}));
     const config={...base,mediaEvidence:results};
     server=await startCanonicalEditor(config);
@@ -40,10 +40,10 @@ test("search, inspect, place at a clicked gap, keep through a failed save, save 
     await panel.getByRole("button",{name:/더 보기/}).click();
     await expect(panel.getByRole("list",{name:"분석된 사진"}).locator("li")).toHaveCount(72);
 
-    // Bytes already in the manuscript are marked under their evidence ID.
+    const photoAlreadyInManuscript=panel.getByRole("button",{name:"A.MOV 0.0초 사진 보기"});
     await panel.getByLabel("촬영물").selectOption("A.MOV");
     await expect(panel.getByText("본문 사용")).toBeVisible();
-    await panel.getByRole("button",{name:"A.MOV 0.0초 사진 보기"}).click();
+    await photoAlreadyInManuscript.click();
     await expect(panel.getByRole("button",{name:"이 위치에 넣기"})).toBeDisabled();
     await panel.getByRole("button",{name:"← 목록으로"}).click();
     await panel.getByLabel("촬영물").selectOption("");
@@ -55,9 +55,9 @@ test("search, inspect, place at a clicked gap, keep through a failed save, save 
     await expect(panel.getByText("얼굴 후보 1곳")).toBeVisible();
     await expect(panel.getByLabel("사진 설명")).toHaveValue("Red noodle bowl.");
 
-    // The panel stays open while the writer clicks the manuscript to pick the gap.
+    const gapAfterP1=stickerKey({bundleId:"B1",before:2});
     await frame.locator('[data-tid="P1"]').click();
-    await expect(panel.getByLabel("사진 넣을 위치")).toHaveValue(stickerKey({bundleId:"B1",before:2}));
+    await expect(panel.getByLabel("사진 넣을 위치")).toHaveValue(gapAfterP1);
     await panel.getByLabel("사진 설명").fill('Bowl "close-up"');
     await panel.getByRole("button",{name:"이 위치에 넣기"}).click();
     await expect(frame.locator('[data-tid="P1"] + [data-pending-photo]')).toHaveCount(1);
@@ -66,23 +66,22 @@ test("search, inspect, place at a clicked gap, keep through a failed save, save 
     await closeEditorMenu(page);
     await expect(panel.getByRole("heading",{name:"저장 전 사진 1장"})).toBeVisible();
 
-    // Unsaved prose edits and the placement survive a failed save together.
     await frame.locator('[data-tid="P2"]').fill("Second line edited");
-    await page.route("**/api/blog/save",r=>r.fulfill({status:409,contentType:"application/json",body:JSON.stringify({error:"test conflict"})}));
+    await rejectSaves(page);
     await page.keyboard.press("ControlOrMeta+s");
     await expect(page.getByText(/저장하지 못했어요/)).toBeVisible();
     await expect(frame.locator("[data-pending-photo]")).toHaveCount(1);
 
+    const clickSaveUncoveredByPanel=(options={})=>page.getByRole("button",{name:"정본 저장",exact:true}).click({...options,timeout:3000});
     for(const width of [1440,390]){
       await page.setViewportSize({width,height:900});
       await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       await page.screenshot({path:info.outputPath(`photo-picker-${width}.png`)});
-      await page.getByRole("button",{name:"정본 저장",exact:true}).click({trial:true,timeout:3000});
+      await clickSaveUncoveredByPanel({trial:true});
     }
     await page.setViewportSize({width:1440,height:900});
 
-    // A real click: the open panel must not cover the save button it points to.
-    await page.getByRole("button",{name:"정본 저장",exact:true}).click({timeout:3000});
+    await clickSaveUncoveredByPanel();
     await page.unroute("**/api/blog/save");
     await page.keyboard.press("ControlOrMeta+s");
     await expect((await openEditorMenu(page)).getByRole("menuitem",{name:"사진 넣기 (0)",exact:true})).toBeVisible();
@@ -129,7 +128,7 @@ test("a photo the server refuses is reported, retried on request, and a split be
     const source=path.join(root,"other.png"),other=Buffer.concat([await readFile(path.join(base.media,"photo.png")),Buffer.from("y")]);
     await writeFile(source,other);
     const results=path.join(root,"results.json");
-    await writeFile(results,JSON.stringify({images:[{id:"im-new",captureId:"B.MOV",path:source,kind:"video-frame",time:"2.5",sha256:createHash("sha256").update(other).digest("hex"),status:"resolved",fields:fields("Red noodle bowl.",[])}]}));
+    await writeFile(results,JSON.stringify({images:[{id:"im-new",captureId:"B.MOV",path:source,kind:"video-frame",time:"2.5",sha256:createHash("sha256").update(other).digest("hex"),status:"resolved",fields:syntheticAnalysis("Red noodle bowl.",[])}]}));
     const config={...base,mediaEvidence:results};
     server=await startCanonicalEditor(config);
     await page.goto(server.url+"/?blogEditor=1");
@@ -138,16 +137,17 @@ test("a photo the server refuses is reported, retried on request, and a split be
     await chooseEditorMenu(page,"사진 넣기 (0)");
     const panel=page.getByRole("region",{name:"사진 고르기"});
     await panel.getByRole("button",{name:"B.MOV 2.5초 사진 보기"}).click();
-    // The gap after P2, the end of the bundle.
-    await panel.getByLabel("사진 넣을 위치").selectOption(stickerKey({bundleId:"B1",before:3}));
+    const gapAfterP2=stickerKey({bundleId:"B1",before:3});
+    await panel.getByLabel("사진 넣을 위치").selectOption(gapAfterP2);
     await panel.getByRole("button",{name:"이 위치에 넣기"}).click();
     await expect(frame.locator("[data-pending-photo]")).toHaveCount(1);
 
-    // A split saved during the undo window shifts the gaps; the photo stays after P2.
-    const p1=frame.locator('[data-tid="P1"]');
-    await p1.click();await page.keyboard.press("End");
-    await page.keyboard.press("Enter");await page.keyboard.press("Enter");await page.keyboard.type("Middle");
-    await expect.poll(async()=>readFile(config.canon,"utf8"),{timeout:10000}).toMatch(/¶ P3\nMiddle/);
+    const splitP1AndAutosave=async()=>{
+      await frame.locator('[data-tid="P1"]').click();await page.keyboard.press("End");
+      await page.keyboard.press("Enter");await page.keyboard.press("Enter");await page.keyboard.type("Middle");
+      await expect.poll(async()=>readFile(config.canon,"utf8"),{timeout:10000}).toMatch(/¶ P3\nMiddle/);
+    };
+    await splitP1AndAutosave();
     await expect(frame.locator('[data-tid="P2"] + [data-pending-photo]')).toHaveCount(1);
 
     await rename(source,source+".gone");

@@ -10,15 +10,14 @@ const recall = (runId: string, projectId?: string): WorkflowRun =>
   }) as unknown as WorkflowRun;
 
 test("round 2 B-1: the recall workbench opens the run the card's progress names", () => {
-  // Engine order is newest-created first; the older run was restarted and moved last.
-  const runs = [recall("newer-created", "a"), recall("older-created", "a"), recall("solo", "b")];
-  const progress = new Map([["a", { runId: "older-created" }]]);
-  assert.deepEqual(recallRunsByProject(runs, progress).map((r) => r.runId), ["older-created", "solo"]);
-  // Without progress (before migration) the newest recall run of each card is shown.
-  assert.deepEqual(recallRunsByProject(runs).map((r) => r.runId), ["newer-created", "solo"]);
-  // Progress naming a non-recall run leaves the newest recall run.
-  assert.deepEqual(recallRunsByProject(runs, new Map([["a", { runId: "other" }]])).map((r) => r.runId), ["newer-created", "solo"]);
-  // Runs that are not a Markdown recall are not listed.
+  const newestCreatedFirst = [recall("newer-created", "a"), recall("older-created", "a"), recall("solo", "b")];
+  const shownRunIds = (progress?: Map<string, { runId: string }>) => recallRunsByProject(newestCreatedFirst, progress).map((r) => r.runId);
+  const progressOnOlderRun = new Map([["a", { runId: "older-created" }]]);
+  const progressOnNonRecallRun = new Map([["a", { runId: "other" }]]);
+  const newestRunOfEachCard = ["newer-created", "solo"];
+  assert.deepEqual(shownRunIds(progressOnOlderRun), ["older-created", "solo"]);
+  assert.deepEqual(shownRunIds(), newestRunOfEachCard);
+  assert.deepEqual(shownRunIds(progressOnNonRecallRun), newestRunOfEachCard);
   const notRecall = { ...recall("x", "c"), status: "ready" } as WorkflowRun;
   assert.deepEqual(recallRunsByProject([notRecall]), []);
 });

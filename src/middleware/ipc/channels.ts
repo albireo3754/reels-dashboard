@@ -86,7 +86,10 @@ export const channels = {
     get: "instagram:get", topics: "instagram:topics", refresh: "instagram:refresh", connect: "instagram:connect",
   },
   // credit
-  apiCredits: { list: "apiCredits:list", record: "apiCredits:record" },
+  apiCredits: {
+    list: "apiCredits:list", record: "apiCredits:record",
+    keys: "apiCredits:keys", saveKey: "apiCredits:saveKey", removeKey: "apiCredits:removeKey",
+  },
   // workbench
   workbench: {
     state: "workbench:state", start: "workbench:start", snapshot: "workbench:snapshot", write: "workbench:write",

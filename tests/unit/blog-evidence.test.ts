@@ -61,8 +61,8 @@ test("saving copies verified bytes and writes a traceable Photo at the chosen ga
   assert.ok((await store.asset("photo", "im-1.jpg")).endsWith("im-1.jpg"));
   assert.ok((await readFile(config.layout, "utf8")).includes("im-1.jpg"));
   assert.ok(result.document.revision !== doc.revision);
-  // Re-placing the same image reuses the identical copy.
-  await store.save({ revision: result.document.revision, edits: [], photos: [{ id: "p2", imageId: "im-1", bundleId: "B1", before: 0, alt: "again" }] });
+  const sameImageAgain = { id: "p2", imageId: "im-1", bundleId: "B1", before: 0, alt: "again" };
+  await store.save({ revision: result.document.revision, edits: [], photos: [sameImageAgain] });
   assert.equal(photoIn(await readFile(config.canon, "utf8")).length, 3);
 });
 test("an unknown image or changed file is reported and leaves manuscript and media untouched", async t => {

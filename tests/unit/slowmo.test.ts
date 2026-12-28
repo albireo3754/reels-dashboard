@@ -14,9 +14,7 @@ import { AgentSession } from "../../src/domain/editing/agent-session";
 const execute = promisify(execFile);
 const native = path.resolve(process.env.SLOWMO_BIN ?? "native/editor-engine/.build/reels-slowmo");
 const hasNative = existsSync(native) && existsSync("/opt/homebrew/bin/ffmpeg");
-// Hosted macOS runners are VMs without the GPU/Neural Engine Vision optical flow needs
-// (it fails with memFullErr there). The real GPU path is checked on a Mac.
-const noOpticalFlow = process.env.GITHUB_ACTIONS === "true";
+const hostedRunnerWithoutGpu = process.env.GITHUB_ACTIONS === "true";
 
 const probe = { width: 1080, height: 1920, duration: 24.5, fps: 29.998, hdr: false, hasAudio: true };
 
@@ -30,11 +28,11 @@ test("plan defaults to half speed at the rounded source rate and checks ranges",
   assert.equal(slowmoPlan.plan(probe, { end: 99 }).end, 24.5);
   assert.throws(() => slowmoPlan.plan(probe, { start: 30 }), /SLOWMO_RANGE/);
   assert.throws(() => slowmoPlan.plan({ ...probe, duration: 120 }, {}), /SLOWMO_RANGE: 한 번에 원본 60초/);
-  // 60 s at the slowest speed is exactly the 600 s result cap.
-  assert.equal(slowmoPlan.plan({ ...probe, duration: 60 }, { speed: 0.1 }).outputSeconds, 600);
-  // A 120 fps source slowed to 0.25x at 30 fps needs no new frames: say so.
+  const longestSourceSeconds = 60, slowestSpeed = 0.1, resultCapSeconds = 600;
+  assert.equal(slowmoPlan.plan({ ...probe, duration: longestSourceSeconds }, { speed: slowestSpeed }).outputSeconds, resultCapSeconds);
   assert.equal(slowmoPlan.plan({ ...probe, fps: 240 }, {}).fps, 60);
-  assert.ok(slowmoPlan.plan({ ...probe, fps: 120 }, { speed: 0.25, fps: 30 }).warnings.some((w) => w.includes("새 프레임이 거의 필요 없어요")));
+  const sourceHasEveryFrame = slowmoPlan.plan({ ...probe, fps: 120 }, { speed: 0.25, fps: 30 });
+  assert.ok(sourceHasEveryFrame.warnings.some((w) => w.includes("새 프레임이 거의 필요 없어요")));
 });
 
 test("input schema accepts mov/mp4 outputs and rejects bad speed and ranges", () => {
@@ -47,8 +45,6 @@ test("input schema accepts mov/mp4 outputs and rejects bad speed and ranges", ()
   assert.equal(slowmoStartInput.safeParse({ ...ok, outputPath: "relative.mov" }).success, false);
 });
 
-// Registration itself is covered by reels-cli.test.ts (every tool sits in exactly one group,
-// and groups/render.ts holds the three slowmo tools) and the MCP list tests.
 test("slowmo tools dispatch to the slowmo port and need one", async () => {
   assert.equal(toolDefinitions.reels_get_slowmo_job.readOnly, true);
   const calls: unknown[] = [];
@@ -68,8 +64,7 @@ test("slowmo tools dispatch to the slowmo port and need one", async () => {
   await assert.rejects(createAgentDispatch({ session: new AgentSession() } as any)("reels_start_slowmo", ok), /UNSUPPORTED/);
 });
 
-/** Fake native tool: probe answers, render writes the requested output after a tick. */
-function fakeRunner(options: { fail?: string; hold?: boolean } = {}) {
+function fakeNativeTool(options: { fail?: string; hold?: boolean } = {}) {
   const requests: Record<string, unknown>[] = [];
   let release: () => void = () => undefined;
   const runner: Runner = (command, argument, onProgress) => {
@@ -111,12 +106,11 @@ async function folder() {
 test("service renders through a hidden partial file and reports the result", async () => {
   const { directory, source } = await folder();
   try {
-    const fake = fakeRunner();
+    const fake = fakeNativeTool();
     const service = new SlowmoService("/unused", undefined, fake.runner);
     const output = path.join(directory, "slow.mov");
     const job = await service.start({ sourcePath: source, outputPath: output, start: 8, end: 12 });
-    // busy is what keeps the app from quitting mid-render.
-    assert.equal(service.busy, true);
+    assert.equal(service.busy, true, "busy keeps the app from quitting mid-render");
     const done = await service.wait(job.id);
     assert.equal(done.state, "succeeded", done.error);
     assert.equal(done.result?.outputPath, output);
@@ -124,10 +118,10 @@ test("service renders through a hidden partial file and reports the result", asy
     assert.equal(done.result?.audio, "removed");
     assert.equal(await readFile(output, "utf8"), "video");
     assert.equal(await readFile(source, "utf8"), "source");
-    // The native tool writes a hidden partial file next to the output, renamed only on success.
     const request = fake.requests[0]!;
-    assert.equal(path.dirname(String(request.output)), await realpath(directory));
-    assert.match(path.basename(String(request.output)), /^\..*\.partial\./);
+    const hiddenPartialFile = String(request.output);
+    assert.equal(path.dirname(hiddenPartialFile), await realpath(directory));
+    assert.match(path.basename(hiddenPartialFile), /^\..*\.partial\./);
     assert.deepEqual([request.start, request.duration, request.speed, request.fps], [8, 4, 0.5, 30]);
     assert.deepEqual((await readdir(directory)).sort(), ["clip.mov", "slow.mov"]);
     assert.equal(service.busy, false);
@@ -139,7 +133,7 @@ test("service renders through a hidden partial file and reports the result", asy
 test("service refuses existing outputs, the source itself and non-video files before running", async () => {
   const { directory, source } = await folder();
   try {
-    const fake = fakeRunner();
+    const fake = fakeNativeTool();
     const service = new SlowmoService("/unused", undefined, fake.runner);
     const existing = path.join(directory, "taken.mov");
     await writeFile(existing, "keep");
@@ -159,12 +153,12 @@ test("service refuses existing outputs, the source itself and non-video files be
 test("failed and cancelled jobs leave no partial file", async () => {
   const { directory, source } = await folder();
   try {
-    const failing = new SlowmoService("/unused", undefined, fakeRunner({ fail: "SLOWMO_ENCODE: boom" }).runner);
+    const failing = new SlowmoService("/unused", undefined, fakeNativeTool({ fail: "SLOWMO_ENCODE: boom" }).runner);
     const failed = await failing.wait((await failing.start({ sourcePath: source, outputPath: path.join(directory, "f.mov") })).id);
     assert.equal(failed.state, "failed");
     assert.equal(failed.error, "SLOWMO_ENCODE: boom");
 
-    const held = fakeRunner({ hold: true });
+    const held = fakeNativeTool({ hold: true });
     const service = new SlowmoService("/unused", undefined, held.runner);
     const job = await service.start({ sourcePath: source, outputPath: path.join(directory, "c.mov") });
     while (held.requests.length === 0) await new Promise((r) => setTimeout(r, 5));
@@ -177,15 +171,15 @@ test("failed and cancelled jobs leave no partial file", async () => {
   }
 });
 
-test("native reels-slowmo interpolates on the GPU, keeps fps and rotation, and leaves the source alone", { skip: (noOpticalFlow && "hosted CI VM has no Vision optical flow") || (!hasNative && "build native/editor-engine/.build/reels-slowmo first") }, async () => {
+test("native reels-slowmo interpolates on the GPU, keeps fps and rotation, and leaves the source alone", { skip: (hostedRunnerWithoutGpu && "hosted CI VM has no Vision optical flow") || (!hasNative && "build native/editor-engine/.build/reels-slowmo first") }, async () => {
   const directory = await mkdtemp(path.join(os.tmpdir(), "slowmo-native-"));
   try {
     const plain = path.join(directory, "plain.mov");
     const source = path.join(directory, "src.mov");
     await execute("/opt/homebrew/bin/ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=30:duration=2",
       "-c:v", "h264_videotoolbox", "-b:v", "2M", plain]);
-    // Portrait like an iPhone clip: a display matrix, not rotated pixels.
-    await execute("/opt/homebrew/bin/ffmpeg", ["-loglevel", "error", "-display_rotation", "90", "-i", plain, "-c", "copy", source]);
+    const portraitDisplayMatrix = ["-display_rotation", "90"];
+    await execute("/opt/homebrew/bin/ffmpeg", ["-loglevel", "error", ...portraitDisplayMatrix, "-i", plain, "-c", "copy", source]);
     const original = await readFile(source);
     const output = path.join(directory, "slow.mov");
     const service = new SlowmoService(native);

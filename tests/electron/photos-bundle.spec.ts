@@ -4,9 +4,8 @@ import { access, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { launchApp, closeApp, makeProfile, cleanProfile, mcpTransport } from "./helpers";
 
-// REELS_PHOTOS_DEMO_QA stands in for Photos: the demo group mixes photos and videos and
-// the demo materializer writes synthetic copies, so no Photos library is read
-// or written. Videos still go through the real editor import (probe).
+const syntheticPhotosLibrary = { REELS_PHOTOS_DEMO_QA: "1" };
+
 test.describe("Photos bundle import over MCP", () => {
   test.skip(
     process.env.REELS_EDITOR_QA !== "1",
@@ -27,7 +26,7 @@ test.describe("Photos bundle import over MCP", () => {
   }
   test.beforeEach(async () => {
     profile = await makeProfile();
-    app = await launchApp(profile, false, { REELS_PHOTOS_DEMO_QA: "1" });
+    app = await launchApp(profile, false, syntheticPhotosLibrary);
     await app.firstWindow();
     await expect
       .poll(() =>
@@ -82,8 +81,8 @@ test.describe("Photos bundle import over MCP", () => {
     expect(copies).toBe(photos + videos);
 
     const listed = await call("reels_list_projects", { view: "full" });
-    // No card per video: the target card is the only one.
-    expect(listed.dashboard.projects.map((p: any) => p.id)).toEqual(["content:bundle-qa"]);
+    const cardIdsAfterImport = listed.dashboard.projects.map((p: any) => p.id);
+    expect(cardIdsAfterImport).toEqual(["content:bundle-qa"]);
     const card = listed.dashboard.projects[0];
     expect(card.stage).toBe("captured");
     expect(card.resources).toHaveLength(photos + videos + 1);
@@ -96,24 +95,23 @@ test.describe("Photos bundle import over MCP", () => {
     const owned = (edits.result ?? edits.edits ?? edits).filter((e: any) => e.ownerId === "content:bundle-qa");
     expect(owned).toHaveLength(videos);
 
-    // Editing a bundled video updates the same card instead of creating one.
-    const editId = first.items.find((i: any) => i.mediaKind === "video").editId;
-    const project = await call("reels_get_project", { projectId: editId });
+    const bundledVideoEditId = first.items.find((i: any) => i.mediaKind === "video").editId;
+    const project = await call("reels_get_project", { projectId: bundledVideoEditId });
     await call("reels_update_project", {
-      projectId: editId,
+      projectId: bundledVideoEditId,
       expectedUpdatedAt: project.updatedAt,
       patch: { place: { name: "예시 장소", description: "묶음 QA" } },
     });
-    const edited = (await call("reels_list_projects", { view: "full" })).dashboard.projects;
-    expect(edited.map((p: any) => p.id)).toEqual(["content:bundle-qa"]);
-    expect(edited[0].resources).toHaveLength(card.resources.length);
+    const cardsAfterVideoEdit = (await call("reels_list_projects", { view: "full" })).dashboard.projects;
+    expect(cardsAfterVideoEdit.map((p: any) => p.id)).toEqual(["content:bundle-qa"]);
+    expect(cardsAfterVideoEdit[0].resources).toHaveLength(card.resources.length);
 
     const second = await call("reels_import_photos_bundle", input);
     expect(second.counts).toMatchObject({ imported: 0, "already-imported": photos + videos, failed: 0 });
     expect((await readdir(sources)).length).toBe(copies);
     const after = (await call("reels_list_projects", { view: "full" })).dashboard.projects;
     expect(after).toHaveLength(1);
-    expect(after[0].resources).toEqual(edited[0].resources);
+    expect(after[0].resources).toEqual(cardsAfterVideoEdit[0].resources);
   });
 
   test("rejects a missing card and assets outside the group before copying", async () => {

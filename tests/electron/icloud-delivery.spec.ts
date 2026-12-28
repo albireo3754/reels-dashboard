@@ -36,6 +36,11 @@ test("MCP and desktop share delivery state through the real PhotosIndex iCloud e
     transport = mcpTransport(profile);
     await client.connect(transport);
   }
+  async function reconnectWithoutStoppingApp() {
+    await client!.close();
+    await transport!.close();
+    await connect();
+  }
   async function call(name: string, args: Record<string, unknown> = {}) {
     const result = await client!.callTool({ name, arguments: args });
     expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
@@ -95,10 +100,7 @@ test("MCP and desktop share delivery state through the real PhotosIndex iCloud e
         (j: any) => j.id === job.id,
       ),
     ).toBe(true);
-    // Reconnect while the desktop continues owning the job.
-    await client!.close();
-    await transport!.close();
-    await connect();
+    await reconnectWithoutStoppingApp();
     let last: any;
     await expect
       .poll(
@@ -163,16 +165,14 @@ test("MCP and desktop share delivery state through the real PhotosIndex iCloud e
       arguments: { paths: [source] },
     });
     expect(rejected.isError).toBe(true);
-    // Only synthetic paths/state: report may be retained in the private QA profile during the run.
-    console.log(
-      JSON.stringify({
-        live,
-        state: state.state,
-        fileCount: state.files.length,
-        uiState: ui.state,
-        reconnected: true,
-      }),
-    );
+    const summaryWithoutPaths = {
+      live,
+      state: state.state,
+      fileCount: state.files.length,
+      uiState: ui.state,
+      reconnected: true,
+    };
+    console.log(JSON.stringify(summaryWithoutPaths));
   } finally {
     await client?.close();
     await transport?.close();

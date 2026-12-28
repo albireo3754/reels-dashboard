@@ -189,25 +189,19 @@ test("a revision may run ahead through an unsubmitted form but never back to a s
     formFile: "experience-form.json",
     completion: ["User submits explicit responses"],
   };
-  // write → check (revise → write) → memory → complete: the form comes after the review,
-  // so revising the draft cannot revisit a submitted form.
-  const ahead = definition();
-  ahead.steps[1].on = { pass: "memory", revise: "write" } as any;
-  (ahead.steps as any[]).push({ ...memory, on: { done: "$complete" } });
-  assert.equal(workflowDefinitionSchema.safeParse(ahead).success, true);
-  // memory → write → check (revise → write): the form comes first, but the revision
-  // only reaches write and check, so it never returns to the form.
-  const behind = definition();
-  (behind as any).entry = "memory";
-  (behind.steps as any[]).unshift({ ...memory, on: { done: "write" } });
-  const parsed = workflowDefinitionSchema.safeParse(behind);
+  const formAfterReview = definition();
+  formAfterReview.steps[1].on = { pass: "memory", revise: "write" } as any;
+  (formAfterReview.steps as any[]).push({ ...memory, on: { done: "$complete" } });
+  assert.equal(workflowDefinitionSchema.safeParse(formAfterReview).success, true);
+  const formBeforeRevisedSteps = definition();
+  (formBeforeRevisedSteps as any).entry = "memory";
+  (formBeforeRevisedSteps.steps as any[]).unshift({ ...memory, on: { done: "write" } });
+  const parsed = workflowDefinitionSchema.safeParse(formBeforeRevisedSteps);
   assert.equal(parsed.success, true);
-  // write → memory → check (revise → write): the review follows the submitted form and
-  // its revision would reach the form again, so it is rejected.
-  const back = definition();
-  back.steps[0].on = { done: "memory" } as any;
-  (back.steps as any[]).splice(1, 0, { ...memory, on: { done: "check" } });
-  const rejected = workflowDefinitionSchema.safeParse(back);
+  const formInsideRevisionLoop = definition();
+  formInsideRevisionLoop.steps[0].on = { done: "memory" } as any;
+  (formInsideRevisionLoop.steps as any[]).splice(1, 0, { ...memory, on: { done: "check" } });
+  const rejected = workflowDefinitionSchema.safeParse(formInsideRevisionLoop);
   assert.equal(rejected.success, false);
   assert.match(JSON.stringify(rejected.error!.issues), /cannot revisit a submitted input form/);
 });
@@ -298,8 +292,8 @@ test("declared transition/revision budgets stop loops and a completed one-step r
       path.join(f.root, "workflow.yaml"),
       stringify({ ...definition(), maxTransitions: 2 }),
     );
-    // draft.md from the first run exists; work every step to exercise the budget.
-    run = await runtime.create({ ...f.input, skipCompleted: false });
+    const redoStepWithExistingDraft = { ...f.input, skipCompleted: false };
+    run = await runtime.create(redoStepWithExistingDraft);
     run = await submit(runtime, run, "done");
     run = await submit(runtime, run, "revise");
     assert.equal(run.status, "blocked");
@@ -313,9 +307,15 @@ test("a review step with its own maxRevisions spends only its own budget", async
   const f = await fixture();
   const runtime = await WorkflowRuntime.open(path.join(f.root, "db"));
   try {
-    // write → check (own budget 2) → final (run-wide budget, maxRevisions 1 in the input).
+    const runWideBudget = 1;
+    const checkBudget = 2;
+    const input = {
+      ...f.input,
+      maxRevisions: runWideBudget,
+      skipCompleted: false,
+    };
     const d: any = definition();
-    d.steps[1].maxRevisions = 2;
+    d.steps[1].maxRevisions = checkBudget;
     d.steps[1].on = { pass: "final", revise: "write" };
     d.steps.push({
       ...structuredClone(d.steps[1]),
@@ -327,31 +327,31 @@ test("a review step with its own maxRevisions spends only its own budget", async
     });
     delete d.steps[2].maxRevisions;
     await writeFile(path.join(f.root, "workflow.yaml"), stringify(d));
-    let run = await runtime.create({ ...f.input, skipCompleted: false });
+    let run = await runtime.create(input);
     run = await submit(runtime, run, "done");
-    // Two revisions of check exceed the run-wide 1 but stay within check's own 2.
     run = await submit(runtime, run, "revise");
     run = await submit(runtime, run, "done");
     run = await submit(runtime, run, "revise");
     assert.equal(run.status, "waiting");
-    assert.equal(run.revisions, 2);
+    assert.equal(run.revisions, checkBudget);
     run = await submit(runtime, run, "done");
     run = await submit(runtime, run, "pass");
     assert.equal(run.stepId, "final");
-    // final shares the run-wide budget, which check's revisions did not use.
     run = await submit(runtime, run, "revise");
-    assert.equal(run.status, "waiting");
+    assert.equal(
+      run.status,
+      "waiting",
+      "check's revisions did not use the run-wide budget",
+    );
     run = await submit(runtime, run, "done");
     run = await submit(runtime, run, "pass");
     assert.equal(run.stepId, "final");
     run = await submit(runtime, run, "revise");
     assert.equal(run.status, "blocked");
     assert.equal(run.blockedReason, "수정 루프 한도를 초과했어요.");
-    // A third check revision is over its own budget; restart reopens the held review so
-    // it can pass once the findings are fixed.
-    const second = await runtime.create({ ...f.input, skipCompleted: false });
+    const second = await runtime.create(input);
     let r = await submit(runtime, second, "done");
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < checkBudget; i++) {
       r = await submit(runtime, r, "revise");
       r = await submit(runtime, r, "done");
     }
@@ -359,7 +359,7 @@ test("a review step with its own maxRevisions spends only its own budget", async
     assert.equal(r.status, "blocked");
     assert.match(r.blockedReason!, /check 단계의 수정 루프 한도\(2회\)/);
     r = await runtime.restart({ runId: r.runId });
-    assert.equal(r.stepId, "check");
+    assert.equal(r.stepId, "check", "restart reopens the blocked review");
     r = await submit(runtime, r, "pass");
     assert.equal(r.stepId, "final");
   } finally {

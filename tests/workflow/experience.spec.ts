@@ -20,6 +20,12 @@ test("one photo-backed form saves, survives reload, protects typed text during p
     });
     return res.json();
   };
+  const fetchRun = async (runId: string) =>
+    (await fetch(handle.url + "/api/workflows/run?id=" + runId)).json();
+  const openInputFormPage = (formId: string) =>
+    page.goto(handle.url + "/?form=" + encodeURIComponent(formId));
+  const expectRunToReachStage = (runId: string, stage: string) =>
+    expect.poll(async () => (await fetchRun(runId)).stage).toBe(stage);
   try {
     await writeFile(path.join(root, "source.md"), "Synthetic facts");
     await writeFile(
@@ -73,8 +79,7 @@ test("one photo-backed form saves, survives reload, protects typed text during p
       summary: "준비",
       evidence: ["experience-form.json"],
     });
-    // The run's form opens on the input form page, like the window reels_open_input_form opens.
-    await page.goto(handle.url + "/?form=" + encodeURIComponent(run.experience.formId));
+    await openInputFormPage(run.experience.formId);
     await expect(
       page.getByRole("heading", { name: "입력폼·답변·결과", exact: true }),
     ).toBeVisible();
@@ -110,13 +115,8 @@ test("one photo-backed form saves, survives reload, protects typed text during p
     });
     await page.getByRole("button", { name: "한 번에 제출 · 요청 확인" }).click();
     await expect(page.getByRole("region", { name: "제출된 답변" })).toBeVisible();
-    // Submitting the form advances the run it belongs to.
-    await expect
-      .poll(async () => (await (await fetch(handle.url + "/api/workflows/run?id=" + run.runId)).json()).stage)
-      .toBe("requests");
-    const saved = await (
-      await fetch(handle.url + "/api/workflows/run?id=" + run.runId)
-    ).json();
+    await expectRunToReachStage(run.runId, "requests");
+    const saved = await fetchRun(run.runId);
     expect(saved.experience.status).toBe("submitted");
     expect(saved.experience.answers[0].text).toBe(
       "소스가 기억나요!!\n다시 먹고 싶음",

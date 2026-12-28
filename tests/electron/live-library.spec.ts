@@ -29,7 +29,7 @@ test.describe("explicit bounded live metadata QA", () => {
     await expect
       .poll(() => page.evaluate(() => window.reels?.mode))
       .toBe("desktop");
-    const result = await page.evaluate(async (dates) => {
+    const aggregateWithoutAssetDetails = await page.evaluate(async (dates) => {
       const bridge = window.reels!;
       const status = await bridge.request<{ permission: string }>("status");
       if (status.permission !== "authorized")
@@ -138,8 +138,6 @@ test.describe("explicit bounded live metadata QA", () => {
         if (preview.naturalWidth < 1 || preview.naturalHeight < 1)
           throw new Error("Live preview JPEG could not be decoded");
         preview.src = "";
-        // Return aggregates only. Actual IDs, filenames, paths and asset metadata
-        // never leave this page evaluation or get attached to the test report.
         return {
           permission: status.permission,
           matched: true,
@@ -158,17 +156,17 @@ test.describe("explicit bounded live metadata QA", () => {
       };
     }, dates);
     await testInfo.attach("private-live-aggregate", {
-      body: JSON.stringify(result),
+      body: JSON.stringify(aggregateWithoutAssetDetails),
       contentType: "application/json",
     });
-    expect(result.permission).toBe("authorized");
+    expect(aggregateWithoutAssetDetails.permission).toBe("authorized");
     expect(
-      result.matched,
+      aggregateWithoutAssetDetails.matched,
       "No capture groups were found within the two explicitly approved dates",
     ).toBe(true);
-    expect(result.detailAssetCount).toBeGreaterThan(0);
-    expect(result.previewCount).toBe(1);
-    expect(result.previewDecoded).toBe(true);
-    expect(result.analysisSucceeded).toBe(true);
+    expect(aggregateWithoutAssetDetails.detailAssetCount).toBeGreaterThan(0);
+    expect(aggregateWithoutAssetDetails.previewCount).toBe(1);
+    expect(aggregateWithoutAssetDetails.previewDecoded).toBe(true);
+    expect(aggregateWithoutAssetDetails.analysisSucceeded).toBe(true);
   });
 });

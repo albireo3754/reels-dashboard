@@ -1,10 +1,19 @@
-import {test,expect} from '@playwright/test';
+import {test,expect,type ElectronApplication} from '@playwright/test';
 import {writeFile,readFile,symlink,realpath,copyFile} from 'node:fs/promises';
 import path from 'node:path';
 import {launchApp,makeProfile,closeApp,cleanProfile} from './helpers';
 import {openBlogEditor,editorIframe} from './blog-editor-helpers';
 import {markupFixture} from '../fixtures/markup-editor';
 import { writeBlogCards } from '../fixtures/blog-cards';
+
+async function openInIsolatedHiddenWindow(app:ElectronApplication,url:string){
+ const opened=app.waitForEvent('window');
+ await app.evaluate(async({BrowserWindow},url)=>{
+   const preview=new BrowserWindow({show:false,width:900,height:900,webPreferences:{contextIsolation:true,nodeIntegration:false}});
+   await preview.loadURL(url);
+ },url);
+ return opened;
+}
 
 test('real local video decodes, plays and seeks in the desktop markup editor',async({},info)=>{
  test.skip(!process.env.REELS_BLOG_VIDEO_SOURCE,'Explicit local video opt-in');
@@ -38,14 +47,7 @@ test('private article renders and plays at blog review widths without changing t
   const {startCanonicalEditor}=await import('../../src/middleware/blog-http/server');
   server=await startCanonicalEditor(config);
   app=await launchApp(profile);
-  // The exact production frame in an isolated hidden Electron window. Avoid an
-  // outer editor iframe's resize/scroll feedback when capturing an entire article.
-  const next=app.waitForEvent('window');
-  await app.evaluate(async({BrowserWindow},url)=>{
-    const preview=new BrowserWindow({show:false,width:900,height:900,webPreferences:{contextIsolation:true,nodeIntegration:false}});
-    await preview.loadURL(url);
-  },server.url+'/api/blog/frame');
-  const page=await next;const video=page.locator('video[aria-label*="맥주잔"]');
+  const page=await openInIsolatedHiddenWindow(app,server.url+'/api/blog/frame');const video=page.locator('video[aria-label*="맥주잔"]');
   for(const item of await page.locator('video').all()) {
    const status=await item.evaluate((v:HTMLVideoElement)=>({src:v.currentSrc,error:v.error?.message??null,ready:v.readyState}));
    await item.evaluate((v:HTMLVideoElement)=>v.play()).catch(e=>{throw new Error(JSON.stringify(status)+' '+String(e));});

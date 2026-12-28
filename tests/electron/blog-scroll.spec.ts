@@ -24,24 +24,22 @@ test('embedded manuscript has no scrollbar gutter, scrolls with the page and shr
     await expect.poll(async()=>(await metrics()).gutter).toBe(0);
     await expect.poll(async()=>{const m=await metrics();return m.contentHeight<=m.height+1;}).toBe(true);
     const tall=(await metrics()).height;
-    // boundingBox is in dashboard-window coordinates; the editor itself is the blog tab's iframe.
-    const box=(await editor.locator('iframe').boundingBox())!;
-    await main.mouse.move(box.x+80,box.y+100);await main.mouse.wheel(0,500);
+    const manuscriptInWindow=(await editor.locator('iframe').boundingBox())!;
+    await main.mouse.move(manuscriptInWindow.x+80,manuscriptInWindow.y+100);await main.mouse.wheel(0,500);
     await expect.poll(()=>editor.evaluate(()=>window.scrollY)).toBeGreaterThan(100);
     expect((await metrics()).y).toBe(0);
     await frame.locator('[data-tid="P2"]').fill('Short again');
     await expect.poll(async()=>(await metrics()).height).toBeLessThan(tall/2);
     await expect.poll(async()=>{const m=await metrics();return m.gutter===0&&m.y===0&&m.contentHeight<=m.height+1;}).toBe(true);
     await editorIframe(main,'scroll').screenshot({path:info.outputPath('single-scroll.png')});
-    // Standalone preview retains its own scrolling; only embedded frames opt out.
     await expect(editor.locator("#ce-save-status")).toContainText("✓ 저장 완료",{timeout:15000});
     await expect(editor.getByText('✓ 저장 완료',{exact:true})).toBeVisible();
-    // The editor itself is now a frame of the dashboard, so the standalone page is checked in a test-only top-level window.
-    const standalone=()=>electronApp.evaluate(async({BrowserWindow},url)=>{
+    const overflowInTopLevelWindow=(previewUrl:string)=>electronApp.evaluate(async({BrowserWindow},url)=>{
       const win=new BrowserWindow({show:false,webPreferences:{sandbox:true,contextIsolation:true}});
       try{await win.loadURL(url);return await win.webContents.executeJavaScript('getComputedStyle(document.documentElement).overflowY');}
       finally{win.destroy();}
-    },new URL('/api/blog/frame',editor.url()).href);
-    await expect.poll(standalone).toBe('scroll');
+    },previewUrl);
+    const standalonePreviewUrl=new URL('/api/blog/frame',editor.url()).href;
+    await expect.poll(()=>overflowInTopLevelWindow(standalonePreviewUrl)).toBe('scroll');
   }finally{await closeApp(app);await cleanProfile(root);}
 });

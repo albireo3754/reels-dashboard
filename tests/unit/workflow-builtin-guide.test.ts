@@ -18,9 +18,7 @@ import { builtinDefinition } from "../../src/backend/workflow/definition";
 import type { WorkflowRun } from "../../src/domain/workflow/workflow";
 import { guidedStep } from "../../src/domain/workflow/workflow-guide";
 
-// Synthetic fixtures only: <root>/workflows/guides.yaml, <root>/notes/*.md and a
-// workspace at <root>/research/post. No real content, paths or skill names.
-const DOC_TEXT = "synthetic-guide-body-that-must-not-be-stored";
+const SYNTHETIC_DOC_TEXT = "synthetic-guide-body-that-must-not-be-stored";
 const guide = (steps: Record<string, unknown>, extra = {}) =>
   stringify({ version: 1, steps, ...extra });
 
@@ -32,7 +30,7 @@ async function fixture() {
   await mkdir(path.join(root, "workflows"));
   await mkdir(path.join(root, "notes"));
   await writeFile(path.join(workspace, "brief.md"), "synthetic brief");
-  await writeFile(path.join(root, "notes", "style.md"), DOC_TEXT);
+  await writeFile(path.join(root, "notes", "style.md"), SYNTHETIC_DOC_TEXT);
   await writeFile(path.join(root, "notes", "images.md"), "image notes");
   const guideFile = path.join(root, "workflows", "guides.yaml");
   const runtime = await WorkflowRuntime.open(path.join(root, "db"));
@@ -91,13 +89,12 @@ test("the built-in blog definition is selected by name without a file in the wor
       snapshot.sha256,
       createHash("sha256").update(snapshot.source).digest("hex"),
     );
-    // Review outputs are per attempt so a revise loop can write fresh reports.
     for (const step of snapshot.definition.steps.filter(
       (s) => s.kind === "review",
     ))
       assert.ok(
         step.outputs.every((o) => o.includes("{attempt}")),
-        step.id,
+        `${step.id} writes a fresh report per attempt`,
       );
     const validated = await f.runtime.validateDefinition({
       workspace: f.workspace,
@@ -111,11 +108,8 @@ test("the built-in blog definition is selected by name without a file in the wor
     assert.equal(run.definition!.sha256, snapshot.sha256);
     assert.equal(run.definition!.source, snapshot.source);
     assert.equal(run.stepId, "prepare");
-    // Without a guide the task carries the built-in contract unchanged.
-    assert.equal(
-      run.task!.instruction,
-      snapshot.definition.steps[0].instruction,
-    );
+    const builtinInstruction = snapshot.definition.steps[0].instruction;
+    assert.equal(run.task!.instruction, builtinInstruction);
     assert.deepEqual(run.task!.step!.skills, []);
     assert.equal(run.guide, undefined);
   } finally {
@@ -184,36 +178,34 @@ test("a local guide is merged after the built-in instruction; documents are stor
     );
     assert.equal(
       validated.guide!.steps.draft.docs[0].sha256,
-      createHash("sha256").update(DOC_TEXT).digest("hex"),
+      createHash("sha256").update(SYNTHETIC_DOC_TEXT).digest("hex"),
     );
-    // Draft is reached by working prepare and answering the form.
-    await f.put("media/s1.png", "png");
-    await f.put("evidence/media-scenes.json", {
-      version: 1,
-      scenes: [
-        {
-          id: "s1",
-          source: "synthetic",
-          preview: "media/s1.png",
-          observed: "x",
-        },
-      ],
-    });
-    await f.put("experience-form.json", {
-      version: 1,
-      title: "Synthetic form",
-      introduction: "",
-      facts: [],
-      questions: [{ id: "q1", section: "S", prompt: "Prompt q1" }],
-    });
+    const putPrepareOutputs = async () => {
+      await f.put("media/s1.png", "png");
+      await f.put("evidence/media-scenes.json", {
+        version: 1,
+        scenes: [
+          {
+            id: "s1",
+            source: "synthetic",
+            preview: "media/s1.png",
+            observed: "x",
+          },
+        ],
+      });
+      await f.put("experience-form.json", syntheticForm);
+    };
+    await putPrepareOutputs();
     let run: WorkflowRun = await f.runtime.create({
       ...f.input,
       guideFile: f.guideFile,
       skipCompleted: false,
     });
     assert.equal(run.stepId, "prepare");
-    // Steps without a guide entry keep the built-in instruction.
-    assert.ok(!run.task!.instruction.includes("로컬 가이드"));
+    assert.ok(
+      !run.task!.instruction.includes("로컬 가이드"),
+      "the guide has no entry for prepare",
+    );
     run = await f.runtime.submit({
       runId: run.runId,
       taskId: run.task!.taskId,
@@ -247,15 +239,13 @@ test("a local guide is merged after the built-in instruction; documents are stor
       run.task!.step!.tools.map((t) => `${t.server}/${t.name}`),
       ["reels_dashboard/reels_convert_gif", "local/local_tool"],
     );
-    // Flow is unchanged by the guide.
     assert.deepEqual(run.task!.step!.outputs, builtin.outputs);
     assert.deepEqual(run.task!.step!.on, builtin.on);
-    // The guide snapshot is frozen; document bodies are never stored.
     assert.equal(run.guide!.file, f.guideFile);
-    assert.ok(!JSON.stringify(run).includes(DOC_TEXT));
+    assert.ok(!JSON.stringify(run).includes(SYNTHETIC_DOC_TEXT));
     await writeFile(f.guideFile, guide({ draft: { instruction: "Changed" } }));
-    const again = await f.runtime.get({ runId: run.runId });
-    assert.match(again.guide!.source, /Synthetic local drafting rule/);
+    const afterGuideFileChanged = await f.runtime.get({ runId: run.runId });
+    assert.match(afterGuideFileChanged.guide!.source, /Synthetic local drafting rule/);
   } finally {
     await f.runtime.close();
   }
@@ -309,36 +299,28 @@ test("a guide cannot change the flow, name unknown steps or reach outside its ba
       guide({ draft: { docs: ["notes/missing.md"] } }),
       /GUIDE: draft documents/,
     );
-    // A link inside the base that points outside is rejected by its real path.
-    const outside = await mkdtemp(path.join(tmpdir(), "workflow-guide-out-"));
-    await writeFile(path.join(outside, "secret.md"), "outside");
+    const outsideBase = await mkdtemp(
+      path.join(tmpdir(), "workflow-guide-out-"),
+    );
+    await writeFile(path.join(outsideBase, "secret.md"), "outside");
     await symlink(
-      path.join(outside, "secret.md"),
+      path.join(outsideBase, "secret.md"),
       path.join(f.root, "notes", "link.md"),
     );
     await check(
       guide({ draft: { docs: ["notes/link.md"] } }),
       /escapes workspace/,
     );
-    // The guide file itself follows the shared definition boundary.
-    await writeFile(path.join(outside, "g.yaml"), guide({}));
-    await check(
-      guide({}),
-      /GUIDE: use a YAML file/,
-      path.join(outside, "g.yaml"),
-    );
+    const guideOutsideBase = path.join(outsideBase, "g.yaml");
+    await writeFile(guideOutsideBase, guide({}));
+    await check(guide({}), /GUIDE: use a YAML file/, guideOutsideBase);
+    const guideOutsideWorkflowsDir = path.join(f.root, "other", "g.yaml");
     await mkdir(path.join(f.root, "other"));
-    await writeFile(path.join(f.root, "other", "g.yaml"), guide({}));
-    await check(
-      guide({}),
-      /GUIDE: use a YAML file/,
-      path.join(f.root, "other", "g.yaml"),
-    );
-    // YAML aliases/duplicate keys are rejected like in definitions.
-    await check(
-      "version: 1\nsteps:\n  draft: {}\n  draft: {}\n",
-      /Invalid guide YAML/,
-    );
+    await writeFile(guideOutsideWorkflowsDir, guide({}));
+    await check(guide({}), /GUIDE: use a YAML file/, guideOutsideWorkflowsDir);
+    const duplicateStepKeys =
+      "version: 1\nsteps:\n  draft: {}\n  draft: {}\n";
+    await check(duplicateStepKeys, /Invalid guide YAML/);
   } finally {
     await f.runtime.close();
   }
@@ -498,8 +480,6 @@ test("create rejects the guide paths that validate-definition rejects", async ()
   }
 });
 
-// Draft submissions in a built-in blog run validate the photo plan like the
-// built-in (legacy) draft stage and like skipping do.
 const twoScenes = {
   version: 1,
   scenes: ["s1", "s2"].map((id) => ({
@@ -544,8 +524,7 @@ async function blogMediaAndAnswers(f: BlogFixture) {
     submit: true,
   });
 }
-/** Work prepare (not skipped); the covered form then skips the input step. */
-async function blogRunAtDraft(f: BlogFixture) {
+async function workPrepareUntilDraft(f: BlogFixture) {
   let run = await f.runtime.create(f.input);
   assert.equal(run.stepId, "prepare");
   await blogMediaAndAnswers(f);
@@ -572,7 +551,7 @@ const submitDraft = (f: BlogFixture, run: WorkflowRun) =>
 test("a built-in blog draft whose story-media-plan.json misses a scene is rejected", async () => {
   const f = await fixture();
   try {
-    const run = await blogRunAtDraft(f);
+    const run = await workPrepareUntilDraft(f);
     await f.put("article.markup.md", "draft");
     await f.put("story-layout.md", "layout notes");
     await f.put("evidence/story-media-plan.json", planFor(["s1"]));
@@ -588,7 +567,7 @@ test("a built-in blog draft whose story-media-plan.json misses a scene is reject
 test("a built-in blog draft whose plan covers every scene is accepted, with previews tracked", async () => {
   const f = await fixture();
   try {
-    const run = await blogRunAtDraft(f);
+    const run = await workPrepareUntilDraft(f);
     assert.ok(run.task!.inputHashes["media/s1.png"]);
     assert.ok(run.task!.inputHashes["media/s2.png"]);
     await f.put("article.markup.md", "draft");
@@ -703,11 +682,7 @@ test("a built-in blog prepare with an unreadable scene preview is rejected befor
   }
 });
 
-// The content workspace's blog flow has one definition: its shared file workflows/blog.yaml.
-// The app has no built-in copy; runs choose the file by name (sharedDefinition) or path.
-// Synthetic flow, not the real text: a review before an input step, then a review with
-// its own revise budget after it.
-const sharedBlog = stringify({
+const syntheticSharedBlog = stringify({
   version: 1,
   id: "blog",
   title: "Synthetic shared blog",
@@ -743,13 +718,13 @@ test("sharedDefinition finds workflows/<name>.yaml in the nearest ancestor and i
       /SHARED_DEFINITION: no workflows\/blog.yaml/,
     );
     const file = path.join(f.root, "workflows", "blog.yaml");
-    // The file must define the id it is chosen by.
-    await writeFile(file, sharedBlog.replace("id: blog", "id: other"));
+    const definitionWithAnotherId = syntheticSharedBlog.replace("id: blog", "id: other");
+    await writeFile(file, definitionWithAnotherId);
     await assert.rejects(
       f.runtime.validateDefinition({ workspace: f.workspace, sharedDefinition: "blog" }),
       /defines other, not blog/,
     );
-    await writeFile(file, sharedBlog);
+    await writeFile(file, syntheticSharedBlog);
     await assert.rejects(
       f.runtime.validateDefinition({ workspace: f.workspace, sharedDefinition: "blog", definitionFile: file }),
       /exactly one/,
@@ -765,7 +740,6 @@ test("sharedDefinition finds workflows/<name>.yaml in the nearest ancestor and i
     validated = await f.runtime.validateDefinition({ workspace: f.workspace, sharedDefinition: "blog" });
     assert.ok(validated.guide?.file.endsWith("blog.guides.yaml"));
     const run = await f.runtime.create({ ...f.input, builtinDefinition: undefined, sharedDefinition: "blog" });
-    // Stored like a definitionFile run: the found path, its text and the guide beside it.
     assert.equal(await realpath(run.definitionFile!), real);
     assert.equal(run.definition!.file, run.definitionFile);
     assert.equal(run.definition!.definition.id, "blog");
@@ -780,7 +754,7 @@ test("sharedDefinition finds workflows/<name>.yaml in the nearest ancestor and i
 test("a review before the input step may revise back, and each review spends its own budget", async () => {
   const f = await fixture();
   try {
-    await writeFile(path.join(f.root, "workflows", "blog.yaml"), sharedBlog);
+    await writeFile(path.join(f.root, "workflows", "blog.yaml"), syntheticSharedBlog);
     const submit = (run: WorkflowRun, outcome: "done" | "pass" | "revise") =>
       f.runtime.submit({
         runId: run.runId,
@@ -802,10 +776,9 @@ test("a review before the input step may revise back, and each review spends its
     await f.put("notes.md", "notes");
     run = await submit(run, "done");
     assert.equal(run.stepId, "draft_review");
-    // The form has not been opened yet, so the review may send the draft back.
     await report(run, "fix the draft");
     run = await submit(run, "revise");
-    assert.equal(run.stepId, "prepare");
+    assert.equal(run.stepId, "prepare", "the form is not open yet, so the draft may go back");
     run = await submit(run, "done");
     await report(run, "draft ok");
     await f.put("recall-form.json", syntheticForm);
@@ -821,8 +794,8 @@ test("a review before the input step may revise back, and each review spends its
     run = await f.runtime.get({ runId: run.runId });
     assert.equal(run.stepId, "merge");
     await f.put("merged.md", "merged");
-    // final_review declares maxRevisions: 3, so three reverses pass although the run allows 1.
-    for (const round of [1, 2, 3]) {
+    const roundsWithinFinalReviewBudget = [1, 2, 3];
+    for (const round of roundsWithinFinalReviewBudget) {
       run = await submit(run, "done");
       assert.equal(run.stepId, "final_review");
       await report(run, `cut ${round}`);
@@ -835,12 +808,10 @@ test("a review before the input step may revise back, and each review spends its
     run = await submit(run, "revise");
     assert.equal(run.status, "blocked");
     assert.match(run.blockedReason ?? "", /final_review 단계의 수정 루프 한도\(3회\)/);
-    // The form was opened once: no revision reached recall again.
-    assert.equal(run.history.filter((h) => h.stepId === "recall").length, 1);
-    // A new run skips the task whose outputs validate but never a review.
+    assert.equal(run.history.filter((h) => h.stepId === "recall").length, 1, "no revision reopened the form");
     const next = await f.runtime.create({ ...f.input, builtinDefinition: undefined, sharedDefinition: "blog" });
     assert.equal(next.stepId, "draft_review");
-    assert.deepEqual(next.history.map((h) => [h.stepId, h.outcome]), [["prepare", "skipped"]]);
+    assert.deepEqual(next.history.map((h) => [h.stepId, h.outcome]), [["prepare", "skipped"]], "finished tasks are skipped, reviews never");
   } finally {
     await f.runtime.close();
   }

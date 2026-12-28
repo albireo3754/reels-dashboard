@@ -14,8 +14,7 @@ import {
   untrackProcessGroup,
 } from "../src/process-group.js";
 
-// 이 모듈의 계약은 POSIX 프로세스 그룹에 관한 것이라 Windows 에서는 그룹 검사를 건너뜁니다.
-const posix = groupsSignals();
+const hasPosixProcessGroups = groupsSignals();
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function script(dir: string, name: string, body: string): string {
@@ -33,7 +32,7 @@ async function waitFor(check: () => boolean, timeoutMs = 5_000): Promise<void> {
   }
 }
 
-test("the parent-exit listeners are added once and removed with the last group", { skip: !posix }, () => {
+test("the parent-exit listeners are added once and removed with the last group", { skip: !hasPosixProcessGroups }, () => {
   const before = {
     sigint: process.listenerCount("SIGINT"),
     sigterm: process.listenerCount("SIGTERM"),
@@ -58,7 +57,7 @@ test("the parent-exit listeners are added once and removed with the last group",
   assert.equal(process.listenerCount("SIGTERM"), before.sigterm, "모르는 pid 는 아무것도 바꾸지 않습니다");
 });
 
-test("stopChild ends the group a spawned child leads, grandchild included", { skip: !posix }, async () => {
+test("stopChild ends the group a spawned child leads, grandchild included", { skip: !hasPosixProcessGroups }, async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "callshorts-group-"));
   const ticks = path.join(dir, "ticks.log");
   const tree = script(
@@ -81,7 +80,7 @@ test("stopChild ends the group a spawned child leads, grandchild included", { sk
   assert.equal(readFileSync(ticks, "utf8").length, stopped, "손자 프로세스가 남아 계속 돌고 있습니다");
 });
 
-test("a child that is not a group leader is stopped on its own", { skip: !posix }, async () => {
+test("a child that is not a group leader is stopped on its own", { skip: !hasPosixProcessGroups }, async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "callshorts-single-"));
   const child = spawn(script(dir, "single.sh", "sleep 60"), [], { stdio: ["ignore", "ignore", "ignore"] });
   const closed = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) =>
@@ -94,7 +93,7 @@ test("a child that is not a group leader is stopped on its own", { skip: !posix 
   assert.equal(ended.signal, "SIGKILL");
 });
 
-test("signalling a group that is already gone is silent", { skip: !posix }, () => {
+test("signalling a group that is already gone is silent", { skip: !hasPosixProcessGroups }, () => {
   assert.doesNotThrow(() => signalProcessGroup(999_999, "SIGTERM"));
 });
 
@@ -139,8 +138,8 @@ test("cancelling after SIGTERM stops the rest of the escalation", async () => {
     closeWaitMs: 30,
     stop: (signal) => {
       events.push(signal);
-      // 자식이 SIGTERM 으로 끝났다면 남은 단계는 취소됩니다.
-      if (signal === "SIGTERM") cancel?.();
+      const childEndedInTime = signal === "SIGTERM";
+      if (childEndedInTime) cancel?.();
     },
     onGiveUp: () => events.push("give-up"),
   });

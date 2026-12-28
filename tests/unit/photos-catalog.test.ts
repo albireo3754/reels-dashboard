@@ -1,5 +1,3 @@
-// 여러 날짜의 Photos 촬영 목록·선별 상태가 앱 재시작 뒤에도 남고, 다시 색인했을 때
-// 현재 Photos 결과(추가·삭제·권한 변경)와 구분되는지 고정한다. 사진 원본은 다루지 않는다.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, readdir, stat, writeFile } from "node:fs/promises";
@@ -28,7 +26,6 @@ const group = (id: string, ids: string[], localDate = "2026-11-01") => ({
   warnings: [],
 });
 
-/** 2026-11-01 색인 R1: 두 그룹, 영상 1 + 사진 2. */
 const firstIndex = (catalog: PhotosCatalog, now = at("2026-11-01T10:00:00Z")) =>
   recordPhotosDay(catalog, {
     localDate: "2026-11-01",
@@ -75,8 +72,9 @@ test("a saved day keeps its groups, review states and edit link across a reload 
     ],
     now: at("2026-11-01T10:07:00Z"),
   });
-  // 저장 파일을 그대로 다시 읽어도 같은 상태여야 한다(앱·도우미 재시작).
-  const reloaded = parsePhotosCatalog(JSON.parse(JSON.stringify(linked.catalog)));
+  const reloadFromSavedFile = (catalog: PhotosCatalog) =>
+    parsePhotosCatalog(JSON.parse(JSON.stringify(catalog)));
+  const reloaded = reloadFromSavedFile(linked.catalog);
   const day = reloaded.days["2026-11-01"];
   assert.equal(day.indexRunId, "run_1");
   assert.equal(day.groups.length, 2);
@@ -136,13 +134,12 @@ test("re-indexing the same date reports added and deleted assets and keeps revie
     "asset_p2",
   ]);
   assert.equal(verification.missingReason, "deleted");
-  // 사라진 자산도 지우지 않고, 정해 둔 선택은 그대로 남긴다.
   assert.deepEqual(verification.reviewedMissingAssetIds, ["asset_p2"]);
-  assert.equal(again.day.assets.asset_p2.review, "included");
-  assert.equal(again.day.assets.asset_p2.availability, "missing");
-  assert.ok(again.day.assets.asset_p2.missingSince);
-  // 새 자산은 미정으로 들어온다.
-  assert.equal(again.day.assets.asset_new.review, "undecided");
+  const { asset_p2: reviewedThenDeleted, asset_new: newlyAdded } = again.day.assets;
+  assert.equal(reviewedThenDeleted.review, "included");
+  assert.equal(reviewedThenDeleted.availability, "missing");
+  assert.ok(reviewedThenDeleted.missingSince);
+  assert.equal(newlyAdded.review, "undecided");
   assert.equal(again.day.assets.asset_v.availability, "present");
 });
 
@@ -162,7 +159,6 @@ test("an asset keeps its review when a later index puts it in another group", ()
     groups: [group("session_a", ["asset_v", "asset_p1", "asset_p2"])],
     now: at("2026-11-01T12:00:00Z"),
   });
-  // 같은 자산 ID는 다른 그룹·다른 실행에서도 같은 자산이다.
   assert.equal(regrouped.day.assets.asset_p1.review, "included");
   assert.equal(regrouped.day.assets.asset_p1.groupId, "session_a");
   assert.equal(regrouped.day.assets.asset_p1.lastSeenRunId, "run_2");
@@ -219,16 +215,15 @@ test("sync alone leaves the saved list untouched and marks the run as pending", 
   });
   assert.equal(pending.days["2026-11-01"].indexRunId, "run_1");
   assert.equal(pending.pending["2026-11-01"].indexRunId, "run_2");
-  // 그룹 목록이 오면 pending 권한을 쓰고 표시를 지운다.
-  const listed = recordPhotosDay(pending, {
+  const listedAfterSync = recordPhotosDay(pending, {
     localDate: "2026-11-01",
     indexRunId: "run_2",
     level: "fine",
     groups: [group("group_a", ["asset_v", "asset_p1", "asset_p2"])],
     now: at("2026-11-01T12:01:00Z"),
   });
-  assert.equal(listed.catalog.pending["2026-11-01"], undefined);
-  assert.equal(listed.day.permission, "authorized");
+  assert.equal(listedAfterSync.catalog.pending["2026-11-01"], undefined);
+  assert.equal(listedAfterSync.day.permission, "authorized");
 });
 
 test("review updates name the assets the saved list does not know", () => {
@@ -270,13 +265,13 @@ test("export and move plans built from a stale or incomplete list are refused", 
     now: at("2026-11-01T12:00:00Z"),
   }).catalog;
 
-  // 저장 목록에 없는 그룹은 기존 네이티브 검증만 따른다.
+  const groupMissingFromSavedList = {
+    indexRunId: "run_other",
+    groupId: "group_unknown",
+    assetIds: ["asset_other"],
+  };
   assert.deepEqual(
-    photosCatalogActionCheck(reindexed, {
-      indexRunId: "run_other",
-      groupId: "group_unknown",
-      assetIds: ["asset_other"],
-    }),
+    photosCatalogActionCheck(reindexed, groupMissingFromSavedList),
     { allowed: true },
   );
   const stale = photosCatalogActionCheck(reindexed, {
@@ -390,9 +385,8 @@ test("the store keeps the file private, survives a restart and sets an unreadabl
   const mode = (await stat(store.file)).mode & 0o777;
   assert.equal(mode, 0o600);
 
-  // 새 인스턴스 = 앱 재시작.
-  const restarted = new PhotosCatalogStore(root, () => at1);
-  const day = await restarted.day("2026-11-01");
+  const storeAfterRestart = new PhotosCatalogStore(root, () => at1);
+  const day = await storeAfterRestart.day("2026-11-01");
   assert.ok(day);
   assert.equal(day.counts.assets, 3);
   assert.equal(day.assets?.find((asset) => asset.assetId === "asset_v")?.review, "included");

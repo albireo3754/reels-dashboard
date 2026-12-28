@@ -166,12 +166,14 @@ test("blog directory adapter reads paragraph runs and report titles", () => {
         ],
       }),
     );
-    const source = new (requireSqlite().DatabaseSync)(f.reels);
-    source
-      .prepare("INSERT INTO blog_references VALUES (?,?,?,?)")
-      .run("restore-demo", refs, 0, "demo-project");
-    source.close();
-    // Default sync discovers the restoration directory through reels.sqlite.
+    const registerRestorationDirInReelsSqlite = () => {
+      const source = new (requireSqlite().DatabaseSync)(f.reels);
+      source
+        .prepare("INSERT INTO blog_references VALUES (?,?,?,?)")
+        .run("restore-demo", refs, 0, "demo-project");
+      source.close();
+    };
+    registerRestorationDirInReelsSqlite();
     syncWarehouse({ dbPath: f.dbPath, profileRoot: f.profile });
     const db = readOnly(f.dbPath, true);
     try {
@@ -271,11 +273,10 @@ test("blog restoration directories with empty warnings or missing restore-report
 test("WAL source snapshot leaves DB/WAL/SHM bytes and permissions unchanged", () => {
   const f = fixture();
   try {
-    // The production writer stays open so its WAL is a live source snapshot.
     const { DatabaseSync } = requireSqlite();
-    const w = new DatabaseSync(f.reels);
+    const openProductionWriter = new DatabaseSync(f.reels);
     try {
-      w.exec(
+      openProductionWriter.exec(
         "PRAGMA journal_mode=WAL; UPDATE projects SET title='WAL demo' WHERE id='demo-project'",
       );
       const files = [f.reels, f.reels + "-wal", f.reels + "-shm"];
@@ -297,7 +298,7 @@ test("WAL source snapshot leaves DB/WAL/SHM bytes and permissions unchanged", ()
         db.close();
       }
     } finally {
-      w.close();
+      openProductionWriter.close();
     }
   } finally {
     f.cleanup();

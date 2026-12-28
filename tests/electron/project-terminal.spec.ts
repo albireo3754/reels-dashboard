@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type ElectronApplication } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cleanProfile, closeApp, launchApp, makeProfile } from "./helpers";
@@ -32,6 +32,24 @@ async function seed(profile: string) {
   return board;
 }
 
+async function startPlainShellInsteadOfModelTask(app: ElectronApplication) {
+  await app.evaluate(({ ipcMain }) => {
+    const qa = globalThis as any;
+    const handler = (ipcMain as any)._invokeHandlers.get(
+      "reels:workbench:start",
+    );
+    qa.projectRequests = [];
+    qa.failProjectStart = true;
+    ipcMain.removeHandler("reels:workbench:start");
+    ipcMain.handle("reels:workbench:start", async (event, input) => {
+      qa.projectRequests.push(input);
+      if (qa.failProjectStart) throw new Error("QA project start failed");
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      return handler(event, { kind: "shell" });
+    });
+  });
+}
+
 test("project action passes the chosen content identity, retains failed requests and opens the selected terminal", async ({}, info) => {
   const profile = await makeProfile();
   let app;
@@ -39,22 +57,7 @@ test("project action passes the chosen content identity, retains failed requests
     const original = await seed(profile);
     app = await launchApp(profile, false, { REELS_DEV_MODE: "1" });
     const page = await app.firstWindow();
-    // Keep the real bridge and PTY path; do not submit a task to a model in QA.
-    await app.evaluate(({ ipcMain }) => {
-      const qa = globalThis as any;
-      const handler = (ipcMain as any)._invokeHandlers.get(
-        "reels:workbench:start",
-      );
-      qa.projectRequests = [];
-      qa.failProjectStart = true;
-      ipcMain.removeHandler("reels:workbench:start");
-      ipcMain.handle("reels:workbench:start", async (event, input) => {
-        qa.projectRequests.push(input);
-        if (qa.failProjectStart) throw new Error("QA project start failed");
-        await new Promise((resolve) => setTimeout(resolve, 150));
-        return handler(event, { kind: "shell" });
-      });
-    });
+    await startPlainShellInsteadOfModelTask(app);
     const card = page
       .locator(".project-card")
       .filter({ hasText: "합성 프로젝트 A" });

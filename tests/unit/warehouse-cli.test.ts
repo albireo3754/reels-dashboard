@@ -176,14 +176,12 @@ test("a refused event or reference says which fields are missing or wrong, never
     }
     assert.match((await refused(["log-decision"])).message, /--issue: required/);
     assert.match((await refused(["log-decision", "--issue", "x", "--reverts"])).message, /--supersedes: required/);
-    // Both at once, by the flags and not by the fields behind them.
-    const flags = await refused(["log-failure", "--message", "m", "--tool", "t".repeat(200), "--outcome", "nope"]);
-    assert.deepEqual(flags.issues.map(({ path }: { path: string[] }) => path[0]).sort(), ["--outcome", "--tool"]);
-    assert.match(flags.message, /\(\+1 more\)$/);
-    // JSON input has the names of its fields.
-    const json = await refused(["log-failure", "--stdin"], JSON.stringify({ message: "m", tool_or_component: 7, recurrence_key: "private-value" }));
-    assert.deepEqual(json.issues.map(({ path }: { path: string[] }) => path.join(".")).sort(), ["recurrence_key", "tool_or_component"]);
-    assert.doesNotMatch(JSON.stringify(json), /private-value/);
+    const twoWrongFlags = await refused(["log-failure", "--message", "m", "--tool", "t".repeat(200), "--outcome", "nope"]);
+    assert.deepEqual(twoWrongFlags.issues.map(({ path }: { path: string[] }) => path[0]).sort(), ["--outcome", "--tool"]);
+    assert.match(twoWrongFlags.message, /\(\+1 more\)$/);
+    const twoWrongJsonFields = await refused(["log-failure", "--stdin"], JSON.stringify({ message: "m", tool_or_component: 7, recurrence_key: "private-value" }));
+    assert.deepEqual(twoWrongJsonFields.issues.map(({ path }: { path: string[] }) => path.join(".")).sort(), ["recurrence_key", "tool_or_component"]);
+    assert.doesNotMatch(JSON.stringify(twoWrongJsonFields), /private-value/);
     const row = reference();
     const wrong = await refused(["ingest-ref", "--stdin"], JSON.stringify({ ...row, reference: { ...row.reference, collected_at: "private-value" } }));
     assert.equal(wrong.code, "INVALID_REFERENCE");
@@ -220,18 +218,16 @@ test("--json is taken and changes nothing, and --file - names --stdin", async ()
       assert.equal(json.exit, 0, json.out);
       assert.deepEqual(Object.keys(json.data().data), Object.keys(plain.data().data), args[0]);
     }
-    // An event is its other options; a JSON file goes without event options, and --json is none.
-    const log = (...args: string[]) => cli(f, ["warehouse", "log-decision", ...args, "--json"]);
-    const event = await log("--issue", "a", "--choice", "b");
-    assert.equal(event.exit, 0, event.out);
+    const logDecisionWithJsonFlag = (...args: string[]) => cli(f, ["warehouse", "log-decision", ...args, "--json"]);
+    const fromOptions = await logDecisionWithJsonFlag("--issue", "a", "--choice", "b");
+    assert.equal(fromOptions.exit, 0, fromOptions.out);
     const file = path.join(f.root, "event.json");
     fs.writeFileSync(file, JSON.stringify({ issue: "c", choice: "d" }));
-    const fromFile = await log("--file", file);
+    const fromFile = await logDecisionWithJsonFlag("--file", file);
     assert.equal(fromFile.exit, 0, fromFile.out);
-    // Taken, not advertised, and only here.
     for (const action of ["sync", "query", "log-decision"])
-      assert.doesNotMatch((await cli(f, ["warehouse", action, "--help"])).out, /--json/);
-    assert.equal((await cli(f, ["store", "status", "--json"])).exit, 2);
+      assert.doesNotMatch((await cli(f, ["warehouse", action, "--help"])).out, /--json/, "--json is not advertised");
+    assert.equal((await cli(f, ["store", "status", "--json"])).exit, 2, "only warehouse commands take --json");
 
     for (const action of ["ingest-ref", "log-decision", "log-failure"]) {
       const { error } = (await cli(f, ["warehouse", action, "--file", "-"])).data();

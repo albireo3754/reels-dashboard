@@ -25,8 +25,7 @@ import { localDay, StateStore } from "../src/state.js";
 import { mockTranscript, saveTranscript } from "../src/transcribe.js";
 import { fixtureEpisode, makeConfig, makeProject } from "./helpers.js";
 
-/** PATH 에 두는 가짜 CLI. 존재·실행 권한만 있으면 탐색에 충분합니다. */
-function fakeBins(...names: string[]): string {
+function pathDirWithExecutables(...names: string[]): string {
   const dir = mkdtempSync(path.join(tmpdir(), "callshorts-bin-"));
   for (const name of names) {
     const file = path.join(dir, name);
@@ -82,7 +81,7 @@ test("the CLI child env keeps login locations and drops keys and session vars", 
 });
 
 test("a CLI binary is found only when it is executable on PATH", () => {
-  const bins = fakeBins("claude");
+  const bins = pathDirWithExecutables("claude");
   const plain = path.join(bins, "codex");
   writeFileSync(plain, "#!/bin/sh\n");
   assert.equal(findCliBinary("claude", { PATH: bins }), path.join(bins, "claude"));
@@ -265,17 +264,16 @@ test("runCliProcess passes stdin and returns stdout of a normal exit", async () 
 
 test("a timeout kills the grandchildren the CLI started", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "callshorts-tree-"));
-  // 손자 프로세스가 살아 있는 동안 계속 늘어나는 파일 — 프로세스 표(ps)가 없는 환경에서도 확인됩니다.
-  const ticks = path.join(dir, "ticks.log");
-  const tree = script("tree-claude", [`( while :; do echo tick >> "${ticks}"; sleep 0.1; done ) &`, "wait"].join("\n"));
+  const grandchildHeartbeat = path.join(dir, "ticks.log");
+  const tree = script("tree-claude", [`( while :; do echo tick >> "${grandchildHeartbeat}"; sleep 0.1; done ) &`, "wait"].join("\n"));
 
   const result = await runCliProcess({ file: tree, args: [], stdin: "", env: process.env, cwd: dir, timeoutMs: 600 });
   assert.equal(result.timedOut, true);
 
-  const before = readFileSync(ticks, "utf8").length;
+  const before = readFileSync(grandchildHeartbeat, "utf8").length;
   assert.ok(before > 0, "검사 전에 손자 프로세스가 돌고 있어야 합니다");
   await new Promise((resolve) => setTimeout(resolve, 500));
-  assert.equal(readFileSync(ticks, "utf8").length, before, "타임아웃 뒤 손자 프로세스가 남아 있으면 안 됩니다");
+  assert.equal(readFileSync(grandchildHeartbeat, "utf8").length, before, "타임아웃 뒤 손자 프로세스가 남아 있으면 안 됩니다");
 });
 
 test("a CLI that ignores SIGTERM is killed after the grace period", async () => {
@@ -297,7 +295,7 @@ test("output over the buffer limit stops the child instead of growing memory", a
 });
 
 test("LLM_BACKEND decides between the CLI session and the REST API", () => {
-  const bins = fakeBins("claude", "codex");
+  const bins = pathDirWithExecutables("claude", "codex");
   const env = { PATH: bins };
   const cli = makeConfig({ LLM_BACKEND: "cli" });
   assert.deepEqual(
@@ -323,7 +321,7 @@ test("LLM_BACKEND decides between the CLI session and the REST API", () => {
 });
 
 test("createTextClient follows the resolved route", () => {
-  const bins = fakeBins("claude", "codex");
+  const bins = pathDirWithExecutables("claude", "codex");
   const env = { PATH: bins };
   const cli = makeConfig({ LLM_BACKEND: "cli" });
   assert.equal(createTextClient(cli, "planner", { env }).name, "claude-cli");
@@ -332,7 +330,7 @@ test("createTextClient follows the resolved route", () => {
 });
 
 test("the writer plans and writes on CLI sessions with no API key and no budget", async () => {
-  const bins = fakeBins("claude", "codex");
+  const bins = pathDirWithExecutables("claude", "codex");
   const config = makeConfig({ LLM_BACKEND: "cli", DAILY_BUDGET_USD: "0", MAX_EPISODE_USD: "0" });
   const transcript = mockTranscript();
   const project = makeProject(config.rootDir);
@@ -396,7 +394,7 @@ test("CLI sessions do not consume the API budget", () => {
 test("doctor passes on CLI sessions without API keys and names the image key", (t) => {
   const ffmpeg = resolveFfmpeg(makeConfig());
   if (!ffmpeg) return t.skip("ffmpeg 없음");
-  const bins = fakeBins("claude", "codex");
+  const bins = pathDirWithExecutables("claude", "codex");
   const config = makeConfig({ LLM_BACKEND: "cli", FFMPEG_BIN: ffmpeg, IMAGE_PROVIDER: "gemini" });
   const rows = doctorRows(config, { env: { PATH: bins } });
 

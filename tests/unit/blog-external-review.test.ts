@@ -39,13 +39,13 @@ test("external executor: prepare -> validated import into the editor review file
       await assert.rejects(importExternalReview(config,path.join(out,"packet.json"),bad,{provider:"test"}),/screenshots/);
       const good=path.join(out,"result.json");
       await writeFile(good,JSON.stringify(review(prepared.requestId!)));
-      // A failed save (here: another writer holds the review lock) records failure and stays retryable.
-      await mkdir(path.dirname(config.review),{recursive:true});await writeFile(config.review+".lock","");
+      const otherWritersLock=config.review+".lock";
+      await mkdir(path.dirname(config.review),{recursive:true});await writeFile(otherWritersLock,"");
       await assert.rejects(importExternalReview(config,path.join(out,"packet.json"),good,{provider:"Claude Code workflow"}),/EEXIST/);
       assert.equal(JSON.parse(await readFile(path.join(config.requests,prepared.requestId+".json"),"utf8")).status,"failed");
-      await rm(config.review+".lock");
+      await rm(otherWritersLock);
       const imported=await importExternalReview(config,path.join(out,"packet.json"),good,{provider:"Claude Code workflow",runId:"run-1"});
-      assert.equal(imported.status,"completed");
+      assert.equal(imported.status,"completed","a failed import can be retried");
       await assert.rejects(importExternalReview(config,path.join(out,"packet.json"),good,{provider:"Claude Code workflow"}),/이미 가져온/);
 
       const loaded=await new MarkupStore(config).load();

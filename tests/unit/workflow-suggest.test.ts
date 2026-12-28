@@ -11,7 +11,6 @@ import {startWorkflowServer} from "../../src/middleware/workflow-http/server";
 import {workflowRequest} from "../../src/backend/workflow/client";
 import type {CodexObservationPort} from "../../src/backend/workflow/codex-observation";
 
-// Synthetic text only; no real manuscript or credential is used.
 const observer:CodexObservationPort={async begin(){return {configOverrides:[],event(){},async finish(){}};}};
 const input=(over:Record<string,unknown>={})=>({
  id:randomUUID(),paragraphId:"P3",title:"합성 산책 기록",
@@ -20,8 +19,7 @@ const input=(over:Record<string,unknown>={})=>({
  rules:"## 규칙\n존댓말 유지",guidance:"사실만 쓴다",...over,
 });
 const answer={suggestions:[{text:"바람이 정말 좋았어요."},{text:"햇살도 따뜻했어요."}]};
-/** Suggestions may be fitted with one leading space at the caret; compare the content. */
-const texts=(list:unknown[])=>list.map(s=>(typeof s==="string"?s:(s as {text:string}).text).trim());
+const textsWithoutCaretSpacing=(list:unknown[])=>list.map(s=>(typeof s==="string"?s:(s as {text:string}).text).trim());
 async function* reply(result:unknown):AsyncGenerator<ThreadEvent>{
  yield {type:"thread.started",thread_id:"suggest-thread"};
  yield {type:"item.completed",item:{id:"answer",type:"agent_message",text:JSON.stringify(result)}};
@@ -45,6 +43,8 @@ async function fixture(factory:SdkFactory,env:NodeJS.ProcessEnv={}){
  const executor=new CodexExecutor(runtime,root,factory,env,observer);
  return {root,runtime,executor,async close(){await executor.close();await runtime.close();await rm(root,{recursive:true,force:true});}};
 }
+const assertNoJobPersisted=(runtime:WorkflowRuntime,id:string)=>assert.throws(()=>runtime.getJob(id),/Unknown SDK job/);
+const SMALLEST_ACCEPTED_TIMEOUT_MS="1000";
 const waitForAbort=(signal:AbortSignal)=>new Promise<never>((_resolve,reject)=>{
  if(signal.aborted)reject(signal.reason);else signal.addEventListener("abort",()=>reject(signal.reason),{once:true});
 });
@@ -55,7 +55,7 @@ test("suggestInline runs one read-only low-effort turn and returns suggestions w
  try{
   const value=input();
   const result=await f.executor.suggestInline(value);
-  assert.deepEqual(texts(result.suggestions),["바람이 정말 좋았어요.","햇살도 따뜻했어요."]);
+  assert.deepEqual(textsWithoutCaretSpacing(result.suggestions),["바람이 정말 좋았어요.","햇살도 따뜻했어요."]);
   assert.equal(typeof result.elapsedMs,"number");
   assert.ok(result.elapsedMs>=0);
   assert.equal(seen.thread.length,1);
@@ -71,11 +71,10 @@ test("suggestInline runs one read-only low-effort turn and returns suggestions w
   assert.ok(prompt.includes(value.before));
   assert.ok(prompt.includes("존댓말 유지"));
   assert.ok(prompt.includes(value.guidance));
-  // Saved login without keys, same environment isolation as other SDK work.
-  assert.equal(seen.client[0].apiKey,undefined);
-  assert.equal(seen.client[0].env?.CODEX_LOCAL_CHANNEL_DISABLED,"1");
-  // Synchronous suggestion: no SQLite job, so nothing is listed or resumable later.
-  assert.throws(()=>f.runtime.getJob(value.id),/Unknown SDK job/);
+  const savedLoginClient=seen.client[0];
+  assert.equal(savedLoginClient.apiKey,undefined);
+  assert.equal(savedLoginClient.env?.CODEX_LOCAL_CHANNEL_DISABLED,"1");
+  assertNoJobPersisted(f.runtime,value.id);
  }finally{await f.close();}
 });
 
@@ -105,14 +104,13 @@ test("suggestInline times out via REELS_SUGGEST_TIMEOUT_MS and surfaces an error
   yield {type:"thread.started",thread_id:"slow-thread"};
   try{await waitForAbort(signal);}finally{aborted=signal.aborted;}
  })());
- // 1000 ms is the smallest accepted timeout; lower values fall back to the default.
- const f=await fixture(factory,{REELS_SUGGEST_TIMEOUT_MS:"1000"});
+ const f=await fixture(factory,{REELS_SUGGEST_TIMEOUT_MS:SMALLEST_ACCEPTED_TIMEOUT_MS});
  try{
   const started=Date.now(),value=input();
   await assert.rejects(f.executor.suggestInline(value),/SUGGEST_TIMEOUT|초 안에|timeout/i);
   assert.ok(Date.now()-started<5000,"timeout must abort the turn promptly");
   assert.equal(aborted,true,"the SDK turn receives the abort signal");
-  assert.throws(()=>f.runtime.getJob(value.id),/Unknown SDK job/);
+  assertNoJobPersisted(f.runtime,value.id);
  }finally{await f.close();}
 });
 
@@ -132,7 +130,7 @@ test("suggestInline aborts the SDK turn when the caller cancels",async()=>{
   controller.abort();
   await assert.rejects(pending,/SUGGEST_CANCELLED|취소|abort/i);
   assert.equal(aborted,true);
-  assert.throws(()=>f.runtime.getJob(value.id),/Unknown SDK job/);
+  assertNoJobPersisted(f.runtime,value.id);
  }finally{await f.close();}
 });
 
@@ -141,7 +139,7 @@ test("suggestInline falls back from an API-key quota failure to saved login once
  const f=await fixture(factory,{OPENAI_API_KEY:"synthetic-secret",HOME:tmpdir()});
  try{
   const result=await f.executor.suggestInline(input());
-  assert.deepEqual(texts(result.suggestions),["바람이 정말 좋았어요.","햇살도 따뜻했어요."]);
+  assert.deepEqual(textsWithoutCaretSpacing(result.suggestions),["바람이 정말 좋았어요.","햇살도 따뜻했어요."]);
   assert.equal(seen.client[0].apiKey,"synthetic-secret");
   assert.equal(seen.client[1].apiKey,undefined);
   assert.ok(!JSON.stringify(result).includes("synthetic-secret"));
@@ -155,10 +153,10 @@ test("workflow HTTP action suggest-inline returns suggestions synchronously",asy
  try{
   const value=input();
   const result=await workflowRequest("suggest-inline",value,server.url);
-  assert.deepEqual(texts(result.suggestions),["바람이 정말 좋았어요.","햇살도 따뜻했어요."]);
+  assert.deepEqual(textsWithoutCaretSpacing(result.suggestions),["바람이 정말 좋았어요.","햇살도 따뜻했어요."]);
   assert.equal(typeof result.elapsedMs,"number");
   await assert.rejects(workflowRequest("suggest-inline",{...value,id:"bad"},server.url));
-  // No job record: polling the id finds nothing.
-  await assert.rejects(workflowRequest("job",{jobId:value.id},server.url));
+  const pollForPersistedJob=workflowRequest("job",{jobId:value.id},server.url);
+  await assert.rejects(pollForPersistedJob);
  }finally{await server.close();await rm(root,{recursive:true,force:true});}
 });

@@ -13,10 +13,6 @@ import type { Dashboard, Project } from "../../src/domain/content/project";
 import type { RunRecord } from "../../src/domain/content/project-progress";
 import { emptyPlanning } from "../../src/domain/planning/planning";
 
-// The bridge turns the app's whole project list into the site's snapshot once a minute, unwatched. A snapshot made from
-// a summary would have no files, dates and links and would replace the good one on the site, so the bridge names the
-// view it needs and never depends on the app's default.
-
 const project = (id: string, resources: Project["resources"]): Project =>
   ({ id, title: id, date: "2026-11-17", stage: "editing", nextAction: "", publicURL: "", shared: false, resources });
 
@@ -45,8 +41,7 @@ async function setUp(t: TestContext) {
 
 type View = { view: "summary" | "full" };
 
-/** The app as the bridge sees it. `answerWith` turns the arguments of a list call into the view the app answers with. */
-async function openApp(t: TestContext, dashboard: Dashboard, answerWith: (args: Partial<View>) => View) {
+async function openApp(t: TestContext, dashboard: Dashboard, chooseListView: (args: Partial<View>) => View) {
   const asked: unknown[] = [];
   const dispatch = createAgentDispatch({
     session: { context: {} },
@@ -61,17 +56,16 @@ async function openApp(t: TestContext, dashboard: Dashboard, answerWith: (args: 
     dispatch: async (name, args) => {
       if (name !== "reels_list_projects") return dispatch(name, args);
       asked.push(args);
-      return dispatch(name, answerWith(args as Partial<View>));
+      return dispatch(name, chooseListView(args as Partial<View>));
     },
   });
   t.after(() => server.close());
   return { url: server.url, asked };
 }
 
-/** The site's side of the bridge API, holding the last snapshot it accepted. */
-async function openSite(t: TestContext) {
+async function openFakeSite(t: TestContext) {
   const uploads: any[] = [];
-  const held = () => uploads.at(-1) ?? { contents: [], assets: [] };
+  const lastAccepted = () => uploads.at(-1) ?? { contents: [], assets: [] };
   const server = createServer(async (request, response) => {
     const { pathname } = new URL(request.url!, "http://site");
     let text = "";
@@ -83,13 +77,13 @@ async function openSite(t: TestContext) {
       return answer({ contents: body.contents.length, assets: body.assets.length });
     }
     if (pathname === "/api/bridge/heartbeat") {
-      return answer({ sourceRevision: held().sourceRevision ?? null, snapshotVersion: workflowSnapshotVersion });
+      return answer({ sourceRevision: lastAccepted().sourceRevision ?? null, snapshotVersion: workflowSnapshotVersion });
     }
-    if (pathname === "/api/briefing") return answer({ ...held(), syncedAt: "2026-11-17T10:00:00.000Z" });
+    if (pathname === "/api/briefing") return answer({ ...lastAccepted(), syncedAt: "2026-11-17T10:00:00.000Z" });
     return answer({ jobs: [] });
   });
-  // No control socket: the bridge falls back to plain requests.
-  server.on("upgrade", (_request, socket) => socket.destroy());
+  const refuseControlSocket = (_request: unknown, socket: { destroy(): unknown }) => socket.destroy();
+  server.on("upgrade", refuseControlSocket);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => {
     server.closeAllConnections();
@@ -98,8 +92,7 @@ async function openSite(t: TestContext) {
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, uploads };
 }
 
-/** Runs the real script until it has reported one finished round, and returns what it printed and reported. */
-async function oneRound(t: TestContext, home: string, app: string, site: string) {
+async function runBridgeForOneRound(t: TestContext, home: string, app: string, site: string) {
   const root = path.join(home, "profile/mobile-bridge");
   await mkdir(root, { recursive: true, mode: 0o700 });
   const key = path.join(home, "bridge.key");
@@ -120,8 +113,8 @@ async function oneRound(t: TestContext, home: string, app: string, site: string)
   bridge.stderr.on("data", (chunk) => (printed += chunk));
   for (let waited = 0; waited < 60_000; waited += 50) {
     const status = JSON.parse(await readFile(path.join(root, "status.json"), "utf8").catch(() => "null"));
-    // `contentCount` is the last thing a round learns.
-    if (status?.connected && status.contentCount !== null) {
+    const roundFinished = status?.connected && status.contentCount !== null;
+    if (roundFinished) {
       bridge.kill("SIGTERM");
       await ended;
       return { status, printed };
@@ -136,8 +129,8 @@ for (const byDefault of ["full", "summary"] as const) {
   test(`the bridge uploads every card, file and workflow of an app whose default view is ${byDefault}`, async (t) => {
     const { home, dashboard } = await setUp(t);
     const app = await openApp(t, dashboard, ({ view = byDefault }) => ({ view }));
-    const site = await openSite(t);
-    const { status, printed } = await oneRound(t, home, app.url, site.url);
+    const site = await openFakeSite(t);
+    const { status, printed } = await runBridgeForOneRound(t, home, app.url, site.url);
     assert.deepEqual(app.asked, [{ view: "full" }], printed);
     assert.equal(site.uploads.length, 1, printed);
     const [{ contents, assets, sourceRevision }] = site.uploads;
@@ -153,8 +146,8 @@ for (const byDefault of ["full", "summary"] as const) {
 test("a summary uploads nothing, and the log says why", async (t) => {
   const { home, dashboard } = await setUp(t);
   const app = await openApp(t, dashboard, () => ({ view: "summary" }));
-  const site = await openSite(t);
-  const { status, printed } = await oneRound(t, home, app.url, site.url);
+  const site = await openFakeSite(t);
+  const { status, printed } = await runBridgeForOneRound(t, home, app.url, site.url);
   assert.equal(app.asked.length, 1, printed);
   assert.deepEqual(site.uploads, [], printed);
   assert.match(printed, /answers list_projects with a summary by default/);

@@ -10,4 +10,5 @@
 .meeting-panel-body > label:not(.meeting-check) { display: grid; gap: .2rem; font-weight: 600; }
 .meeting-panel-body textarea { min-width: 0; resize: vertical; font: inherit; }
 .meeting-check { display: flex; align-items: baseline; gap: .45rem; }
+.meeting-key { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: 0; }
 .meeting-actions { display: flex; flex-wrap: wrap; gap: .4rem; }

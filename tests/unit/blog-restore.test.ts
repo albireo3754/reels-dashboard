@@ -1,3 +1,4 @@
+import { Script } from "node:vm";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -110,7 +111,7 @@ test("font faces: only loaded se-* families from Naver CDN woff2", () => {
 
 test("page scripts are self-contained and compile as standalone scripts", () => {
   for (const script of [pageScript(extractPost, ".se-main-container", { id: "x" }), pageScript(loadImages, 0), pageScript(measureRestore)]) {
-    assert.doesNotThrow(() => new Function(script));
+    assert.doesNotThrow(() => new Script(script));
     assert.doesNotMatch(script, /\brequire\(|\bimport\(/);
   }
 });

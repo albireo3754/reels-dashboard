@@ -1,16 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// Renderer-only contracts with explicitly synthetic media/jobs. FFmpeg and
-// PhotoKit integration are covered by separate native/Electron QA.
 async function openEditor(page: Page, extra = '') {
   await page.goto(`/?demo=1${extra ? `&${extra}` : ''}`);
   await page.getByRole('button', { name: '영상 편집', exact: true }).click();
   await expect(page.getByRole('heading', { name: '선택한 장면을 완성해요', exact: true })).toBeVisible();
 }
 
+async function chooseLocalVideo(page: Page) {
+  await page.getByRole('button', { name: '로컬 영상 열기', exact: true }).click();
+}
+
 async function importVideo(page: Page, extra = '') {
   await openEditor(page, extra);
-  await page.getByRole('button', { name: '로컬 영상 열기', exact: true }).click();
+  await chooseLocalVideo(page);
   await expect(page.getByLabel('편집 원본 재생', { exact: true })).toBeVisible();
 }
 
@@ -20,7 +22,6 @@ async function setValidSettings(page: Page) {
   await page.getByRole('textbox', { name: '표지 훅', exact: true }).fill('천천히 걸으며\n발견한 풍경');
 }
 
-// 내보내기는 상단 바의 '결과 내보내기' 메뉴(영상과 표지 / 표지 PNG)에 있다.
 async function exportFromMenu(page: Page, name = '영상과 표지 내보내기') {
   await page.getByRole('button', { name: '결과 내보내기', exact: true }).click();
   await page.getByRole('menuitem', { name, exact: true }).click();
@@ -235,11 +236,10 @@ test('HDR source plays the original directly without a playback copy', async ({ 
 });
 
 test('an original the renderer cannot play falls back to a playback copy', async ({ page }) => {
-  // The player is replaced by the status while the copy is prepared, so import
-  // without waiting for the player first.
   await openEditor(page, 'demoHDR=1&demoPlaybackError=1');
-  await page.getByRole('button', { name: '로컬 영상 열기', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: '재생용 사본을 준비하고 있어요' })).toBeVisible();
+  await chooseLocalVideo(page);
+  const statusInPlaceOfPlayer = page.getByRole('status').filter({ hasText: '재생용 사본을 준비하고 있어요' });
+  await expect(statusInPlaceOfPlayer).toBeVisible();
   const video = page.getByLabel('편집 원본 재생', { exact: true });
   await expect.poll(() => video.evaluate((node) => (node as HTMLVideoElement).readyState)).toBeGreaterThanOrEqual(1);
   await expect(page.getByText('원본 HDR · 재생용 SDR 사본', { exact: true })).toBeVisible();

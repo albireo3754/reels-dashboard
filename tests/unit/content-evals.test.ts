@@ -1,3 +1,4 @@
+import {nodeArgsForChild} from '../fixtures/children';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,readFile,writeFile,readdir,rm,mkdir} from 'node:fs/promises';
@@ -18,8 +19,7 @@ const jsonFiles=async(dir:string)=>Promise.all((await readdir(dir)).filter(n=>n.
 test('actual editor HTTP saves two edits, retains exact revisions, no-op, feedback dedup and restart',async()=>{
  const root=await temp();const config=await markupFixture(root);let server=await startCanonicalEditor(config);
  try{
-  const address=server.url; // returned editor URL
-  const origin=new URL(address).origin;
+  const origin=new URL(server.url).origin;
   const post=async(route:string,value:unknown)=>{const r=await fetch(origin+'/api/blog/'+route,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(value)});assert.equal(r.status,200,await r.clone().text());return r.json();};
   let doc=await new MarkupStore(config).load();
   const event={id:crypto.randomUUID(),revision:doc.revision,action:'keep',proposalId:'B1/f1',proposal:{text:'Unwanted'}};
@@ -91,7 +91,7 @@ test('command adapter stops aborted child and runner records cancellation',async
  const root=await temp();try{
  const file=path.join(root,'in'),adapter=path.join(root,'adapter.mjs');await writeFile(file,'input');await writeFile(adapter,'export {}');
  const frozen=await freezeExperiment({version:1,name:'abort',model:'none',workflow:'fixture',settings:{},adapter,files:[{role:'input',file}],cases:[confirmedCase],scope:['text'],unexecuted:[],timeoutMs:100},path.join(root,'runs'));
- const result=await replay(frozen.directory,commandAdapter(process.execPath,['-e','setInterval(()=>{},1000)']));assert.equal(result.status,'aborted');assert.equal(result.cases[0].status,'not-run');
+ const result=await replay(frozen.directory,commandAdapter(process.execPath,nodeArgsForChild('idle')));assert.equal(result.status,'aborted');assert.equal(result.cases[0].status,'not-run');
  }finally{await rm(root,{recursive:true,force:true});}
 });
 test('compare summarizes pass counts per split and warns on a development-only gain',async()=>{

@@ -58,13 +58,12 @@ test("separate store owners serialize all writes and keep same-day scheduled and
     const pending = store.refresh("scheduled");
     while (!(await store.get()).busy)
       await new Promise((resolve) => setTimeout(resolve, 1));
-    // Wait for the on-disk lock, rather than only the first owner's in-memory flag.
-    while (
-      await access(path.join(root, "instagram-collection.lock")).then(
-        () => false,
+    const lockedOnDisk = () =>
+      access(path.join(root, "instagram-collection.lock")).then(
         () => true,
-      )
-    )
+        () => false,
+      );
+    while (!(await lockedOnDisk()))
       await new Promise((resolve) => setTimeout(resolve, 1));
     let requests = 0;
     const other = new InstagramInsightsStore(root, async () => {
@@ -109,20 +108,18 @@ test("separate store owners serialize all writes and keep same-day scheduled and
       (await store.get({ snapshotId: saved.id })).snapshot?.id,
       saved.id,
     );
-    // Older snapshots and index entries remain readable without rewriting their bytes.
-    delete saved.source;
-    delete saved.tokenHealth;
+    const { source: _source, tokenHealth: _tokenHealth, ...olderSnapshot } = saved;
     await writeFile(
       path.join(root, "instagram-snapshots", saved.id + ".json"),
-      JSON.stringify(saved),
+      JSON.stringify(olderSnapshot),
     );
-    const old = JSON.parse(
+    const olderHistory = JSON.parse(
       await readFile(path.join(root, "instagram-history.json"), "utf8"),
     );
-    delete old[1].source;
+    delete olderHistory[1].source;
     await writeFile(
       path.join(root, "instagram-history.json"),
-      JSON.stringify(old),
+      JSON.stringify(olderHistory),
     );
     assert.equal(
       (await store.get({ snapshotId: saved.id })).snapshot?.source,
@@ -165,12 +162,12 @@ test("collection reports persistence boundaries and preserves history when index
     assert.deepEqual(stages, ["unknown", "applied"]);
     const historyFile = path.join(root, "instagram-history.json");
     const history = await readFile(historyFile, "utf8");
-    // Corrupt history must never be replaced by a truncated new index.
-    await writeFile(historyFile, "{broken");
+    const corruptHistory = "{broken";
+    await writeFile(historyFile, corruptHistory);
     stages.length = 0;
     await assert.rejects(store.refresh("scheduled", undefined, value => stages.push(value)));
     assert.deepEqual(stages, ["unknown"]);
-    assert.equal(await readFile(historyFile, "utf8"), "{broken");
+    assert.equal(await readFile(historyFile, "utf8"), corruptHistory);
     await writeFile(historyFile, history);
     const failed = new InstagramInsightsStore(root, async () => Response.json({error: {code: 190}}, {status: 401}));
     stages.length = 0;

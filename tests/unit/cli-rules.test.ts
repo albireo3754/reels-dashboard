@@ -28,25 +28,19 @@ import {
   toolSchema,
   toolSlug,
 } from "../../src/agent/cli/tool-command";
-import { nextCommands } from "./cli-next";
-
-// Rules every tool record has to meet, so a new tool cannot leave an agent with a wrong next step. What the CLI
-// answers for each tool is in cli-surface.json; these say why a record without a declaration is not finished.
-// docs/cli-rules.md has the rules with their reasons. The exceptions listed here are names that callers already use:
-// a list may lose a line and never gets a new one, and a line that is no longer needed fails too.
+import { nextCommandsWrittenInSource } from "./cli-next";
 
 const record = (name: ToolName): ToolRecord => toolDefinitions[name];
 const writes = toolNames.filter((name) => !record(name).readOnly);
 
-/** The commands that are no tools and have a record, action by action. */
-const commandRecords = [workflow, prepareMedia, workCopy, collectInstagram, autopilot, blogOutreach, briefingDraft, report, store, warehouse];
+const nonToolCommands = [workflow, prepareMedia, workCopy, collectInstagram, autopilot, blogOutreach, briefingDraft, report, store, warehouse];
 type ActionOfCommand = {
   command: string;
   word: string;
   options: Record<string, OptionRecord>;
   readOnly: boolean | ((values: Record<string, unknown>) => boolean);
 };
-const commandActions = commandRecords.flatMap(({ name, actions }) =>
+const commandActions = nonToolCommands.flatMap(({ name, actions }) =>
   Object.entries(actions).map(([word, { options, readOnly }]): ActionOfCommand => ({
     command: word ? `${name} ${word}` : name,
     word,
@@ -56,26 +50,21 @@ const commandActions = commandRecords.flatMap(({ name, actions }) =>
 );
 
 type Schema = { properties?: Record<string, Schema>; type?: unknown };
-/** Each field holds its own name, one level into objects, as `reuse.projectId` needs. */
-function named({ properties }: Schema, path: string[] = []): Record<string, unknown> {
+function fieldsHoldingTheirOwnPath({ properties }: Schema, path: string[] = []): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(properties ?? {}).map(([key, value]) => [
       key,
-      value.properties ? named(value, [...path, key]) : [...path, key].join("."),
+      value.properties ? fieldsHoldingTheirOwnPath(value, [...path, key]) : [...path, key].join("."),
     ]),
   );
 }
-const inputOf = (name: ToolName) => named(toolSchema(name) as Schema);
-/** The input field that carries what an earlier read returned; the app refuses the call when it is old. */
-const revisionField = (name: ToolName) =>
+const inputNamingItsFields = (name: ToolName) => fieldsHoldingTheirOwnPath(toolSchema(name) as Schema);
+const expectedRevisionField = (name: ToolName) =>
   toolFlags(name).find(({ property }) => /^expected|^indexRunId$/.test(property))?.property;
 
-/** Reads that a suggested command may name although the tool can also write, with the flags that make it a read. */
-const readingModes = ["publish-instagram --mode status"];
-/** They only print, but opening their database creates or upgrades it, so the record does not call them reads. */
-const readingActions = ["blog-outreach candidates"];
-/** The command is one the CLI accepts with these flags, and it only reads. */
-function assertRead(command: string, from: string) {
+const readOnlyModesOfWritingTools = ["publish-instagram --mode status"];
+const printingActionsThatMayUpgradeTheirDatabase = ["blog-outreach candidates"];
+function assertValidReadCommand(command: string, from: string) {
   const [program, name, ...args] = command.split(" ");
   assert.equal(program, "reels", from);
   if (name === "status") return assert.deepEqual(args, [], from);
@@ -88,9 +77,9 @@ function assertRead(command: string, from: string) {
     for (const flag of flags) assert.ok(Object.hasOwn(action.options, flag), `${from}: ${command} has no --${flag}`);
     const reads =
       typeof action.readOnly === "function" ? action.readOnly(Object.fromEntries(flags.map((flag) => [flag, true]))) : action.readOnly;
-    return assert.ok(reads || readingActions.includes(action.command), `${from}: ${command} writes`);
+    return assert.ok(reads || printingActionsThatMayUpgradeTheirDatabase.includes(action.command), `${from}: ${command} writes`);
   }
-  assert.ok(record(tool).readOnly || readingModes.some((mode) => command.startsWith(`reels ${mode}`)), `${from}: ${command} writes`);
+  assert.ok(record(tool).readOnly || readOnlyModesOfWritingTools.some((mode) => command.startsWith(`reels ${mode}`)), `${from}: ${command} writes`);
   parseToolArgs(tool, args);
   for (const { flag, required } of toolFlags(tool)) if (required) assert.ok(args.includes(flag), `${from}: ${command} lacks ${flag}`);
 }
@@ -99,30 +88,30 @@ test("a write with an unknown outcome names what to read, or says what to check"
   for (const name of writes) {
     const { state, list, hint } = record(name).failure ?? {};
     assert.ok(state || list || hint, `${name}: declare failure.state, .list or .hint`);
-    const { next = [], hint: said } = inFlight(name, inputOf(name));
+    const { next = [], hint: said } = inFlight(name, inputNamingItsFields(name));
     assert.ok(next.length || hint, name);
-    for (const command of next) assertRead(command, name);
+    for (const command of next) assertValidReadCommand(command, name);
     if (hint) assert.ok(said?.includes(hint), `${name}: the hint is shown`);
     assert.match(said!, /may still apply/, name);
   }
 });
 
 test("every next command that the code writes itself is a read", async () => {
-  const { found, unread } = await nextCommands();
-  assert.deepEqual(unread, [], "Write the command so that tests/unit/cli-next.ts can follow it.");
+  const { found, unfollowed } = await nextCommandsWrittenInSource();
+  assert.deepEqual(unfollowed, [], "Write the command so that tests/unit/cli-next.ts can follow it.");
   assert.ok(found.length >= 20);
-  for (const { command, from } of found) assertRead(command, from);
+  for (const { command, from } of found) assertValidReadCommand(command, from);
 });
 
 test("a tool that takes a revision names the read that returns it, the field and the input to put it in", () => {
   for (const name of toolNames) {
-    const field = revisionField(name);
+    const field = expectedRevisionField(name);
     if (!field) continue;
     const { revision } = record(name).failure ?? {};
     assert.ok(revision, `${name}: declare failure.revision`);
-    const { next, hint } = guidance("STALE_INPUT", inputOf(name), name);
+    const { next, hint } = guidance("STALE_INPUT", inputNamingItsFields(name), name);
     assert.equal(next?.length, 1, name);
-    assertRead(next![0], name);
+    assertValidReadCommand(next![0], name);
     assert.equal(hint, `Use .data.${revision.field} as ${field}.`, name);
   }
 });
@@ -130,7 +119,7 @@ test("a tool that takes a revision names the read that returns it, the field and
 test("a declared read exists, and so does the input field its id comes from", () => {
   for (const name of toolNames) {
     const { state, list, revision } = record(name).failure ?? {};
-    if (list) assertRead(`reels ${list}`, name);
+    if (list) assertValidReadCommand(`reels ${list}`, name);
     for (const read of [state, revision]) {
       if (!read?.by) continue;
       const [first, ...inner] = (typeof read.by === "string" ? read.by : read.by.from).split(".");
@@ -142,11 +131,11 @@ test("a declared read exists, and so does the input field its id comes from", ()
 });
 
 test("a tool that answers with a job can wait for it, and the job can be found again", () => {
-  // Their end is not in the job alone, or nobody has polled them over and over: a delivery ends with its upload.
-  const without = ["reels_start_icloud_delivery", "reels_get_icloud_delivery"];
+  const deliveriesEndingWithTheirUpload = ["reels_start_icloud_delivery", "reels_get_icloud_delivery"];
+  const appWideJobList = /^(status|get-app-state)$/;
   const reads = toolNames.filter((name) => record(name).readOnly && record(name).cli?.ids && "jobId" in record(name).cli!.ids!);
   assert.ok(reads.length >= 4);
-  for (const name of reads.filter((read) => !without.includes(read)))
+  for (const name of reads.filter((read) => !deliveriesEndingWithTheirUpload.includes(read)))
     assert.equal(record(name).cli?.wait?.poll, toolSlug(name), `${name}: declare cli.wait`);
   for (const name of toolNames) {
     const { cli, failure } = record(name);
@@ -156,19 +145,18 @@ test("a tool that answers with a job can wait for it, and the job can be found a
     assert.equal(record(poll).cli?.wait, cli.wait, `${name}: the start and the read tell the same story`);
     const outcomes = Object.values(cli.wait.states);
     for (const outcome of ["running", "done", "failed", "cancelled"]) assert.ok(outcomes.includes(outcome as never), `${name}: ${outcome}`);
-    // A lost answer leaves only the lists of the app to find the job in.
-    if (!record(name).readOnly) assert.match(failure?.state?.command ?? "", /^(status|get-app-state)$/, name);
+    const startsTheJob = !record(name).readOnly;
+    if (startsTheJob) assert.match(failure?.state?.command ?? "", appWideJobList, name);
   }
 });
 
 test("a flag whose id has been mistaken for another kind says which kind it is", () => {
-  // One flag name, several kinds: a project id is a card, an editing project or an Edits app project.
-  const mixedUp = ["projectId", "targetId", "editsProjectId", "jobId", "formId"];
+  const idsNamingSeveralKinds = ["projectId", "targetId", "editsProjectId", "jobId", "formId"];
   for (const name of toolNames) {
     const ids: Partial<Record<string, string>> = record(name).cli?.ids ?? {};
     const { properties = {} } = toolSchema(name) as Schema;
     for (const property of Object.keys(properties))
-      if (mixedUp.includes(property) || (property === "id" && toolSlug(name).includes("schedule")))
+      if (idsNamingSeveralKinds.includes(property) || (property === "id" && toolSlug(name).includes("schedule")))
         assert.ok(ids[property], `${name}: declare cli.ids.${property}`);
     for (const path of Object.keys(ids))
       assert.ok(path.split(".").reduce<Schema | undefined>((at, key) => at?.properties?.[key], { properties }), `${name}: ${path}`);
@@ -197,24 +185,23 @@ test("reels tools and the help show the same effects as MCP", async () => {
     assert.equal(/\bdestructive\b/.test(title), destructive === true, title);
     assert.equal(/\bopen-world\b/.test(title), openWorld === true, title);
   }
-  // Source cards disappear into the target.
-  assert.equal(annotationsOf("reels_merge_projects").destructive, true);
+  const mergeRemovesSourceCards = annotationsOf("reels_merge_projects").destructive;
+  assert.equal(mergeRemovesSourceCards, true);
 });
 
 test("a command that writes a result file is no read", () => {
-  // Like `--out` of an image tool: the answer itself, saved to a new file that the caller names.
-  const answers = ["workflow experience-media"];
+  const readsSavingTheirAnswerWhereTold = ["workflow experience-media"];
   const found = commandActions.filter(({ options, readOnly }) => readOnly === true && ["out", "output-path", "destination"].some((flag) => flag in options));
-  assert.deepEqual(found.map(({ command }) => command), answers);
+  assert.deepEqual(found.map(({ command }) => command), readsSavingTheirAnswerWhereTold);
 });
 
 test("the whole tool list is short enough to read, and one group has nothing else in it", () => {
   const context = { builtinSummaries, builtinCommands, helpUsage: "" };
   const run = (...args: string[]) => runToolsCommand(args, { signal: new AbortController().signal }, context).data as Record<string, unknown>;
-  // An agent's shell tool cuts at 30,000 characters, less what the shell adds. A tool takes about 180.
+  const agentShellCutoff = 30_000, shellOverhead = 2_000;
   const all = run();
   const { length } = JSON.stringify({ ok: true, data: all });
-  assert.ok(length < 28_000, `${length} characters: shorten a summary`);
+  assert.ok(length < agentShellCutoff - shellOverhead, `${length} characters: shorten a summary`);
   assert.deepEqual(Object.keys(all), ["guidance", "builtins", "count", "tools", "groups"]);
   assert.deepEqual(Object.keys(run("--group", "render")), ["group", "count", "tools"]);
   for (const name of toolNames) {
@@ -230,36 +217,34 @@ test("a shorter form of a long answer is a call the tool accepts", () => {
     for (const values of cli?.smaller ?? []) {
       assert.ok(readOnly, name);
       assert.ok(input.safeParse(values).success, name);
-      assertRead(smallerCall(name, {})!, name);
-      // The last of them has nothing shorter to offer.
-      assert.equal(smallerCall(name, Object.assign({}, ...cli!.smaller!)), undefined, name);
+      assertValidReadCommand(smallerCall(name, {})!, name);
+      const shortestForm = Object.assign({}, ...cli!.smaller!);
+      assert.equal(smallerCall(name, shortestForm), undefined, name);
     }
   }
 });
 
 test("a tool with a shorter view answers with it by default, and its example names it", () => {
+  const onlyLimitsThePage = (values: object) => Object.keys(values).every((key) => key === "limit");
   let checked = 0;
   for (const name of toolNames) {
     const [first] = record(name).cli?.smaller ?? [];
-    // A page is the caller's choice; another view of the same list is what to copy.
-    if (!first || Object.keys(first).every((key) => key === "limit")) continue;
+    if (!first || onlyLimitsThePage(first)) continue;
     checked++;
     const flags = Object.entries(first).map(([key, value]) => `--${propertyFlag(key)} ${value}`).join(" ");
     assert.equal(toolExample(name), `reels ${toolSlug(name)} ${flags}`, name);
-    // A call that names no view has the short one, so what is left to add is a page. The view is named with it, for an
-    // app that still answers in full.
-    assert.ok(smallerCall(name, {})?.startsWith(`reels ${toolSlug(name)} ${flags} --`), name);
+    const pageOfTheNamedView = smallerCall(name, {});
+    assert.ok(pageOfTheNamedView?.startsWith(`reels ${toolSlug(name)} ${flags} --`), name);
   }
   assert.ok(checked >= 1);
 });
 
-/** Compares the tools that break a rule with the ones that did before the rule. */
-const onlyThese = (found: string[], known: string, rule: string) =>
-  assert.deepEqual(found.sort(), known.trim().split(/\s+/).sort(), rule);
+const assertOnlyOlderThanTheRule = (found: string[], olderThanTheRule: string, rule: string) =>
+  assert.deepEqual(found.sort(), olderThanTheRule.trim().split(/\s+/).sort(), rule);
 
 test("a new tool's name starts with one of the shared verbs", () => {
   const verbs = /^(list|get|create|update|set|remove|start|cancel)-/;
-  onlyThese(
+  assertOnlyOlderThanTheRule(
     toolNames.map(toolSlug).filter((slug) => !verbs.test(slug)),
     `edits-status edits-ax-tree edits-ax-find edits-ax-press edits-ax-set-value edits-menu edits-screenshot
      edits-open-project edits-import-media edits-clip-list edits-clip-trim edits-clip-mute edits-text-add edits-text-set
@@ -278,10 +263,10 @@ test("a new tool's name starts with one of the shared verbs", () => {
 });
 
 test("a new command that is no tool is a noun with verbs", () => {
-  const known = commandRecords.map(({ name }) => name);
+  const known = nonToolCommands.map(({ name }) => name);
   const working = builtins.filter(({ name, summary, aboutCli }) => summary && !aboutCli && !["status", "doctor"].includes(name));
-  assert.deepEqual(working.map(({ name }) => name), known, "commandRecords above has every record");
-  onlyThese(
+  assert.deepEqual(working.map(({ name }) => name), known, "nonToolCommands above has every record");
+  assertOnlyOlderThanTheRule(
     commandActions.filter(({ word }) => word === "").map(({ command }) => command),
     "prepare-media work-copy collect-instagram-insights report",
     "Give the command action words: reels <noun> <verb>.",
@@ -307,7 +292,7 @@ test("a new field uses the shared name for what it means", () => {
     dryRun: ["simulate", "whatIf", "preview"],
   };
   const shared = new Map(Object.entries(sharedNames).flatMap(([name, others]) => others.map((other) => [other, name])));
-  onlyThese(
+  assertOnlyOlderThanTheRule(
     toolNames.flatMap((name) =>
       toolFlags(name).flatMap(({ property }) => (shared.has(property) ? [`${toolSlug(name)}:${property}`] : [])),
     ),
@@ -316,24 +301,24 @@ test("a new field uses the shared name for what it means", () => {
      photos-inspect:pageSize photos-inspect:page`,
     [...shared].map(([other, name]) => `${other} is ${name}`).join(", "),
   );
-  // The commands that are no tools: --out is the CLI's own name for a result file, and --file of the records is JSON input.
+  const resultFileFlag = "out";
+  const jsonInputFiles = `blog-outreach/ingest:file blog-outreach/score:file
+     warehouse/ingest-ref:file warehouse/log-decision:file warehouse/log-failure:file`;
   const flags = new Map([...shared].map(([other, name]) => [propertyFlag(other), propertyFlag(name)]));
-  flags.delete("out");
-  onlyThese(
+  flags.delete(resultFileFlag);
+  assertOnlyOlderThanTheRule(
     commandActions.flatMap(({ command, options }) =>
       Object.keys(options).flatMap((flag) => (flags.has(flag) ? [`${command.replace(" ", "/")}:${flag}`] : [])),
     ),
-    `prepare-media:destination work-copy:destination work-copy:file blog-outreach/ingest:file blog-outreach/score:file
-     warehouse/ingest-ref:file warehouse/log-decision:file warehouse/log-failure:file collect-instagram-insights:source`,
+    `prepare-media:destination work-copy:destination work-copy:file collect-instagram-insights:source ${jsonInputFiles}`,
     [...flags].map(([other, name]) => `--${other} is --${name}`).join(", "),
   );
 });
 
 test("every flag says what it is for", () => {
-  // An id has its text from the kind it names, and an older form names the flag to use.
   const silent = toolNames.flatMap((name) =>
-    toolFlags(name).flatMap(({ flag, description, idKind, replacedBy }) =>
-      description || idKind || replacedBy ? [] : [`${toolSlug(name)} ${flag}`],
+    toolFlags(name).flatMap(({ flag, description, idKind: kindTextOfId, replacedBy: newerFlag }) =>
+      description || kindTextOfId || newerFlag ? [] : [`${toolSlug(name)} ${flag}`],
     ),
   );
   assert.deepEqual(silent, [], "Describe the field in the input schema with .describe().");
@@ -349,12 +334,12 @@ test("no flag takes a secret", () => {
 });
 
 test("--dry-run changes nothing, apart from the one tool that says what it does", () => {
+  const coveredByItsBunTests = blogOutreach.name;
   let checked = 0;
   for (const { name, actions } of [autopilot, blogOutreach, briefingDraft, store])
     for (const [action, { options, readOnly }] of Object.entries<{ options: object; readOnly: unknown }>(actions)) {
       if (!Object.hasOwn(options, "dry-run")) continue;
-      // The Bun program of blog-outreach reads its own arguments, and its tests cover the dry runs.
-      if (name === blogOutreach.name) continue;
+      if (name === coveredByItsBunTests) continue;
       checked++;
       assert.ok(typeof readOnly === "function" && readOnly({ "dry-run": true }) === true, `${name} ${action}`);
     }
@@ -369,8 +354,7 @@ test("only outcome.ts turns a failure into an exit code", async () => {
     (await readdir(folder, { recursive: true })).filter((file) => /\.m?ts$/.test(file)).map((file) => `${folder}/${file}`);
   const problems: string[] = [];
   const number = /\bexitCode *[:=] *\d|\bprocess\.exit\(\d/;
-  // Programs of their own: the CLI starts them, or the app does, and none of these numbers is an exit code of reels.
-  const children = [
+  const childProgramsWithOwnExitCodes = [
     "src/engine/render/main.ts",
     "src/backend/warehouse/readers/snapshot.ts",
     "src/agent/cli/offline/warehouse-query-worker.ts",
@@ -379,7 +363,7 @@ test("only outcome.ts turns a failure into an exit code", async () => {
     for (const file of await files(`src/${layer}`)) {
       const text = await readFile(file, "utf8");
       if (layer !== "agent/cli" && /\bexitCodes\b/.test(text)) problems.push(file);
-      if (number.test(text) !== children.includes(file)) problems.push(file);
+      if (number.test(text) !== childProgramsWithOwnExitCodes.includes(file)) problems.push(file);
     }
   assert.deepEqual(problems, [], "Throw an ErrorKind, or take the number from exitCodes.");
 });
@@ -398,29 +382,29 @@ test("every rule in docs/cli-rules.md names the check that enforces it", async (
 });
 
 test("the read after a failure is the one that holds the answer", () => {
-  const next = (name: ToolName, code: string, input: Record<string, unknown>) => guidance(code, input, name).next;
-  const afterWrite = (name: ToolName, input: Record<string, unknown> = {}) => inFlight(name, input).next;
+  const nextAfterStaleRevision = (name: ToolName, code: string, input: Record<string, unknown>) => guidance(code, input, name).next;
+  const nextAfterUncertainWrite = (name: ToolName, input: Record<string, unknown> = {}) => inFlight(name, input).next;
   const card = { projectId: "content:sample" };
-  // Revisions
-  assert.deepEqual(next("reels_sync_planning", "STALE_PLANNING", {}), ["reels get-planning"]);
+  assert.deepEqual(nextAfterStaleRevision("reels_sync_planning", "STALE_PLANNING", {}), ["reels get-planning"]);
   for (const name of ["reels_run_analysis_selection", "reels_update_analysis_selection"] as const)
-    assert.deepEqual(next(name, "STALE_SELECTION", card), ["reels get-analysis-selection --project-id content:sample"]);
-  assert.deepEqual(next("reels_set_publication", "STALE_DASHBOARD", card), ["reels get-content --project-id content:sample"]);
-  assert.deepEqual(next("reels_merge_projects", "STALE_DASHBOARD", { targetId: "a", sourceIds: ["b"] }), ["reels get-content --project-id a"]);
-  assert.deepEqual(next("reels_upsert_content", "STALE_DASHBOARD", { content: { id: "a" } }), ["reels list-projects --view summary --query a"]);
-  assert.deepEqual(next("reels_start_icloud_delivery", "STALE_DASHBOARD", card), ["reels get-content --project-id content:sample"]);
-  // A result that may exist
-  assert.deepEqual(afterWrite("reels_cancel_slowmo", { jobId: "j" }), ["reels get-slowmo-job --job-id j"]);
-  assert.deepEqual(afterWrite("reels_edits_open_project", { projectId: "p" }), ["reels edits-status"]);
-  assert.deepEqual(afterWrite("reels_set_youtube_watch"), ["reels get-youtube-metrics"]);
-  assert.deepEqual(afterWrite("reels_photos_catalog_select", { localDate: "2026-01-15" }), ["reels photos-catalog --local-date 2026-01-15"]);
-  assert.deepEqual(afterWrite("reels_start_icloud_delivery", card), ["reels get-app-state"]);
-  assert.deepEqual(afterWrite("reels_start_slowmo", { outputPath: "/abs/out.mov" }), ["reels get-app-state"]);
-  assert.deepEqual(afterWrite("reels_publish_instagram", card), ["reels publish-instagram --mode status --project-id content:sample"]);
-  // The import makes a new project; the reused one does not say whether it did.
-  assert.deepEqual(afterWrite("reels_import_video", { reuse: { projectId: "p" } }), ["reels list-projects --view summary"]);
-  // Nothing in the app lists these, so there is no command to run.
-  for (const name of ["reels_convert_gif", "reels_transcribe_audio", "reels_create_clip_upload_bundle"] as const) {
+    assert.deepEqual(nextAfterStaleRevision(name, "STALE_SELECTION", card), ["reels get-analysis-selection --project-id content:sample"]);
+  assert.deepEqual(nextAfterStaleRevision("reels_set_publication", "STALE_DASHBOARD", card), ["reels get-content --project-id content:sample"]);
+  assert.deepEqual(nextAfterStaleRevision("reels_merge_projects", "STALE_DASHBOARD", { targetId: "a", sourceIds: ["b"] }), ["reels get-content --project-id a"]);
+  assert.deepEqual(nextAfterStaleRevision("reels_upsert_content", "STALE_DASHBOARD", { content: { id: "a" } }), ["reels list-projects --view summary --query a"]);
+  assert.deepEqual(nextAfterStaleRevision("reels_start_icloud_delivery", "STALE_DASHBOARD", card), ["reels get-content --project-id content:sample"]);
+
+  assert.deepEqual(nextAfterUncertainWrite("reels_cancel_slowmo", { jobId: "j" }), ["reels get-slowmo-job --job-id j"]);
+  assert.deepEqual(nextAfterUncertainWrite("reels_edits_open_project", { projectId: "p" }), ["reels edits-status"]);
+  assert.deepEqual(nextAfterUncertainWrite("reels_set_youtube_watch"), ["reels get-youtube-metrics"]);
+  assert.deepEqual(nextAfterUncertainWrite("reels_photos_catalog_select", { localDate: "2026-01-15" }), ["reels photos-catalog --local-date 2026-01-15"]);
+  assert.deepEqual(nextAfterUncertainWrite("reels_start_icloud_delivery", card), ["reels get-app-state"]);
+  assert.deepEqual(nextAfterUncertainWrite("reels_start_slowmo", { outputPath: "/abs/out.mov" }), ["reels get-app-state"]);
+  assert.deepEqual(nextAfterUncertainWrite("reels_publish_instagram", card), ["reels publish-instagram --mode status --project-id content:sample"]);
+  const importCopyingSettingsFrom = (projectId: string) => ({ reuse: { projectId } });
+  assert.deepEqual(nextAfterUncertainWrite("reels_import_video", importCopyingSettingsFrom("p")), ["reels list-projects --view summary"]);
+
+  const writesTheAppDoesNotList = ["reels_convert_gif", "reels_transcribe_audio", "reels_create_clip_upload_bundle"] as const;
+  for (const name of writesTheAppDoesNotList) {
     const { next, hint } = inFlight(name, { outputPath: "/abs/out" });
     assert.equal(next, undefined, name);
     assert.match(hint!, /outputPath|folder/, name);

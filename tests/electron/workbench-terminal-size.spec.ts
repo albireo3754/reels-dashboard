@@ -35,6 +35,15 @@ async function openShell(page: Page) {
   return session!.id;
 }
 
+async function startProgramEchoingSgrMouseReports(page: Page, id: string) {
+  await write(
+    page,
+    id,
+    " stty -icanon -echo; printf 'wheel-probe\\033[?1000h\\033[?1006h\\n'; cat -v\r",
+  );
+  await expect.poll(() => output(page, id)).toContain("wheel-probe");
+}
+
 test.describe("terminal panel size and wheel", () => {
   const shared = useSharedApp({ REELS_DEV_MODE: "1" });
 
@@ -50,30 +59,29 @@ test.describe("terminal panel size and wheel", () => {
     await page.mouse.up();
     await expect.poll(() => panelHeight(page)).toBeGreaterThan(before + 120);
     const dragged = await panelHeight(page);
-    // The shell gets the new row count (fit → resize → PTY).
     await write(page, id, " echo rows=$(stty size | cut -d' ' -f1)=\r");
-    const rowsAfter = async () =>
+    const rowsSeenByShell = async () =>
       Number([...(await output(page, id)).matchAll(/rows=(\d+)=/g)].at(-1)?.[1] ?? 0);
-    await expect.poll(rowsAfter).toBeGreaterThan(20);
+    await expect.poll(rowsSeenByShell).toBeGreaterThan(20);
 
-    // Never taller than the window minus the top bar.
     await page.mouse.move(grip.x + 200, grip.y - 150);
     await page.mouse.down();
     await page.mouse.move(grip.x + 200, 0, { steps: 4 });
     await page.mouse.up();
     const viewport = await page.evaluate(() => innerHeight);
-    expect(await panelHeight(page)).toBeLessThanOrEqual(viewport - 96);
+    const topBarHeight = 96;
+    expect(await panelHeight(page)).toBeLessThanOrEqual(viewport - topBarHeight);
 
-    // Keyboard: the handle is a focusable separator.
+    const arrowKeyStep = 24;
     await handle.focus();
     const tall = await panelHeight(page);
     await page.keyboard.press("ArrowDown");
-    await expect.poll(() => panelHeight(page)).toBe(tall - 24);
+    await expect.poll(() => panelHeight(page)).toBe(tall - arrowKeyStep);
 
     await page.reload();
     await page.getByRole("button", { name: "터미널", exact: true }).click();
     await expect(page.getByTestId("dev-resizer")).toBeVisible();
-    expect(await panelHeight(page)).toBe(tall - 24);
+    expect(await panelHeight(page)).toBe(tall - arrowKeyStep);
     expect(dragged).toBeGreaterThan(before);
 
     await page.getByTestId("dev-resizer").dblclick();
@@ -83,13 +91,7 @@ test.describe("terminal panel size and wheel", () => {
   test("a trackpad swipe reaches a mouse-tracking program about once per row", async () => {
     const { page } = shared;
     const id = await openShell(page);
-    // A stand-in for herdr / Claude Code: asks for SGR mouse reports and echoes what it reads.
-    await write(
-      page,
-      id,
-      " stty -icanon -echo; printf 'wheel-probe\\033[?1000h\\033[?1006h\\n'; cat -v\r",
-    );
-    await expect.poll(() => output(page, id)).toContain("wheel-probe");
+    await startProgramEchoingSgrMouseReports(page, id);
     const terminal = (await page
       .locator('.dev-tabpanel:not([hidden]) .xterm-screen')
       .boundingBox())!;
@@ -98,14 +100,14 @@ test.describe("terminal panel size and wheel", () => {
       .count();
     const cell = terminal.height / rows;
     await page.mouse.move(terminal.x + terminal.width / 2, terminal.y + terminal.height / 2);
-    // Small pixel deltas like a macOS trackpad: 20 × 8px.
-    for (let i = 0; i < 20; i++) await page.mouse.wheel(0, -8);
-    const expected = Math.floor(160 / cell);
+    const trackpadDelta = 8;
+    const swipeEvents = 20;
+    for (let i = 0; i < swipeEvents; i++) await page.mouse.wheel(0, -trackpadDelta);
+    const rowsSwiped = Math.floor((swipeEvents * trackpadDelta) / cell);
     const reports = async () =>
       ((await output(page, id)).split("wheel-probe").at(-1)!.match(/\[<64;/g) ?? []).length;
-    // xterm alone sent one report per ~50px here (3 for this swipe).
-    await expect.poll(reports).toBeGreaterThanOrEqual(expected - 1);
-    expect(await reports()).toBeLessThanOrEqual(expected + 1);
+    await expect.poll(reports).toBeGreaterThanOrEqual(rowsSwiped - 1);
+    expect(await reports()).toBeLessThanOrEqual(rowsSwiped + 1);
     await write(page, id, "\x03");
   });
 });

@@ -6,17 +6,19 @@ import path from "node:path";
 import { ExecutionLogs } from "../../src/shared/node/execution-logs";
 import { launchApp, makeProfile, closeApp, cleanProfile } from "./helpers";
 
+function recordInterruptedAppRun(profile: string) {
+  return new ExecutionLogs(profile).start({
+    source: "editor",
+    label: "이전 영상 처리",
+    executable: "reels-editor",
+  });
+}
+
 test("app media logs are visible, scoped, persistent and distinguish failed/interrupted work", async ({}, info) => {
   const profile = await makeProfile();
   let app;
   try {
-    // A previously interrupted SDK observation, not an arbitrary OS process.
-    const ledger = new ExecutionLogs(profile);
-    const interrupted = ledger.start({
-      source: "editor",
-      label: "이전 영상 처리",
-      executable: "reels-editor",
-    });
+    const interrupted = recordInterruptedAppRun(profile);
     const video = path.join(profile, "synthetic.mp4");
     await promisify(execFile)(
       path.resolve("native/editor-engine/.build/runtime/bin/ffmpeg"),
@@ -60,8 +62,8 @@ test("app media logs are visible, scoped, persistent and distinguish failed/inte
           r.exitCode === 0,
       ),
     ).toBeTruthy();
-    // Import plays the original; a playback copy runs only when requested.
-    expect(rows.some((r) => r.label === "편집 재생용 사본 준비")).toBe(false);
+    const importMadePlaybackCopy = rows.some((r) => r.label === "편집 재생용 사본 준비");
+    expect(importMadePlaybackCopy).toBe(false);
     await page.evaluate(
       (id) => window.reels!.editor.playbackCopy!(id),
       project!.id,
@@ -76,8 +78,8 @@ test("app media logs are visible, scoped, persistent and distinguish failed/inte
       ),
     ).toBeTruthy();
     expect(rows.find((r) => r.id === interrupted)?.status).toBe("interrupted");
-    // The external test-fixture ffmpeg did not enter the app ledger.
-    expect(rows.every((r) => r.executable === "reels-editor")).toBeTruthy();
+    const onlyAppProcessesLogged = rows.every((r) => r.executable === "reels-editor");
+    expect(onlyAppProcessesLogged).toBeTruthy();
     const invalid = path.join(profile, "invalid.mp4");
     await writeFile(invalid, "not a video");
     await app.evaluate(({ dialog }, file) => {

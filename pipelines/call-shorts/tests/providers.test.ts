@@ -6,8 +6,7 @@ import { makeConfig } from "./helpers.js";
 
 const originalFetch = globalThis.fetch;
 
-/** fetch 를 가로채 실제 요청 payload 를 모읍니다 (키 없이 요청 형식만 검사). */
-function stubFetch(reply: unknown): Array<{ url: string; body: Record<string, unknown> }> {
+function captureFetchRequests(reply: unknown): Array<{ url: string; body: Record<string, unknown> }> {
   const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
   globalThis.fetch = (async (input: unknown, init?: { body?: unknown }) => {
     const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {};
@@ -27,7 +26,7 @@ test("gpt-5 and reasoning models reject temperature, others keep it", () => {
 });
 
 test("a gpt-5 chat request leaves temperature out of the payload", async () => {
-  const calls = stubFetch({ choices: [{ message: { content: '{"ok":true}' } }] });
+  const calls = captureFetchRequests({ choices: [{ message: { content: '{"ok":true}' } }] });
   try {
     const config = makeConfig({ OPENAI_API_KEY: "test-key", GPT_MODEL: "gpt-5" });
     const text = await callOpenAI(config, { prompt: "hi", schema: { type: "object" } });
@@ -43,7 +42,7 @@ test("a gpt-5 chat request leaves temperature out of the payload", async () => {
 });
 
 test("a gpt-4 class request still sends temperature", async () => {
-  const calls = stubFetch({ choices: [{ message: { content: "ok" } }] });
+  const calls = captureFetchRequests({ choices: [{ message: { content: "ok" } }] });
   try {
     const config = makeConfig({ OPENAI_API_KEY: "test-key", GPT_MODEL: "gpt-4.1" });
     await callOpenAI(config, { prompt: "hi", temperature: 0.2 });

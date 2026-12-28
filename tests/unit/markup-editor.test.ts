@@ -57,8 +57,7 @@ test("markup editor without a layout file starts from the reference profile's la
   try{
     const config=await markupFixture(root);
     await rm(path.dirname(config.layout),{recursive:true});
-    // templates/profile.json -> templates/layout.html -> assets/fonts/body.woff2, as in the vault.
-    const base=path.dirname(config.canon),templates=path.join(base,"templates"),fonts=path.join(base,"assets","fonts");
+    const vault=path.dirname(config.canon),templates=path.join(vault,"templates"),fonts=path.join(vault,"assets","fonts");
     await mkdir(templates,{recursive:true});await mkdir(fonts,{recursive:true});
     await writeFile(path.join(fonts,"body.woff2"),"font");
     await writeFile(path.join(templates,"profile.json"),JSON.stringify({kind:"blog.reference-profile",layoutTemplate:"layout.html"}));

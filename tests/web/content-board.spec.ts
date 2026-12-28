@@ -76,9 +76,9 @@ test("documents open as Markdown, text or a blog post, and folders read as direc
   await expect(top).toContainText("폴더 · 열기 ›");
   await top.click();
   const grid = dialog.locator(".board-file-grid > button");
-  // Folders come first and carry the folder styling; files do not.
-  await expect(grid.first()).toHaveAccessibleName("추가 촬영 폴더 열기");
-  await expect(grid.first()).toHaveClass(/folder/);
+  const firstEntry = grid.first();
+  await expect(firstEntry).toHaveAccessibleName("추가 촬영 폴더 열기");
+  await expect(firstEntry).toHaveClass(/folder/);
   await expect(
     dialog.getByRole("button", { name: "대본.md 보기", exact: true }),
   ).not.toHaveClass(/folder/);
@@ -92,8 +92,8 @@ test("documents open as Markdown, text or a blog post, and folders read as direc
   const body = dialog.getByLabel("대본.md 본문");
   await expect(body.getByRole("heading", { name: "예시 대본" })).toBeVisible();
   await expect(body.locator("strong", { hasText: "첫 장면" })).toBeVisible();
-  // Frontmatter is folded away instead of rendered as a heading.
-  await expect(body.getByText("문서 속성")).toBeVisible();
+  const foldedFrontmatter = body.getByText("문서 속성");
+  await expect(foldedFrontmatter).toBeVisible();
   await modes.getByRole("button", { name: "텍스트" }).click();
   await expect(dialog.getByLabel("대본.md 본문")).toContainText("# 예시 대본");
   await expect(dialog.getByLabel("대본.md 본문")).toContainText("**첫 장면**");
@@ -124,10 +124,10 @@ test("documents open as Markdown, text or a blog post, and folders read as direc
     "src",
     /^data:image/,
   );
-  // The post keeps its own styles: the app's markdown styles do not leak in.
+  const postOwnHeadingSize = "32px";
   await expect(frame.getByRole("heading", { name: "도쿄 오후 산책 기록" })).toHaveCSS(
     "font-size",
-    "32px",
+    postOwnHeadingSize,
   );
   await dialog.screenshot({ path: info.outputPath("document-blog-view.png") });
   await dialog

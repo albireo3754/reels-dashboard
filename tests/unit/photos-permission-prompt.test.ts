@@ -6,12 +6,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { sendNative } from "../../src/engine/native/photosindex";
 
-// macOS attributes the embedded PhotosIndex helper's Photos request to the app that contains it. Without
-// a usage description in the app's own Info.plist, TCC kills the helper instead of showing the prompt.
 test("The packaged app itself declares why it reads Photos", async () => {
   const manifest = JSON.parse(await readFile(new URL("../../package.json", import.meta.url), "utf8"));
   const text = manifest.build.mac.extendInfo.NSPhotoLibraryUsageDescription;
-  assert.equal(typeof text, "string");
+  assert.equal(typeof text, "string", "without it macOS kills the embedded helper instead of showing the Photos prompt");
   assert.ok(text.trim().length > 0);
 });
 

@@ -81,9 +81,11 @@ test("H-02 sync failures carry phase and safe detail while preserving the existi
     });
     assert.throws(() => syncWarehouse({ ...options, lakeDb: path.join(f.sources, "missing") }), (e: any) =>
       e.code === "SOURCE_MISSING" && e.details.phase === "source:lakeDb");
-    // Configuration parsing occurs before any source opens, but still gets init diagnostics.
-    fs.mkdirSync(f.dbPath + ".sources", { recursive: true });
-    fs.writeFileSync(path.join(f.dbPath + ".sources", "config.json"), '{"secret-body": invalid}');
+    const writeUnparsableConfig = () => {
+      fs.mkdirSync(f.dbPath + ".sources", { recursive: true });
+      fs.writeFileSync(path.join(f.dbPath + ".sources", "config.json"), '{"secret-body": invalid}');
+    };
+    writeUnparsableConfig();
     assert.throws(() => syncWarehouse(options), (e: any) => {
       assert.deepEqual(e.details, { phase: "init", detail: "SyntaxError" });
       assert.doesNotMatch(JSON.stringify(e), /secret-body/);

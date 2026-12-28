@@ -31,7 +31,6 @@ const group: BundleAsset[] = [
   { id: "v2", mediaKind: "video", publicFilename: "IMG_0004.MOV" },
 ];
 
-/** In-memory fakes: files are a Set, the dashboard and ledger plain objects. */
 function harness(projects: Project[] = [card("content:sukseongdo")]) {
   let dashboard: Dashboard = {
     ...emptyDashboard(),
@@ -111,8 +110,7 @@ test("bundle import copies every photo and video of the group onto one card", as
   assert.equal(result.counts.photos, 2);
   assert.equal(result.counts.videos, 2);
   assert.equal(result.counts.livePhotos, 1);
-  // Every asset lands on the one target card; videos do not get their own card.
-  assert.equal(h.dashboard.projects.length, 1);
+  assert.equal(h.dashboard.projects.length, 1, "videos do not get their own card");
   const target = h.dashboard.projects[0];
   assert.deepEqual(
     target.resources!.map((r) => [r.role, r.label]),
@@ -127,9 +125,8 @@ test("bundle import copies every photo and video of the group onto one card", as
   const videoEdits = result.items.filter((i) => i.mediaKind === "video").map((i) => i.editId);
   assert.deepEqual(target.production!.edits.map((e) => e.id), videoEdits);
   assert.ok(target.production!.edits.every((e) => e.kind === "video"));
-  // Card stage and next action are the card's own; the import does not rewrite them.
-  assert.equal(target.stage, "captured");
-  assert.equal(target.nextAction, "블로그 초안을 써요.");
+  assert.equal(target.stage, "captured", "the import keeps the card's own stage");
+  assert.equal(target.nextAction, "블로그 초안을 써요.", "the import keeps the card's own next action");
   assert.equal(result.dashboardUpdatedAt, h.dashboard.updatedAt);
   assert.equal(Object.keys(h.ledger.assets).length, 4);
 });

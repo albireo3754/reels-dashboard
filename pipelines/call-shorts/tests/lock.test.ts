@@ -22,7 +22,8 @@ test("a lock records its holder and is released afterwards", () => {
 
   lock.release();
   assert.ok(!existsSync(file));
-  lock.release(); // 두 번 불러도 안전
+  const releaseAgain = () => lock.release();
+  assert.doesNotThrow(releaseAgain);
 });
 
 test("a second acquire is refused while the lock is held", () => {
@@ -76,11 +77,11 @@ test("a broken lock file is taken over only after the grace period", () => {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, "", "utf8");
 
-  // 방금 만들어진 깨진 파일은 아직 다른 실행이 쓰는 중일 수 있으므로 기다립니다.
-  assert.throws(() => acquireLock(state, { command: "run-once" }), LockHeldError);
+  const acquireWhileItMayStillBeWritten = () => acquireLock(state, { command: "run-once" });
+  assert.throws(acquireWhileItMayStillBeWritten, LockHeldError);
 
-  const old = (Date.now() - 5 * 60_000) / 1000;
-  utimesSync(file, old, old);
+  const pastGracePeriod = (Date.now() - 5 * 60_000) / 1000;
+  utimesSync(file, pastGracePeriod, pastGracePeriod);
   const lock = acquireLock(state, { command: "run-once" });
   assert.equal(lock.record.pid, process.pid);
   lock.release();

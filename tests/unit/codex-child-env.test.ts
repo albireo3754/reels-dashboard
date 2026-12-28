@@ -29,8 +29,8 @@ test("a codex child gets its login, locale and proxy settings and no key", () =>
     TMPDIR: "/tmp/one",
     HTTPS_PROXY: "http://proxy.invalid",
   });
-  // An unset variable stays out instead of arriving as an empty string.
-  assert.ok(!Object.hasOwn(env, "LANG"));
+  const allowedButUnset = "LANG";
+  assert.ok(!Object.hasOwn(env, allowedButUnset));
 });
 
 test("user install dirs are prepended once, in their own order, and only when they exist", () => {
@@ -38,17 +38,17 @@ test("user install dirs are prepended once, in their own order, and only when th
   assert.equal(brew, "/opt/homebrew/bin");
   assert.equal(local, "/usr/local/bin");
   assert.ok(rest.includes(`${HOME}/.volta/bin`));
+  const emptyEntry = "";
   const env = withUserBinDirs(
-    { PATH: `/usr/bin:${local}::/bin` },
+    { PATH: ["/usr/bin", local, emptyEntry, "/bin"].join(":") },
     (dir) => dir === brew || dir === local,
     HOME,
   );
-  // The dir already in PATH keeps its place; the empty entry would put the working folder on PATH.
   assert.equal(env.PATH, `${brew}:/usr/bin:${local}:/bin`);
-  // Nothing to add leaves the caller's object untouched.
+  const nothingExists = () => false;
   const unchanged = { PATH: "/usr/bin:/bin" };
-  assert.equal(withUserBinDirs(unchanged, () => false, HOME), unchanged);
-  assert.equal(withUserBinDirs(unchanged, () => false, HOME).PATH, "/usr/bin:/bin");
+  assert.equal(withUserBinDirs(unchanged, nothingExists, HOME), unchanged);
+  assert.equal(withUserBinDirs(unchanged, nothingExists, HOME).PATH, "/usr/bin:/bin");
 });
 
 test("image analysis and workflow jobs find codex in the same places", () => {
@@ -58,8 +58,7 @@ test("image analysis and workflow jobs find codex in the same places", () => {
   const job = guiCodexEnvironment(source, exists, HOME);
   assert.equal(analysis.PATH, "/opt/homebrew/bin:/usr/bin:/bin");
   assert.equal(analysis.PATH, job.PATH);
-  // The analysis child keeps its own quiet flags on top of the shared policy.
-  assert.equal(analysis.RUST_LOG, "error");
-  assert.equal(analysis.CODEX_LOCAL_CHANNEL_DISABLED, "1");
+  const quietFlagsOfAnalysis = { RUST_LOG: "error", CODEX_LOCAL_CHANNEL_DISABLED: "1" };
+  assert.partialDeepStrictEqual(analysis, quietFlagsOfAnalysis);
   assert.equal(job.CODEX_LOCAL_CHANNEL_DISABLED, undefined);
 });

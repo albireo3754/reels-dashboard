@@ -144,11 +144,12 @@ test("content record dialog is modal, closes on Escape and saves on Enter", asyn
   const dialog = page.getByRole("dialog", { name: "콘텐츠 기록" });
   const title = dialog.getByLabel("콘텐츠 제목", { exact: true });
   await expect(title).toBeFocused();
-  // Focus stays inside the modal: tabbing past the last control never reaches the page.
-  for (let i = 0; i < 12; i++) await page.keyboard.press("Tab");
-  expect(
-    await dialog.evaluate((el) => el.contains(document.activeElement)),
-  ).toBe(true);
+  const tabsPastLastControl = 12;
+  for (let i = 0; i < tabsPastLastControl; i++) await page.keyboard.press("Tab");
+  const focusStayedInDialog = await dialog.evaluate((el) =>
+    el.contains(document.activeElement),
+  );
+  expect(focusStayedInDialog).toBe(true);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(create).toBeFocused();

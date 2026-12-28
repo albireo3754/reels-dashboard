@@ -3,12 +3,9 @@ import assert from "node:assert/strict";
 import { actionOf, commandUsage, defineCommand, runCommand, type CommandRecord, type Scope } from "../../src/agent/cli/command";
 import { CliError } from "../../src/agent/cli/outcome";
 
-// The router that every command without the app goes through, on a made-up command. What each real command says is in
-// tests/fixtures/cli-surface.json.
-
 type Context = { calls: unknown[] };
 const action = actionOf<Context>();
-const sample: CommandRecord<Context> = {
+const sampleCommand: CommandRecord<Context> = {
   name: "sample",
   summary: "Keep samples.",
   needsApp: false,
@@ -37,10 +34,7 @@ const sample: CommandRecord<Context> = {
       aliases: ["keep"],
       examples: ["reels sample save a b --file c"],
       run: ({ calls }, values, positionals) => {
-        // The record types these: a required option is a string, a repeatable one a list, a choice one of its words.
-        const file: string = values.file;
-        const tags: string[] | undefined = values.tag;
-        const mode: "fast" | "safe" | undefined = values.mode;
+        const { file, tag: tags, mode } = values satisfies { file: string; tag?: string[]; mode?: "fast" | "safe" };
         if (file === "refused") throw new CliError("USAGE", "--file is refused.");
         if (file === "broken") throw new Error("disk");
         return { data: calls.push(["save", { file, tags, mode }, positionals]) };
@@ -65,7 +59,7 @@ async function call(...args: string[]) {
   const calls: unknown[] = [];
   const scope: Pick<Scope, "readOnly"> = {};
   try {
-    const { data } = await runCommand(sample, args, scope, () => ({ calls }));
+    const { data } = await runCommand(sampleCommand, args, scope, () => ({ calls }));
     return { calls, scope, help: (data as { help?: string }).help };
   } catch (error) {
     assert.ok(error instanceof CliError);
@@ -124,13 +118,13 @@ test("an unknown action names the near ones, and a missing one is asked for", as
   assert.equal(error!.details.usage, "reels sample <list|save|show> [options]");
   assert.deepEqual((await call("internl")).error!.details.didYouMean, [], "a hidden action is not suggested");
   assert.match((await call("--limit", "3", "list")).error!.message, /needs a command first: list, save or show/);
-  // It still runs.
-  assert.equal((await runCommand(sample, ["internal"], {}, () => ({ calls: [] }))).data, "ran");
+  const hiddenAction = await runCommand(sampleCommand, ["internal"], {}, () => ({ calls: [] }));
+  assert.equal(hiddenAction.data, "ran");
 });
 
 test("help needs no arguments and no context", async () => {
   const nothing = () => assert.fail("help asks for no context");
-  const page = async (...args: string[]) => ((await runCommand(sample, args, {}, nothing)).data as { help: string }).help;
+  const page = async (...args: string[]) => ((await runCommand(sampleCommand, args, {}, nothing)).data as { help: string }).help;
   const whole = await page();
   for (const args of [["--help"], ["-h"], ["nope", "--help"]]) assert.equal(await page(...args), whole);
   assert.match(whole, /^Usage: reels sample <list\|save\|show> \[options\]\n/);
@@ -150,8 +144,8 @@ test("an error of a service is translated once, and a refusal of the CLI is left
 });
 
 test("the built-in lists its words, values and effects from the record", () => {
-  const builtin = defineCommand(sample);
-  assert.equal(builtin.usage, commandUsage(sample));
+  const builtin = defineCommand(sampleCommand);
+  assert.equal(builtin.usage, commandUsage(sampleCommand));
   assert.deepEqual(builtin.completions!(), [
     "list", "save", "keep", "show", "--limit", "--file", "--mode", "--tag", "--dry-run", "--sample-id", "--long", "--help",
   ]);

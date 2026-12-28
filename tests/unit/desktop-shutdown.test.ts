@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ActiveOperations, liveWindow, ShutdownSequence } from "../../src/desktop/lifecycle/shutdown";
 
-// Mirrors the main-process before-quit handler: Electron proceeds with a quit only
-// when preventDefault was not called.
-function app(shutdown: ShutdownSequence, cleanup: (quit: () => boolean) => Promise<void>) {
+function appWithBeforeQuitHandler(shutdown: ShutdownSequence, cleanup: (quit: () => boolean) => Promise<void>) {
   const log: string[] = [];
   const quit = (): boolean => {
     let prevented = false;
@@ -31,10 +29,9 @@ function app(shutdown: ShutdownSequence, cleanup: (quit: () => boolean) => Promi
 test("a quit fired during cleanup (window-all-closed) is held until cleanup finishes", async () => {
   const shutdown = new ShutdownSequence();
   const steps: string[] = [];
-  const { quit, log } = app(shutdown, async (again) => {
+  const { quit, log } = appWithBeforeQuitHandler(shutdown, async (quitOnWindowAllClosed) => {
     steps.push("editor+canonical disposed");
-    // Destroying the last canonical-editor window -> window-all-closed -> app.quit().
-    assert.equal(again(), false, "nested quit must be prevented");
+    assert.equal(quitOnWindowAllClosed(), false, "nested quit must be prevented");
     await new Promise((resolve) => setTimeout(resolve, 5));
     steps.push("workflow server disposed");
     steps.push("agent+native disposed");
@@ -82,10 +79,9 @@ test("an Edits request holds quit/restart and native cleanup until the entire op
   const steps: string[] = [];
   let finish!: () => void;
   const pending = new Promise<void>(resolve => { finish = resolve; });
-  // One high-level request can span several native children and verification polls.
-  const edits = { request: async () => { steps.push("export started"); await pending; steps.push("output verified+copied"); } };
-  const request = shutdown.track(() => edits.request());
-  const { quit, log } = app(shutdown, async () => { steps.push("socket closed"); steps.push("native disposed"); });
+  const exportInSeveralSteps = { request: async () => { steps.push("export started"); await pending; steps.push("output verified+copied"); } };
+  const request = shutdown.track(() => exportInSeveralSteps.request());
+  const { quit, log } = appWithBeforeQuitHandler(shutdown, async () => { steps.push("socket closed"); steps.push("native disposed"); });
   assert.equal(shutdown.busy, true, "shared workBusy guard also blocks relaunch");
   assert.equal(quit(), false);
   await shutdown.run(async () => { steps.push("unexpected cleanup"); }, () => steps.push("unexpected exit"));

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 test("inspection requires development capability", async ({ page }) => {
   await page.goto("/tests/web/fixtures/ui-inspector.html");
@@ -131,6 +131,18 @@ test("inspection prevents embedded preview clicks from executing", async ({
   );
 });
 
+const deliverNativeInspectShortcutToParentDocument = (page: Page) =>
+  page.evaluate(() =>
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        code: "KeyC",
+        metaKey: true,
+        shiftKey: true,
+        bubbles: true,
+      }),
+    ),
+  );
+
 test("inspection moves keyboard focus out of a preview and restores it on Escape", async ({
   page,
 }) => {
@@ -148,18 +160,7 @@ test("inspection moves keyboard focus out of a preview and restores it on Escape
   expect(await page.evaluate(() => document.activeElement?.tagName)).toBe(
     "IFRAME",
   );
-  // The Electron native hook emits onShortcut in the parent renderer even when
-  // a child frame holds focus. Reproduce that delivery without moving focus.
-  await page.evaluate(() =>
-    document.dispatchEvent(
-      new KeyboardEvent("keydown", {
-        code: "KeyC",
-        metaKey: true,
-        shiftKey: true,
-        bubbles: true,
-      }),
-    ),
-  );
+  await deliverNativeInspectShortcutToParentDocument(page);
   await expect(
     page.getByRole("button", { name: "검사 끝내기 · Esc" }),
   ).toBeFocused();
@@ -176,12 +177,12 @@ type InspectorCounts = {
   documentEscape: number;
   cancel: number;
 };
-const counts = (page: import("@playwright/test").Page) =>
+const counts = (page: Page) =>
   page.evaluate(
     () => (window as unknown as { inspectorCounts: InspectorCounts }).inspectorCounts,
   );
 
-const openStandaloneDialog = async (page: import("@playwright/test").Page) => {
+const openStandaloneDialog = async (page: Page) => {
   await page.goto("/tests/web/fixtures/ui-inspector.html?enabled=1&standalone=1");
   await expect(page.locator(".ui-inspector-banner")).toBeVisible();
   await page.getByRole("button", { name: "합성 대상", exact: true }).click();
@@ -209,9 +210,9 @@ test("Escape ends inspection once and never reaches document Escape handlers", a
   await page.keyboard.up("Meta");
   await page.keyboard.press("Escape");
   expect(await counts(page)).toMatchObject({ close: 1, documentEscape: 0 });
-  // The same session stays mounted here; a second Escape is not a second close.
   await page.keyboard.press("Escape");
-  expect((await counts(page)).close).toBe(1);
+  const { close: closesAfterSecondEscape } = await counts(page);
+  expect(closesAfterSecondEscape).toBe(1);
 });
 
 test("Escape from the comment box closes once even with the modal dialog open", async ({
@@ -222,11 +223,19 @@ test("Escape from the comment box closes once even with the modal dialog open", 
   await page.keyboard.press("Escape");
   const result = await counts(page);
   expect(result).toMatchObject({ close: 1, documentEscape: 0, feedback: [] });
-  // preventDefault on the Escape keydown suppresses the dialog cancel request.
-  expect(result.cancel).toBe(0);
+  const { cancel: nativeDialogCancelRequests } = result;
+  expect(nativeDialogCancelRequests).toBe(0);
   await page.keyboard.press("Escape");
   expect((await counts(page)).close).toBe(1);
 });
+
+const pressEnterTwiceBeforeRerender = (textbox: Locator) =>
+  textbox.evaluate((element) => {
+    for (let i = 0; i < 2; i++)
+      element.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      );
+  });
 
 test("Enter sends the comment once and Shift+Enter inserts a newline", async ({
   page,
@@ -239,14 +248,7 @@ test("Enter sends the comment once and Shift+Enter inserts a newline", async ({
   await page.keyboard.type("둘째 줄");
   await expect(textbox).toHaveValue("첫 줄\n둘째 줄");
   expect((await counts(page)).feedback).toHaveLength(0);
-  // Two Enters in one task: the in-flight ref drops the second before React
-  // re-renders with the cleared comment.
-  await textbox.evaluate((element) => {
-    for (let i = 0; i < 2; i++)
-      element.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
-      );
-  });
+  await pressEnterTwiceBeforeRerender(textbox);
   await expect(textbox).toHaveValue("");
   const { feedback, close } = await counts(page);
   expect(feedback).toHaveLength(1);

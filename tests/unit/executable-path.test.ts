@@ -10,12 +10,12 @@ import {
 const HOME = "/Users/fixture";
 
 test("the tool search keeps the caller's PATH first and adds existing user folders once", () => {
+  const emptyEntryMeaningWorkingFolder = "";
   const dirs = searchDirs(
-    { PATH: `/usr/bin::/bin:${path.join(HOME, ".local/bin")}` },
+    { PATH: ["/usr/bin", emptyEntryMeaningWorkingFolder, "/bin", path.join(HOME, ".local/bin")].join(":") },
     HOME,
     (dir) => dir === "/opt/homebrew/bin" || dir === path.join(HOME, ".local/bin"),
   );
-  // The empty entry would make the working folder a place to find a command.
   assert.deepEqual(dirs, [
     "/usr/bin",
     "/bin",
@@ -37,6 +37,6 @@ test("resolveExecutable finds a command in the first folder that has it", () => 
     "/usr/bin/ffmpeg",
   );
   assert.equal(resolveExecutable("ffprobe", dirs, () => false), undefined);
-  // A name that already carries a folder is the caller's own file, not a lookup.
-  assert.equal(resolveExecutable("/tmp/fake/ffmpeg", dirs, () => false), "/tmp/fake/ffmpeg");
+  const callersOwnFile = "/tmp/fake/ffmpeg";
+  assert.equal(resolveExecutable(callersOwnFile, dirs, () => false), callersOwnFile);
 });

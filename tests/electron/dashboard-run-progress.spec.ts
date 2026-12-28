@@ -43,8 +43,8 @@ test("a finished run is visible on both dashboard cards even when the manual sta
       await expect(item).toContainText("블로그 · 최종 화면 검토 · 검토 완료");
       await expect(item.getByLabel("카드 단계: 아이디어")).toBeVisible();
     }
-    // Only a run waiting for the recall note has a button (it opens the blog tab's workbench).
-    await expect(card.getByRole("button", { name: "기억 메모 열기" })).toHaveCount(0);
+    const buttonForRunWaitingOnRecallNote = card.getByRole("button", { name: "기억 메모 열기" });
+    await expect(buttonForRunWaitingOnRecallNote).toHaveCount(0);
   } finally {
     await closeApp(app);
     await cleanProfile(profile);

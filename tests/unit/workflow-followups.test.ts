@@ -125,14 +125,11 @@ test("answer requests become durable individual tasks; blocked work prevents dra
       path.join(root, "second-followups.json"),
       "not the contract",
     );
-    // Keep old classification immutable; use a new artifact directory.
     const { mkdir } = await import("node:fs/promises");
     await mkdir(path.join(root, "again"));
-    await writeFile(
-      path.join(root, "again/followup-tasks.json"),
-      JSON.stringify(m),
-    );
-    r = await submit(r, "done", ["again/followup-tasks.json"]);
+    const secondManifest = "again/followup-tasks.json";
+    await writeFile(path.join(root, secondManifest), JSON.stringify(m));
+    r = await submit(r, "done", [secondManifest]);
     r = await submit(r);
     assert.equal(r.stage, "revise");
     r = await submit(r);

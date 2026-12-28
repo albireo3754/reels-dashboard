@@ -118,18 +118,19 @@ test("setPublication changes one channel, promotes the stage only when every cha
         expectedUpdatedAt: state.updatedAt,
         ...input,
       } as Parameters<typeof lib.setPublication>[0]));
-    // Targets are registered first: a lone live channel would already complete the project.
-    await set({ channel: "instagram", status: "planned" });
-    // A draft saved on the channel is still to come and does not complete the project.
-    await set({ channel: "blog", status: "draft" });
+    const registerUnpublishedTargets = async () => {
+      await set({ channel: "instagram", status: "planned" });
+      await set({ channel: "blog", status: "draft" });
+    };
+    await registerUnpublishedTargets();
     await set({ channel: "naver-clip", status: "published", url: "https://example.com/clip", publishedAt: "2026-11-06" });
     assert.equal(state.project.stage, "review");
     assert.equal(state.project.publications?.find((p) => p.channel === "blog")?.status, "draft");
     await set({ channel: "blog", status: "none" });
     assert.deepEqual(state.project.publications?.map((p) => p.channel), ["instagram", "naver-clip"]);
     assert.equal(state.project.localNotes, "note");
-    // A full upsert that does not mention channels keeps them.
-    state = await lib.upsert({ ...content, title: "renamed" }, state.updatedAt);
+    const upsertWithoutChannels = { ...content, title: "renamed" };
+    state = await lib.upsert(upsertWithoutChannels, state.updatedAt);
     assert.equal(state.project.publications?.length, 2);
     await set({ channel: "instagram", status: "published", url: "https://example.com/reel" });
     assert.equal(state.project.stage, "published");

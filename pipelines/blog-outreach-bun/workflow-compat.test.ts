@@ -1,6 +1,3 @@
-// The whole scheduled run through real child processes: fake KakaoTalk, Aside and reels programs, fixed
-// public pages and a fixed clock, with fixed expected output, records and DB rows. These scenarios were
-// first matched against the Python runner (run.py); the expectations are now this port's own.
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,7 +10,8 @@ import * as w from "./workflow";
 const blog = "example_owner";
 
 const MINUTE = 60_000;
-const SLOT = Date.UTC(2026, 10, 28, 5); // 14:00 KST
+const nov28Kst = (hour: number) => Date.UTC(2026, 10, 28, hour - 9);
+const SLOT = nov28Kst(14);
 const NOW = SLOT + 5 * MINUTE;
 const ROOM = "room-1";
 const POST_A = "https://blog.naver.com/alpha_blog/223000000001";
@@ -46,8 +44,7 @@ afterEach(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-/** A private root with fake programs. */
-function fakes(answers: { kakao?: string; kakaoExit?: number; aside?: string; verify?: string; reels?: string }): Fakes {
+function fakeProgramsInPrivateRoot(answers: { kakao?: string; kakaoExit?: number; aside?: string; verify?: string; reels?: string }): Fakes {
   const root = mkdtempSync(path.join(tmpdir(), "outreach-equal-"));
   roots.push(root);
   const write = (name: string, body: string) => {
@@ -107,8 +104,7 @@ async function bun(f: Fakes, argv: string[]): Promise<Outcome> {
   }
 }
 
-/** What the run left behind, with its root and the random ballot token taken out. */
-function state(f: Fakes, outcomes: Outcome[]) {
+function tracesLeftBehind(f: Fakes, outcomes: Outcome[]) {
   const read = (name: string) => (existsSync(path.join(f.root, name)) ? readFileSync(path.join(f.root, name), "utf8") : "");
   const db = existsSync(path.join(f.root, "data/outreach.sqlite")) ? openReadonly(path.join(f.root, "data/outreach.sqlite")) : undefined;
   const rows = db
@@ -121,25 +117,25 @@ function state(f: Fakes, outcomes: Outcome[]) {
       }
     : null;
   db?.close();
-  const clean = (text: string) => text.split(f.root).join("<root>").replace(/[0-9a-f]{24}/g, "<token>");
+  const maskRootAndToken = (text: string) => text.split(f.root).join("<root>").replace(/[0-9a-f]{24}/g, "<token>");
   return {
-    outcomes: outcomes.map((outcome) => ({ code: outcome.code, out: clean(outcome.out) })),
+    outcomes: outcomes.map((outcome) => ({ code: outcome.code, out: maskRootAndToken(outcome.out) })),
     kakao: read("kakao.log"),
-    aside: clean(read("aside.log")),
+    aside: maskRootAndToken(read("aside.log")),
     reels: read("reels.log"),
     rows,
   };
 }
 
-async function scenario(answers: Parameters<typeof fakes>[0], steps: (run: (argv: string[]) => Promise<Outcome>, outcomes: Outcome[]) => Promise<void>) {
-  const f = fakes(answers);
+async function scenario(answers: Parameters<typeof fakeProgramsInPrivateRoot>[0], steps: (run: (argv: string[]) => Promise<Outcome>, outcomes: Outcome[]) => Promise<void>) {
+  const f = fakeProgramsInPrivateRoot(answers);
   const outcomes: Outcome[] = [];
   await steps(async (argv) => {
     const outcome = await bun(f, argv);
     outcomes.push(outcome);
     return outcome;
   }, outcomes);
-  return state(f, outcomes);
+  return tracesLeftBehind(f, outcomes);
 }
 
 const aside = (changes: Record<string, unknown>) =>
@@ -150,13 +146,16 @@ const aside = (changes: Record<string, unknown>) =>
 
 test("start previews new posts into a ballot and vote hands the pick to Aside", async () => {
   const seen = await scenario({ kakao: JSON.stringify(messages), aside: "로딩 중\n" + aside({}) + "\x1b[0m\n" }, async (run) => {
-    const ballot = await run(["start", iso(SLOT)]);
+    const startSlot = () => run(["start", iso(SLOT)]);
+    const ballot = await startSlot();
     const token = JSON.parse(ballot.out).vote;
-    await run(["vote", token, "43E"]);
-    await run(["vote", token, "43E"]); // single use
-    await run(["start", iso(SLOT)]); // the slot is taken
+    const castVote = () => run(["vote", token, "43E"]);
+    await castVote();
+    await castVote();
+    await startSlot();
   });
-  expect(seen.outcomes.map((outcome) => outcome.code)).toEqual([0, 0, 1, 0]);
+  const exitCodes = { start: 0, vote: 0, voteWithSpentBallot: 1, startOfTakenSlot: 0 };
+  expect(seen.outcomes.map((outcome) => outcome.code)).toEqual(Object.values(exitCodes));
   expect(JSON.parse(seen.outcomes[0].out).posts).toEqual([[1, "성수동 & 파스타 맛집 😋", "이 글은 업체로부터 음식을 제공받아 작성했습니다. / 오늘은 친구와 성수동에 다녀왔어요 🍝 정말로요", 2, 1]]);
   expect(seen.outcomes[1].out).toContain("공감 완료 · 댓글 완료 · 서이추 완료");
   expect(seen.reels).toContain('"postUrl": "' + CANON_A + '"');
@@ -173,7 +172,8 @@ test("an unconfirmed reply, its read-only recheck and a failed Dashboard record 
     },
     async (run) => {
       const token = JSON.parse((await run(["start", iso(SLOT)])).out).vote;
-      await run(["vote", token, "33H"]); // hold: nothing to pick
+      const holdGrade = "33H";
+      await run(["vote", token, holdGrade]);
     },
   );
   expect(seen.outcomes[1].out).toBe("조건에 맞는 새 후보 없음\n");

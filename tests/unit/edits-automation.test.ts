@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import {
   mkdtemp,
   writeFile,
-  chmod,
   rm,
   mkdir,
   readFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { installExecutable } from "../fixtures/children";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -77,6 +77,16 @@ const clip = {
   muted: false,
   includeAudio: true,
 };
+
+async function invokeEditsHelper(file: string, reply: object) {
+  await installExecutable("edits-native-helper", file, reply);
+  const client = new EditsNativeClient(file, 2000);
+  try {
+    return await client.invoke("status", {});
+  } finally {
+    client.dispose();
+  }
+}
 
 test("all Edits tools share the CLI filter, flat slugs and validated concrete targets", () => {
   for (const name of Object.keys(editsTools) as (keyof typeof editsTools)[])
@@ -407,37 +417,28 @@ test("native child protocol validates IDs, errors and exit state without AX inte
   const root = await mkdtemp(path.join(tmpdir(), "edits-helper-test-"));
   try {
     const file = path.join(root, "helper");
-    for (const body of [
-      "JSON.stringify({protocol:1,id:r.id,ok:true,result:{parentPid:process.ppid}})",
-      'JSON.stringify({protocol:1,id:r.id,ok:false,error:{code:"AX_PERMISSION_REQUIRED",message:"denied"}})',
-      'JSON.stringify({protocol:1,id:r.id,ok:false,error:{code:"EDITS_HOST_UNSUPPORTED",message:"Run Edits tools through Reels Dashboard main",details:{reason:"unsupported-parent-launch"}}})',
-      'JSON.stringify({protocol:1,id:"wrong",ok:true,result:{}})',
-      '"not JSON"',
-    ]) {
-      await writeFile(
-        file,
-        `#!/usr/bin/env node\nlet b="";process.stdin.on("data",x=>b+=x);process.stdin.on("end",()=>{const r=JSON.parse(b);process.stdout.write(${body});});\n`,
-      );
-      await chmod(file, 0o755);
-      const client = new EditsNativeClient(file, 2000);
-      if (body.includes("parentPid"))
-        assert.equal(
-          (await client.invoke("status", {})).parentPid,
-          process.pid,
-        );
-      else if (body.includes("EDITS_HOST_UNSUPPORTED"))
-        await assert.rejects(client.invoke("status", {}), (error: any) => {
-          assert.equal(error.code, "EDITS_HOST_UNSUPPORTED");
-          assert.deepEqual(error.details, { reason: "unsupported-parent-launch" });
-          return true;
-        });
-      else
-        await assert.rejects(
-          client.invoke("status", {}),
-          /AX_PERMISSION_REQUIRED|HELPER_PROTOCOL/,
-        );
-      client.dispose();
-    }
+    const replyTo = (reply: object) => invokeEditsHelper(file, reply);
+    assert.equal((await replyTo({ reportsParentPid: true })).parentPid, process.pid);
+    await assert.rejects(
+      replyTo({
+        error: {
+          code: "EDITS_HOST_UNSUPPORTED",
+          message: "Run Edits tools through Reels Dashboard main",
+          details: { reason: "unsupported-parent-launch" },
+        },
+      }),
+      (error: any) => {
+        assert.equal(error.code, "EDITS_HOST_UNSUPPORTED");
+        assert.deepEqual(error.details, { reason: "unsupported-parent-launch" });
+        return true;
+      },
+    );
+    await assert.rejects(
+      replyTo({ error: { code: "AX_PERMISSION_REQUIRED", message: "denied" } }),
+      /AX_PERMISSION_REQUIRED/,
+    );
+    await assert.rejects(replyTo({ id: "wrong", result: {} }), /HELPER_PROTOCOL/);
+    await assert.rejects(replyTo({ raw: "not JSON" }), /HELPER_PROTOCOL/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -644,28 +645,8 @@ test("native JSON preserves a multibyte title split across stdout chunks", async
   const root = await mkdtemp(path.join(tmpdir(), "edits-utf8-test-"));
   try {
     const file = path.join(root, "helper");
-    await writeFile(
-      file,
-      `#!/usr/bin/env node
-let text="";
-process.stdin.on("data",x=>text+=x);
-process.stdin.on("end",()=>{
-  const request=JSON.parse(text);
-  const bytes=Buffer.from(JSON.stringify({protocol:1,id:request.id,ok:true,result:{title:"青のすみか"}}));
-  const split=bytes.indexOf(Buffer.from("青"))+1;
-  process.stdout.write(bytes.subarray(0,split));
-  setTimeout(()=>process.stdout.end(bytes.subarray(split)),10);
-});
-
-`,
-    );
-    await chmod(file, 0o755);
-    const client = new EditsNativeClient(file, 2000);
-    try {
-      assert.equal((await client.invoke("status", {})).title, "青のすみか");
-    } finally {
-      client.dispose();
-    }
+    const reply = await invokeEditsHelper(file, { result: { title: "青のすみか" }, pausesInside: "青" });
+    assert.equal(reply.title, "青のすみか");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

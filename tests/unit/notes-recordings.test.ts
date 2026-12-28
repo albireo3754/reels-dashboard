@@ -42,13 +42,13 @@ async function fixture<T>(fn: (notes: string, output: string, setUnavailable: ()
       await writeFile(attachment, `audio.${i}`);
       if (i === 5) latest = attachment;
     }
-    return await fn(notes, output, async () => {
+    const swapLatestForSymlink = async () => {
       await rm(latest);
-      // Do not follow an attachment symlink, even to identical-sized bytes.
-      const replacement = path.join(dir, "external.bin");
-      await writeFile(replacement, "audio.5");
-      await symlink(replacement, latest);
-    });
+      const sameSizedExternalFile = path.join(dir, "external.bin");
+      await writeFile(sameSizedExternalFile, "audio.5");
+      await symlink(sameSizedExternalFile, latest);
+    };
+    return await fn(notes, output, swapLatestForSymlink);
   } finally { db.close(); await rm(dir, { recursive: true, force: true }); }
 }
 

@@ -28,8 +28,7 @@ const notRunning = (args: string[]) =>
   );
 const ok = (result: unknown) => JSON.stringify({ id: "cli", result });
 
-/** An in-memory herdr server behind the Run seam. */
-function fakeServer(options: { running?: boolean } = {}) {
+function inMemoryHerdrServer(options: { running?: boolean } = {}) {
   let running = options.running ?? true;
   let next = 1;
   const workspaces: { workspace_id: string; label: string; cwd: string }[] = [];
@@ -109,7 +108,7 @@ function fakeServer(options: { running?: boolean } = {}) {
 }
 
 const client = (
-  server: ReturnType<typeof fakeServer>,
+  server: ReturnType<typeof inMemoryHerdrServer>,
   extra: { startServer?: () => void; sleep?: (ms: number) => Promise<void> } = {},
 ) =>
   createHerdrClient({
@@ -125,21 +124,21 @@ test("session names and labels accept only the Reels prefix with a known kind, u
   assert.equal(herdrSessionName(undefined), "default");
   assert.equal(herdrSessionName(""), "default");
   assert.equal(herdrSessionName("reels-qa-1"), "reels-qa-1");
-  // A malformed name is rejected, never turned into the user's default session.
-  for (const bad of ["../x", "-flag", "a b", "reels qa 1", "reels/qa", "x".repeat(65), "a;b"])
-    assert.equal(herdrSessionName(bad), null);
-  // The source tag is sha256(realpath) hex, first 12 characters.
-  assert.equal(herdrSourceTag("/src"), "56c9e1c4b536");
+  const rejected = null;
+  for (const malformed of ["../x", "-flag", "a b", "reels qa 1", "reels/qa", "x".repeat(65), "a;b"])
+    assert.equal(herdrSessionName(malformed), rejected);
+  const first12HexOfPathSha256 = "56c9e1c4b536";
+  assert.equal(herdrSourceTag("/src"), first12HexOfPathSha256);
   assert.notEqual(herdrSourceTag("/src"), herdrSourceTag("/src2"));
   const label = herdrLabel("codex", ID, SRC);
   assert.equal(label, `reels-dashboard:codex:${ID}:${SRC}`);
   assert.deepEqual(parseHerdrLabel(label), { kind: "codex", id: ID, source: SRC });
+  const unshippedThreeSegmentLabel = `reels-dashboard:codex:${ID}`;
   for (const bad of [
     "codex",
     `reels-dashboard:codex:not-a-uuid:${SRC}`,
     `reels-dashboard:bash:${ID}:${SRC}`,
-    // The never-shipped 3-segment format is not the app's.
-    `reels-dashboard:codex:${ID}`,
+    unshippedThreeSegmentLabel,
     `reels-dashboard:codex:${ID}:${SRC}:x`,
     `reels-dashboard:codex:${ID}:${SRC.toUpperCase()}`,
     `reels-dashboard:codex:${ID}:${SRC.slice(1)}`,
@@ -152,7 +151,7 @@ test("session names and labels accept only the Reels prefix with a known kind, u
 });
 
 test("a malformed session name never reaches herdr, so it cannot fall back to the default session", async () => {
-  const server = fakeServer();
+  const server = inMemoryHerdrServer();
   let started = 0;
   const herdr = createHerdrClient({
     session: "../bad",
@@ -172,54 +171,45 @@ test("a malformed session name never reaches herdr, so it cannot fall back to th
   await assert.rejects(herdr.close(herdrLabel("shell", ID, SRC)), /세션 이름이 올바르지/);
   await assert.rejects(herdr.list(), /세션 이름이 올바르지/);
   assert.throws(() => herdr.attachCommand("term_1"), /세션 이름이 올바르지/);
-  // Only the session-free version check ran.
+  const sessionFreeVersionCheck = ["--version"];
   assert.deepEqual(await herdr.detect(), { installed: true, version: "0.9.5" });
-  assert.deepEqual(server.calls, [["--version"]]);
+  assert.deepEqual(server.calls, [sessionFreeVersionCheck]);
   assert.equal(started, 0);
 });
 
 test("ensure starts a missing server in the background and waits until it answers", async () => {
-  const server = fakeServer({ running: false });
+  const server = inMemoryHerdrServer({ running: false });
   let started = 0;
-  let slept = 0;
+  let polls = 0;
+  const pollsUntilAnswer = 2;
   const herdr = client(server, {
     startServer: () => {
       started++;
     },
     sleep: async () => {
-      // The server answers on the second poll, as measured (about 0.1 s).
-      if (++slept === 2) server.start();
+      if (++polls === pollsUntilAnswer) server.start();
     },
   });
   assert.equal(await herdr.isServerRunning(), false);
-  // A server that cannot answer cannot say the workspace is gone (a restart restores it).
-  await assert.rejects(
-    herdr.find(herdrLabel("shell", ID, SRC)),
-    (error: HerdrCommandError) => error.code === "server_not_running",
-  );
+  const workspaceStateUnknown = (error: HerdrCommandError) => error.code === "server_not_running";
+  await assert.rejects(herdr.find(herdrLabel("shell", ID, SRC)), workspaceStateUnknown);
   assert.deepEqual(await herdr.list(), []);
-  await assert.rejects(
-    herdr.close(herdrLabel("shell", ID, SRC)),
-    (error: HerdrCommandError) => error.code === "server_not_running",
-  );
+  await assert.rejects(herdr.close(herdrLabel("shell", ID, SRC)), workspaceStateUnknown);
   assert.equal(started, 0, "reads and close never start a server");
 
   const pane = await herdr.ensure(herdrLabel("shell", ID, SRC), { cwd: "/src" });
   assert.equal(started, 1);
-  assert.equal(slept, 2);
+  assert.equal(polls, pollsUntilAnswer);
   assert.equal(pane.terminal_id, "term_w1");
   assert.equal(await herdr.isServerRunning(), true);
-  // The existing pane is reused without a second workspace.
-  assert.equal(
-    (await herdr.ensure(herdrLabel("shell", ID, SRC), { cwd: "/src" })).terminal_id,
-    "term_w1",
-  );
+  const reusedPane = await herdr.ensure(herdrLabel("shell", ID, SRC), { cwd: "/src" });
+  assert.equal(reusedPane.terminal_id, "term_w1");
   assert.equal(server.workspaces.length, 1);
   assert.equal(started, 1);
 });
 
 test("reopen starts a stopped server, which restores labelled workspaces, and never creates one", async () => {
-  const server = fakeServer();
+  const server = inMemoryHerdrServer();
   let started = 0;
   const herdr = client(server, {
     startServer: () => {
@@ -229,7 +219,6 @@ test("reopen starts a stopped server, which restores labelled workspaces, and ne
   });
   const label = herdrLabel("shell", ID, SRC);
   await herdr.ensure(label, { cwd: "/src" });
-  // herdr keeps labelled workspaces across a server restart.
   server.stop();
   assert.equal((await herdr.reopen(label))?.terminal_id, "term_w1");
   assert.equal(started, 1);
@@ -239,7 +228,7 @@ test("reopen starts a stopped server, which restores labelled workspaces, and ne
 });
 
 test("read-only calls use a short timeout; changes keep the long one", async () => {
-  const server = fakeServer();
+  const server = inMemoryHerdrServer();
   const herdr = client(server);
   await herdr.detect();
   await herdr.ensure(herdrLabel("codex", ID, SRC), { cwd: "/src", command: "exec true" });
@@ -254,7 +243,7 @@ test("read-only calls use a short timeout; changes keep the long one", async () 
 });
 
 test("a server that never answers fails after the wait limit", async () => {
-  const server = fakeServer({ running: false });
+  const server = inMemoryHerdrServer({ running: false });
   let waited = 0;
   const herdr = client(server, {
     sleep: async (ms) => {
@@ -270,7 +259,7 @@ test("a server that never answers fails after the wait limit", async () => {
 });
 
 test("only workspaces with the Reels label prefix are listed or closed", async () => {
-  const server = fakeServer();
+  const server = inMemoryHerdrServer();
   server.workspaces.push(
     { workspace_id: "w90", label: "my-project", cwd: "/src" },
     { workspace_id: "w91", label: "reels-dashboard:shell:broken", cwd: "/src" },
@@ -286,8 +275,8 @@ test("only workspaces with the Reels label prefix are listed or closed", async (
       ["shell", ID, SRC, "w93", "term_w93"],
     ],
   );
-  // No pane list for a workspace the app does not own.
-  assert.ok(!server.calls.some((c) => c.includes("w90") || c.includes("w91") || c.includes("w94")));
+  const workspacesOfOthers = ["w90", "w91", "w94"];
+  assert.ok(!server.calls.some((c) => workspacesOfOthers.some((id) => c.includes(id))));
   await herdr.close(`reels-dashboard:shell:${ID}:${SRC}`);
   assert.deepEqual(
     server.workspaces.map((w) => w.workspace_id),
@@ -305,7 +294,7 @@ test("only workspaces with the Reels label prefix are listed or closed", async (
 });
 
 test("the command travels in env unchanged and runs through a fixed pane line", async () => {
-  const server = fakeServer();
+  const server = inMemoryHerdrServer();
   const herdr = client(server);
   const task = "따옴표 ' \" $HOME $(touch /tmp/should-not-run) `id`\n다음 줄";
   const command = terminalCommand({ kind: "codex", phase: "review", task })!;
@@ -325,14 +314,13 @@ test("the command travels in env unchanged and runs through a fixed pane line", 
   ]);
   const runLine = server.calls.find((c) => c[3] === "run")!;
   assert.deepEqual(runLine.slice(2), ["pane", "run", "w1:p1", herdrRunLine()]);
-  // A shell session has no command and no typed line.
   await herdr.ensure(herdrLabel("shell", ID2, SRC), { cwd: "/src", command: null });
-  assert.equal(server.calls.filter((c) => c[3] === "run").length, 1);
-  assert.ok(!server.calls.filter((c) => c[3] === "create")[1].includes("--env"));
+  const typedLines = server.calls.filter((c) => c[3] === "run");
+  const [, shellCreate] = server.calls.filter((c) => c[3] === "create");
+  assert.equal(typedLines.length, 1, "a shell session types no line");
+  assert.ok(!shellCreate.includes("--env"));
 
-  // What the pane shell does with that line: arguments survive, and neither the command variable nor
-  // agent/runtime variables inherited from the herdr server reach the command. Other variables stay.
-  const watched = [
+  const variablesHiddenFromCommand = [
     HERDR_COMMAND_VARIABLE,
     "CLAUDECODE",
     "CLAUDE_CODE_SESSION_ID",
@@ -341,16 +329,15 @@ test("the command travels in env unchanged and runs through a fixed pane line", 
     "NODE_OPTIONS",
     "NODE_INSPECT_RESUME_ON_START",
     "REELS_HERDR_SESSION",
-    "KEEP_ME",
-    "HERDR_PANE_ID",
-    "TRICKY",
   ];
+  const variablesKeptForCommand = ["KEEP_ME", "HERDR_PANE_ID", "TRICKY"];
   const capture = command.replace(
     /^exec /,
-    `capture() { printf '%s\\0' "$@"; ${watched
+    `capture() { printf '%s\\0' "$@"; ${[...variablesHiddenFromCommand, ...variablesKeptForCommand]
       .map((name) => `printf '${name}=%s\\0' "\${${name}-unset}";`)
       .join(" ")} }; capture `,
   );
+  const valueWithLinesLikeVariables = "a\nCLAUDE_FAKE;touch /tmp/x=1\nCODEX_Y=2";
   const serverEnv = {
     PATH: "/usr/bin:/bin",
     CLAUDECODE: "1",
@@ -362,8 +349,7 @@ test("the command travels in env unchanged and runs through a fixed pane line", 
     REELS_HERDR_SESSION: "default",
     KEEP_ME: "kept $HOME 'q'",
     HERDR_PANE_ID: "w1:p1",
-    // A value whose second line looks like a variable only adds a harmless `-u` for an unset name.
-    TRICKY: "a\nCLAUDE_FAKE;touch /tmp/x=1\nCODEX_Y=2",
+    TRICKY: valueWithLinesLikeVariables,
   };
   for (const shell of ["/bin/zsh", "/bin/bash", "/bin/sh"]) {
     const actual = execFileSync(shell, ["-c", herdrRunLine()], {
@@ -381,17 +367,10 @@ test("the command travels in env unchanged and runs through a fixed pane line", 
         "--ask-for-approval",
         "on-request",
         workPrompt("review", task),
-        `${HERDR_COMMAND_VARIABLE}=unset`,
-        "CLAUDECODE=unset",
-        "CLAUDE_CODE_SESSION_ID=unset",
-        "CODEX_HOME=unset",
-        "ELECTRON_RUN_AS_NODE=unset",
-        "NODE_OPTIONS=unset",
-        "NODE_INSPECT_RESUME_ON_START=unset",
-        "REELS_HERDR_SESSION=unset",
+        ...variablesHiddenFromCommand.map((name) => `${name}=unset`),
         "KEEP_ME=kept $HOME 'q'",
         "HERDR_PANE_ID=w1:p1",
-        `TRICKY=${serverEnv.TRICKY}`,
+        `TRICKY=${valueWithLinesLikeVariables}`,
       ],
       shell,
     );
@@ -399,7 +378,7 @@ test("the command travels in env unchanged and runs through a fixed pane line", 
 });
 
 test("a workspace whose command could not be typed is closed again", async () => {
-  const server = fakeServer();
+  const server = inMemoryHerdrServer();
   const run: HerdrRun = async (args, timeoutMs) => {
     if (args[3] === "run") throw new HerdrCommandError(args, "boom");
     return server.run(args, timeoutMs);
@@ -420,7 +399,7 @@ test("a workspace whose command could not be typed is closed again", async () =>
 });
 
 test("ensure and close run one at a time in call order", async () => {
-  const server = fakeServer();
+  const server = inMemoryHerdrServer();
   const herdr = client(server);
   let release!: () => void;
   server.hooks.beforeCreate = () => new Promise<void>((r) => (release = r));
@@ -435,16 +414,15 @@ test("ensure and close run one at a time in call order", async () => {
   release();
   await Promise.all([first, second, closed]);
   assert.deepEqual(order, ["ensure1", "ensure2", "close"]);
-  // Racing ensures shared one workspace, and the close saw it.
-  assert.equal(server.calls.filter((c) => c[3] === "create").length, 1);
-  assert.equal(server.workspaces.length, 0);
-  // A failure does not block the queue.
+  assert.equal(server.calls.filter((c) => c[3] === "create").length, 1, "racing ensures share one workspace");
+  assert.equal(server.workspaces.length, 0, "the queued close sees the shared workspace");
   server.hooks.beforeCreate = async () => {
     throw new Error("create failed");
   };
   await assert.rejects(herdr.ensure(label, { cwd: "/src" }), /create failed/);
   server.hooks.beforeCreate = undefined;
-  assert.equal((await herdr.ensure(label, { cwd: "/src" })).terminal_id, "term_w2");
+  const paneAfterFailure = await herdr.ensure(label, { cwd: "/src" });
+  assert.equal(paneAfterFailure.terminal_id, "term_w2");
 });
 
 test("detect reports a missing binary, a failing binary and the version", async () => {
@@ -463,7 +441,7 @@ test("detect reports a missing binary, a failing binary and the version", async 
     },
   });
   assert.deepEqual(await failing.detect(), { installed: false });
-  const server = fakeServer();
+  const server = inMemoryHerdrServer();
   assert.deepEqual(await client(server).detect(), {
     installed: true,
     version: "0.9.5",
