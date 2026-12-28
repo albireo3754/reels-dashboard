@@ -49,7 +49,7 @@ test("every screen keeps its place around the terminal and the hidden editors", 
     ["내보내기", `${drawer}, ${hidden}, transfer-types, ui-section, ui-section`],
     ["실행 로그", `${drawer}, ${hidden}, execution-logs`],
     ["쇼츠", `shorts-references, pipeline-panel, ${drawer}, ${hidden}`],
-    ["설정", `settings-section, ${drawer}, ${hidden}, settings-section, settings-section`],
+    ["설정", `settings-section, ${drawer}, ${hidden}, settings-section, settings-section, settings-section`],
   ]) {
     await go(page, name);
     await expect.poll(() => sectionsBelowHeading(page), { message: name }).toBe(expected);

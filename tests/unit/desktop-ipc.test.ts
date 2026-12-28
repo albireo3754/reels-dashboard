@@ -1,5 +1,6 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
+import { stat } from "node:fs/promises";
 import path from "node:path";
 import { runInThisContext } from "node:vm";
 import { build } from "esbuild";
@@ -120,4 +121,13 @@ test("demo mode answers without a credential and refuses what it cannot make", a
   await assert.rejects(main.invoke("contentMedia:gif", "a", "b.mov"), /UNSUPPORTED: 데모 화면에서는 GIF를/);
   await assert.rejects(main.invoke("contentMedia:slowmo", "a", "b.mov"), /UNSUPPORTED: 데모 화면에서는 슬로우 영상을/);
   await assert.rejects(main.invoke("mobileBriefing:open"), /브리핑 사이트 연결 정보를 확인해주세요/);
+});
+
+test("demo mode saves no API key, and an embedded frame cannot send one", async () => {
+  const input = { provider: "openai", value: "sk-proj-" + "a".repeat(40) };
+  assert.deepEqual(await main.invoke("apiCredits:keys"), []);
+  await assert.rejects(main.invoke("apiCredits:saveKey", input), /UNSUPPORTED/);
+  await assert.rejects(main.invoke("apiCredits:removeKey", "openai"), /UNSUPPORTED/);
+  await assert.rejects(main.invokeFromSubframe("apiCredits:saveKey", input), /Untrusted IPC sender/);
+  await assert.rejects(stat(path.join(main.profile, "api-keys.json")), /ENOENT/);
 });

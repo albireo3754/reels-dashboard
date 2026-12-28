@@ -209,3 +209,28 @@ test("the episode card transcribes as its own feature on the shared credit", asy
   await assert.rejects(episode.transcribe("/local/a.mov", ""), /호출할 수 없어요/, "each feature takes its own lease");
   assert.deepEqual(seen, ["episode-transcript", "meeting-notes"]);
 });
+test("a missing key points to the settings, and only HTTP 401 is blamed on the key", async () => {
+  const audio = async () => ({ bytes: new ArrayBuffer(32), seconds: 30 });
+  const refusing = (status: number) => new MeetingNotes(fakeSharedCredit({
+    reserve: async provider => provider === "openai" ? keyEnv.OPENAI_API_KEY : keyEnv.ANTHROPIC_API_KEY,
+  }), { audio, fetch: async () => Response.json({ error: { code: "refused", message: "sk-proj-must-not-leak" } }, { status }) });
+  const messageOf = (work: Promise<unknown>) => work.then(() => assert.fail("must reject"), (error: Error) => error.message);
+  const noKey = new MeetingNotes(fakeSharedCredit({
+    credits: async () => [{ ...makeCredit("openai", false), reason: "no-key" }], reserve: async () => undefined,
+  }), { audio });
+  const missing = await messageOf(noKey.transcribe("/local/a.m4a", ""));
+  assert.match(missing, /설정 → API 키에서 연결/);
+  assert.doesNotMatch(missing, /\.config|\.env|OPENAI_API_KEY/);
+
+  const replace = /API 키를 거절했어요\(HTTP 401.*설정 → API 키에서 키를 교체/;
+  assert.match(await messageOf(refusing(401).transcribe("/local/a.m4a", "")), replace);
+  const summary = await messageOf(refusing(401).summarize(textInput));
+  assert.match(summary, replace);
+  assert.match(summary, /OpenAI와 Claude가.*전사 원문은 그대로/);
+  for (const status of [429, 500]) {
+    assert.doesNotMatch(await messageOf(refusing(status).transcribe("/local/a.m4a", "")), /설정|교체/);
+    assert.match(await messageOf(refusing(status).summarize(textInput)), /사용 가능한 API 키나 Codex 세션이 없어요/);
+  }
+  for (const status of [401, 429]) for (const work of [refusing(status).transcribe("/local/a.m4a", ""), refusing(status).summarize(textInput)])
+    assert.doesNotMatch(await messageOf(work), /sk-proj|sk-ant/);
+});

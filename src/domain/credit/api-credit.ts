@@ -1,3 +1,4 @@
+import type { ApiKeySaveResult, ApiKeyStatus } from "./api-key";
 import type { CreditProvider } from "./provider";
 
 /**
@@ -115,6 +116,12 @@ export interface ApiCreditBridge {
   list(): Promise<ApiCredit[]>;
   /** Store a console reading and return the refreshed credits (the stored entry may carry `unsettledCalls`). */
   record(input: ApiCreditObservation): Promise<ApiCredit[]>;
+  /** Where each provider's key comes from. No call here returns a key. */
+  keys(): Promise<ApiKeyStatus[]>;
+  /** Save a pasted key on this Mac. The provider is not called: only the format is checked. */
+  saveKey(input: { provider: CreditProvider; value: string }): Promise<ApiKeySaveResult>;
+  /** Delete the key saved in the settings. Environment variables and key files stay as they are. */
+  removeKey(provider: CreditProvider): Promise<ApiKeySaveResult>;
 }
 
 /** A feature's view of one provider's credit, or undefined when the list has none. */

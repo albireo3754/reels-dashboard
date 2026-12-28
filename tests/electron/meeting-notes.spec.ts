@@ -55,6 +55,72 @@ test("desktop shows private credit rings and blocks unchecked submissions", asyn
     const saved = JSON.parse(await readFile(path.join(profile, "meeting-credit-observations.json"), "utf8"));
     expect(saved.claude).toMatchObject({ totalUsd: 50, remainingUsd: 40, exclusiveSpend: false });
     expect(saved.openai.remainingUsd).toBe(22);
+
+    await page.getByRole("button", { name: "설정", exact: true }).click();
+    const key = page.getByRole("group", { name: "OpenAI", exact: true });
+    await expect(key).toContainText("앱을 켤 때 지정한 키 파일을 찾을 수 없어요.");
+    await expect(key.getByRole("textbox")).toHaveCount(0);
+    await expect(page.getByLabel("OpenAI API 키", { exact: true })).toHaveCount(0);
+  } finally {
+    if (app) await closeApp(app);
+    await cleanProfile(profile);
+  }
+});
+
+test("sidebar reads updated backend balances on focus and manual refresh", async () => {
+  const profile = await makeProfile();
+  const file = path.join(profile, "meeting-credit-observations.json");
+  const update = async (remainingUsd: number, age: number) => {
+    const observedAt = new Date(Date.now() - age).toISOString();
+    await writeFile(file, JSON.stringify({
+      openai: { observedAt, expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        totalUsd: 100, remainingUsd, exclusiveSpend: false },
+    }), { mode: 0o600 });
+    return observedAt;
+  };
+  let app: Awaited<ReturnType<typeof launchApp>> | undefined;
+  try {
+    await update(72, 86_400_000);
+    app = await launchApp(profile, false, { REELS_API_CREDENTIALS_FILE: path.join(profile, "missing.env") });
+    const page = await app.firstWindow();
+    const ring = page.getByRole("button", { name: "OpenAI 잔액 입력" });
+    await expect(ring).toContainText(/확인한 잔액.*72/);
+    const observedAt = await update(51, 60_000);
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(ring).toContainText(/확인한 잔액.*51/, { timeout: 3000 });
+    await expect(ring.locator("time")).toHaveAttribute("datetime", observedAt);
+    await update(38, 1000);
+    await page.getByRole("button", { name: "API 크레딧 새로고침" }).click();
+    await expect(ring).toContainText(/확인한 잔액.*38/, { timeout: 3000 });
+    await update(37, 9 * 86_400_000);
+    await page.getByRole("button", { name: "API 크레딧 새로고침" }).click();
+    await expect(ring).toContainText("잔액 확인 안 됨");
+    await expect(ring).not.toContainText("38.00");
+
+    // Hold an older response until the next refresh has already rendered.
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler("reels:apiCredits:list");
+      let first = true;
+      ipcMain.handle("reels:apiCredits:list", async () => {
+        const delayed = first;
+        first = false;
+        if (delayed) await new Promise<void>(resolve => ipcMain.once("qa:release-credit", () => resolve()));
+        return [{ provider: "openai", totalUsd: 100, remainingUsd: delayed ? 72 : 26,
+          status: "snapshot", ready: true, enabled: true, features: [] }];
+      });
+    });
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("focus"));
+      window.dispatchEvent(new Event("focus"));
+    });
+    await expect(ring).toContainText(/확인한 잔액.*26/);
+    expect(await app.evaluate(({ ipcMain }) => ipcMain.emit("qa:release-credit"))).toBe(true);
+    // Wait for a subsequent IPC round trip and React paint before checking the final value.
+    await page.evaluate(async () => {
+      await window.reels?.apiCredits?.list();
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    await expect(ring).toContainText(/확인한 잔액.*26/);
   } finally {
     if (app) await closeApp(app);
     await cleanProfile(profile);

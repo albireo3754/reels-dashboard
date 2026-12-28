@@ -62,6 +62,9 @@ const bridge: DashboardBridge = {
     apiCredits: {
       list: () => invoke(channels.apiCredits.list),
       record: (input: Parameters<NonNullable<DashboardBridge["apiCredits"]>["record"]>[0]) => invoke(channels.apiCredits.record, input),
+      keys: () => invoke(channels.apiCredits.keys),
+      saveKey: (input: Parameters<NonNullable<DashboardBridge["apiCredits"]>["saveKey"]>[0]) => invoke(channels.apiCredits.saveKey, input),
+      removeKey: (provider: Parameters<NonNullable<DashboardBridge["apiCredits"]>["removeKey"]>[0]) => invoke(channels.apiCredits.removeKey, provider),
     },
     meetingNotes: {
       transcribe: (context: string) => invoke(channels.meetingNotes.transcribe, context),

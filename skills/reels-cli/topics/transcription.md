@@ -6,7 +6,7 @@ Tools: `reels tools --group transcription`. With an OpenAI key both transcriptio
 
 ## Before the first call
 
-`reels get-api-credits` shows each provider's key and balance as `.data.credits[]`. Only `reason: "no-key"` stops a call. A missing or old balance does not: the call goes out and OpenAI's answer decides. Never print a key or ask for one in chat.
+`reels get-api-credits` shows each provider's key and balance as `.data.credits[]`. Only `reason: "no-key"` stops a call: ask the user to connect the key in the app under 설정 → API 키, and the next call uses it without a restart. A missing or old balance stops nothing: the call goes out and OpenAI's answer decides. Never print a key or ask for one in chat.
 
 ## One file
 

@@ -44,7 +44,7 @@ npm start
 | **Instagram 인사이트** | Private reach/reaction/save/share history compared by weekday, 6-hour time slot and topic. | [Instagram insights](docs/instagram-insights.md) |
 | **내보내기** | Reviewed, digest-bound copy and move plans from registered media. | [local content library](docs/local-content-library.md) |
 | **실행 로그** | Progress, process exit, diagnostics and restart-preserved history for media operations the app started. | [execution logs](docs/execution-logs.md) |
-| **설정** | Local connections, terminal, mobile briefing sharing scope and weekly targets. | [workspace shell](docs/workspace-shell.md) |
+| **설정** | Local connections, OpenAI and Claude API keys, terminal, mobile briefing sharing scope and weekly targets. | [workspace shell](docs/workspace-shell.md), [API keys](docs/api-credit.md#키-연결) |
 
 ## Production tracking
 
