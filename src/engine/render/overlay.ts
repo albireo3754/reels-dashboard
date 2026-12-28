@@ -1,8 +1,8 @@
 /** Shared fonts, template defaults, visible-bounds placement and the pin/hook/signature/tape glyphs. */
-import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
+import { sha256Hex } from "../../shared/node/hash";
 import { Img, drawText, textBox, truetype, type Box, type RGBA } from "./pil";
 import { PyRandom, floorDiv, pyRound } from "./py";
 
@@ -63,7 +63,7 @@ export function resolveJapaneseFont(): [string, number] {
     for (const entry of readdirSync(assets).sort()) candidates.push(path.join(assets, entry, "AssetData", JP_FONT_NAME));
   for (const file of candidates) {
     if (!existsSync(file) || !statSync(file).isFile()) continue;
-    if (createHash("sha256").update(readFileSync(file)).digest("hex") === JP_FONT_SHA256) return (japanese = [file, 0]);
+    if (sha256Hex(readFileSync(file)) === JP_FONT_SHA256) return (japanese = [file, 0]);
   }
   throw new Error("기존 일본어 명조체가 없습니다. macOS의 Toppan Bunkyu Midashi Mincho ExtraBold 서체를 설치한 뒤 다시 시도해주세요. 다른 글꼴로 바꾸지 않았어요.");
 }
