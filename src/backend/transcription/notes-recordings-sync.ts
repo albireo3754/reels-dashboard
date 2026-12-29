@@ -1,10 +1,10 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import { chmod, mkdir, mkdtemp, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
 import type { NotesRecordingStatus } from "../../domain/transcription/call-shorts";
+import { sha256Hex } from "../../shared/node/hash";
 
 const exec = promisify(execFile);
 // Match on the Mac, then return attachment references only from the recording folder.
@@ -63,12 +63,12 @@ async function hasFile(file: string) {
 export async function syncNotesRecordings(inbox: string, profile: string, probe: string, source = macRecordings): Promise<NotesRecordingStatus> {
   const entries = await source.list();
   if (!entries.folders) return "waiting";
-  const ledger = path.join(profile, "notes-recordings", createHash("sha256").update(path.resolve(inbox)).digest("hex"));
+  const ledger = path.join(profile, "notes-recordings", sha256Hex(path.resolve(inbox)));
   let pending = entries.notes > 0 && entries.attachments.length === 0;
   for (const item of entries.attachments) {
     const ext = path.extname(item.name).toLowerCase();
     if (ext && ![".m4a", ".mp4", ".aac", ".wav", ".caf", ".mp3", ".aif", ".aiff"].includes(ext)) continue;
-    const id = createHash("sha256").update(item.note).update("\0").update(item.id).digest("hex");
+    const id = sha256Hex(`${item.note}\0${item.id}`);
     const marker = path.join(ledger, id);
     if (await hasFile(marker)) continue;
     try {

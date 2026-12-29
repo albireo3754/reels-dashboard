@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { waitFormInput } from "../../domain/workflow/input-forms";
 import { formResultsSchema, formArtifactInput } from "../../domain/workflow/input-forms";
 import type { DatabaseSync } from "node:sqlite";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { realpath, stat, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -18,6 +18,7 @@ import {
   listFormsInput,
   type InputFormRecord,
 } from "../../domain/workflow/input-forms";
+import { sha256Hex } from "../../shared/node/hash";
 import { checkedImage, resolveFile, hashes } from "./files";
 
 /** One form and answer store. No graph stages, model execution or UI assumptions. The owner serializes writes. */
@@ -137,9 +138,7 @@ export class InputFormService {
     const workspace = await realpath(input.workspace);
     if (!(await stat(workspace)).isDirectory())
       throw new Error("Workspace must be a directory");
-    const creationHash = createHash("sha256")
-      .update(JSON.stringify({ ...input, formId: undefined, workspace }))
-      .digest("hex");
+    const creationHash = sha256Hex(JSON.stringify({ ...input, formId: undefined, workspace }));
     if (input.formId && this.raw(input.formId)) {
       const r = this.get(input.formId);
       if (r.creationHash !== creationHash)
