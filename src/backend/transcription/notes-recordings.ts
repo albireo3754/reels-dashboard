@@ -1,10 +1,10 @@
-import { createHash } from "node:crypto";
 import { constants } from "node:fs";
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { callNotesPrefix, type CallNoteRecording } from "../../domain/transcription/call-shorts";
+import { sha256Hex } from "../../shared/node/hash";
 import { isPrivateDirectory } from "../../shared/node/private-file";
 
 // This is a narrow read-only adapter to the local copy of Notes. Do not pull
@@ -85,7 +85,7 @@ export async function recentNotesRecordings(root: string, prefix: string): Promi
       const a = row.parse(item);
       const sourcePath = await mediaPath(notesRoot, a);
       const createdAt = new Date(millis(a.created)).toISOString();
-      const id = createHash("sha256").update(a.account).update("\0").update(a.attachment).digest("hex").slice(0, 24);
+      const id = sha256Hex(`${a.account}\0${a.attachment}`).slice(0, 24);
       const stamp = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Seoul",
         year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
         hourCycle: "h23" }).format(new Date(createdAt)).replace(" ", "-").replaceAll(":", "_");
