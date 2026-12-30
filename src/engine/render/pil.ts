@@ -1,8 +1,8 @@
 /** The small part of Pillow the renderer used, on Skia: RGBA layers, visible bounds, FreeType-like text boxes. */
 import { createCanvas, loadImage, GlobalFonts, type Canvas } from "@napi-rs/canvas";
 import { openSync, closeSync, readFileSync, writeSync } from "node:fs";
-import { createHash } from "node:crypto";
 import path from "node:path";
+import { sha256Hex } from "../../shared/node/hash";
 
 export type RGBA = readonly [number, number, number, number];
 export type Box = [number, number, number, number];
@@ -108,7 +108,7 @@ export function truetype(file: string, size: number, index = 0): Font {
   if (!face) {
     let family = registered.get(file);
     if (!family) {
-      family = "ReelsFont" + createHash("sha256").update(file).digest("hex").slice(0, 12);
+      family = "ReelsFont" + sha256Hex(file).slice(0, 12);
       if (!GlobalFonts.registerFromPath(file, family)) throw new Error("글꼴을 열지 못했습니다: " + file);
       registered.set(file, family);
     }
@@ -153,5 +153,5 @@ export function drawText(image: Img, at: readonly [number, number], text: string
 }
 export function fontRecord(file: string, index: number, size: number) {
   return { path: file, index, size, family: truetype(file, size, index).name,
-    sha256: createHash("sha256").update(readFileSync(file)).digest("hex") };
+    sha256: sha256Hex(readFileSync(file)) };
 }

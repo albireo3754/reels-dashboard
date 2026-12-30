@@ -73,6 +73,8 @@ steps:
 - Every accepted result retains step ID, outcome, summary and evidence hashes. Source/artifact files remain owned by the content workspace; the service stores hashes, not versioned copies of all artifact bytes. Reviews use fresh reports and cannot overwrite tracked inputs. For changed input, `restart` issues a new task/hash snapshot; it never edits the stored definition.
 - The YAML text, SHA-256 and parsed definition are stored in the checkpoint at create. Resume continues that snapshot even when the YAML on disk changes. New definitions require a new run. Existing non-DSL runs are not converted.
 
+**Target.** `target` (optional, top level) says what a run of the definition makes, by account and channel: `rosy-blog`, `rosy-reels`, `rosy-clip`, `rosy-card-news` or `firyoon-youtube`. `create` takes the same field; when both are given they must agree (`TARGET_MISMATCH`). A server with a profile refuses a run without one (`TARGET_REQUIRED`), because starting the run is what labels its source card. A definition whose id is `blog` or `blog-v3` means `rosy-blog` without the field. App versions before protocol 12 reject a YAML that has it. See [sources and targets](unified-store.md#데이터소스와-타깃--2026-12-30).
+
 ## Shared definitions — 2026-11-13
 
 Prefer one shared definition per kind of work over a hand-written `workflow.yaml` per piece. `definitionFile` accepts either a workspace-relative path or a **normalized absolute path** to a `.yaml`/`.yml` file whose real path sits directly inside a `workflows/` folder of a proper ancestor of the workspace. Example: workspace `<root>/research/<slug>` may use `<root>/workflows/blog.yaml`.

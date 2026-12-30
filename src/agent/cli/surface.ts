@@ -99,6 +99,8 @@ const mistakes: readonly (readonly string[])[] = [
   ["store", "migrate"],
   ["store", "link-run", "sample"],
   ["store", "link-run", "run", "card"],
+  ["store", "relabel-run", "sample"],
+  ["store", "relabel-run", "run", "blog"],
   ["warehouse"],
   ["warehouse", "nope"],
   ["warehouse", "schema"],

@@ -84,6 +84,10 @@ test("link-run keeps the code of what it did not find and says where the ids are
   assert.equal(noCard.error.code, "PROJECT_NOT_FOUND");
   assert.deepEqual(noCard.error.next, ["reels prepare-media --list"]);
   assert.equal((await store(root, "status")).data.counts.runsUnlinked, 1);
+  const unlinked = await store(root, "relabel-run", "run", "rosy-blog");
+  assert.deepEqual([unlinked.code, unlinked.error.code, unlinked.error.writeOutcome], [2, "RUN_UNLINKED", "not_applied"]);
+  const unknownTarget = await store(root, "relabel-run", "run", "blog");
+  assert.deepEqual([unknownTarget.code, unknownTarget.error.code], [2, "INVALID_TARGET"]);
 });
 
 test("a store another process is writing asks to wait", async (t) => {

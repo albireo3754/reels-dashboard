@@ -172,8 +172,10 @@ test("callAgent separates unsent, uncertain and app-reported failures", async ()
 
     let calls = 0;
     let dropped: Promise<void> | undefined;
+    let received: (() => void) | undefined;
     close = await startAgentSocket(root, async (name) => {
       calls++;
+      if (name === "hang") received?.();
       if (name === "coded")
         throw Object.assign(new Error("메시지"), { code: "EDITOR_BUSY" });
       if (name === "drop") dropped = close();
@@ -194,7 +196,9 @@ test("callAgent separates unsent, uncertain and app-reported failures", async ()
     const abort = failure(
       callAgent(root, "hang", {}, { signal: controller.signal }),
     );
-    setTimeout(() => controller.abort(), 20);
+    // Abort once the app has the request; a fixed delay can fire before it is sent on a busy machine.
+    await new Promise<void>((resolve) => { received = resolve; });
+    controller.abort();
     const aborted = await abort;
     assert.equal(aborted.code, "ABORTED");
     assert.equal(aborted.requestSent, true);

@@ -90,6 +90,8 @@ Protocol 7 adds `builtinDefinition` (an app-owned definition by name, now only `
 
 Protocol 11 (2026-12-16) adds `sharedDefinition` (a shared definition by name: `<name>.yaml` in the nearest ancestor's `workflows/` folder, with its sibling guide) and removes the built-in `blog-v3`. The content workspace's blog flow has one definition, `workflows/blog.yaml`; the app runs it and keeps no copy. Old `builtin:blog-v3` runs read their stored snapshot. See [one shared definition](workflow-dsl.md#content-workspace-blog-flow-one-shared-definition--2026-12-16).
 
+Protocol 12 (2026-12-30) adds `target` to `create`, `validate-definition`, `get`, `list` and `context`: the account and channel a run makes. See [workflow-dsl.md](workflow-dsl.md#definition-v1).
+
 ## 블로그 기억 작업판
 
 **블로그 작업 → 프로젝트**의 **기억 메모 대기**에서 해당 글의 **기억 메모 열기**를 누른다. 원고가 아직 없는 기억 단계 글은 아래 프로젝트 목록 행이나 행의 **기억 메모 열기**로도 같은 작업판을 연다. 기억 단계에 도착한 작업은 정식 원고가 만들어지기 전에도 콘텐츠별로 한 번 표시된다. 왼쪽에서 긴 초안과 실제 사진을 읽고 오른쪽에 기억을 적어 **메모 저장**을 누르면 해당 글의 `context/recall.md`에 저장된다. 대시보드 카드의 진행 줄에 있는 **기억 메모 열기**도 블로그 탭의 같은 작업판을 연다.

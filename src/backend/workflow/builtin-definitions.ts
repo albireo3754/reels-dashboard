@@ -39,6 +39,7 @@ const blog = `# Built-in blog production definition (Reels Dashboard).
 version: 1
 id: blog
 title: 블로그 · 촬영분에서 미리보기까지
+target: rosy-blog
 entry: prepare
 maxTransitions: 40
 steps:

@@ -37,7 +37,7 @@ The launcher carries the line `# reels-dashboard-managed-cli`. The app writes `~
 | `reels blog-outreach <init\|ingest\|candidates\|score\|select\|result\|neighbor\|export\|start\|grade\|vote\|neighbor-sync> [options]` | no | Blog neighbor outreach: records, scheduled start and vote. |
 | `reels briefing-draft <put\|status> [options]` | partly | One card's web draft on the mobile briefing site: upload it, read it back. |
 | `reels report [--out <path>] [--now <iso-datetime>]` | no | Write the current progress as one HTML file to share. |
-| `reels store <migrate\|status\|link-run> [options]` | no | Unified store reels.sqlite: migrate, check, tie a run to a card. |
+| `reels store <migrate\|status\|link-run\|relabel-run> [options]` | no | Unified store reels.sqlite: migrate, check, tie a run to a card. |
 | `reels warehouse <sync\|status\|schema\|query\|search\|ingest-ref\|log-decision\|log-failure\|lookup-failure> [options]` | no | Private analytics warehouse: query, search, agents' decisions and failures. |
 | `reels help [--plain] [<topic\|command\|tool\|group>]` | no | Help on a command, a tool or a group, the agent guide, and the exit codes. |
 | `reels completion <bash\|zsh\|fish>` | no | A shell completion script, as text. It installs nothing. |

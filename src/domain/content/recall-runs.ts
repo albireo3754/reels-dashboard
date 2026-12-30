@@ -1,5 +1,5 @@
 import { isMarkdownRecall, type WorkflowRun } from "../workflow/workflow";
-import type { ProjectProgress } from "./project-progress";
+import { outputChannelOfRun, type ProjectProgress } from "./project-progress";
 
 /**
  * One Markdown recall run per card for the "기억 메모 대기" list. When the card's progress (the
@@ -13,7 +13,7 @@ export function recallRunsByProject(
 ): WorkflowRun[] {
   const chosen = new Map<string, WorkflowRun>();
   for (const run of runs) {
-    if (!isMarkdownRecall(run)) continue;
+    if (!isMarkdownRecall(run) || outputChannelOfRun(run) !== "blog") continue;
     const key = run.projectId ?? run.runId;
     const headline = run.projectId ? progress.get(run.projectId)?.runId : undefined;
     const current = chosen.get(key);

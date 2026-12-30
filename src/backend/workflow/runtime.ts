@@ -49,6 +49,7 @@ import {
 } from "../../domain/workflow/workflow";
 
 import { readDefinition, readGuide } from "./definition";
+import { resolveRunTarget } from "../../domain/workflow/output-targets";
 import { guidedStep } from "../../domain/workflow/workflow-guide";
 import { adoptStep, previewAdoption } from "./adopt";
 import {
@@ -760,6 +761,7 @@ export class WorkflowRuntime {
       : undefined;
     return {
       ...snapshot,
+      target: resolveRunTarget(undefined, snapshot.definition),
       edges: definitionEdges(snapshot.definition),
       skippable: await previewAdoption(workspace, snapshot.definition),
       // Which local guide additions each step receives (documents by path and hash).
@@ -776,6 +778,7 @@ export class WorkflowRuntime {
     return {
       runId: run.runId,
       projectId: run.projectId,
+      target: run.target,
       // Whether the card's progress already shows this state (false: a store write is retried).
       storeRecord: this.unrecorded.has(run.runId)
         ? { saved: false, ...this.unrecorded.get(run.runId)! }
@@ -886,6 +889,7 @@ export class WorkflowRuntime {
     return {
       ...snapshot.values.run,
       projectId,
+      target: this.projects?.targetOf(runId) ?? snapshot.values.run.target,
       checkpoint: snapshot.config.configurable?.checkpoint_id ?? "",
       execution: this.latestJob(runId),
       experience: this.getExperience(runId, snapshot.values.run.workspace, projectId),
@@ -919,6 +923,8 @@ export class WorkflowRuntime {
             })
           : undefined;
       const definition = chosen?.snapshot;
+      const target = resolveRunTarget(input.target, definition?.definition);
+      this.projects?.assertRunTarget(target);
       if (input.guideFile && !definition)
         throw new Error(
           "GUIDE: a guide file needs definitionFile, builtinDefinition or sharedDefinition",
@@ -946,6 +952,7 @@ export class WorkflowRuntime {
       const runId = randomUUID();
       const run: WorkflowRun = {
         ...input,
+        target,
         definitionFile,
         guideFile,
         skipCompleted: definition ? input.skipCompleted : undefined,

@@ -7,6 +7,7 @@ export function runSummary(run: WorkflowRun) {
     runId: run.runId,
     title: run.title,
     ...(run.projectId === undefined ? {} : { projectId: run.projectId }),
+    ...(run.target === undefined ? {} : { target: run.target }),
     workspace: run.workspace,
     status: run.status,
     ...(definition ? { definition: definition.definition.id } : {}),
