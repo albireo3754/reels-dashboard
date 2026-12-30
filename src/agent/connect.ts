@@ -1,3 +1,4 @@
+import { errorMessage } from "../shared/lib/errors";
 import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createAgentDispatch, type AgentPorts } from "./tools";
@@ -38,7 +39,7 @@ export async function connectAgent(
     });
     await chmod(file, 0o600);
   } catch (error) {
-    mcp = { error: error instanceof Error ? error.message : String(error) };
+    mcp = { error: errorMessage(error) };
     await closeMcp?.().catch(() => {});
     closeMcp = undefined;
   }

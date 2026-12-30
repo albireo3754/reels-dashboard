@@ -1,3 +1,4 @@
+import { errorMessage } from "../../shared/lib/errors";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -62,7 +63,7 @@ interface Job {
 }
 const now = () => new Date().toISOString();
 function issue(e: unknown): Issue {
-  const message = e instanceof Error ? e.message : String(e);
+  const message = errorMessage(e);
   const code =
     (e as NodeJS.ErrnoException)?.code ??
     /^([A-Z_]+):/.exec(message)?.[1] ??

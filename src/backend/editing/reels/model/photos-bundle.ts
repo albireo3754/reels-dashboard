@@ -1,3 +1,4 @@
+import { errorMessage } from "../../../../shared/lib/errors";
 import path from "node:path";
 import type { Dashboard, LocalResource } from "../../../../domain/content/project";
 import { attachEdit, editOwner } from "../../../../domain/content/production-project";
@@ -105,7 +106,7 @@ export interface PhotosBundleDeps {
 }
 
 const failure = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
+  errorMessage(error);
 
 export const maxCardResources = 500;
 

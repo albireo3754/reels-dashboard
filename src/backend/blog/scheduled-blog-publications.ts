@@ -1,3 +1,4 @@
+import { errorMessage } from "../../shared/lib/errors";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { DOMParser } from "@xmldom/xmldom";
@@ -313,7 +314,7 @@ export function blogBookingChecker(
           published,
         });
       } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
+        const reason = errorMessage(error);
         // Logged here too: a card already recorded as published keeps no check state.
         console.warn("[blog-publications]", reason);
         for (const id of due.keys()) if (!reasons.has(id)) reasons.set(id, reason);

@@ -1,3 +1,4 @@
+import { errorMessage } from "../../shared/lib/errors";
 import { assertRecall, readRecall, saveRecall, appendRecall, recallAppendInput, recallImage, recallImageInput, recallSaveInput } from "./markdown-recall";
 import {
   followupManifestSchema,
@@ -835,7 +836,7 @@ export class WorkflowRuntime {
     } catch (error) {
       const previous = this.unrecorded.get(run.runId);
       this.unrecorded.set(run.runId, {
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage(error),
         since: previous?.since ?? new Date().toISOString(),
       });
       console.error(`Workflow ${run.runId}: the store record could not be written; it will be retried.`, error);
