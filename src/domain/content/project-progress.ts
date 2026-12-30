@@ -8,6 +8,7 @@ import {
   type WorkflowStage,
 } from "../workflow/workflow";
 import { finishedBlogDefinitionIds } from "../workflow/workflow-definition";
+import { channelOfTarget } from "../workflow/output-targets";
 
 /**
  * Channels a card can produce. The publication channels keep their meaning (`instagram` is the
@@ -58,10 +59,9 @@ export type RunFacts = Omit<
   "projectId" | "channel" | "origin" | "createdAt" | "updatedAt"
 >;
 
-/** Every current workflow definition writes a blog post. */
-export const outputChannelOfRun = (
-  _run: Pick<WorkflowRun, "builtinDefinition" | "definition">,
-): OutputChannel => "blog";
+/** The channel of the run's target. Runs from before targets existed all wrote a blog post. */
+export const outputChannelOfRun = (run: Pick<WorkflowRun, "target">): OutputChannel =>
+  run.target ? channelOfTarget(run.target) : "blog";
 
 export function waitingOnOf(run: Pick<WorkflowRun, "status" | "task">): RunWaitingOn | null {
   if (run.status !== "waiting" || !run.task) return null;
@@ -151,7 +151,7 @@ export function progressSummary(r: Pick<RunRecord, "definitionTitle" | "stepTitl
 export function projectProgress(runs: readonly RunRecord[]): Map<string, ProjectProgress> {
   const byProject = new Map<string, RunRecord[]>();
   for (const run of runs)
-    if (run.projectId) byProject.set(run.projectId, [...(byProject.get(run.projectId) ?? []), run]);
+    if (run.projectId && run.channel) byProject.set(run.projectId, [...(byProject.get(run.projectId) ?? []), run]);
   const result = new Map<string, ProjectProgress>();
   for (const [projectId, list] of byProject) {
     const r = headline(list)!;
@@ -159,7 +159,7 @@ export function projectProgress(runs: readonly RunRecord[]): Map<string, Project
       projectId,
       runId: r.runId,
       runTitle: r.title,
-      channel: r.channel ?? "blog",
+      channel: r.channel!,
       definition: r.definition,
       definitionTitle: r.definitionTitle,
       status: r.status,

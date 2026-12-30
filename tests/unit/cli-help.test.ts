@@ -89,6 +89,7 @@ test("reels tools says which commands need the app and what their actions change
     { name: "migrate", readOnly: false },
     { name: "status", readOnly: true },
     { name: "link-run", readOnly: false },
+    { name: "relabel-run", readOnly: false },
   ]);
   assert.deepEqual(entry("briefing-draft").actions[0], { name: "put", readOnly: false, destructive: true, openWorld: true });
 });

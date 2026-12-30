@@ -311,8 +311,11 @@ test("migration refuses while the app runs, and --link ties runs that name no ca
     const store = profileStore(f.profile)!;
     assert.equal(store.run(f.runs.orphan)!.projectId, "card-plain");
     const runLeftUnlinked = f.runs.ghost;
-    assert.equal(store.linkRun(runLeftUnlinked, "card-plain").projectId, "card-plain");
     assert.throws(() => store.linkRun(runLeftUnlinked, "missing"), /PROJECT_NOT_FOUND/);
+    assert.throws(() => store.linkRun(runLeftUnlinked, "card-plain"), /TARGET_REQUIRED/);
+    assert.equal(store.linkRun(runLeftUnlinked, "card-plain", "youtube").channel, "youtube");
+    assert.throws(() => store.linkRun(runLeftUnlinked, "card-recall", "blog"), /TARGET_MISMATCH/);
+    assert.equal(store.linkRun(runLeftUnlinked, "card-recall").channel, "youtube", "a linked run keeps its channel");
   } finally {
     closeProfileStores();
     await rm(f.root, { recursive: true, force: true });
@@ -328,7 +331,9 @@ test("after migration a run needs an existing card, and its record follows the r
     await assert.rejects(runtime.create(base), /PROJECT_REQUIRED/);
     await assert.rejects(runtime.create({ ...base, projectId: "ghost" }), /PROJECT_NOT_FOUND/);
     await assert.rejects(runtime.createForm({ projectId: "ghost" }), /PROJECT_NOT_FOUND/);
-    let run = await runtime.create({ ...base, projectId: "card-plain" });
+    await assert.rejects(runtime.create({ ...base, projectId: "card-plain" }), /TARGET_REQUIRED.*rosy-blog.*firyoon-youtube/);
+    assert.equal(profileStore(f.profile)!.outputs("card-plain").length, 0, "a refused run labels nothing");
+    let run = await runtime.create({ ...base, projectId: "card-plain", target: "rosy-blog" });
     const store = profileStore(f.profile)!;
     assert.deepEqual(
       (({ projectId, channel, origin, status, stage, waitingOn }) => ({ projectId, channel, origin, status, stage, waitingOn }))(store.run(run.runId)!),
@@ -683,7 +688,7 @@ test("should 1: a failed run record is retried and reported until it is saved", 
   console.error = () => {};
   try {
     registry.failures = 2;
-    const run = await runtime.create({ title: "flaky", workspace: f.recallFolder, instructions: "Synthetic", trackedFiles: ["source.md"], maxRevisions: 1, projectId: "card-plain" });
+    const run = await runtime.create({ title: "flaky", workspace: f.recallFolder, instructions: "Synthetic", trackedFiles: ["source.md"], maxRevisions: 1, projectId: "card-plain", target: "rosy-blog" });
     assert.deepEqual(runtime.storeRecords().pending.map((p) => p.runId), [run.runId]);
     assert.equal((await runtime.context({ runId: run.runId })).storeRecord.saved, false);
     assert.equal(profileStore(f.profile)!.run(run.runId), undefined);

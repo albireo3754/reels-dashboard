@@ -181,6 +181,7 @@
         "  sharedDefinition  (string, optional)",
         "  guideFile  (string, optional)",
         "  projectId  (string, optional)",
+        "  target  (rosy-reels|rosy-clip|rosy-blog|rosy-card-news|firyoon-youtube, optional)",
         "  inputFormId  (uuid, optional)",
         "  collectExperience  (boolean, optional)",
         "  maxRevisions  (integer, optional)",
@@ -784,15 +785,17 @@
     },
     "store": {
       "text": [
-        "Usage: reels store <migrate|status|link-run> [options]",
+        "Usage: reels store <migrate|status|link-run|relabel-run> [options]",
         "Unified store reels.sqlite: migrate, check, tie a run to a card.",
         "Commands, each explained by reels store <command> --help:",
         "  migrate (--dry-run|--apply|--verify) [--link <runId>=<projectId>]... [--accept-missing-run <runId>]... [--workflow-data <dir>]",
         "      Create reels.sqlite from the files used before it, or report or check that.",
         "  status",
         "      Whether the profile uses the store, its schema version, row counts, unlinked runs and each card's run progress. (read-only)",
-        "  link-run <runId> <projectId>",
+        "  link-run <runId> <projectId> [--target <target>]",
         "      Tie a run, for example an unlinked migrated one, to a card. Its forms move with it.",
+        "  relabel-run <runId> <target>",
+        "      Correct what a run made. The card leaves the old target unless .data.previousKept names what still needs it.",
         "The unified store (<profile>/reels.sqlite) holds content cards, their channel outputs, workflow",
         "run records, input forms and blog reference folders for the app, MCP, CLI, mobile bridge and",
         "autopilot. See docs/unified-store.md. REELS_USER_DATA selects the profile.",
@@ -832,12 +835,25 @@
     },
     "store link-run": {
       "text": [
-        "Usage: reels store link-run <runId> <projectId>",
+        "Usage: reels store link-run <runId> <projectId> [--target <target>]",
         "Tie a run, for example an unlinked migrated one, to a card. Its forms move with it.",
         "  <runId>  From .data.unlinkedRuns[] of reels store status.",
         "  <projectId>  The dashboard card id: reels prepare-media --list.",
+        "  --target <target>  What an unlinked run made; a linked run keeps its own. rosy-reels (로지 릴스), rosy-clip (로지 네이버클립), rosy-blog (로지 블로그), rosy-card-news (로지 카드뉴스), firyoon-youtube (후라이윤 유튜브).",
         "Works without the app.",
         "Example: reels store link-run sample-run content:sample",
+        "Example: reels store link-run sample-run content:sample --target rosy-blog",
+        "Guide: reels help agent store"
+      ]
+    },
+    "store relabel-run": {
+      "text": [
+        "Usage: reels store relabel-run <runId> <target>",
+        "Correct what a run made. The card leaves the old target unless .data.previousKept names what still needs it.",
+        "  <runId>  From .data.progress[] of reels store status, or reels workflow list.",
+        "  <target>  rosy-reels (로지 릴스), rosy-clip (로지 네이버클립), rosy-blog (로지 블로그), rosy-card-news (로지 카드뉴스), firyoon-youtube (후라이윤 유튜브).",
+        "Works without the app.",
+        "Example: reels store relabel-run sample-run firyoon-youtube",
         "Guide: reels help agent store"
       ]
     },
@@ -2801,7 +2817,7 @@
     "set-publication": {
       "text": [
         "reels set-publication",
-        "Record where one content entry is posted: set a single channel (instagram, naver-clip, blog or youtube) to planned, draft (saved on the channel but not public, e.g. a Naver blog 임시저장), scheduled (a publish time is booked; pass scheduledAt with its offset — it stays scheduled after that time until the live post is confirmed) or published with its link and the day it went live, or `none` to drop the channel. For youtube pass format `shorts` or `long` (omitted keeps the stored one; unmarked means long-form); only Shorts count toward the weekly Shorts goal. Other fields, resources and channels are untouched, so no full upsert is needed. When every targeted channel is published the entry's stage becomes published; it is never moved back. Register the channels still to come as planned first, otherwise a single live channel completes the entry. This records state only and does not post, upload or verify anything. Confirm the live post before recording published; a saved draft is draft, never published.",
+        "Record where one content entry is posted: set a single channel (instagram, naver-clip and blog are Rosy's accounts, youtube is Firyoon's) to planned, draft (saved on the channel but not public, e.g. a Naver blog 임시저장), scheduled (a publish time is booked; pass scheduledAt with its offset — it stays scheduled after that time until the live post is confirmed) or published with its link and the day it went live, or `none` to drop the channel. For youtube pass format `shorts` or `long` (omitted keeps the stored one; unmarked means long-form); only Shorts count toward the weekly Shorts goal. Other fields, resources and channels are untouched, so no full upsert is needed. When every targeted channel is published the entry's stage becomes published; it is never moved back. Register the channels still to come as planned first, otherwise a single live channel completes the entry. This records state only and does not post, upload or verify anything. Confirm the live post before recording published; a saved draft is draft, never published.",
         "Usage: reels set-publication --project-id <string> --expected-updated-at <iso-datetime> --channel <instagram|naver-clip|blog|youtube> --status <none|planned|draft|scheduled|published> [--url <string>] [--published-at <YYYY-MM-DD>] [--scheduled-at <iso-datetime>] [--format <long|shorts>]",
         "Example: reels set-publication --project-id <string> --expected-updated-at <iso-datetime> --channel instagram --status planned",
         "Flags:",
@@ -2811,7 +2827,7 @@
         "  --expected-updated-at  (string, date-time, required)",
         "      Dashboard revision, not a project's updatedAt: dashboard.updatedAt from list_projects, or updatedAt from get_content. Stale revisions are rejected.",
         "  --channel  (one of instagram|naver-clip|blog|youtube, required)",
-        "      The one channel to record.",
+        "      The one channel to record. instagram, naver-clip and blog are Rosy's accounts; youtube is Firyoon's.",
         "  --status  (one of none|planned|draft|scheduled|published, required)",
         "      draft is saved on the channel but not public; none drops the channel from the card.",
         "  --url  (string, optional)",
@@ -3740,7 +3756,8 @@
         "actions": [
           {"name":"migrate","readOnly":false},
           {"name":"status","readOnly":true},
-          {"name":"link-run","readOnly":false}
+          {"name":"link-run","readOnly":false},
+          {"name":"relabel-run","readOnly":false}
         ]
       },
       {
@@ -6239,7 +6256,7 @@
             "type": "string",
             "required": true,
             "enum": ["instagram","naver-clip","blog","youtube"],
-            "description": "The one channel to record."
+            "description": "The one channel to record. instagram, naver-clip and blog are Rosy's accounts; youtube is Firyoon's."
           },
           {
             "flag": "--status",
@@ -7810,15 +7827,17 @@
           "migrate",
           "status",
           "link-run",
+          "relabel-run",
           "--dry-run",
           "--apply",
           "--verify",
           "--link",
           "--accept-missing-run",
           "--workflow-data",
+          "--target",
           "--help"
         ],
-        "values": ["--link","--accept-missing-run","--workflow-data"]
+        "values": ["--link","--accept-missing-run","--workflow-data","--target"]
       },
       "warehouse": {
         "words": [
@@ -9759,12 +9778,12 @@
       "ok": false,
       "error": {
         "code": "USAGE",
-        "message": "Unknown store command: nope. Commands: migrate, status, link-run.",
+        "message": "Unknown store command: nope. Commands: migrate, status, link-run, relabel-run.",
         "exitCode": 2,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
         "didYouMean": [],
-        "usage": "reels store <migrate|status|link-run> [options]"
+        "usage": "reels store <migrate|status|link-run|relabel-run> [options]"
       }
     },
     "reels store migrate": {
@@ -9786,18 +9805,39 @@
         "exitCode": 2,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
-        "usage": "reels store link-run <runId> <projectId>"
+        "usage": "reels store link-run <runId> <projectId> [--target <target>]"
       }
     },
     "reels store link-run run card": {
       "ok": false,
       "error": {
         "code": "STORE_MISSING",
-        "message": "/nonexistent/reels/reels.sqlite does not exist, so there is no run to link yet.",
+        "message": "/nonexistent/reels/reels.sqlite does not exist, so there is no run to change yet.",
         "exitCode": 2,
         "retry": "fix_input",
         "writeOutcome": "not_applied",
         "next": ["reels store migrate --dry-run"]
+      }
+    },
+    "reels store relabel-run sample": {
+      "ok": false,
+      "error": {
+        "code": "USAGE",
+        "message": "relabel-run needs <target>.",
+        "exitCode": 2,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied",
+        "usage": "reels store relabel-run <runId> <target>"
+      }
+    },
+    "reels store relabel-run run blog": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_TARGET",
+        "message": "blog is not an output target. Targets: rosy-reels (로지 릴스), rosy-clip (로지 네이버클립), rosy-blog (로지 블로그), rosy-card-news (로지 카드뉴스), firyoon-youtube (후라이윤 유튜브).",
+        "exitCode": 2,
+        "retry": "fix_input",
+        "writeOutcome": "not_applied"
       }
     },
     "reels warehouse": {"exitCode":0,"answer":"help"},

@@ -8,6 +8,7 @@ import {
   type DefinitionStep,
 } from "./workflow-definition";
 import type { GuideSnapshot } from "./workflow-guide";
+import { outputTargetList, outputTargetSchema, type OutputTarget } from "./output-targets";
 
 export const workflowStages = [
   "prepare",
@@ -41,6 +42,10 @@ export const createWorkflowInput = z.strictObject({
   /** Local guide file adding documents/instructions/skills per step (YAML runs). */
   guideFile: definitionPath.optional(),
   projectId: z.string().trim().min(1).max(200).optional(),
+  /** The label this run gives its source card. */
+  target: outputTargetSchema
+    .optional()
+    .describe(`What this run makes, by account and channel: ${outputTargetList}. Required unless the definition names it.`),
   title: z.string().trim().min(1).max(200),
   workspace: z.string().min(1),
   instructions: z.string().trim().min(1).max(20000),
@@ -97,7 +102,7 @@ export type WorkflowAction = z.infer<typeof workflowAction>;
  * handler code is reported as stale instead of being reused. Dev and installed
  * builds of the same protocol share one server and data dir by design.
  */
-export const WORKFLOW_PROTOCOL_VERSION = 11;
+export const WORKFLOW_PROTOCOL_VERSION = 12;
 /** Shown when the server answering the workflow URL predates this app's actions. */
 export const STALE_WORKFLOW_SERVER_MESSAGE =
   "실행 중인 워크플로 서버가 이전 버전이에요. 따로 실행한 서버(npm run start:server)를 종료한 뒤 앱을 다시 시작해주세요.";
@@ -237,6 +242,8 @@ export interface WorkflowRun {
   guideFile?: string;
   stepId?: string;
   projectId?: string;
+  /** What the run makes. Absent on runs from before targets, which all wrote the Rosy blog. */
+  target?: OutputTarget;
   followups?: import("./followups").Followups;
   collectExperience?: boolean;
   skipCompleted?: boolean;

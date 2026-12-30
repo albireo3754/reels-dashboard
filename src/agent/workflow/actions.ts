@@ -78,7 +78,7 @@ export const agentWorkflowActions = [
   [
     "create",
     createWorkflowInput,
-    'Start a saved workflow; optionally load definitionFile (workspace-relative YAML or <ancestor>/workflows/*.yaml), builtinDefinition (app-owned flow by name: "blog") or sharedDefinition (shared flow by name, e.g. "blog", the flow kept in the content workspace, not the built-in of the same name: <nearest ancestor>/workflows/<name>.yaml), an optional guideFile with local per-step documents/instructions/skills, and projectId. DSL runs are executed by the current session through declared skills/tools. Existing source files and workspace instructions are required.',
+    'Start a saved workflow; optionally load definitionFile (workspace-relative YAML or <ancestor>/workflows/*.yaml), builtinDefinition (app-owned flow by name: "blog") or sharedDefinition (shared flow by name, e.g. "blog", the flow kept in the content workspace, not the built-in of the same name: <nearest ancestor>/workflows/<name>.yaml), an optional guideFile with local per-step documents/instructions/skills, projectId, and target (the account and channel the run makes, required unless the definition names it; it labels the card). DSL runs are executed by the current session through declared skills/tools. Existing source files and workspace instructions are required.',
   ],
   [
     "submit",

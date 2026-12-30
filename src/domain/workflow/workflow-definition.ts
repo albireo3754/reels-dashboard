@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { outputTargetSchema } from "./output-targets";
 
 export const stepIdSchema = z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/);
 const id = stepIdSchema;
@@ -123,6 +124,8 @@ export const workflowDefinitionSchema = z
     version: z.literal(1),
     id,
     title: z.string().trim().min(1).max(200),
+    /** What a run of this definition makes. Without it the create request names the target. */
+    target: outputTargetSchema.optional(),
     entry: id,
     maxTransitions: z.number().int().min(1).max(500).default(100),
     steps: z.array(stepSchema).min(1).max(50),
