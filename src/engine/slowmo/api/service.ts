@@ -1,3 +1,4 @@
+import { errorMessage } from "../../../shared/lib/errors";
 import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
@@ -186,7 +187,7 @@ export class SlowmoService implements SlowmoBridge {
       this.finish(job, "succeeded");
     } catch (error) {
       if (error instanceof Cancelled || this.cancelled.has(job.id)) this.finish(job, "cancelled");
-      else this.finish(job, "failed", error instanceof Error ? error.message : String(error));
+      else this.finish(job, "failed", errorMessage(error));
     } finally {
       this.handles.delete(job.id);
       this.cancelled.delete(job.id);

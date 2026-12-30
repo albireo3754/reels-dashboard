@@ -1,3 +1,4 @@
+import { errorMessage } from "../../../shared/lib/errors";
 import { useState, type Dispatch, type SetStateAction } from "react";
 import type { DashboardBridge } from "../../../middleware/ipc/contract";
 import type {
@@ -207,7 +208,7 @@ export function photoExportActions(
       setCatalog(await bridge.photosCatalog.overview());
     } catch (error) {
       setNotice(
-        `저장된 촬영 목록을 읽지 못했어요: ${error instanceof Error ? error.message : String(error)}`,
+        `저장된 촬영 목록을 읽지 못했어요: ${errorMessage(error)}`,
       );
     }
   };
@@ -338,7 +339,7 @@ export function photoExportActions(
       })
       .catch((error) =>
         setNotice(
-          `촬영본 선택을 저장하지 못했어요: ${error instanceof Error ? error.message : String(error)}`,
+          `촬영본 선택을 저장하지 못했어요: ${errorMessage(error)}`,
         ),
       );
   };
@@ -359,7 +360,7 @@ export function photoExportActions(
       })
       .catch((error) =>
         setNotice(
-          `촬영본 선택을 저장하지 못했어요: ${error instanceof Error ? error.message : String(error)}`,
+          `촬영본 선택을 저장하지 못했어요: ${errorMessage(error)}`,
         ),
       );
   };
