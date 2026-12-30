@@ -26,7 +26,7 @@ const sql = `
     AND n.ZMARKEDFORDELETION=0 AND a.ZMARKEDFORDELETION=0
     AND f.ZMARKEDFORDELETION=0 AND m.ZMARKEDFORDELETION=0 AND acct.ZMARKEDFORDELETION=0
     AND (f.ZIDENTIFIER='DefaultFolder-CloudKit' OR f.ZTITLE2 IN ('통화 녹음','Call Recordings'))
-    AND substr(n.ZTITLE1, 1, length(?1)) = ?1
+    AND substr(n.ZTITLE1, 1, length(:prefix)) = :prefix
     AND n.ZCREATIONDATE3 IS NOT NULL
     AND a.ZTYPEUTI IN ('public.mpeg-4-audio','com.apple.quicktime-movie','public.mpeg-4','public.movie')
     AND lower(m.ZFILENAME) GLOB 'moments_*-audio.mov'
@@ -78,7 +78,8 @@ export async function recentNotesRecordings(root: string, prefix: string): Promi
     const db = new DatabaseSync(file, { readOnly: true, allowExtension: false });
     try {
       db.exec("PRAGMA query_only=ON; PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=1500");
-      rows = db.prepare(sql).all(safePrefix);
+      // Named, not ?1: Node 22.16 rejects a numbered parameter that is used twice.
+      rows = db.prepare(sql).all({ ":prefix": safePrefix });
     } finally { db.close(); }
     const candidates: Candidate[] = [];
     for (const item of rows) {

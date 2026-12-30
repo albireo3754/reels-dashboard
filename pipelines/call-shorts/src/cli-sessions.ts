@@ -119,7 +119,11 @@ export function cliEnvironment(source: NodeJS.ProcessEnv = process.env): NodeJS.
  * 디렉터리는 X_OK 가 통과해도 실행 파일이 아니므로 정규 파일인지 함께 확인하고,
  * 자식 env 와 같은 폴백 디렉터리까지 탐색합니다.
  */
-export function findCliBinary(name: string, env: NodeJS.ProcessEnv = process.env): string | null {
+export function findCliBinary(
+  name: string,
+  env: NodeJS.ProcessEnv = process.env,
+  fallback: readonly string[] = fallbackDirs(env),
+): string | null {
   const executableFile = (candidate: string) => {
     try {
       if (!statSync(candidate).isFile()) return false;
@@ -130,7 +134,7 @@ export function findCliBinary(name: string, env: NodeJS.ProcessEnv = process.env
     }
   };
   if (name.includes(path.sep)) return executableFile(name) ? name : null;
-  const dirs = [...(env.PATH ?? "").split(path.delimiter), ...fallbackDirs(env)];
+  const dirs = [...(env.PATH ?? "").split(path.delimiter), ...fallback];
   for (const dir of dirs) {
     if (!dir || !path.isAbsolute(dir)) continue;
     const candidate = path.join(dir, name);
@@ -246,6 +250,8 @@ export const runCliProcess: CliRunner = (run) =>
 
 export interface RouteDeps {
   env?: NodeJS.ProcessEnv;
+  /** PATH 뒤에 더 찾아볼 위치. 테스트가 이 Mac 에 설치된 CLI 를 보지 않도록 비웁니다. */
+  fallbackDirs?: readonly string[];
 }
 
 export interface TextRoute {
@@ -287,9 +293,14 @@ const ROLE_TOOLS: Record<TextRole, RoleTools> = {
 
 export const roleTools = (role: TextRole): Readonly<RoleTools> => ROLE_TOOLS[role];
 
-export function cliBinaryFor(config: Config, role: TextRole, env: NodeJS.ProcessEnv = process.env): string | null {
+export function cliBinaryFor(
+  config: Config,
+  role: TextRole,
+  env: NodeJS.ProcessEnv = process.env,
+  fallback?: readonly string[],
+): string | null {
   const tools = ROLE_TOOLS[role];
-  return findCliBinary(tools.cliBin(config) ?? tools.cli, env);
+  return findCliBinary(tools.cliBin(config) ?? tools.cli, env, fallback);
 }
 
 /**
@@ -299,7 +310,7 @@ export function cliBinaryFor(config: Config, role: TextRole, env: NodeJS.Process
 export function textRoute(config: Config, role: TextRole, deps: RouteDeps = {}): TextRoute {
   const tools = ROLE_TOOLS[role];
   const env = deps.env ?? process.env;
-  const binary = cliBinaryFor(config, role, env);
+  const binary = cliBinaryFor(config, role, env, deps.fallbackDirs);
   const hasKey = Boolean(tools.apiKey(config));
   const cliHint = binary
     ? ""
