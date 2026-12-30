@@ -76,7 +76,8 @@ export function finishedBlogRuns(list: unknown): Set<string> {
   const runs = (list as { runs?: unknown } | null)?.runs;
   if (!Array.isArray(runs)) return new Set();
   return new Set(runs.flatMap(run => {
-    const r = run as { definition?: { definition?: { id?: unknown } }; projectId?: unknown; status?: unknown };
+    const r = run as { definition?: { definition?: { id?: unknown } }; projectId?: unknown; status?: unknown; target?: unknown };
+    if (r?.target !== undefined && r.target !== "rosy-blog") return [];
     const id = r?.definition?.definition?.id;
     return typeof id === "string" && finishedBlogDefinitionIds.includes(id) && r.status === "ready" && typeof r.projectId === "string" && r.projectId ? [r.projectId] : [];
   }));

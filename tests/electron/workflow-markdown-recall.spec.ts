@@ -25,6 +25,7 @@ test("Blog projects show the actual draft photo and save freely written notes wi
     await writeFile(path.join(profile, "workflow.yaml"), `version: 1
 id: markdown-recall-fixture
 title: Markdown recall
+target: rosy-blog
 entry: recall
 steps:
   - id: recall

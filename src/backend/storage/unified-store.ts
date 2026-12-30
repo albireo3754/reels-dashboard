@@ -170,6 +170,9 @@ function acquireLockFile(
   return { heldBy: lockHolder(file, alive) ?? -1 };
 }
 
+/** What still needs an output after its run was relabelled. */
+export type OutputNeed = "publication" | "registered" | "other-runs";
+
 export interface OutputRecord {
   projectId: string;
   channel: OutputChannel;
@@ -399,7 +402,7 @@ export class UnifiedStore {
       if (keep.has(id)) continue;
       const to = survivor.get(id);
       if (to && to !== id) {
-        for (const run of this.runs({ projectId: id })) this.moveRun(run, to, now);
+        for (const run of this.runs({ projectId: id })) this.moveRun(run, to, run.channel!, now);
         for (const output of this.outputs(id))
           if (output.registered) this.ensureOutput(to, output.channel, now, { register: true });
         this.db.prepare("UPDATE blog_references SET project_id=? WHERE project_id=?").run(to, id);
@@ -550,7 +553,7 @@ export class UnifiedStore {
 
   /** Writes a whole record (migration). Call inside a transaction. */
   writeRun(record: RunRecord) {
-    if (record.projectId) this.ensureOutput(record.projectId, record.channel ?? "blog", record.createdAt);
+    if (record.projectId) this.ensureOutput(record.projectId, record.channel!, record.createdAt);
     this.db
       .prepare(
         `INSERT INTO workflow_runs(id,project_id,channel,origin,title,definition,definition_id,definition_title,status,stage,
@@ -563,7 +566,7 @@ export class UnifiedStore {
            created_at=excluded.created_at, updated_at=excluded.updated_at`,
       )
       .run(
-        record.runId, record.projectId, record.projectId ? (record.channel ?? "blog") : null, record.origin,
+        record.runId, record.projectId, record.projectId ? record.channel : null, record.origin,
         record.title, record.definition, record.definitionId, record.definitionTitle, record.status, record.stage, record.stepId,
         record.stepTitle, record.waitingOn, record.blockedReason, record.workspace, record.createdAt, record.updatedAt,
       );
@@ -575,13 +578,47 @@ export class UnifiedStore {
     return row ? str(row.project_id) : undefined;
   }
 
-  /** Ties a run to a card (fixing a migrated run without one, or moving it). */
-  linkRun(runId: string, projectId: string) {
+  /**
+   * Ties a run to a card (fixing a migrated run without one, or moving it). A linked run keeps
+   * its channel. An unlinked one has none left, so the caller says what the run made.
+   */
+  linkRun(runId: string, projectId: string, channel?: OutputChannel) {
     return this.transaction(() => {
       const run = this.run(runId);
       if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
-      this.moveRun(run, projectId, new Date().toISOString());
+      if (!this.projectExists(projectId))
+        throw new Error(`PROJECT_NOT_FOUND: 콘텐츠 카드 ${projectId}가 없어요.`);
+      if (run.channel && channel && run.channel !== channel)
+        throw new Error(`TARGET_MISMATCH: ${runId} is a ${run.channel} run, not ${channel}.`);
+      const kept = run.channel ?? channel;
+      if (!kept) throw new Error(`TARGET_REQUIRED: ${runId} is not tied to a card, so its target is not recorded.`);
+      this.moveRun(run, projectId, kept, new Date().toISOString());
       return this.run(runId)!;
+    });
+  }
+
+  /**
+   * Corrects what a run made. The card's old output goes when nothing else needs it;
+   * `previousKept` says what still does.
+   */
+  relabelRun(runId: string, channel: OutputChannel) {
+    return this.transaction(() => {
+      const run = this.run(runId);
+      if (!run) throw new Error(`RUN_NOT_FOUND: ${runId}`);
+      if (!run.projectId || !run.channel) throw new Error(`RUN_UNLINKED: ${runId} is not tied to a card.`);
+      const { projectId, channel: previous } = run;
+      if (previous === channel) return { run, previous, previousKept: [] as OutputNeed[] };
+      this.moveRun(run, projectId, channel, new Date().toISOString());
+      this.pruneOutputs(projectId);
+      const left = this.outputs(projectId).find((o) => o.channel === previous);
+      const previousKept: OutputNeed[] = left
+        ? [
+            ...(left.publication ? (["publication"] as const) : []),
+            ...(left.registered ? (["registered"] as const) : []),
+            ...(this.runs({ projectId }).some((r) => r.channel === previous) ? (["other-runs"] as const) : []),
+          ]
+        : [];
+      return { run: this.run(runId)!, previous, previousKept };
     });
   }
 
@@ -590,8 +627,7 @@ export class UnifiedStore {
    * and the runtime's context agree with the run's owner. Only the form's `projectId` changes;
    * answers, revision and the form snapshot are kept. Call inside a transaction.
    */
-  private moveRun(run: RunRecord, projectId: string, now: string) {
-    const channel = run.channel ?? "blog";
+  private moveRun(run: RunRecord, projectId: string, channel: OutputChannel, now: string) {
     this.ensureOutput(projectId, channel, now);
     this.db.prepare("UPDATE workflow_runs SET project_id=?, channel=? WHERE id=?").run(projectId, channel, run.runId);
     this.alignRunForms(run.runId, projectId);

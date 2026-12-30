@@ -156,6 +156,13 @@ test("a run belongs to a card, and an id that names nothing leads to the real on
   assert.partialDeepStrictEqual(await reels(url, ["create", "--input", "-"], input), {
     code: 4, error: { code: "PROJECT_NOT_FOUND", retry: "fix_input", writeOutcome: "not_applied", next: cards },
   });
+  await new LocalStore(profile).update((d) => {
+    d.projects.push({ id: String(input.projectId), title: "Synthetic", date: "2026-12-01", stage: "idea", nextAction: "", publicURL: "", shared: false });
+    return d;
+  });
+  assert.partialDeepStrictEqual(await reels(url, ["create", "--input", "-"], input), {
+    code: 2, error: { code: "TARGET_REQUIRED", retry: "fix_input", writeOutcome: "not_applied" },
+  });
   for (const [action, code, writeOutcome] of [["context", "RUN_NOT_FOUND", "none"], ["restart", "RUN_NOT_FOUND", "not_applied"], ["job", "JOB_NOT_FOUND", "none"], ["stop", "JOB_NOT_FOUND", "not_applied"]])
     assert.partialDeepStrictEqual(await reels(url, [action, someRun]), {
       code: 4, error: { code, retry: "fix_input", writeOutcome, next: ["reels workflow list"] },

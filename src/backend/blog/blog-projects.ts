@@ -227,7 +227,8 @@ export function blogQuery(root:string):BlogQuery|undefined{
   const store=profileStore(root);
   return store&&{
     ids:store.blogProjectIds(),
-    progress:projectProgress(store.runs()),
+    // Another target's run on the same card is not this post's progress.
+    progress:projectProgress(store.runs().filter(r=>r.channel==="blog")),
     register:id=>{try{store.registerOutput(id,"blog");}catch(e){console.error(`Blog project ${id} could not be registered.`,e);}},
   };
 }

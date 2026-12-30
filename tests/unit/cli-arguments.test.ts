@@ -92,6 +92,8 @@ test("every other option arrives as it was given", async () => {
     [["store", "migrate", "--verify"], "migrate", { verify: true }, [], true],
     contradictoryMigrate,
     [["store", "link-run", "run", "content:a"], "link-run", {}, ["run", "content:a"]],
+    [["store", "link-run", "run", "content:a", "--target", "rosy-blog"], "link-run", { target: "rosy-blog" }, ["run", "content:a"]],
+    [["store", "relabel-run", "run", "rosy-blog"], "relabel-run", {}, ["run", "rosy-blog"]],
     [["autopilot", "tick", "--dry-run", "--now", "2026-11-16T05:00:00Z"], "tick", { "dry-run": true, now: "2026-11-16T05:00:00Z" }, [], true],
     [["autopilot", "run", "--manual", "a", "b"], "run", { manual: true }, ["a", "b"]],
     [["autopilot", "run", "a", "--manual"], "run", { manual: true }, ["a"]],

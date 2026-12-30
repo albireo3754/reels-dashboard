@@ -5,6 +5,13 @@ import { StoreUnreadable } from "../../../backend/storage/local-store";
 import { profileStore, storeFileOf, type UnifiedStore } from "../../../backend/storage/unified-store";
 import { SCHEMA_VERSION, schemaVersionOf } from "../../../backend/storage/schema";
 import { projectProgress } from "../../../domain/content/project-progress";
+import {
+  channelOfTarget,
+  outputTargetList,
+  outputTargetSchema,
+  targetOfChannel,
+  type OutputTarget,
+} from "../../../domain/workflow/output-targets";
 import { actionOf, type CommandRecord } from "../command";
 import { CliError, exitCodes } from "../outcome";
 import { profileRoot } from "../status";
@@ -84,19 +91,52 @@ function status(root: string) {
   });
 }
 
-/** Where the ids that link-run did not find are listed. */
+/** What the store refuses about a run, and the read or command that helps. */
 const idSource: Record<string, string> = {
   RUN_NOT_FOUND: "reels store status",
   PROJECT_NOT_FOUND: "reels prepare-media --list",
+  TARGET_REQUIRED: "reels help store",
+  TARGET_MISMATCH: "reels help store",
+  RUN_UNLINKED: "reels help store",
 };
 
-function linkRun(root: string, runId: string, projectId: string) {
+const runHints: Record<string, string> = {
+  TARGET_REQUIRED: `Pass --target with what the run made: ${outputTargetList}.`,
+  TARGET_MISMATCH: "link-run moves a run and keeps its target. relabel-run corrects the target.",
+  RUN_UNLINKED: "Tie the run to its card with link-run --target first.",
+};
+
+function targetArgument(value: string): OutputTarget {
+  const parsed = outputTargetSchema.safeParse(value);
+  if (!parsed.success)
+    throw new CliError("INVALID_TARGET", `${value} is not an output target. Targets: ${outputTargetList}.`, {
+      exitCode: exitCodes.usage,
+      retry: "fix_input",
+      writeOutcome: "not_applied",
+    });
+  return parsed.data;
+}
+
+function linkRun(root: string, runId: string, projectId: string, target?: string) {
+  const channel = target === undefined ? undefined : channelOfTarget(targetArgument(target));
+  return changeRun(root, (store) => store.linkRun(runId, projectId, channel));
+}
+
+function relabelRun(root: string, runId: string, target: string) {
+  const channel = channelOfTarget(targetArgument(target));
+  return changeRun(root, (store) => {
+    const { run, previous, previousKept } = store.relabelRun(runId, channel);
+    return { run, previousTarget: targetOfChannel(previous), target: targetOfChannel(channel), previousKept };
+  });
+}
+
+function changeRun<T>(root: string, change: (store: UnifiedStore) => T) {
   return useStore(root, (store) => {
-    if (!store) throw missing(`${storeFileOf(root)} does not exist, so there is no run to link yet.`);
+    if (!store) throw missing(`${storeFileOf(root)} does not exist, so there is no run to change yet.`);
     try {
-      return store.linkRun(runId, projectId);
+      return change(store);
     } catch (error) {
-      // The link is one transaction, so a refusal leaves the store as it was.
+      // Each change is one transaction, so a refusal leaves the store as it was.
       const [, code, message] = /^([A-Z_]+):\s*(.*)$/s.exec(errorMessage(error)) ?? [];
       if (!code || !idSource[code]) throw error;
       throw new CliError(code, code === "RUN_NOT_FOUND" ? `No run has this id: ${message}` : message, {
@@ -104,6 +144,7 @@ function linkRun(root: string, runId: string, projectId: string) {
         retry: "fix_input",
         writeOutcome: "not_applied",
         next: [idSource[code]],
+        ...(runHints[code] ? { hint: runHints[code] } : {}),
       });
     }
   });
@@ -218,10 +259,31 @@ Apply also refuses source card fields it cannot keep as written (UNPRESERVABLE_F
         { name: "runId", summary: "From .data.unlinkedRuns[] of reels store status." },
         { name: "projectId", summary: "The dashboard card id: reels prepare-media --list." },
       ],
+      options: {
+        target: {
+          type: "string",
+          value: "target",
+          summary: `What an unlinked run made; a linked run keeps its own. ${outputTargetList}.`,
+        },
+      },
+      readOnly: false,
+      examples: [
+        "reels store link-run sample-run content:sample",
+        "reels store link-run sample-run content:sample --target rosy-blog",
+      ],
+      run: ({ root }, { target }, [runId, projectId]) => ({ data: linkRun(root, runId, projectId, target) }),
+    }),
+    "relabel-run": action({
+      summary:
+        "Correct what a run made. The card leaves the old target unless .data.previousKept names what still needs it.",
+      positionals: [
+        { name: "runId", summary: "From .data.progress[] of reels store status, or reels workflow list." },
+        { name: "target", summary: `${outputTargetList}.` },
+      ],
       options: {},
       readOnly: false,
-      examples: ["reels store link-run sample-run content:sample"],
-      run: ({ root }, _values, [runId, projectId]) => ({ data: linkRun(root, runId, projectId) }),
+      examples: ["reels store relabel-run sample-run firyoon-youtube"],
+      run: ({ root }, _values, [runId, target]) => ({ data: relabelRun(root, runId, target) }),
     }),
   },
 };

@@ -9,6 +9,8 @@ import { dashboardRevision } from "./production-project";
 import { projectDateBases, projectKinds, projectStages } from "./project";
 import { absolutePathSchema } from "../../shared/lib/path-schema";
 
+const channelAccounts = "instagram, naver-clip and blog are Rosy's accounts; youtube is Firyoon's.";
+
 export const localPathSchema = absolutePathSchema();
 export const localResourcesSchema = z
   .array(
@@ -49,7 +51,7 @@ export const contentInputSchema = z.strictObject({
   localNotes: z.string().max(4000),
   resources: localResourcesSchema,
   /** Omit to keep the stored channel state; pass a list to replace it. */
-  publications: publicationsSchema.optional(),
+  publications: publicationsSchema.optional().describe(channelAccounts),
 });
 export type ContentInput = z.infer<typeof contentInputSchema>;
 
@@ -57,7 +59,7 @@ export const setPublicationSchema = z
   .strictObject({
     projectId: z.string().min(1).max(160),
     expectedUpdatedAt: dashboardRevision,
-    channel: z.enum(publicationChannels).describe("The one channel to record."),
+    channel: z.enum(publicationChannels).describe(`The one channel to record. ${channelAccounts}`),
     status: z.enum(["none", ...publicationStatuses])
       .describe("draft is saved on the channel but not public; none drops the channel from the card."),
     url: publicationSchema.shape.url.optional().describe("Link of the post."),

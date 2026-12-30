@@ -1,6 +1,7 @@
 // What `reels workflow` reports when the workflow server refuses a request, or gives no answer to one.
 import { WorkflowRefused } from "../../backend/workflow/client";
 import { STALE_WORKFLOW_SERVER_MESSAGE } from "../../domain/workflow/workflow";
+import { outputTargetList } from "../../domain/workflow/output-targets";
 import type { ErrorKind } from "../../shared/lib/error-kind";
 import { errorMessage } from "../../shared/lib/errors";
 import { errorKind, projectSummary } from "../tools";
@@ -25,6 +26,8 @@ const refusals: Record<string, ErrorKind> = {
   DSL_INPUT: "invalid",
   FORM_BOUND: "invalid",
   PROJECT_REQUIRED: "invalid",
+  TARGET_REQUIRED: "invalid",
+  TARGET_MISMATCH: "invalid",
   PROJECT_NOT_FOUND: "not_found",
   RUN_NOT_FOUND: "not_found",
   JOB_NOT_FOUND: "not_found",
@@ -89,6 +92,9 @@ function advice(code: string, action: AgentWorkflowAction, input: Input): Guidan
     case "PROJECT_REQUIRED":
     case "PROJECT_NOT_FOUND":
       return idGuidance.projectId;
+    case "TARGET_REQUIRED":
+    case "TARGET_MISMATCH":
+      return { hint: `target says what the run makes: ${outputTargetList}. Never pick one that belongs to another account.` };
     case "STALE_TASK":
       return { ...context, hint: "The run is at another task now. Read it, and use its .data.submit.taskId only if your work is for that task." };
     case "STALE_INPUT":

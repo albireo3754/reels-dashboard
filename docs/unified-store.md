@@ -41,7 +41,25 @@ projects ─┬─< outputs (project_id, channel) ─┬─< workflow_runs (proj
 | `experience_records` | 입력 폼과 답변(런타임이 `runs.sqlite`에 쓰던 표 그대로). `project_id`는 `json_extract(data,'$.projectId')` 가상 생성 열 | PK `run_id`(폼 id 또는 run id) |
 | `blog_references` | 레퍼런스 추출 결과 폴더(이전 `blog-results.json`), 순서 | PK `id`, `project_id` 선택 FK `ON DELETE SET NULL` |
 
-채널(`outputChannels`)은 게시 채널(`instagram`=릴스, `naver-clip`, `blog`, `youtube`)과 `card-news`다. 지금의 워크플로 정의는 모두 블로그 글을 만들므로 run의 채널은 `blog`(`outputChannelOfRun`)다.
+채널(`outputChannels`)은 게시 채널(`instagram`=릴스, `naver-clip`, `blog`, `youtube`)과 `card-news`다. run의 채널은 그 run의 **타깃**에서 나온다.
+
+### 데이터소스와 타깃 — 2026-12-30
+
+```
+데이터소스(카드 + 자료)     어디로 낼지 모른다. 쌓기만 한다
+      │  워크플로 시작 = 라벨링(target)
+      ▼
+타깃(outputs 행) ─┬─ workflow_runs   그 타깃을 만드는 작업
+                  └─ publication     그 타깃의 게시 상태
+```
+
+- 카드에는 브랜드·계정 필드가 없다. 원본 하나가 여러 타깃이 되고(로지 촬영분이 후라이윤 유튜브로도 나간다), 라벨은 output마다 붙는다.
+- 타깃 목록은 `src/domain/workflow/output-targets.ts` 하나다: `rosy-reels`·`rosy-clip`·`rosy-blog`·`rosy-card-news`·`firyoon-youtube`. id에 계정이 들어 있어 "blog"만 보고 남의 블로그를 고르지 않는다.
+- run을 만들 때 `create`의 `target`이나 정의 YAML의 `target`으로 정한다. 둘이 다르면 `TARGET_MISMATCH`, 프로필에 묶인 서버에서 둘 다 없으면 `TARGET_REQUIRED`로 거부하고 아무것도 기록하지 않는다. 정의 id가 `blog`·`blog-v3`이면 필드가 없어도 `rosy-blog`다.
+- 저장 키는 channel 그대로다. 채널마다 계정이 하나라서 성립한다. 같은 채널에 두 번째 계정이 생기면 `outputs` 키를 타깃으로 바꾸는 스키마 v4가 필요하다.
+- 처음 기록된 뒤에는 저장소의 channel이 정본이고 런타임의 `get`·`list`·`context`도 그것을 돌려준다. 잘못 붙은 라벨은 `reels store relabel-run <runId> <target>`로 고친다. 앱이 켜져 있어도 된다. 옛 output이 남으면 `previousKept`가 이유(`publication`·`registered`·`other-runs`)를 말한다.
+- 블로그 탭·기억 메모·완료 글 신호는 blog run만 본다. 같은 카드의 다른 타깃 run은 섞이지 않는다.
+- 라벨이 생기는 다른 길: 게시 기록(`reels_set_publication`·`reels_upsert_content`, run 전에 적는 계획이라 run을 요구하지 않는다)과 `markup: 1` 원고 연결(로지 블로그 전용).
 
 ### 프로젝트 키 규칙
 
@@ -57,7 +75,7 @@ projects ─┬─< outputs (project_id, channel) ─┬─< workflow_runs (proj
 | 테이블 | writer | 다른 쪽 |
 |---|---|---|
 | `projects`, `outputs.publication` | `LocalStore.update`/`save`를 부르는 모든 경로(앱 IPC, MCP 도구, CLI, autopilot, 스크립트) | 읽기만 |
-| `outputs`(run용 행), `workflow_runs`, `experience_records` | **워크플로 런타임**(4318 서버 프로세스 하나, `runs.sqlite`의 owner 잠금이 보장) | 읽기만. 예외: `reels store link-run`(사람이 고치는 소유 카드) |
+| `outputs`(run용 행), `workflow_runs`, `experience_records` | **워크플로 런타임**(4318 서버 프로세스 하나, `runs.sqlite`의 owner 잠금이 보장) | 읽기만. 예외: `reels store link-run`·`relabel-run`(사람이 고치는 소유 카드와 타깃) |
 | `blog_references` | 앱(`BlogResults`) | 읽기만 |
 | 파일 전체 생성 | `reels store migrate --apply` | 앱·서버가 꺼져 있을 때만, 마이그레이션 잠금을 쥔 동안 |
 
@@ -176,7 +194,7 @@ PR #73 리뷰 must 8(`blog-comments.json`·`outreach.sqlite`·`planning.json` �
 - MCP·IPC에서 레퍼런스 폴더를 카드에 붙이는 입력(`BlogResults.register`의 `projectId`)은 저장소 API만 있고 도구 인자로 노출하지 않았다.
 - `blog-comments.json`, `planning.json` 등 "파일 유지" 항목.
 - `scripts/blog-review.ts`·`blog-sticker-review.ts`는 `readBlogProjects`(편집 가능한 프로젝트)를 쓰므로 원고 없는 pending 글은 다루지 않는다(의도).
-- run의 채널 판정은 모두 `blog`다. 다른 채널용 정의가 생기면 정의에 채널을 선언하게 하고 `outputChannelOfRun`을 바꾼다.
+- `markup: 1` 원고로 생긴 등록(`registered=1`)을 푸는 명령은 없다(`releaseOutput`은 저장소 API만 있다).
 
 ## Mac 검증 필요
 

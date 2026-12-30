@@ -13,6 +13,7 @@ test("desktop bridge executes the saved YAML contract and exposes its current se
       `version: 1
 id: desktop-fixture
 title: Desktop YAML
+target: rosy-blog
 entry: prepare
 steps:
   - id: prepare
