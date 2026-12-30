@@ -1,8 +1,8 @@
 /**
  * Builds an isolated FFmpeg with zscale when the installed build lacks it.
  *
- * The installed ffmpeg is never modified. Homebrew is used only at build time to fetch a zimg bottle
- * and locate the x264/x265 libraries to link against. After the build every non-system library
+ * The installed ffmpeg is never modified. Homebrew is used only at build time to locate the x264/x265
+ * libraries to link against; the zimg bottle is downloaded by its pinned digest. After the build every non-system library
  * (x264, x265, zimg and their dependencies) is copied into .build/media/lib and every reference is
  * rewritten to @loader_path, so later Homebrew upgrades or brew cleanup cannot break the private
  * build. Their license files are kept per component under .build/media/vendor-licenses/<name-version>/.
@@ -21,7 +21,9 @@ import { pipeline } from "node:stream/promises";
 const FFMPEG_VERSION = "8.1";
 const FFMPEG_SHA = "b072aed6871998cce9b36e7774033105ca29e33632be5b6347f3206898e0756a";
 const ZIMG_VERSION = "3.0.6";
+// The arm64 bottle built for macOS 15, the packaging target. Registry blobs are addressed by this digest.
 const ZIMG_BOTTLE_SHA = "ee8314ce01c48102e3f977540d6095a444ceb8bce71f1868199c47cad4ce12e4";
+const ZIMG_BOTTLE_URL = "https://ghcr.io/v2/homebrew/core/zimg/blobs/sha256:" + ZIMG_BOTTLE_SHA;
 // Bump when the recipe changes so an older cached build is rebuilt.
 const RECIPE = 2;
 const MINIMAL_ENV = { PATH: "/usr/bin:/bin", HOME: process.env.HOME ?? "/tmp", TMPDIR: process.env.TMPDIR ?? "/tmp" };
@@ -134,9 +136,15 @@ export async function buildMedia({ build, ffmpeg, ffprobe }) {
   mkdirSync(deps, { recursive: true });
   const zimg = path.join(deps, "zimg", ZIMG_VERSION);
   if (!existsSync(path.join(zimg, "lib/libzimg.2.dylib"))) { // an extracted, checksum-verified bottle is reused
-    execute([brew, "fetch", "--force-bottle", "zimg"]);
-    const bottle = output([brew, "--cache", "zimg"]);
-    if (sha(bottle) !== ZIMG_BOTTLE_SHA) throw new Error("zimg bottle changed. Review and update the pinned source checksum before building.");
+    // Fetched by digest: `brew fetch` follows the host macOS, and a newer host gets a bottle that no longer runs on macOS 15.
+    const bottle = path.join(deps, "zimg-" + ZIMG_VERSION + ".bottle.tar.gz");
+    if (!existsSync(bottle) || sha(bottle) !== ZIMG_BOTTLE_SHA) {
+      const response = await fetch(ZIMG_BOTTLE_URL, { headers: { Authorization: "Bearer QQ==" } }); // Homebrew's anonymous pull token
+      if (!response.ok || !response.body) throw new Error("zimg bottle download failed: " + response.status);
+      await pipeline(Readable.fromWeb(response.body), createWriteStream(bottle + ".partial"));
+      renameSync(bottle + ".partial", bottle);
+    }
+    if (sha(bottle) !== ZIMG_BOTTLE_SHA) throw new Error("zimg bottle checksum mismatch. Review and update the pinned source checksum before building.");
     execute(["/usr/bin/tar", "-xf", bottle, "-C", deps]);
   }
   const pc = path.join(zimg, "lib/pkgconfig/zimg.pc");

@@ -43,6 +43,9 @@ function script(name: string, body: string): string {
   return file;
 }
 
+/** 이 Mac 에 깔린 claude/codex 가 "없음" 을 기대하는 검사에 끼어들지 않게 PATH 밖 폴백을 끕니다. */
+const noFallback = { fallbackDirs: [] as string[] };
+
 const okRunner =
   (stdout: string): CliRunner =>
   async () => ({ code: 0, stdout, stderr: "" });
@@ -85,16 +88,16 @@ test("a CLI binary is found only when it is executable on PATH", () => {
   const plain = path.join(bins, "codex");
   writeFileSync(plain, "#!/bin/sh\n");
   assert.equal(findCliBinary("claude", { PATH: bins }), path.join(bins, "claude"));
-  assert.equal(findCliBinary("codex", { PATH: bins }), null, "실행 권한 없는 파일은 CLI 가 아닙니다");
+  assert.equal(findCliBinary("codex", { PATH: bins }, []), null, "실행 권한 없는 파일은 CLI 가 아닙니다");
   assert.equal(findCliBinary("claude", { PATH: `relative-dir${path.delimiter}${bins}` }), path.join(bins, "claude"));
   assert.equal(findCliBinary(plain, {}), null);
-  assert.equal(findCliBinary("claude", { PATH: "/does/not/exist" }), null);
+  assert.equal(findCliBinary("claude", { PATH: "/does/not/exist" }, []), null);
 });
 
 test("a directory on PATH is not mistaken for a CLI binary", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "callshorts-dironly-"));
   mkdirSync(path.join(dir, "claude"));
-  assert.equal(findCliBinary("claude", { PATH: dir, HOME: dir }), null, "디렉터리는 실행 파일이 아닙니다");
+  assert.equal(findCliBinary("claude", { PATH: dir, HOME: dir }, []), null, "디렉터리는 실행 파일이 아닙니다");
 });
 
 test("binary search and child env share the same fallback dirs", () => {
@@ -303,13 +306,13 @@ test("LLM_BACKEND decides between the CLI session and the REST API", () => {
     { backend: "cli", binary: path.join(bins, "claude") },
   );
   assert.equal(textRoute(cli, "formatter", { env }).provider, "codex-cli");
-  assert.throws(() => textRoute(cli, "planner", { env: { PATH: "/does/not/exist" } }), ConfigError);
+  assert.throws(() => textRoute(cli, "planner", { env: { PATH: "/does/not/exist" }, ...noFallback }), ConfigError);
 
   const configured = makeConfig({ CLAUDE_CLI_BIN: path.join(bins, "claude") });
   assert.equal(textRoute(configured, "planner", { env: { PATH: "" } }).binary, path.join(bins, "claude"));
 
   const auto = makeConfig({ ANTHROPIC_API_KEY: "a", OPENAI_API_KEY: "o" });
-  const empty = { env: { PATH: "/does/not/exist" } };
+  const empty = { env: { PATH: "/does/not/exist" }, ...noFallback };
   assert.equal(textRoute(auto, "planner", empty).backend, "api");
   assert.equal(textRoute(auto, "planner", empty).provider, "anthropic");
   assert.throws(() => textRoute(makeConfig(), "formatter", empty), /CLI 도 OPENAI_API_KEY 도 없습니다/);
@@ -408,7 +411,7 @@ test("doctor passes on CLI sessions without API keys and names the image key", (
   assert.match(image[2], /GEMINI_API_KEY 없음.*PNG 를 만들 수 없습니다/);
   assert.equal(doctorReport(config, rows), 0);
 
-  const missing = doctorRows(makeConfig({ LLM_BACKEND: "cli", FFMPEG_BIN: ffmpeg }), { env: { PATH: "" } });
+  const missing = doctorRows(makeConfig({ LLM_BACKEND: "cli", FFMPEG_BIN: ffmpeg }), { env: { PATH: "" }, ...noFallback });
   assert.equal(missing.find(([, label]) => label === "대본 (codex)")![0], "FAIL");
   assert.match(missing.find(([, label]) => label === "기획 (claude)")![2], /CLAUDE_CLI_BIN/);
 });

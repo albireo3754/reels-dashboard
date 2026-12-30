@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 import { maskedConfig, ensureDirs, loadConfig, type Config } from "./config.js";
-import { probeCliBinary, TEXT_ROLE_LABELS, textRouteStatus } from "./cli-sessions.js";
+import { probeCliBinary, TEXT_ROLE_LABELS, textRouteStatus, type RouteDeps } from "./cli-sessions.js";
 import { ConfigError, NeedsHumanError, PipelineError } from "./errors.js";
 import { ffmpegVersion, resolveFfmpeg, resolveFfprobe, which } from "./media.js";
 import { Pipeline } from "./runner.js";
@@ -64,8 +64,8 @@ function imageRow(config: Config): [string, string, string] {
   ];
 }
 
-/** doctor 의 점검 표. `deps.env` 는 CLI 탐색에 쓰는 환경입니다(테스트 주입). */
-export function doctorRows(config: Config, deps: { env?: NodeJS.ProcessEnv } = {}): Array<[string, string, string]> {
+/** doctor 의 점검 표. `deps.env`·`deps.fallbackDirs` 는 CLI 탐색에 쓰는 환경과 폴백 위치입니다(테스트 주입). */
+export function doctorRows(config: Config, deps: RouteDeps = {}): Array<[string, string, string]> {
   const rows: Array<[string, string, string]> = [];
   rows.push(["OK", "node", process.version]);
 
