@@ -12,6 +12,14 @@ def encode(value):
 def within(path, root):
     return path.resolve().is_relative_to(root.resolve())
 
+def vault_root(root):
+    """Support both the blog folder and a project nested one level below it."""
+    for candidate in (root, root.parent):
+        if candidate.name == 'blog' and candidate.parent.name == 'side':
+            return candidate.parent.parent
+    raise ValueError('expected a blog folder under side')
+
+
 def draft_markup(path, root):
     """A long draft predates blog markup. Rewrite it as markup so it goes through the same renderer."""
     title, nodes, paragraph, photos = '', [], [], []
@@ -33,7 +41,7 @@ def draft_markup(path, root):
             flush()
             for src in re.findall(r'!\[\[([^|\]]+)',line):
                 nodes.append(f'<Photo file="{len(photos)}" alt=""/>')
-                photos.append((root.parents[2]/src).resolve(strict=True))
+                photos.append((vault_root(root)/src).resolve(strict=True))
             continue
         heading=line.startswith('## ')
         line=re.sub(r'<[^>]+>|[⟦⟧¹²³⁴⁵⁶⁷⁸⁹⁰]|\*\*','',line.removeprefix('## '))
@@ -90,7 +98,7 @@ def publication(path, root, node):
     photos = []
     for index, name in enumerate(data['photos']):
         file = files[int(name)] if draft else (path.parent / data['media'] / name).resolve(strict=True)
-        if not (within(file, root) or within(file, root.parents[2]/'side/reels/assets')) or file.suffix.lower() not in {'.png','.jpg','.jpeg','.gif','.webp'}:
+        if not (within(file, root) or within(file, vault_root(root)/'side/reels/assets')) or file.suffix.lower() not in {'.png','.jpg','.jpeg','.gif','.webp'}:
             raise ValueError('unexpected photo')
         # Thumbnail rounding otherwise shifts every subsequent paragraph.
         with Image.open(file) as image:
@@ -134,7 +142,7 @@ def collect(reg,root,node='node'):
             fingerprint=[(k,str(v),v.stat().st_mtime_ns if k=='photo' else 0) for k,v in blocks]
             item['version']=digest(encode([2,c['id'],fingerprint]))
         entries.append((item,blocks if files else []))
-    if not entries or len({x['id'] for x,_ in entries})!=len(entries):
+    if not any(blocks for _, blocks in entries) or len({x['id'] for x,_ in entries})!=len(entries):
         raise ValueError('check blog list')
     entries.sort(key=lambda row:row[0]['date'],reverse=True)
     entries.sort(key=lambda row:(row[0]['published'],not row[1]))

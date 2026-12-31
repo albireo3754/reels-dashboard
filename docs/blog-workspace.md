@@ -189,7 +189,7 @@ Enter 전송 후속 검증(2026-11-11): 블로그·개발 패널 요청 입력�
 
 검증(2026-11-01): 타입/FSD, 단위 97개, Electron `blog-extract.spec.ts` 3개(합성 글 UI 추출→등록→구조→미리보기·재추출 교체, 비 스마트에디터 페이지 무쓰기, stdio MCP 도구 목록·오류·추출·목록), 기존 `blog-references.spec.ts` 2개 통과. 실제 글(eehdune/224442171288)을 앱에서 추출: 54블록, 사진 26/26 로드, 대상 블록 50/50 높이 ±5%, 모바일 교차검증 일치, 웹폰트 5종 수신(약 13초). 실제 글 검사는 `REELS_BLOG_LIVE_URL`을 줄 때만 실행한다.
 
-패키지·설치(2026-11-01): `release/blog-url-extract/mac-arm64/Reels Dashboard.app`를 빌드하고 패키지 실행 파일로 블로그 Electron 검사 5개 통과. 기존 앱을 `release/production-projects-before-blog-url-extract/`에 보존하고 `release/production-projects/mac-arm64/Reels Dashboard.app`를 교체한 뒤 기존 프로필로 `REELS_DEV_MODE=1` 실행. 실행 중인 앱에 stdio MCP로 eehdune/224442171288을 추출해 54블록, 50/50 높이 ±5%, 모바일 일치, 경고 없음, 12초를 확인했다. 후속 빌드(`release/blog-url-extract-2`)로 결과 목록 자동 갱신·연결 해제·MCP 연결/해제 도구를 추가하고 같은 방식으로 교체·재실행했다(직전 설치본은 `release/production-projects-before-blog-results-sync/`). 실제 앱에서 MCP로 옮겨진 `side/reels/assets/2026-10-31-pangyo-html-preview` 등록을 해제하고 `side/blog/rosy/assets/...`를 다시 연결해 애둔·해달 113블록이 열리는 것을 확인했다.
+패키지·설치(2026-11-01): `release/blog-url-extract/mac-arm64/Reels Dashboard.app`를 빌드하고 패키지 실행 파일로 블로그 Electron 검사 5개 통과. 기존 앱을 `release/production-projects-before-blog-url-extract/`에 보존하고 `release/production-projects/mac-arm64/Reels Dashboard.app`를 교체한 뒤 기존 프로필로 `REELS_DEV_MODE=1` 실행. 실행 중인 앱에 stdio MCP로 eehdune/224442171288을 추출해 54블록, 50/50 높이 ±5%, 모바일 일치, 경고 없음, 12초를 확인했다. 후속 빌드(`release/blog-url-extract-2`)로 결과 목록 자동 갱신·연결 해제·MCP 연결/해제 도구를 추가하고 같은 방식으로 교체·재실행했다(직전 설치본은 `release/production-projects-before-blog-results-sync/`). 실제 앱에서 MCP로 옮겨진 `side/reels/assets/2026-10-31-pangyo-html-preview` 등록을 해제하고 `side/blog/assets/...`를 다시 연결해 애둔·해달 113블록이 열리는 것을 확인했다.
 
 
 ## 복원 미리보기 목차 배치 — 2026-11-01

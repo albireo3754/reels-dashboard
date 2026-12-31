@@ -295,6 +295,8 @@ REELS_BRIDGE_URL=http://127.0.0.1:<port> REELS_BRIDGE_KEY_FILE=<0600 키 파일>
 
 홈과 블로그 카드의 ‘블로그 원고 보기’에서 /blog 를 연다. /blog?content= 에 기존 카드 ID를 URL 인코딩해 넣으면 바로 읽는다. 공개 여부와 원고 유무를 구분하고 본문 사진은 정지 미리보기로 표시한다. 모바일 화면은 읽기 전용이다.
 
+BLOG_ROOT는 작업 폴더의 side/blog 또는 그 아래 한 단계의 프로젝트 폴더다. 원고가 하나도 열리지 않으면 기존 모바일 목록을 유지한다. 폴더를 옮긴 뒤에는 승인된 파일 목록에 새 경로가 반영됐는지 먼저 확인한다.
+
 Mac에서 Python 3.10 이상과 Pillow로 scripts/mobile-briefing/blog-reader-sync.py --root BLOG_ROOT --origin SITE_ORIGIN --helper KEYCHAIN_HELPER 를 실행한다. 기본 브리지의 승인된 registry.json 및 LaunchAgent와 Keychain을 사용한다. 별도 사용자 LaunchAgent가 5분마다 호출하며 앱 저장소에 운영 설정이나 개인 파일을 넣지 않는다. 원고 우선, 없으면 긴 초안, 둘 다 없으면 카드만 표시한다. 본문 이미지는 크기를 줄이고 EXIF를 제거한다. 글과 이미지 변경분을 올린 뒤 다시 읽어 확인하고 목록을 조건부 교체한다. --verify 는 기존 원고까지 다시 대조한다. 동기화 실패 시 기존 목록을 유지한다. 게시 작업과 기억 메모를 변경하지 않는다.
 
 사이트 빌드 후 node scripts/check-blog-reader.mjs 로 로그인 검사, 읽기, 쓰기 권한 분리와 목록 갱신 충돌을 확인한다.

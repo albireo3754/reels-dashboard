@@ -22,7 +22,7 @@
 
 ## 사용처
 
-- Claude Code·Codex: Obsidian `side/blog/rosy/skills/blog-first-comment`
+- Claude Code·Codex: Obsidian `side/blog/skills/blog-first-comment`
 - Aside 브라우저: `~/.aside/u/2/skills/user/blog-first-comment`
 
 ## 검증 — 2026-11-12
