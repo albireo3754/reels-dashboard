@@ -79,3 +79,45 @@
   position:static;
   padding-inline:18px;
 }
+.blog-tabs {
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  padding:4px;
+  border-radius:14px;
+  background:var(--paper);
+  border:1px solid var(--line);
+}
+.blog-tabs button {
+  min-height:46px;
+  border:0;
+  border-radius:10px;
+  color:var(--ink);
+  background:transparent;
+  font:inherit;
+  font-weight:700;
+  cursor:pointer;
+}
+.blog-tabs button[aria-pressed="true"] {
+  color:white;
+  background:var(--green);
+}
+.blog-tabs span {
+  margin-left:4px;
+  font-size:14px;
+  font-variant-numeric:tabular-nums;
+}
+.blog-library .blog-sync {
+  display:block;
+  margin-top:12px;
+  color:var(--ink);
+  font-size:12px;
+}
+.blog-library .blog-waiting {
+  margin:20px 0 12px;
+  font-size:15px;
+  color:var(--ink);
+}
+.blog-filters button {
+  min-height:42px;
+  padding-inline:14px;
+}
