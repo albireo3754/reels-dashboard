@@ -27,11 +27,14 @@ export default function Reader() {
     [id, setId] = useState(""),
     [blocks, setBlocks] = useState<Block[]>(),
     [failed, setFailed] = useState(false),
+    [published, setPublished] = useState(false),
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState("전체");
   useEffect(() => {
     let live = true;
-    const current = new URLSearchParams(location.search).get("content") || "";
+    const params = new URLSearchParams(location.search);
+    const current = params.get("content") || "";
+    setPublished(params.get("tab") === "published");
     setId(current);
     get<Index>(route)
       .then(async (data: Index) => {
@@ -55,10 +58,32 @@ export default function Reader() {
   }, []);
   const item = index?.items.find((i) => i.id === id);
   const recalls = useRecallItems();
-  const recallOf = (i: Entry) => recalls?.find((r) => r.projectId === i.id);
+  const recallOf = (i: Entry) =>
+    i.published ? undefined : recalls?.find((r) => r.projectId === i.id);
   const status = (i: Entry) =>
-    i.published ? "게시 완료" : recallOf(i) ? "경험 쓰기" : i.key ? "검토 가능" : "원고 대기";
-  const visible = index?.items.filter(
+    i.published
+      ? "게시 완료"
+      : recallOf(i)
+        ? "경험 쓰기"
+        : i.key
+          ? "검토 가능"
+          : "원고 대기";
+  const items = index?.items ?? [];
+  const manuscripts = items.filter((i) => i.key);
+  const publishedCount = manuscripts.filter((i) => i.published).length;
+  const selected = items.filter((i) => i.published === published);
+  const listUrl = item?.published ? "/blog?tab=published" : "/blog";
+  function switchTab(next: boolean) {
+    if (next === published) return;
+    setPublished(next);
+    setFilter("전체");
+    setQuery("");
+    const url = new URL(location.href);
+    if (next) url.searchParams.set("tab", "published");
+    else url.searchParams.delete("tab");
+    history.replaceState(history.state, "", url);
+  }
+  const visible = selected.filter(
     (i) =>
       (filter === "전체" || status(i) === filter) &&
       (i.title + " " + i.label)
@@ -68,9 +93,13 @@ export default function Reader() {
   return (
     <main className={blocks ? "blog-library blog-publication" : "blog-library"}>
       <div className="blog-nav">
-        <a href={id ? "/blog" : "/"}>← {id ? "블로그 목록" : "제작 현황"}</a>
-        {item && recallOf(item) && <a href={recallHref(recallOf(item)!.id)}>경험 쓰기</a>}
-        {id && <a href={"/blog/edit?content=" + encodeURIComponent(id)}>수정</a>}
+        <a href={id ? listUrl : "/"}>← {id ? "블로그 목록" : "제작 현황"}</a>
+        {item && recallOf(item) && (
+          <a href={recallHref(recallOf(item)!.id)}>경험 쓰기</a>
+        )}
+        {item && !item.published && (
+          <a href={"/blog/edit?content=" + encodeURIComponent(id)}>수정</a>
+        )}
         {id && <a href={"/?content=" + encodeURIComponent(id)}>카드 열기 ↗</a>}
       </div>
       {failed ? (
@@ -95,7 +124,7 @@ export default function Reader() {
             ) : (
               <BlogBody blocks={blocks} loadMotion={loadMotion} />
             )}
-            <a className="blog-jump" href="/blog">
+            <a className="blog-jump" href={listUrl}>
               목록으로 돌아가기
             </a>
           </article>
@@ -103,8 +132,15 @@ export default function Reader() {
       ) : (
         <>
           <h1>블로그 원고</h1>
-          <small>
-            {index.items.length}편 ·{" "}
+          <div className="blog-tabs" role="group" aria-label="발행 상태">
+            <button aria-pressed={!published} onClick={() => switchTab(false)}>
+              미발행 <span>{manuscripts.length - publishedCount}</span>
+            </button>
+            <button aria-pressed={published} onClick={() => switchTab(true)}>
+              발행본 <span>{publishedCount}</span>
+            </button>
+          </div>
+          <small className="blog-sync">
             {new Date(index.updated).toLocaleString("ko-KR")} 동기화
           </small>
           <input
@@ -114,39 +150,55 @@ export default function Reader() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <div className="blog-filters">
-            {["전체", "경험 쓰기", "검토 가능", "원고 대기", "게시 완료"].map((f) => (
-              <button
-                key={f}
-                aria-pressed={f === filter}
-                onClick={() => setFilter(f)}
-              >
-                {f}{" "}
-                {
-                  index.items.filter((i) => f === "전체" || status(i) === f)
-                    .length
-                }
-              </button>
-            ))}
-          </div>
-          {visible?.map((i) => (
-            <a
-              className="blog-entry"
-              key={i.id}
-              href={
-                recallOf(i)
-                  ? recallHref(recallOf(i)!.id)
-                  : (i.key ? "/blog" : "/") + "?content=" + encodeURIComponent(i.id)
-              }
-            >
-              <small>
-                {status(i)} · {i.label} ·{" "}
-                {i.key ? i.photos + "장" : "카드 열기"} · {i.date}
-              </small>
-              <strong>{i.title}</strong>
-            </a>
-          ))}
-          {!visible?.length && <p>해당하는 글이 없어요.</p>}
+          {!published && (
+            <div className="blog-filters" role="group" aria-label="작업 단계">
+              {["전체", "경험 쓰기", "검토 가능"].map((f) => (
+                <button
+                  key={f}
+                  aria-pressed={f === filter}
+                  onClick={() => setFilter(f)}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+          )}
+          {["원고", "원고 대기"].map((section) => {
+            const entries = visible.filter(
+              (i) => Boolean(i.key) === (section === "원고"),
+            );
+            if (!entries.length) return null;
+            return (
+              <section key={section} aria-label={section}>
+                {section === "원고 대기" && (
+                  <h2 className="blog-waiting">
+                    원고 대기 · 카드 {entries.length}건
+                  </h2>
+                )}
+                {entries.map((i) => (
+                  <a
+                    className="blog-entry"
+                    key={i.id}
+                    href={
+                      recallOf(i)
+                        ? recallHref(recallOf(i)!.id)
+                        : (i.key ? "/blog" : "/") +
+                          "?content=" +
+                          encodeURIComponent(i.id)
+                    }
+                  >
+                    <small>
+                      {!published && status(i) + " · "}
+                      {i.label} · {i.key ? i.photos + "장" : "카드 열기"} ·{" "}
+                      {i.date}
+                    </small>
+                    <strong>{i.title}</strong>
+                  </a>
+                ))}
+              </section>
+            );
+          })}
+          {!visible.length && <p>해당하는 글이 없어요.</p>}
         </>
       )}
     </main>
