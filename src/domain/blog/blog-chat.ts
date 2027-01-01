@@ -7,10 +7,11 @@
  * which goes through the editor's normal edit path (re-validated, saved explicitly).
  */
 import {z} from "zod";
+import {ASSISTANT_MAX_BYTES,cleanManuscriptText,cleanReplyText,fitTextBudget,jsonBytes} from "./editor-assistant";
 
 export const CHAT_LIMITS={attachments:5,quote:2000,source:20000,history:12,turn:4000,question:2000,title:300,context:60000,rules:20000,guidance:60000,reply:4000,rewrites:3,replacement:2000} as const;
 /** Stay under the workflow server's 256 KB JSON body limit with room for the envelope. */
-export const CHAT_MAX_BYTES=200_000;
+export const CHAT_MAX_BYTES=ASSISTANT_MAX_BYTES;
 
 const turn=z.strictObject({role:z.enum(["user","assistant"]),text:z.string().min(1).max(CHAT_LIMITS.turn)});
 
@@ -86,11 +87,6 @@ export function buildChatPrompt(input:BlogChatInput){
   ].join("\n");
 }
 
-const ZERO_WIDTH=String.fromCharCode(0x200b,0x200c,0x200d,0xfeff);
-const MARKUP_CHARS=new RegExp("[⟦⟧¶<>`*="+ZERO_WIDTH+"]","g");
-const MARK_NUMBERS=/⟧[¹²³⁰⁴-⁹]+/g;
-const LINE_SEPARATORS=String.fromCharCode(0x2028,0x2029);
-const CONTROL=new RegExp("[\\u0000-\\u0009\\u000b-\\u001f\\u007f"+LINE_SEPARATORS+"]+","g");
 const count=(text:string,part:string)=>{let n=0;for(let i=text.indexOf(part);i>=0;i=text.indexOf(part,i+1))n++;return n;};
 
 /**
@@ -101,14 +97,14 @@ const count=(text:string,part:string)=>{let n=0;for(let i=text.indexOf(part);i>=
 export function cleanChatResult(result:unknown,input:Pick<BlogChatInput,"attachments">):{reply:string;rewrites:BlogChatRewrite[]}{
   const parsed=z.object({reply:z.string(),rewrites:z.array(z.object({paragraphId:z.string(),quote:z.string(),replacement:z.string()}).passthrough()).max(20).optional()}).passthrough().safeParse(result);
   if(!parsed.success)return {reply:"",rewrites:[]};
-  const reply=parsed.data.reply.normalize("NFC").replace(CONTROL," ").trim().slice(0,CHAT_LIMITS.reply);
+  const reply=cleanReplyText(parsed.data.reply).slice(0,CHAT_LIMITS.reply);
   const rewrites:BlogChatRewrite[]=[],seen=new Set<string>();
   for(const item of parsed.data.rewrites??[]){
     const paragraph=input.attachments.find(a=>a.paragraphId===item.paragraphId)?.paragraph;
     if(paragraph===undefined)continue;
     const quote=item.quote.normalize("NFC");
     if(!quote||quote.length>CHAT_LIMITS.quote||count(paragraph.normalize("NFC"),quote)!==1)continue;
-    const replacement=item.replacement.normalize("NFC").replace(MARK_NUMBERS,"").replace(MARKUP_CHARS,"").replace(CONTROL," ").replace(/[ \t]+/g," ").trim();
+    const replacement=cleanManuscriptText(item.replacement);
     if(replacement.length>CHAT_LIMITS.replacement||replacement===quote)continue;
     const key=item.paragraphId+"\0"+quote+"\0"+replacement;
     if(seen.has(key))continue;
@@ -119,20 +115,9 @@ export function cleanChatResult(result:unknown,input:Pick<BlogChatInput,"attachm
   return {reply,rewrites};
 }
 
-const encoder=new TextEncoder();
-const bytes=(value:unknown)=>encoder.encode(JSON.stringify(value)).length;
 /** Keeps the request under maxBytes: trims guidance, then context, then rules, then old history. */
 export function fitChatInput(input:BlogChatInput,maxBytes=CHAT_MAX_BYTES):BlogChatInput{
-  const next={...input,history:[...input.history]};
-  const shrink=(field:"guidance"|"context"|"rules")=>{
-    for(let i=0;i<8;i++){
-      const over=bytes(next)-maxBytes;
-      if(over<=0||!next[field])return;
-      const text=next[field],perChar=Math.max(1,bytes(text)/Math.max(1,text.length));
-      next[field]=text.slice(0,Math.max(0,text.length-Math.ceil(over/perChar)-16));
-    }
-  };
-  shrink("guidance");shrink("context");shrink("rules");
-  while(bytes(next)>maxBytes&&next.history.length)next.history.shift();
+  const next={...fitTextBudget(input,maxBytes),history:[...input.history]};
+  while(jsonBytes(next)>maxBytes&&next.history.length)next.history.shift();
   return next;
 }

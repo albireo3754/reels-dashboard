@@ -1,3 +1,4 @@
+import { errorMessage } from "../../shared/lib/errors";
 import { readFile } from "node:fs/promises";
 import { workflowRequest } from "../../backend/workflow/client";
 import type { InputFormAction } from "../../domain/workflow/input-forms";
@@ -40,6 +41,6 @@ try {
   tool.input.parse(input);
   console.log(JSON.stringify(await workflowRequest(action, input), null, 2));
 } catch (e) {
-  console.error(e instanceof Error ? e.message : String(e));
+  console.error(errorMessage(e));
   process.exitCode = 1;
 }

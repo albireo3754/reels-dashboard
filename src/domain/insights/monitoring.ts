@@ -82,6 +82,25 @@ export function summarizeSeries(points: MonitoringPoint[]): MonitoringSummary {
   };
 }
 
+/**
+ * The last seven days' daily average beside the seven before. Null when either week has fewer than four
+ * measured days: two or three days say more about which days were read than about the trend.
+ */
+export function weekOverWeek(points: MonitoringPoint[]): { recent: number; before: number } | null {
+  const average = (week: MonitoringPoint[]) => {
+    const { average, measured } = summarizeSeries(week);
+    return measured >= 4 ? average : null;
+  };
+  const recent = average(points.slice(-7)), before = average(points.slice(-14, -7));
+  return recent === null || before === null ? null : { recent, before };
+}
+
+/** Whole days between the last measured day and the end of the range; null when nothing was measured. */
+export function daysBehind(points: MonitoringPoint[]): number | null {
+  const last = summarizeSeries(points).latest;
+  return last && points.length - 1 - points.indexOf(last);
+}
+
 /** Round axis values that cover lo..hi, zero included. */
 export function axisTicks(lo: number, hi: number, count = 4): number[] {
   const min = Math.min(0, lo), max = Math.max(0, hi);

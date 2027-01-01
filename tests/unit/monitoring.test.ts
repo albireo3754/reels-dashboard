@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { readMonitoring } from "../../src/backend/insights/monitoring";
 import { SCHEMA_VERSION, sqlite } from "../../src/backend/warehouse";
-import { axisTicks, dailyGains, dailyValues, dayRange, monitoringRange, summarizeSeries } from "../../src/domain/insights/monitoring";
+import { axisTicks, dailyGains, dailyValues, dayRange, daysBehind, monitoringRange, summarizeSeries, weekOverWeek } from "../../src/domain/insights/monitoring";
 
 const days = dayRange("2026-01-05", 5);
 test("a range ends on the given day and an unknown length falls back to 30", () => {
@@ -37,6 +37,16 @@ test("lifetime counters become daily gains without dumping an old item's history
   const gainSpanningUnreadDay = null;
   assert.deepEqual(points.map((p) => p.value), [null, gainSpanningUnreadDay, 40, 15, 10]);
 });
+test("a week is compared only when both weeks were mostly measured, and silence is counted from the last day", () => {
+  const fortnight = dayRange("2026-01-14", 14);
+  const points = (values: (number | null)[]) => fortnight.map((day, i) => ({ day, value: values[i] }));
+  const steady = points([10, 10, 10, 10, 10, 10, 10, 20, 20, 20, 20, 20, null, null]);
+  assert.deepEqual(weekOverWeek(steady), { recent: 20, before: 10 });
+  assert.equal(daysBehind(steady), 2);
+  const mostlyUnreadWeek = points([10, 10, 10, 10, 10, 10, 10, 20, 20, 20, null, null, null, null]);
+  assert.equal(weekOverWeek(mostlyUnreadWeek), null);
+  assert.equal(daysBehind(points(fortnight.map(() => null))), null);
+});
 test("axis values are round, cover the data and include zero", () => {
   assert.deepEqual(axisTicks(0, 87), [0, 25, 50, 75, 100]);
   assert.deepEqual(axisTicks(-3, 9), [-5, 0, 5, 10]);
@@ -63,7 +73,7 @@ function warehouse() {
     INSERT INTO fact_account_daily VALUES
       ('instagram','2026-01-04',0,21,'ok',-2,'ok'),
       ('instagram','2026-01-05',1,3,'ok',1,'ok');
-    INSERT INTO fact_ai_sessions VALUES ('2026-01-05',1000),('2026-01-05',234);
+    INSERT INTO fact_ai_sessions VALUES ('2026-01-04',1000),('2026-01-04',234),('2026-01-05',7);
     PRAGMA user_version=${SCHEMA_VERSION};`);
   db.close();
   return { dir, file };
@@ -80,7 +90,8 @@ test("the warehouse is read per day in Korea, a partial day is left out and noth
     assert.deepEqual(last("reels-views", 3), gainsDatedTheKstDayAfter1600Utc);
     assert.deepEqual(last("instagram-profile", 2), [21, null]);
     assert.deepEqual(last("instagram-follows", 2), [-2, null]);
-    assert.deepEqual(last("ai-tokens", 2), [null, 1234]);
+    const todayIsStillRunning = null;
+    assert.deepEqual(last("ai-tokens", 2), [1234, todayIsStillRunning]);
     assert.equal(fs.statSync(file).mtimeMs, before);
     assert.deepEqual(fs.readdirSync(dir), ["warehouse.sqlite"]);
   } finally {

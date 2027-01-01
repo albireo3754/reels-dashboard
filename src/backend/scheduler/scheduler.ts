@@ -1,3 +1,4 @@
+import { errorMessage } from "../../shared/lib/errors";
 import { processAlive, processStartTime } from "../autopilot/autopilot-store";
 import {
   actionLockKey,
@@ -157,7 +158,7 @@ export class Scheduler {
           await this.tickOnce();
         } while (this.again && !this.disposed);
       } catch (error) {
-        this.log(`tick failed: ${error instanceof Error ? error.message : String(error)}`);
+        this.log(`tick failed: ${errorMessage(error)}`);
       } finally {
         this.ticking = undefined;
       }
@@ -207,7 +208,7 @@ export class Scheduler {
     try {
       return await this.file.read();
     } catch (error) {
-      this.log(error instanceof Error ? error.message : String(error));
+      this.log(errorMessage(error));
       return undefined;
     }
   }
@@ -320,7 +321,7 @@ export class Scheduler {
         // The session stop after the process exits belongs to this run too.
         await run.stopping;
       } catch (error) {
-        this.log(`${runId}: start failed: ${error instanceof Error ? error.message : String(error)}`);
+        this.log(`${runId}: start failed: ${errorMessage(error)}`);
         outcome = { status: "failed", reason: "spawn" };
       }
       if (run.stopReason)

@@ -76,6 +76,17 @@ export function summarize(
   if (advice && state === "실패") state = "확인";
   return { name, owner, next, history: ticks, state, advice, count };
 }
+/**
+ * Jobs of ours in `launchctl list` whose last run failed and that are not running now. The ledger follows
+ * only the blog jobs, so the others used to fail without a word on any screen.
+ */
+export function failedJobs(list: string): { label: string; exit: number }[] {
+  return list.split("\n").flatMap((line) => {
+    const [pid, status, label = ""] = line.trim().split(/\s+/);
+    const exit = Number(status);
+    return pid === "-" && exit && /^com\.(rosy|pray)\./.test(label) ? [{ label, exit }] : [];
+  });
+}
 export function priority(r: Routine) {
   return r.advice
     ? 0

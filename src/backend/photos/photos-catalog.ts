@@ -1,3 +1,4 @@
+import { errorMessage } from "../../shared/lib/errors";
 import path from "node:path";
 import { readdir, rename } from "node:fs/promises";
 import { readJsonFile, writeJsonAtomic } from "../../shared/node/fs";
@@ -50,7 +51,7 @@ export class PhotosCatalogStore {
       );
       await rename(this.file, aside).catch(() => {});
       this.warning = `Photos 촬영 목록 저장 파일을 읽지 못해 새로 시작해요. 읽지 못한 파일은 ${aside}에 보관했어요: ${
-        error instanceof Error ? error.message : String(error)
+        errorMessage(error)
       }`;
       return emptyPhotosCatalog();
     }

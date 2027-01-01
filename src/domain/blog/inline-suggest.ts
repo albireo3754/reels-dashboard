@@ -6,10 +6,11 @@
  * accepts a suggestion through the normal editing path (an ordinary insert + save).
  */
 import {z} from "zod";
+import {ASSISTANT_MAX_BYTES,cleanSingleLineText,fitTextBudget} from "./editor-assistant";
 
 export const SUGGEST_LIMITS={title:300,before:4000,after:4000,context:60000,rules:20000,guidance:60000,text:240,count:3} as const;
 /** Stay under the workflow server's 256 KB JSON body limit with room for the envelope. */
-export const SUGGEST_MAX_BYTES=200_000;
+export const SUGGEST_MAX_BYTES=ASSISTANT_MAX_BYTES;
 
 export const inlineSuggestInput=z.strictObject({
   id:z.string().uuid(),
@@ -69,13 +70,6 @@ export function buildSuggestPrompt(input:InlineSuggestInput){
   ].join("\n");
 }
 
-// Markup the editor would interpret (inline source tokens, markup-file syntax) never enters ghost text.
-const MARK_NUMBERS=/⟧[¹²³⁰⁴-⁹]+/g;
-// Zero-width space/joiners and BOM are invisible but would break typing-through and offsets.
-const ZERO_WIDTH=String.fromCharCode(0x200b,0x200c,0x200d,0xfeff);
-const MARKUP_CHARS=new RegExp("[⟦⟧¶<>`*="+ZERO_WIDTH+"]","g");
-const LINE_SEPARATORS=String.fromCharCode(0x2028,0x2029);
-const CONTROL=new RegExp("[\\u0000-\\u001f\\u007f"+LINE_SEPARATORS+"]+","g");
 const SENTENCE_END=/[.!?…~。)」』"'”’]$/u;
 
 /**
@@ -93,7 +87,7 @@ export function cleanSuggestions(result:unknown,input:Pick<InlineSuggestInput,"b
   for(const item of parsed.data.suggestions){
     const raw=typeof item==="string"?item:item.text;
     const lead=/^\s/.test(raw),trail=/\s$/.test(raw);
-    let text=raw.normalize("NFC").replace(MARK_NUMBERS,"").replace(MARKUP_CHARS,"").replace(CONTROL," ").replace(/\s+/g," ").trim();
+    let text=cleanSingleLineText(raw);
     if(!text)continue;
     // Models sometimes echo the text before the caret; keep only the continuation.
     if(beforeTrim&&text.startsWith(beforeTrim.slice(-Math.min(beforeTrim.length,80)))&&beforeTrim.length>=4)
@@ -116,24 +110,7 @@ export function cleanSuggestions(result:unknown,input:Pick<InlineSuggestInput,"b
   return out;
 }
 
-const encoder=new TextEncoder();
-const bytes=(value:unknown)=>encoder.encode(JSON.stringify(value)).length;
 /** Keeps the request under maxBytes: trims guidance first, then context (around the target paragraph), then rules. */
 export function fitSuggestInput(input:InlineSuggestInput,maxBytes=SUGGEST_MAX_BYTES):InlineSuggestInput{
-  const next={...input};
-  const shrink=(field:"guidance"|"context"|"rules")=>{
-    for(let i=0;i<8;i++){
-      const over=bytes(next)-maxBytes;
-      if(over<=0||!next[field])return;
-      const text=next[field],perChar=Math.max(1,bytes(text)/Math.max(1,text.length));
-      const keep=Math.max(0,text.length-Math.ceil(over/perChar)-16);
-      if(field==="context"){
-        const at=text.indexOf("¶ "+next.paragraphId+"\n"),center=at<0?Math.floor(text.length/2):at;
-        const start=Math.max(0,Math.min(text.length-keep,center-Math.floor(keep/2)));
-        next.context=text.slice(start,start+keep);
-      }else next[field]=text.slice(0,keep);
-    }
-  };
-  shrink("guidance");shrink("context");shrink("rules");
-  return next;
+  return fitTextBudget(input,maxBytes,"¶ "+input.paragraphId+"\n");
 }

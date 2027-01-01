@@ -1,3 +1,4 @@
+import { errorMessage } from "../../../../shared/lib/errors";
 import {
   maxPhotosSyncReports,
   type PhotosSyncReport,
@@ -65,7 +66,7 @@ export function photosSyncDates(state: Pick<PhotosSyncState, "scannedThrough" | 
 
 /** The leading code of an app or native error ("disk-reserve: ..."); messages may hold paths. */
 export function errorCode(error: unknown) {
-  const text = error instanceof Error ? error.message : String(error);
+  const text = errorMessage(error);
   return /^([a-z][a-z0-9-]{2,40}):/.exec(text)?.[1] ?? "copy-failed";
 }
 
