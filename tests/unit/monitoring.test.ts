@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { readMonitoring } from "../../src/backend/insights/monitoring";
 import { SCHEMA_VERSION, sqlite } from "../../src/backend/warehouse";
-import { axisTicks, dailyGains, dailyValues, dayRange, daysBehind, monitoringRange, summarizeSeries, weekOverWeek } from "../../src/domain/insights/monitoring";
+import { axisTicks, dailyGains, dailyParts, dailyValues, dayRange, daysBehind, monitoringRange, summarizeSeries, weekOverWeek } from "../../src/domain/insights/monitoring";
 
 const days = dayRange("2026-01-05", 5);
 test("a range ends on the given day and an unknown length falls back to 30", () => {
@@ -37,6 +37,11 @@ test("lifetime counters become daily gains without dumping an old item's history
   const gainSpanningUnreadDay = null;
   assert.deepEqual(points.map((p) => p.value), [null, gainSpanningUnreadDay, 40, 15, 10]);
 });
+test("parts keep one line per item, largest first, and drop items with nothing", () => {
+  const row = (key: string, day: string, value: number) => ({ key, label: `글 ${key}`, day, value });
+  const parts = dailyParts([row("a", "2026-01-02", 1), row("b", "2026-01-02", 2), row("b", "2026-01-04", 3), row("c", "2026-01-02", 0)], days);
+  assert.deepEqual(parts.map((p) => [p.label, p.points.map((x) => x.value)]), [["글 b", [null, 2, null, 3, null]], ["글 a", [null, 1, null, null, null]]]);
+});
 test("a week is compared only when both weeks were mostly measured, and silence is counted from the last day", () => {
   const fortnight = dayRange("2026-01-14", 14);
   const points = (values: (number | null)[]) => fortnight.map((day, i) => ({ day, value: values[i] }));
@@ -58,15 +63,18 @@ function warehouse() {
   const file = path.join(dir, "warehouse.sqlite");
   const db = new (sqlite().DatabaseSync)(file);
   db.exec(`
-    CREATE TABLE dim_content_items (content_key TEXT PRIMARY KEY, platform TEXT, published_at TEXT);
+    CREATE TABLE dim_content_items (content_key TEXT PRIMARY KEY, platform TEXT, published_at TEXT, title TEXT);
     CREATE TABLE fact_content_metrics (content_key TEXT, metric TEXT, basis TEXT, value REAL, status TEXT, observed_at TEXT, source_day TEXT);
     CREATE TABLE fact_account_daily (platform TEXT, date_kst TEXT, is_partial_day INTEGER, profile_views INTEGER, profile_views_status TEXT, net_follows INTEGER, follows_status TEXT);
     CREATE TABLE fact_ai_sessions (usage_date_kst TEXT, total_tokens INTEGER);
-    INSERT INTO dim_content_items VALUES ('b1','naver_blog','2026-01-01T00:00:00Z'),('r1','instagram','2025-10-01T00:00:00Z');
+    INSERT INTO dim_content_items VALUES ('b1','naver_blog','2026-01-01T00:00:00Z','식당 글'),('b2','naver_blog','2026-01-01T00:00:00Z','다른 글'),('r1','instagram','2025-10-01T00:00:00Z','릴스');
     INSERT INTO fact_content_metrics VALUES
       ('b1','views','day',12,'ok','2026-01-04T01:00:00Z','2026-01-03'),
       ('b1','views','day',15,'ok','2026-01-05T01:00:00Z','2026-01-03'),
       ('b1','views','day',null,'not_observed','2026-01-05T01:00:00Z','2026-01-04'),
+      ('b1','place_inflows','day',4,'ok','2026-01-05T01:00:00Z','2026-01-03'),
+      ('b1','place_inflows','day',6,'ok','2026-01-05T01:00:00Z','2026-01-04'),
+      ('b2','place_inflows','day',0,'ok','2026-01-05T01:00:00Z','2026-01-03'),
       ('r1','views','lifetime',480,'ok','2026-01-02T16:00:00Z',null),
       ('r1','views','lifetime',500,'ok','2026-01-03T16:00:00Z',null),
       ('r1','views','lifetime',560,'ok','2026-01-04T16:00:00Z',null);
@@ -86,6 +94,9 @@ test("the warehouse is read per day in Korea, a partial day is left out and noth
     const last = (id: string, n: number) => data.series.find((s) => s.id === id)!.points.slice(-n).map((p) => p.value);
     assert.equal(data.issue, undefined);
     assert.deepEqual(last("blog-views", 3), [15, null, null]);
+    assert.deepEqual(last("blog-place-inflows", 3), [4, 6, null]);
+    const postsThatGainedAnything = data.series.find((s) => s.id === "blog-place-inflows")!.parts!;
+    assert.deepEqual(postsThatGainedAnything.map((p) => [p.key, p.label]), [["b1", "식당 글"]]);
     const gainsDatedTheKstDayAfter1600Utc = [null, 20, 60];
     assert.deepEqual(last("reels-views", 3), gainsDatedTheKstDayAfter1600Utc);
     assert.deepEqual(last("instagram-profile", 2), [21, null]);
