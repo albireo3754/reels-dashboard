@@ -453,6 +453,42 @@ try {
   assert.equal(new URL(page.url()).searchParams.get("content"), contentId);
   checks.push("links between the reader, the list and the editor");
 
+  await page.unroute(origin + "/api/blog-reader**");
+  const entry = { label: "장소", date: "2026-12-21", photos: 0 };
+  await page.route(origin + "/api/blog-reader**", (route) =>
+    route.fulfill({
+      json: route.request().url().includes("?key=")
+        ? { id: "published", blocks: [] }
+        : {
+            updated: now(),
+            items: [
+              { ...entry, id: "draft", title: "작성 중", published: false, key: R1 },
+              { ...entry, id: "pending", title: "기획 중", published: false },
+              { ...entry, id: "published", title: "공개 글", published: true, key: R2 },
+            ],
+          },
+    }),
+  );
+  await page.route(origin + "/api/recall", (route) =>
+    route.fulfill({ json: { items: [{ id: "old", projectId: "published" }] } }),
+  );
+  await page.goto(origin + "/blog");
+  await expect(page.getByRole("button", { name: "미발행 1" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("원고 대기 · 카드 1건")).toBeVisible();
+  await expect(page.getByText("공개 글")).toHaveCount(0);
+  await page.getByRole("button", { name: "검토 가능" }).click();
+  await expect(page.getByText("기획 중")).toHaveCount(0);
+  await page.getByRole("searchbox").fill("작성 중");
+  await page.getByRole("button", { name: "발행본 1" }).click();
+  await expect(page.getByRole("searchbox")).toHaveValue("");
+  await expect(page.getByText("작성 중")).toHaveCount(0);
+  await page.getByText("공개 글").click();
+  await expect(page.getByText("목록으로 돌아가기")).toBeVisible();
+  await expect(page.getByRole("link", { name: "수정", exact: true })).toHaveCount(0);
+  await page.getByText("목록으로 돌아가기").click();
+  await expect(page.getByRole("button", { name: "발행본 1" })).toHaveAttribute("aria-pressed", "true");
+  checks.push("blog tabs, status, count, filtered search and detail return");
+
   assert.deepEqual(errors, []);
   for (const check of checks) console.log("ok -", check);
   console.log("PASS: blog edit UI —", checks.length, "groups");
