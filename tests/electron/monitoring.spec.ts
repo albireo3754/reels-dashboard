@@ -10,7 +10,18 @@ test("monitoring is its own screen: independent panels share a range and keep th
     const screen = page.getByTestId("monitoring");
     await expect(screen.getByText("예시 데이터").first()).toBeVisible();
     const graphs = screen.getByRole("img");
-    await expect(graphs).toHaveCount(3);
+    await expect(graphs).toHaveCount(6);
+    const macBookWindow = { width: 1512, height: 916 };
+    await app.evaluate(({ BrowserWindow }, size) => BrowserWindow.getAllWindows()[0].setContentSize(size.width, size.height), macBookWindow);
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(macBookWindow.width);
+    const everyPanelInView = () =>
+      screen.locator(".mon-panel").evaluateAll((all) => all.every((p) => p.getBoundingClientRect().bottom <= innerHeight));
+    await expect.poll(everyPanelInView).toBe(true);
+    const statsBesideGraph = () =>
+      screen.locator(".mon-body").evaluateAll((all) =>
+        all.every((b) => b.querySelector(".mon-stats")!.getBoundingClientRect().left >= b.querySelector(".mon-graph")!.getBoundingClientRect().right));
+    expect(await statsBesideGraph()).toBe(true);
+    await page.screenshot({ path: test.info().outputPath("monitoring.png") });
     const blog = screen.getByRole("img", { name: /글 조회수 일별 추이/ });
     const follows = screen.getByRole("img", { name: /순 팔로우 일별 추이/ });
     const toggle = screen.locator("summary").filter({ hasText: "글 조회수" });
@@ -18,13 +29,13 @@ test("monitoring is its own screen: independent panels share a range and keep th
     await expect(follows).toBeVisible();
     await toggle.click();
     await expect(blog).toBeHidden();
-    await expect(graphs).toHaveCount(2);
+    await expect(graphs).toHaveCount(5);
     await screen.getByRole("button", { name: "14일", exact: true }).click();
     await expect(screen.getByText("/ 14일", { exact: true }).last()).toBeVisible();
     await expect(blog).toBeHidden();
     await toggle.click();
-    await expect(graphs).toHaveCount(3);
-    await expect(screen.getByText("/ 14일", { exact: true })).toHaveCount(3);
+    await expect(graphs).toHaveCount(6);
+    await expect(screen.getByText("/ 14일", { exact: true })).toHaveCount(6);
     await follows.focus();
     await page.keyboard.press("ArrowLeft");
     await expect(screen.getByRole("status")).toBeVisible();

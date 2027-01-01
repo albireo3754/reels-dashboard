@@ -38,8 +38,21 @@ const lifetime = (db: DB, platform: string, metric: string) =>
     platform, metric,
   ).map((r) => ({ key: String(r.key), day: String(r.day), value: Number(r.value), publishedDay: text(r.published) }));
 
+type Panel = Omit<MonitoringSeries, "points">;
+/** The panels in screen order. The example data draws the same ones, so the layout is checked at its real size. */
+const panels = {
+  blog: { id: "blog-views", group: "블로그", label: "글 조회수", unit: "회", note: "네이버 블로그 글별 일 조회수의 합" },
+  reels: { id: "reels-views", group: "Instagram", label: "릴스 조회 증가", unit: "회",
+    note: "릴스별 누적 조회수가 전날보다 늘어난 양의 합(전날도 수집된 날만)" },
+  profile: { id: "instagram-profile", group: "Instagram", label: "프로필 조회", unit: "회", note: "계정 프로필 조회수(수집이 끝난 날만)" },
+  follows: { id: "instagram-follows", group: "Instagram", label: "순 팔로우", unit: "명", note: "팔로우에서 언팔로우를 뺀 수" },
+  youtube: { id: "youtube-views", group: "YouTube", label: "영상 조회 증가", unit: "회",
+    note: "영상별 공개 조회수가 전날보다 늘어난 양의 합(전날도 수집된 날만)" },
+  tokens: { id: "ai-tokens", group: "AI", label: "토큰 사용량", unit: "토큰", note: "Claude·Codex 세션의 총 토큰(끝난 날만)" },
+} satisfies Record<string, Panel>;
+
 function read(db: DB, days: string[]): MonitoringSeries[] {
-  const since = days[0];
+  const since = days[0], today = days.at(-1)!;
   const account = all(
     db,
     `SELECT date_kst day, SUM(CASE WHEN profile_views_status='ok' THEN profile_views END) views,
@@ -49,42 +62,41 @@ function read(db: DB, days: string[]): MonitoringSeries[] {
   );
   const column = (name: string) =>
     account.filter((r) => r[name] != null).map((r) => ({ day: String(r.day), value: Number(r[name]) }));
+  // Today is left out: the warehouse is built in the morning, so its few hours would draw as a collapse.
   const tokens = all(
     db,
-    "SELECT usage_date_kst day, SUM(total_tokens) value FROM fact_ai_sessions WHERE usage_date_kst>=? AND total_tokens IS NOT NULL GROUP BY 1",
-    since,
+    "SELECT usage_date_kst day, SUM(total_tokens) value FROM fact_ai_sessions WHERE usage_date_kst>=? AND usage_date_kst<? AND total_tokens IS NOT NULL GROUP BY 1",
+    since, today,
   ).map((r) => ({ day: String(r.day), value: Number(r.value) }));
   return [
-    { id: "blog-views", group: "블로그", label: "글 조회수", unit: "회",
-      note: "네이버 블로그 글별 일 조회수의 합", points: dailyValues(itemDays(db, "naver_blog", "views", since), days) },
-    { id: "reels-views", group: "Instagram", label: "릴스 조회 증가", unit: "회",
-      note: "릴스별 누적 조회수가 전날보다 늘어난 양의 합(전날도 수집된 날만)", points: dailyGains(lifetime(db, "instagram", "views"), days) },
-    { id: "instagram-profile", group: "Instagram", label: "프로필 조회", unit: "회",
-      note: "계정 프로필 조회수(수집이 끝난 날만)", points: dailyValues(column("views"), days) },
-    { id: "instagram-follows", group: "Instagram", label: "순 팔로우", unit: "명",
-      note: "팔로우에서 언팔로우를 뺀 수", points: dailyValues(column("follows"), days) },
-    { id: "youtube-views", group: "YouTube", label: "영상 조회 증가", unit: "회",
-      note: "영상별 공개 조회수가 전날보다 늘어난 양의 합(전날도 수집된 날만)", points: dailyGains(lifetime(db, "youtube", "public_view_count"), days) },
-    { id: "ai-tokens", group: "AI", label: "토큰 사용량", unit: "토큰",
-      note: "Claude·Codex 세션의 총 토큰", points: dailyValues(tokens, days) },
+    { ...panels.blog, points: dailyValues(itemDays(db, "naver_blog", "views", since), days) },
+    { ...panels.reels, points: dailyGains(lifetime(db, "instagram", "views"), days) },
+    { ...panels.profile, points: dailyValues(column("views"), days) },
+    { ...panels.follows, points: dailyValues(column("follows"), days) },
+    { ...panels.youtube, points: dailyGains(lifetime(db, "youtube", "public_view_count"), days) },
+    { ...panels.tokens, points: dailyValues(tokens, days) },
   ];
 }
 
 /** A made-up but steady shape, so the demo and background QA never open a real file. */
 function example(days: string[]): Monitoring {
-  const wave = (scale: number, phase: number) =>
-    days.map((day, i) => ({
+  const wave = (panel: Panel, scale: number, phase: number, shift = 0): MonitoringSeries => ({
+    ...panel,
+    points: days.map((day, i) => ({
       day,
-      value: i % 11 === 7 ? null : Math.round(scale * (1 + 0.45 * Math.sin((i + phase) / 2.3) + i / (days.length * 2))),
-    }));
+      value: i % 11 === 7 ? null : Math.round(scale * (1 + 0.45 * Math.sin((i + phase) / 2.3) + i / (days.length * 2))) - shift,
+    })),
+  });
   return {
     builtAt: null,
     issue: "예시 데이터",
     series: [
-      { id: "blog-views", group: "블로그", label: "글 조회수", unit: "회", note: "예시 데이터", points: wave(320, 0) },
-      { id: "reels-views", group: "Instagram", label: "릴스 조회 증가", unit: "회", note: "예시 데이터", points: wave(1800, 3) },
-      { id: "instagram-follows", group: "Instagram", label: "순 팔로우", unit: "명", note: "예시 데이터",
-        points: wave(6, 5).map((p) => ({ ...p, value: p.value === null ? null : p.value - 5 })) },
+      wave(panels.blog, 320, 0),
+      wave(panels.reels, 1800, 3),
+      wave(panels.profile, 40, 1),
+      wave(panels.follows, 6, 5, 5),
+      wave(panels.youtube, 90, 2),
+      wave(panels.tokens, 180_000_000, 4),
     ],
   };
 }

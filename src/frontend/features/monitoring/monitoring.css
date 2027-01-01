@@ -32,18 +32,18 @@
 .mon-panel {
   min-width: 0;
   container-type: inline-size;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 1px solid var(--color-border-strong);
   border-radius: 12px;
   background: var(--color-surface);
 }
 .mon-panel[open] {
-  padding-bottom: 14px;
+  padding-bottom: 8px;
 }
 .mon-panel > summary {
-  padding: 12px 0;
+  padding: 8px 0 6px;
   cursor: pointer;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 650;
 }
 .mon-panel > summary span {
@@ -54,35 +54,49 @@
 .mon-panel > summary:hover {
   color: var(--color-primary-text);
 }
-.mon-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+.mon-late {
+  margin-left: 8px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+.mon-body {
+  display: flex;
+  align-items: center;
   gap: 12px;
-  margin: 0 0 8px;
+}
+.mon-stats {
+  flex: 0 0 132px;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 12px;
 }
 .mon-stats div {
-  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
 }
 .mon-stats dt {
   color: var(--color-text-muted);
-  font-size: 12px;
 }
 .mon-stats dd {
-  margin: 2px 0 0;
-  font-size: 17px;
-  font-weight: 650;
+  margin: 0;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 .mon-stats dd small {
-  margin-left: 4px;
-  font-size: 12px;
+  margin-left: 2px;
+  font-size: 11px;
   font-weight: 500;
   color: var(--color-text-muted);
 }
 .mon-graph {
+  flex: 1;
+  min-width: 0;
   position: relative;
-  margin-top: 8px;
 }
 .mon-graph svg {
   display: block;
@@ -149,7 +163,7 @@
 }
 .mon-note,
 .mon-empty {
-  margin: 10px 0 0;
+  margin: 6px 0 0;
   color: var(--color-text-muted);
   font-size: 12px;
 }
@@ -159,7 +173,7 @@
   font-size: 13px;
 }
 .mon-table {
-  margin-top: 12px;
+  margin-top: 4px;
   max-height: 280px;
   overflow: auto;
 }
@@ -184,8 +198,12 @@
 .mon-table td {
   text-align: right;
 }
-@container (max-width: 460px) {
+@container (max-width: 380px) {
+  .mon-body {
+    display: block;
+  }
   .mon-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
   }
 }
