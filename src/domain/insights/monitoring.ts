@@ -15,7 +15,10 @@ export type MonitoringSeries = {
   /** How the number is made, in one line. */
   note: string;
   points: MonitoringPoint[];
+  /** The items the numbers come from, largest first, for a panel whose graph can show one of them. */
+  parts?: MonitoringPart[];
 };
+export type MonitoringPart = { key: string; label: string; points: MonitoringPoint[] };
 export interface Monitoring {
   /** When the warehouse file was last rebuilt. Null when there is none. */
   builtAt: string | null;
@@ -41,6 +44,19 @@ export function dailyValues(rows: DayValue[], days: string[]): MonitoringPoint[]
   const byDay = new Map<string, number>();
   for (const row of rows) byDay.set(row.day, (byDay.get(row.day) ?? 0) + row.value);
   return days.map((day) => ({ day, value: byDay.get(day) ?? null }));
+}
+
+export type PartValue = DayValue & { key: string; label: string };
+/** One line per item that gained anything in the range, largest total first. */
+export function dailyParts(rows: PartValue[], days: string[]): MonitoringPart[] {
+  const items = new Map<string, PartValue[]>();
+  for (const row of rows) items.set(row.key, [...(items.get(row.key) ?? []), row]);
+  return [...items]
+    .map(([key, values]) => ({ key, label: values[0].label, points: dailyValues(values, days) }))
+    .map((part) => ({ part, total: summarizeSeries(part.points).total }))
+    .filter(({ total }) => total > 0)
+    .sort((a, b) => b.total - a.total || a.part.key.localeCompare(b.part.key))
+    .map(({ part }) => part);
 }
 
 export type LifetimeObservation = { key: string; day: string; value: number; publishedDay?: string | null };

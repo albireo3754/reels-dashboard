@@ -124,6 +124,31 @@ function Graph({ series }: { series: MonitoringSeries }) {
   );
 }
 
+/** The items behind a panel's numbers; picking one draws only that item above, picking it again brings all back. */
+function Parts({ series, picked, pick }: { series: MonitoringSeries; picked: string | null; pick: (key: string | null) => void }) {
+  const rows = (series.parts ?? []).map((part) => ({ ...part, total: summarizeSeries(part.points).total }));
+  if (!rows.length) return null;
+  return (
+    <details className="mon-table">
+      <summary>글별로 보기</summary>
+      <ul className="mon-parts">
+        {rows.map((row) => (
+          <li key={row.key}>
+            <button aria-pressed={picked === row.key} title={row.label} onClick={() => pick(picked === row.key ? null : row.key)}>
+              <span>{row.label}</span>
+              <i style={{ width: `${(row.total / rows[0].total) * 100}%` }} />
+              <b>
+                {full(row.total)}
+                {series.unit}
+              </b>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 function Table({ series }: { series: MonitoringSeries }) {
   return (
     <details className="mon-table">
@@ -175,7 +200,10 @@ function weekChange(series: MonitoringSeries): string | null {
   return `${size === "0" ? "" : change > 0 ? "▲ " : "▼ "}${size}${signed ? series.unit : "%"}`;
 }
 
-function MetricPanel({ series }: { series: MonitoringSeries }) {
+function MetricPanel({ series: whole }: { series: MonitoringSeries }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const part = whole.parts?.find((p) => p.key === picked);
+  const series = useMemo(() => (part ? { ...whole, points: part.points } : whole), [whole, part]);
   const summary = useMemo(() => summarizeSeries(series.points), [series]);
   const late = daysBehind(series.points) ?? 0;
   const change = weekChange(series);
@@ -191,6 +219,7 @@ function MetricPanel({ series }: { series: MonitoringSeries }) {
     <details className="mon-panel" open>
       <summary>
         <span>{series.group}</span> {series.label}
+        {part && <em className="mon-late">{part.label}</em>}
         {late >= lateAfterDays && <em className="mon-late">{late}일째 수집 없음</em>}
       </summary>
       {summary.measured ? (
@@ -207,6 +236,7 @@ function MetricPanel({ series }: { series: MonitoringSeries }) {
       ) : (
         <p className="mon-empty">이 기간에 수집된 값이 없어요.</p>
       )}
+      <Parts series={whole} picked={part?.key ?? null} pick={setPicked} />
       <Table series={series} />
     </details>
   );
