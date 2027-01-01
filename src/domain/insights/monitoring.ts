@@ -15,6 +15,8 @@ export type MonitoringSeries = {
   /** How the number is made, in one line. */
   note: string;
   points: MonitoringPoint[];
+  /** Days of silence that are normal for how often this is collected; unset means daily collection. */
+  lateAfterDays?: number;
   /** The items the numbers come from, largest first, for a panel whose graph can show one of them. */
   parts?: MonitoringPart[];
 };

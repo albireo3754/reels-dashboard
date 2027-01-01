@@ -95,6 +95,8 @@ test("the warehouse is read per day in Korea, a partial day is left out and noth
     assert.equal(data.issue, undefined);
     assert.deepEqual(last("blog-views", 3), [15, null, null]);
     assert.deepEqual(last("blog-place-inflows", 3), [4, 6, null]);
+    const aWeekPlusTheMondayItself = 8;
+    assert.ok(data.series.find((s) => s.id === "blog-place-inflows")!.lateAfterDays! > aWeekPlusTheMondayItself);
     const postsThatGainedAnything = data.series.find((s) => s.id === "blog-place-inflows")!.parts!;
     assert.deepEqual(postsThatGainedAnything.map((p) => [p.key, p.label]), [["b1", "식당 글"]]);
     const gainsDatedTheKstDayAfter1600Utc = [null, 20, 60];

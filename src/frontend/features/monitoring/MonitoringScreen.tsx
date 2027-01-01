@@ -25,7 +25,7 @@ const stamp = (iso: string) =>
 const height = 148;
 const pad = { left: 46, right: 12, top: 10, bottom: 24 };
 /** Instagram closes a day's follows a day or two late, so only a longer silence is worth a word. */
-const lateAfterDays = 3;
+const lateAfterDaily = 3;
 
 /** One series over time: a 2px line broken where a day was not collected, with a crosshair that reads one day. */
 function Graph({ series }: { series: MonitoringSeries }) {
@@ -220,7 +220,7 @@ function MetricPanel({ series: whole }: { series: MonitoringSeries }) {
       <summary>
         <span>{series.group}</span> {series.label}
         {part && <em className="mon-late">{part.label}</em>}
-        {late >= lateAfterDays && <em className="mon-late">{late}일째 수집 없음</em>}
+        {late >= (whole.lateAfterDays ?? lateAfterDaily) && <em className="mon-late">{late}일째 수집 없음</em>}
       </summary>
       {summary.measured ? (
         <div className="mon-body">

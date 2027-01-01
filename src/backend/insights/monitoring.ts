@@ -55,7 +55,7 @@ type Panel = Omit<MonitoringSeries, "points">;
 const panels = {
   blog: { id: "blog-views", group: "블로그", label: "글 조회수", unit: "회", note: "네이버 블로그 글별 일 조회수의 합" },
   place: { id: "blog-place-inflows", group: "블로그", label: "지도 유입", unit: "회",
-    note: "네이버 플레이스(지도·식당 페이지)에서 글로 들어온 횟수. 지난주 값을 매주 월요일에 채워요" },
+    note: "네이버 플레이스(지도·식당 페이지)에서 글로 들어온 횟수. 지난주 값을 매주 월요일에 채워요", lateAfterDays: 9 },
   reels: { id: "reels-views", group: "Instagram", label: "릴스 조회 증가", unit: "회",
     note: "릴스별 누적 조회수가 전날보다 늘어난 양의 합(전날도 수집된 날만)" },
   profile: { id: "instagram-profile", group: "Instagram", label: "프로필 조회", unit: "회", note: "계정 프로필 조회수(수집이 끝난 날만)" },
