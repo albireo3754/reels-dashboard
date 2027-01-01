@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import {
   axisTicks,
+  daysBehind,
   monitoringRanges,
   summarizeSeries,
+  weekOverWeek,
   type Monitoring,
   type MonitoringBridge,
   type MonitoringPoint,
@@ -20,8 +22,10 @@ const longDay = (day: string) =>
 const stamp = (iso: string) =>
   new Date(iso).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
 
-const height = 196;
-const pad = { left: 52, right: 16, top: 14, bottom: 28 };
+const height = 148;
+const pad = { left: 46, right: 12, top: 10, bottom: 24 };
+/** Instagram closes a day's follows a day or two late, so only a longer silence is worth a word. */
+const lateAfterDays = 3;
 
 /** One series over time: a 2px line broken where a day was not collected, with a crosshair that reads one day. */
 function Graph({ series }: { series: MonitoringSeries }) {
@@ -124,6 +128,7 @@ function Table({ series }: { series: MonitoringSeries }) {
   return (
     <details className="mon-table">
       <summary>표로 보기</summary>
+      <p className="mon-note">{series.note}</p>
       <table>
         <thead>
           <tr>
@@ -146,45 +151,62 @@ function Table({ series }: { series: MonitoringSeries }) {
   );
 }
 
+/** One small line beside the graph; the exact number stays in the tooltip when it is shortened. */
+function Stat({ label, value, unit = "", title }: { label: string; value: string; unit?: string; title?: string }) {
+  return (
+    <div title={title}>
+      <dt>{label}</dt>
+      <dd>
+        {value}
+        {unit && <small>{unit}</small>}
+      </dd>
+    </div>
+  );
+}
+
+/** Seven days against the seven before: a share when the numbers can only grow, otherwise the plain difference. */
+function weekChange(series: MonitoringSeries): string | null {
+  const weeks = weekOverWeek(series.points);
+  if (!weeks) return null;
+  const { recent, before } = weeks;
+  const signed = before <= 0 || series.points.some((p) => (p.value ?? 0) < 0);
+  const change = signed ? recent - before : ((recent - before) / before) * 100;
+  const size = Math.abs(change).toLocaleString("ko-KR", { maximumFractionDigits: signed ? 1 : 0 });
+  return `${size === "0" ? "" : change > 0 ? "▲ " : "▼ "}${size}${signed ? series.unit : "%"}`;
+}
+
 function MetricPanel({ series }: { series: MonitoringSeries }) {
   const summary = useMemo(() => summarizeSeries(series.points), [series]);
+  const late = daysBehind(series.points) ?? 0;
+  const change = weekChange(series);
+  const number = (label: string, value: number | null) => (
+    <Stat
+      label={label}
+      value={value === null ? "—" : Math.abs(value) >= 1_000_000 ? compact.format(value) : full(value)}
+      unit={value === null || series.unit === "토큰" ? "" : series.unit}
+      title={value === null ? undefined : `${full(value)}${series.unit}`}
+    />
+  );
   return (
     <details className="mon-panel" open>
       <summary>
         <span>{series.group}</span> {series.label}
+        {late >= lateAfterDays && <em className="mon-late">{late}일째 수집 없음</em>}
       </summary>
-      <dl className="mon-stats">
-        <div>
-          <dt>{series.points.length}일 합계</dt>
-          <dd>
-            {full(summary.total)}
-            <small>{series.unit}</small>
-          </dd>
+      {summary.measured ? (
+        <div className="mon-body">
+          <Graph series={series} />
+          <dl className="mon-stats">
+            {number(`최근 ${shortDay(summary.latest!.day)}`, summary.latest!.value)}
+            {number(`${series.points.length}일 합계`, summary.total)}
+            {number("일 평균", summary.average)}
+            <Stat label="7일 변화" value={change ?? "—"} title="최근 7일과 그 전 7일의 하루 평균 비교. 각각 4일 이상 수집됐을 때만 보여요." />
+            <Stat label="수집" value={String(summary.measured)} unit={`/ ${series.points.length}일`} />
+          </dl>
         </div>
-        <div>
-          <dt>일 평균</dt>
-          <dd>
-            {summary.average === null ? "—" : full(summary.average)}
-            <small>{series.unit}</small>
-          </dd>
-        </div>
-        <div>
-          <dt>{summary.latest ? `최근 값 · ${shortDay(summary.latest.day)}` : "최근 값"}</dt>
-          <dd>
-            {summary.latest ? full(summary.latest.value!) : "—"}
-            <small>{series.unit}</small>
-          </dd>
-        </div>
-        <div>
-          <dt>수집된 날</dt>
-          <dd>
-            {summary.measured}
-            <small>/ {series.points.length}일</small>
-          </dd>
-        </div>
-      </dl>
-      {summary.measured ? <Graph series={series} /> : <p className="mon-empty">이 기간에 수집된 값이 없어요.</p>}
-      <p className="mon-note">{series.note} · 선이 끊긴 날은 수집되지 않은 날이에요.</p>
+      ) : (
+        <p className="mon-empty">이 기간에 수집된 값이 없어요.</p>
+      )}
       <Table series={series} />
     </details>
   );
@@ -206,6 +228,11 @@ export function MonitoringScreen({ api }: { api: MonitoringBridge }) {
       current = false;
     };
   }, [api, days, turn]);
+  useEffect(() => {
+    const shown = () => !document.hidden && setTurn((n) => n + 1);
+    document.addEventListener("visibilitychange", shown);
+    return () => document.removeEventListener("visibilitychange", shown);
+  }, []);
 
   return (
     <section className="mon" data-testid="monitoring" aria-label="모니터링">
@@ -218,7 +245,7 @@ export function MonitoringScreen({ api }: { api: MonitoringBridge }) {
           ))}
         </div>
         {data?.issue && data.series.length > 0 && <span className="mon-pill">{data.issue}</span>}
-        <span className="mon-stamp">{data?.builtAt ? `창고 갱신 ${stamp(data.builtAt)}` : ""}</span>
+        <span className="mon-stamp" title="선이 끊긴 날은 수집되지 않은 날이에요.">{data?.builtAt ? `창고 갱신 ${stamp(data.builtAt)}` : ""}</span>
         <button className="secondary" onClick={() => setTurn((n) => n + 1)}>
           새로고침
         </button>

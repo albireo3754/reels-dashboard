@@ -4,8 +4,7 @@ import { tick, readOperations } from "../../src/backend/scheduler/operations";
 import {
   summarize,
   priority,
-  recommendationText,
-} from "../../src/domain/scheduler/operations";
+  recommendationText, failedJobs } from "../../src/domain/scheduler/operations";
 
 const summarizeRuns = (...runs: ReturnType<typeof tick>[]) =>
   summarize("수집", "worker", 0, runs, 100);
@@ -44,4 +43,15 @@ test("demo is isolated and has all source slots", async () => {
   assert.equal(data.sources.length, 6);
   assert.deepEqual(data.issues, ["예시 데이터"]);
   assert.equal(data.routines[0].state, "확인");
+});
+
+test("a launchd job of ours that ended badly is named, a running or foreign one is not", () => {
+  const list = [
+    "PID\tStatus\tLabel",
+    "-\t1\tcom.rosy.reels-blog-reader",
+    "-\t0\tcom.rosy.blog-comment24h",
+    "93390\t75\tcom.pray.restarted-and-alive",
+    "-\t78\tcom.example.other",
+  ].join("\n");
+  assert.deepEqual(failedJobs(list), [{ label: "com.rosy.reels-blog-reader", exit: 1 }]);
 });

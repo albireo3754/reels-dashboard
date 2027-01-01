@@ -6,6 +6,7 @@ import { cpus, homedir } from "node:os";
 import { join } from "node:path";
 import { sha256Hex } from "../../shared/node/hash";
 import {
+  failedJobs,
   priority,
   summarize,
   type Activity,
@@ -381,6 +382,12 @@ async function collect(): Promise<Operations> {
     d.diskGiB = Math.floor((fs.bavail * fs.bsize) / 2 ** 30);
   } catch {
     d.issues.push("디스크 조회 실패");
+  }
+  try {
+    for (const job of failedJobs(await command("/bin/launchctl", ["list"])))
+      d.issues.push(`예약 작업 실패 · ${job.label.split(".").slice(2).join(".")}(종료 ${job.exit})`);
+  } catch {
+    d.issues.push("launchd 작업 조회 실패");
   }
   d.sources = await pending;
   if (d.sources[0].offline) d.issues.push("OpenBot 루틴 조회 실패");
