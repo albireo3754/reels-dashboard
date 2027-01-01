@@ -1,9 +1,8 @@
-import {ZodError} from "zod";
 import {workflowRequest} from "../../backend/workflow/client";
 import type {MarkupStore} from "../../backend/blog/markup-store";
 import {cleanChatResult,type BlogChatInput,type BlogChatResponse} from "../../domain/blog/blog-chat";
+import {assistantTimeoutMs,handleAssistantRequest,type AssistantHttpResult} from "./assistant-request";
 
-/** Calls the workflow backend's synchronous `chat-blog` action. Replaceable in tests. */
 export type ChatCall=(input:BlogChatInput,signal:AbortSignal)=>Promise<unknown>;
 export const workflowChat:ChatCall=(input,signal)=>workflowRequest("chat-blog",input,undefined,signal);
 
@@ -15,36 +14,29 @@ export const CHAT_MESSAGES={
 } as const;
 
 export function chatTimeoutMs(env:NodeJS.ProcessEnv=process.env){
-  const value=Number(env.REELS_CHAT_TIMEOUT_MS??120000);
-  return Number.isInteger(value)&&value>=1000&&value<=600000?value:120000;
+  return assistantTimeoutMs(env,"REELS_CHAT_TIMEOUT_MS",120000);
 }
 
-/**
- * POST /api/blog/chat. Never writes files: it builds read-only context around the
- * attached phrases (unsaved text included), asks the workflow engine, and returns a
- * reply plus rewrite candidates the editor re-validates before `본문에 반영`.
- */
-export async function handleChat(store:MarkupStore|undefined,value:unknown,signal:AbortSignal,call:ChatCall=workflowChat):Promise<{status:number;body:unknown}>{
-  if(!store)return {status:400,body:{error:CHAT_MESSAGES.unsupported}};
-  let input:BlogChatInput;
-  try{input=await store.chatInput(value);}
-  catch(e){
-    const message=e instanceof ZodError?"채팅 요청 형식이 올바르지 않아요.":e instanceof Error?e.message:String(e);
-    return {status:400,body:{error:message}};
-  }
-  const started=Date.now();
-  const timeout=AbortSignal.timeout(chatTimeoutMs()+10000);
-  try{
-    const raw:any=await call(input,AbortSignal.any([signal,timeout]));
-    const {reply,rewrites}=cleanChatResult(raw,input);
-    if(!reply&&!rewrites.length)return {status:502,body:{error:CHAT_MESSAGES.empty}};
-    const response:BlogChatResponse={requestId:input.id,revision:(value as {revision:string}).revision,reply,rewrites,elapsedMs:typeof raw?.elapsedMs==="number"?raw.elapsedMs:Date.now()-started};
-    return {status:200,body:response};
-  }catch(e){
-    if(signal.aborted)return {status:499,body:{error:"질문을 취소했어요."}};
-    const message=e instanceof Error?e.message:String(e);
-    if(timeout.aborted||/CHAT_TIMEOUT/.test(message))return {status:504,body:{error:CHAT_MESSAGES.timeout}};
-    if(e instanceof TypeError||e instanceof SyntaxError)return {status:502,body:{error:CHAT_MESSAGES.unreachable}};
-    return {status:502,body:{error:"답변을 만들지 못했어요: "+message.replace(/^CHAT_\w+:\s*/,"").slice(0,500)}};
-  }
+export async function handleChat(store:MarkupStore|undefined,value:unknown,signal:AbortSignal,call:ChatCall=workflowChat):Promise<AssistantHttpResult>{
+  return handleAssistantRequest<BlogChatInput>({
+    hasStore:Boolean(store),
+    buildInput:()=>store!.chatInput(value),
+    call,
+    signal,
+    timeoutMs:chatTimeoutMs(),
+    timeoutPattern:/CHAT_TIMEOUT/,
+    codePrefix:/^CHAT_\w+:\s*/,
+    messages:{
+      ...CHAT_MESSAGES,
+      invalid:"채팅 요청 형식이 올바르지 않아요.",
+      cancelled:"질문을 취소했어요.",
+      failedPrefix:"답변을 만들지 못했어요: ",
+    },
+    buildResponse:(raw,input,elapsedMs)=>{
+      const {reply,rewrites}=cleanChatResult(raw,input);
+      if(!reply&&!rewrites.length)return {status:502,body:{error:CHAT_MESSAGES.empty}};
+      const body:BlogChatResponse={requestId:input.id,revision:(value as {revision:string}).revision,reply,rewrites,elapsedMs:typeof raw?.elapsedMs==="number"?raw.elapsedMs:elapsedMs};
+      return {status:200,body};
+    },
+  });
 }
