@@ -1,10 +1,12 @@
 import { useState, useEffect } from "react";
 import {
+  latestFailure,
   recommendationText,
   type OperationsBridge,
   type Operations,
   type Health,
   type Routine,
+  type Tick,
 } from "../../../domain/scheduler/operations";
 import "./operations.css";
 
@@ -66,6 +68,43 @@ const glyph: Record<Health, string> = {
   미확인: "?",
   지연: "!",
 };
+const reasonOf = (t: Tick) => t.reason || "원인이 기록되지 않았어요";
+function LastFailure({ r }: { r: Routine }) {
+  const t = latestFailure(r);
+  return t ? (
+    <span className="ops-failure" title={reasonOf(t)}>
+      <b>
+        {clock(t.at)} 실패{r.count > 1 ? " " + r.count + "회 연속" : ""}
+      </b>{" "}
+      · {reasonOf(t)}
+    </span>
+  ) : null;
+}
+function Runs({ r }: { r: Routine }) {
+  const failures = r.history.filter((t) => t.state === "실패");
+  const others = r.history.filter((t) => t.state !== "실패");
+  return (
+    <>
+      {!!failures.length && (
+        <>
+          <b>실패 기록 {failures.length}건</b>
+          <ul className="ops-failures">
+            {failures.map((t, i) => (
+              <li key={i}>
+                <b>{clock(t.at)}</b> {reasonOf(t)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {others.map((t, i) => (
+        <span key={i}>
+          {clock(t.at)} {t.state}
+        </span>
+      ))}
+    </>
+  );
+}
 function History({ r }: { r: Routine }) {
   return (
     <span
@@ -78,7 +117,14 @@ function History({ r }: { r: Routine }) {
           <span
             key={i}
             data-state={t?.state}
-            title={t ? clock(t.at) + " · " + t.state : "기록 없음"}
+            title={
+              t
+                ? clock(t.at) +
+                  " · " +
+                  t.state +
+                  (t.state === "실패" ? " · " + reasonOf(t) : "")
+                : "기록 없음"
+            }
           >
             {t ? glyph[t.state] : ""}
           </span>
@@ -229,6 +275,7 @@ export function OperationsPanel({ api }: { api: OperationsBridge }) {
                       <span className="ops-state" data-state={r.state}>
                         {r.state}
                       </span>
+                      <LastFailure r={r} />
                     </button>
                     {picked === key && (
                       <div className="ops-detail">
@@ -239,11 +286,7 @@ export function OperationsPanel({ api }: { api: OperationsBridge }) {
                             ? " · 장부 갱신 " + clock(d.ledgerAt)
                             : ""}
                         </p>
-                        {r.history.map((t, j) => (
-                          <span key={j}>
-                            {clock(t.at)} {t.state}
-                          </span>
-                        ))}
+                        <Runs r={r} />
                       </div>
                     )}
                   </div>

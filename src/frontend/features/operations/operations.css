@@ -90,7 +90,8 @@
 }
 .ops button.ops-row {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 4px 14px;
   width: 100%;
   height: auto;
   align-items: center;
@@ -100,6 +101,24 @@
   border-radius: 0;
   padding: 8px 2px;
   font-size: 13px;
+}
+.ops-failure {
+  flex: 0 0 100%;
+  grid-column: 1 / -1;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-danger-text);
+}
+.ops-failures {
+  margin: 4px 0;
+  padding-left: 16px;
+  color: var(--color-danger-text);
 }
 .ops-grid h3 {
   margin: 5px 0 9px;
@@ -225,7 +244,7 @@
     width: 8px;
   }
   .ops button.ops-row {
-    gap: 8px;
+    gap: 4px 8px;
   }
 }
 @container (max-width:750px) {

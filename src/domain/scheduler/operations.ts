@@ -8,7 +8,15 @@ export type Health =
   | "건너뜀"
   | "미확인"
   | "지연";
-export type Tick = { at: number; state: Health; cause?: string; hint?: string };
+export type Tick = {
+  at: number;
+  state: Health;
+  /** Hash that groups repeats of one failure. */
+  cause?: string;
+  hint?: string;
+  /** Redacted failure message, shown as is. */
+  reason?: string;
+};
 export type Routine = {
   name: string;
   owner: string;
@@ -86,6 +94,10 @@ export function failedJobs(list: string): { label: string; exit: number }[] {
     const exit = Number(status);
     return pid === "-" && exit && /^com\.(rosy|pray)\./.test(label) ? [{ label, exit }] : [];
   });
+}
+/** The newest run when it failed, whatever the routine's state was raised to. */
+export function latestFailure(r: Routine): Tick | undefined {
+  return r.history[0]?.state === "실패" ? r.history[0] : undefined;
 }
 export function priority(r: Routine) {
   return r.advice

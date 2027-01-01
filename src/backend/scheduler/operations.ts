@@ -18,12 +18,12 @@ import { safeText } from "../warehouse";
 
 const home = homedir();
 const local = (name: string) => join(home, name);
-const label = (x: unknown) =>
+const label = (x: unknown, max = 80) =>
   safeText(
     String(x ?? "")
       .replace(/https?:\/\/\S+|\S+@\S+|[\w-]{32,}/g, "…")
       .replace(/\s+/g, " "),
-    80,
+    max,
   ).text;
 const time = (x: unknown) => Date.parse(String(x)) || 0;
 function query<T>(file: string, read: (db: DatabaseSync) => T): T {
@@ -79,8 +79,14 @@ export function tick(at: number, status: string, error: unknown): Tick {
     state,
     at,
     hint,
+    reason: label(msg, 300),
     cause: sha256Hex(hint || msg.replace(/\d+/g, "#")).slice(0, 12),
   };
+}
+/** The ledger often has no message for a failed job, only its exit code. */
+export function exitReason(status: unknown): string | undefined {
+  const code = /^exit=(-?\d+)$/.exec(String(status))?.[1];
+  return code && "종료 코드 " + code;
 }
 function schedules(d: Operations) {
   return query(openbot, (db) => {
@@ -179,15 +185,15 @@ function ledger(d: Operations) {
       try {
         cause = JSON.parse(String(r.detail)).failure;
       } catch {}
-      g.history.push(
-        tick(
-          at,
-          /no_recent_post|skipped|no_candidate/.test(String(r.source_status))
-            ? "skipped"
-            : String(r.state),
-          cause,
-        ),
+      const run = tick(
+        at,
+        /no_recent_post|skipped|no_candidate/.test(String(r.source_status))
+          ? "skipped"
+          : String(r.state),
+        cause,
       );
+      if (run.state === "실패") run.reason ??= exitReason(r.source_status);
+      g.history.push(run);
     }
     for (const [name, g] of groups) {
       const s = summarize(name, "launchd · 장부", g.next, g.history, d.at);
