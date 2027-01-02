@@ -270,7 +270,7 @@ test("blog restoration directories with empty warnings or missing restore-report
     f.cleanup();
   }
 });
-test("WAL source snapshot leaves DB/WAL/SHM bytes and permissions unchanged", () => {
+test("WAL source snapshot leaves DB/WAL/SHM bytes and permissions unchanged", macOnly("sandbox-exec enforces the read-only source"), () => {
   const f = fixture();
   try {
     const { DatabaseSync } = requireSqlite();
@@ -305,6 +305,7 @@ test("WAL source snapshot leaves DB/WAL/SHM bytes and permissions unchanged", ()
   }
 });
 import { sqlite as requireSqlite } from "../../src/backend/warehouse/sqlite";
+import { macOnly } from "../fixtures/platform";
 test("benchmark cohorts deduplicate reference observations and ROI avoids output multiplication", async () => {
   const f = fixture();
   try {
