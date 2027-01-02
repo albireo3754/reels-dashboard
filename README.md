@@ -15,7 +15,7 @@ The desktop app is **Electron + React**. The owner-private mobile briefing in `a
 
 ## Run locally
 
-The packaged editor targets Apple Silicon and macOS 15+. A source build needs Swift 6, Node 22.13+ and the editor build dependencies; the packaged app ships its own editor engine and media runtime.
+The packaged editor targets Apple Silicon and macOS 15+. A source build needs Swift 6, Node 22.16+ and the editor build dependencies; the packaged app ships its own editor engine and media runtime.
 
 ```sh
 npm ci
@@ -168,7 +168,7 @@ REELS_NATIVE_QA=1 npm run test:electron -- tests/electron/native.spec.ts
 npm run audit:public         # worktree files (tracked and untracked) for private data
 ```
 
-App checks run locally on a Mac before merging; there is no cloud macOS job. The `.githooks` pre-commit hook runs the public-source audit; pre-push runs it over the pushed history and then the unit suite. In CI, `unit` (`.github/workflows/unit.yml`, Linux, pull requests) runs `typecheck` and `npm test` on Node 22.13.0, the floor `package.json` promises (`.nvmrc` selects Node 22 locally, and the test script refuses an older Node). The unit suite assumes only an `ffmpeg` on `PATH` for its synthetic media. A test that needs a built runtime belongs in `tests/runtime`, where a missing runtime stops the run with one line; in `tests/unit` it fails that CI job. In CI, `mobile-briefing` (`.github/workflows/mobile-briefing.yml`, Linux, pull requests only) checks architecture, builds the site and runs its built, card-draft and preview checks. The call-shorts workflow tests only that pipeline, on pull requests and on pushes to `main`.
+App checks run locally on a Mac before merging; there is no cloud macOS job. The `.githooks` pre-commit hook runs the public-source audit; pre-push runs it over the pushed history and then the unit suite. In CI, `unit` (`.github/workflows/unit.yml`, Linux, pull requests) runs `typecheck` and `npm test` on Node 22.16.0, the floor `package.json` promises (`.nvmrc` selects Node 22 locally, and the test script refuses an older Node). The unit suite assumes only an `ffmpeg` on `PATH` for its synthetic media. A test that needs a built runtime belongs in `tests/runtime`, where a missing runtime stops the run with one line; in `tests/unit` it fails that CI job. In CI, `mobile-briefing` (`.github/workflows/mobile-briefing.yml`, Linux, pull requests only) checks architecture, builds the site and runs its built, card-draft and preview checks. The call-shorts workflow tests only that pipeline, on pull requests and on pushes to `main`.
 
 `npm run verify:spec` asserts the migrated PhotosIndex baseline is unchanged: **26 original test files and 75 test methods byte-identical**. The editor-phase record from 2026-10-27 (95 Swift tests, 13 TypeScript tests, 58 Chromium UI tests, 11 standalone editor-engine tests, 8 packaged desktop/editor checks and one live Photos-to-editor check) is kept in [the editor workflow](docs/editor-workflow.md), [editor web QA](docs/editor-web-qa.md) and [editor Electron QA](docs/editor-electron-qa.md). Live Photos work is only done with explicit user consent; no personal photo was moved or deleted by automated QA. See [verification](docs/verification.md), [web QA](docs/web-qa.md) and [Electron QA](docs/electron-qa.md) for coverage and limits.
 

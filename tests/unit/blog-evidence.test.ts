@@ -12,6 +12,7 @@ import { defaultAlt, insertPhotos, searchEvidence, type EvidenceImage } from "..
 import { parse, serialize } from "../../src/domain/blog/blog-markup";
 import { readBlogProjects } from "../../src/backend/blog/blog-projects";
 import { writeBlogCards } from "../fixtures/blog-cards";
+import { macOnly } from "../fixtures/platform";
 
 const sha = (b: Buffer | string) => createHash("sha256").update(b).digest("hex");
 async function fixture(t: import("node:test").TestContext) {
@@ -136,7 +137,7 @@ test("the layers folder's pointer is the evidence connection", async t => {
   await writeFile(path.join(config.layers, "media-evidence.json"), JSON.stringify({ version: 1, results: "run/effective/results.json" }));
   assert.equal((await readBlogProjects(root))[0].config.mediaEvidence, path.join(config.layers, "run/effective/results.json"));
 });
-test("thumbnails are small cached copies, and an unreadable image falls back to the original", async t => {
+test("thumbnails are small cached copies, and an unreadable image falls back to the original", macOnly("sips makes the thumbnail"), async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), "evidence-thumb-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const big = path.join(root, "big.jpg"), broken = path.join(root, "broken.jpg"), results = path.join(root, "results.json");

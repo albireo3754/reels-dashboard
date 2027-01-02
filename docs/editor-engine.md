@@ -139,7 +139,7 @@ Both outputs are H.264 High, about 6.3 Mbit/s, and decode without errors. CPU us
 node scripts/build-editor.mjs
 ```
 
-Build-time dependencies: Node 22.13+ with `npm ci` done on Apple Silicon (for `@napi-rs/canvas-darwin-arm64`), Xcode command-line tools, and an installed FFmpeg/ffprobe; Homebrew with x264/x265 only when the private FFmpeg has to be built. The two Swift tools are recompiled only when their source changes (`.build/<tool>.source-sha256`). With a cached private FFmpeg the whole step took about 9 s on 2026-12-12; the PyInstaller step it replaces re-froze Python on every build.
+Build-time dependencies: Node 22.16+ with `npm ci` done on Apple Silicon (for `@napi-rs/canvas-darwin-arm64`), Xcode command-line tools, and an installed FFmpeg/ffprobe; Homebrew with x264/x265 only when the private FFmpeg has to be built. The two Swift tools are recompiled only when their source changes (`.build/<tool>.source-sha256`). With a cached private FFmpeg the whole step took about 9 s on 2026-12-12; the PyInstaller step it replaces re-froze Python on every build.
 
 If the installed FFmpeg lacks zscale, `scripts/build-media.mjs` builds a separate FFmpeg 8.1 under `.build/media`, using checksum-pinned FFmpeg source and a checksum-pinned zimg 3.0.6 bottle extracted under `.build/deps`. The bottle is downloaded from the Homebrew registry by that digest (the macOS 15 arm64 build) instead of through `brew fetch`, which follows the host macOS: on macOS 27 it returned a bottle with a minimum OS of 27.0 and the build stopped at the checksum (2026-12-30). It does not replace or relink the installed FFmpeg. `FFMPEG_BIN` and `FFPROBE_BIN` may identify another reviewed build with zscale.
 

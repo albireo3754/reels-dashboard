@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           # The floor package.json promises, so a query or API that only a newer Node accepts fails here.
-          node-version: 22.13.0
+          node-version: 22.16.0
           cache: npm
       # Tests make their synthetic media with the ffmpeg on PATH.
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg

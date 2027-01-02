@@ -35,7 +35,7 @@ Feedback is queued in browser localStorage before sending and retried on reload 
 
 ## CLI and private dataset
 
-Run from this checkout (Node 22.13+, repository dependencies). No API key or model call is needed for the deterministic demo:
+Run from this checkout (Node 22.16+, repository dependencies). No API key or model call is needed for the deterministic demo:
 
 ```sh
 npm run evals:demo

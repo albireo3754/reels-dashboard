@@ -20,6 +20,7 @@ import {
   type HerdrClient,
   type HerdrPane,
 } from "../../src/backend/workbench/herdr";
+import { macOnly } from "../fixtures/platform";
 
 const DIRECT_WITHOUT_HERDR = {
   env: { REELS_TERMINAL_BACKEND: "direct" },
@@ -74,7 +75,7 @@ function argumentsPassedToExec(command: string) {
     .slice(0, -1);
 }
 
-test("agent launch quotes untrusted task text as one argument and retains approvals", () => {
+test("agent launch quotes untrusted task text as one argument and retains approvals", macOnly("/bin/zsh parses the launch line"), () => {
   const task = "따옴표 ' $HOME $(touch /tmp/should-not-run) `id`\n다음 줄";
   const command = terminalCommand({ kind: "codex", phase: "review", task })!;
   assert.deepEqual(argumentsPassedToExec(command), [

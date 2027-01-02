@@ -10,7 +10,7 @@
     "reels": "dist-cli/reels.mjs"
   },
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.16.0"
   },
   "scripts": {
     "dev": "vite --host 127.0.0.1",

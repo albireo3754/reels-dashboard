@@ -21,12 +21,12 @@ done
 
 echo "== 1/6 node / ffmpeg =="
 if ! command -v node >/dev/null 2>&1; then
-  echo "  ✗ node 없음 — https://nodejs.org (>=22.13) 또는 'brew install node@22'"
+  echo "  ✗ node 없음 — https://nodejs.org (>=22.16) 또는 'brew install node@22'"
   exit 1
 fi
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
 if [ "$NODE_MAJOR" -lt 22 ]; then
-  echo "  ✗ node $(node -v) — 22.13 이상이 필요합니다"
+  echo "  ✗ node $(node -v) — 22.16 이상이 필요합니다"
   exit 1
 fi
 echo "  ✓ node $(node -v)"
