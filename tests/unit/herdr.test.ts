@@ -351,7 +351,9 @@ test("the command travels in env unchanged and runs through a fixed pane line", 
     HERDR_PANE_ID: "w1:p1",
     TRICKY: valueWithLinesLikeVariables,
   };
-  for (const shell of ["/bin/zsh", "/bin/bash", "/bin/sh"]) {
+  // zsh is the shell Herdr panes start on a Mac; Linux runners have only the other two.
+  const shells = process.platform === "darwin" ? ["/bin/zsh", "/bin/bash", "/bin/sh"] : ["/bin/bash", "/bin/sh"];
+  for (const shell of shells) {
     const actual = execFileSync(shell, ["-c", herdrRunLine()], {
       env: { ...serverEnv, SHELL: shell, [HERDR_COMMAND_VARIABLE]: capture },
     })

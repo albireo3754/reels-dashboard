@@ -23,6 +23,7 @@ import {
   type DriveProvider,
   type DriveStatus,
 } from "../../src/domain/publishing/icloud-download";
+import { macOnly } from "../fixtures/platform";
 
 const margin = 5 * 1024 ** 3;
 const local = {
@@ -193,7 +194,7 @@ test("preflight rejects root, sibling, overlapping, special and linked paths bef
   assert.deepEqual(await readdir(f.userData), []);
 });
 
-test("folder depth, relative layout, Korean canonical spelling, and empty selection", async (t) => {
+test("folder depth, relative layout, Korean canonical spelling, and empty selection", macOnly("the file system treats NFC and NFD names as one"), async (t) => {
   const f = await fixture(t);
   const p = await f.file("영상.mov".normalize("NFD"));
   await f.file("sub/b");

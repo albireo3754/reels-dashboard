@@ -6,7 +6,7 @@ LangGraph owns stage transitions and durable checkpoints. Work can be performed 
 
 ## Start
 
-Use Node 22.12+ and the repository dependencies (`npm ci`).
+Use Node 22.16+ and the repository dependencies (`npm ci`).
 
 ```sh
 npm run build:web

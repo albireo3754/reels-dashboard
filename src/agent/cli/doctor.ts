@@ -29,7 +29,7 @@ export type Check = {
 export const openAppOnce =
   "Open the packaged Reels Dashboard once; it writes ~/.local/bin/reels on launch. This CLI never launches it.";
 
-/** `>=22.12.0`-style engine range against a `major.minor.patch` version. */
+/** `>=22.16.0`-style engine range against a `major.minor.patch` version. */
 export function runtimeCheck(
   versions: { node: string; electron?: string },
   engine: string | undefined,

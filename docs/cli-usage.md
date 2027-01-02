@@ -9,7 +9,7 @@ npm run build:desktop
 node /absolute/path/to/reels-dashboard/dist-cli/reels.mjs status
 ```
 
-`dist-cli/reels.mjs` is a single self-contained file that runs from any directory with Node 22.12 or later. To get a `reels` command, run `npm link` once in the repository and check it with `command -v reels`, or call the file by its absolute path. The file is executable, so an alias or symlink also works.
+`dist-cli/reels.mjs` is a single self-contained file that runs from any directory with Node 22.16 or later. To get a `reels` command, run `npm link` once in the repository and check it with `command -v reels`, or call the file by its absolute path. The file is executable, so an alias or symlink also works.
 
 ### Installed with the app
 
@@ -220,7 +220,7 @@ The commands that work without the app read their arguments one way: options com
 
 | `id` | Checks | `ok: false` when |
 | --- | --- | --- |
-| `runtime` | Node version against `engines.node` in `package.json` (`>=22.12.0`); under the app's launcher it reports Electron as Node | the version is older |
+| `runtime` | Node version against `engines.node` in `package.json` (`>=22.16.0`); under the app's launcher it reports Electron as Node | the version is older |
 | `profile` | The profile folder, from `REELS_USER_DATA` or the default | it cannot be resolved (`user_data_unresolved`) or is not a folder |
 | `app` | The `reels status` verdict | the app cannot be called, or answers without its state. `null` when the profile is unresolved |
 | `app_version` | Always `null`: the app does not report its version to the CLI | never |
@@ -234,7 +234,7 @@ The commands that work without the app read their arguments one way: options com
 With the app closed and no launcher installed (`checks` shortened):
 
 ```json
-{"ok":true,"data":{"healthy":false,"checks":[{"id":"runtime","ok":true,"detail":"Node 22.12.0; needs Node >=22.12.0."},{"id":"app","ok":false,"detail":"Reels Dashboard cannot be called (no_connection_file).","fix":"Open Reels Dashboard; this CLI never launches it."},{"id":"app_version","ok":null,"detail":"Unknown: the app does not report its version to the CLI. …"},{"id":"launcher","ok":false,"detail":"/Users/example/.local/bin/reels does not exist.","fix":"Open the packaged Reels Dashboard once; it writes ~/.local/bin/reels on launch. This CLI never launches it."},{"id":"path_dir","ok":false,"detail":"/Users/example/.local/bin is not on PATH.","fix":"Add ~/.local/bin to PATH."}],"cli":{"version":"0.1.0","bundle":"/absolute/dist-cli/reels.mjs","node":"22.12.0"},"userData":"/absolute/profile","app":{"online":false,"reason":"no_connection_file"},"launcher":{"path":"/Users/example/.local/bin/reels","state":"missing"},"command":{"onPath":null,"binDir":"/Users/example/.local/bin","binDirOnPath":false}}}
+{"ok":true,"data":{"healthy":false,"checks":[{"id":"runtime","ok":true,"detail":"Node 22.16.0; needs Node >=22.16.0."},{"id":"app","ok":false,"detail":"Reels Dashboard cannot be called (no_connection_file).","fix":"Open Reels Dashboard; this CLI never launches it."},{"id":"app_version","ok":null,"detail":"Unknown: the app does not report its version to the CLI. …"},{"id":"launcher","ok":false,"detail":"/Users/example/.local/bin/reels does not exist.","fix":"Open the packaged Reels Dashboard once; it writes ~/.local/bin/reels on launch. This CLI never launches it."},{"id":"path_dir","ok":false,"detail":"/Users/example/.local/bin is not on PATH.","fix":"Add ~/.local/bin to PATH."}],"cli":{"version":"0.1.0","bundle":"/absolute/dist-cli/reels.mjs","node":"22.16.0"},"userData":"/absolute/profile","app":{"online":false,"reason":"no_connection_file"},"launcher":{"path":"/Users/example/.local/bin/reels","state":"missing"},"command":{"onPath":null,"binDir":"/Users/example/.local/bin","binDirOnPath":false}}}
 ```
 
 Code: `src/agent/cli/doctor.ts` and `doctor` in `src/agent/cli/builtins.ts`.

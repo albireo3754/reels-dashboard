@@ -9,6 +9,7 @@ import type { ImageAnalyzer } from "../../src/engine/llm/analysis-provider";
 import { readBlogProjects } from "../../src/backend/blog/blog-projects";
 import { markupFixture } from "../fixtures/markup-editor";
 import { writeBlogCards } from "../fixtures/blog-cards";
+import { macOnly } from "../fixtures/platform";
 
 const context = { venue: "Known", location: "", visit: "", menus: "", surroundings: "", notes: "", sources: [] };
 async function fixture(t: import("node:test").TestContext) {
@@ -149,7 +150,7 @@ test("frames are extracted with times, once, into the archive", async (t) => {
   const second = await assembleEvidence(spec, f.out);
   assert.deepEqual(second.manifest.images.map((image) => image.id), first.manifest.images.map((image) => image.id));
 });
-test("a HEIC capture is analyzed through a labelled JPEG derivative, and notes reach every row", async (t) => {
+test("a HEIC capture is analyzed through a labelled JPEG derivative, and notes reach every row", macOnly("sips converts HEIC"), async (t) => {
   const f = await fixture(t);
   const heic = path.join(f.root, "photo.heic"), png = path.join(f.root, "seed.png");
   execFileSync("ffmpeg", ["-nostdin", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=128x128:duration=1", "-frames:v", "1", png]);
