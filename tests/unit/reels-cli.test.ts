@@ -3037,7 +3037,7 @@ async function temporaryDoctorSetup(root: string) {
       },
       ioOverrides: {
         script: options.script ?? bundle,
-        versions: { node: "22.12.0" },
+        versions: { node: "22.13.0" },
       },
     });
     assert.equal(result.code, 0);
@@ -3091,7 +3091,7 @@ test("doctor reports a managed setup with the app closed, and writes nothing", a
       bundle,
       executable: runtime,
     });
-    assert.deepEqual(data.cli, { version: data.cli.version, bundle, node: "22.12.0" });
+    assert.deepEqual(data.cli, { version: data.cli.version, bundle, node: "22.13.0" });
     const status = await cli(root, ["status"]);
     assert.deepEqual(status.document.data.app, data.app);
   });
@@ -3113,7 +3113,7 @@ test("doctor explains an unresolved profile without calling the app", async () =
     const result = await cli(root, ["doctor"], {
       cwdGone: true,
       env: { REELS_USER_DATA: "relative", HOME: root, PATH: "" },
-      ioOverrides: { versions: { node: "22.12.0" } },
+      ioOverrides: { versions: { node: "22.13.0" } },
     });
     assert.equal(result.code, 0);
     const { data } = result.document;

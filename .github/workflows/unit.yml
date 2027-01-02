@@ -15,9 +15,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           # The floor package.json promises, so a query or API that only a newer Node accepts fails here.
-          node-version: 22.12.0
+          node-version: 22.13.0
           cache: npm
+      # Tests make their synthetic media with the ffmpeg on PATH.
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npm ci --ignore-scripts
+      # node-pty ships no Linux prebuild; build that one package.
+      - run: npm rebuild node-pty
       - run: npm run typecheck
       # tests/unit needs no build and no Mac; tests/runtime and the Playwright suites stay local.
       - run: REELS_TEST_WORKERS=4 npm test
