@@ -157,12 +157,15 @@ test("the editor contract is the same from either path, and only a failure reach
 });
 
 test("a cancelled or timed-out suggestion never starts Codex as a second paid call",async()=>{
- const hang=(_url:string,init:RequestInit)=>new Promise<Response>((_ok,fail)=>init.signal!.addEventListener("abort",()=>fail(init.signal!.reason),{once:true}));
+ let sent=()=>{};
+ const hang=(_url:string,init:RequestInit)=>{sent();return new Promise<Response>((_ok,fail)=>init.signal!.addEventListener("abort",()=>fail(init.signal!.reason),{once:true}));};
  for(const cancel of [true,false]){
   const f=await credit(),c=codex(),a=api(f,hang),x=await executor(c.factory,a.run,cancel?{}:{REELS_SUGGEST_TIMEOUT_MS:"1000"});
   try{
+   const requestSent=new Promise<void>(ok=>{sent=ok;});
    const controller=new AbortController(),pending=x.value.suggestInline(input(),controller.signal);
-   if(cancel)setTimeout(()=>controller.abort(),50);
+   // Cancel once the request is out: cancelled before that, the reservation is settled to zero instead of kept.
+   if(cancel)void requestSent.then(()=>controller.abort());
    await assert.rejects(pending,cancel?/SUGGEST_CANCELLED/:/SUGGEST_TIMEOUT/);
    assert.equal(c.turns(),0);
    assert.deepEqual((await f.journal()).map(e=>e.type),["reserve"]);
