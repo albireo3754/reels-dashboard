@@ -84,19 +84,21 @@
 ```sh
 npm run check:architecture   # 레이어·도메인·패키지 경계
 npm run typecheck            # tsc --noEmit + pipelines/blog-outreach-bun
-npm test                     # unit (tests/unit/*.test.ts)
+npm test                     # unit (tests/unit/*.test.ts, 빌드 없이 돈다)
+npm run test:runtime         # 빌드한 편집 런타임을 띄우는 테스트 (build:editor 뒤)
 npm run test:web             # 공통 웹 렌더러 (Playwright)
 npm run test:electron        # 실제 preload/main
 npm run test:workflow-ui     # 입력폼 페이지
-npm run test:editor-engine   # 편집 엔진 (build:editor 뒤)
+npm run test:editor-engine   # test:runtime 중 편집 엔진 파일만
 npm run test:native          # Swift 보조
 npm run test:call-shorts     # 쇼츠 파이프라인 (ffmpeg)
 npm run test:blog-outreach   # Bun 이웃 소통 (Bun이 PATH에 있어야 한다)
 node scripts/audit-public.mjs --worktree
 ```
 
-- **앱 검증은 로컬 Mac에서 한다**(2026-12-26 사용자 지시). macOS 러너를 배정받지 못해 릴리스 PR이 반복해서 막혀 클라우드 `verify` 잡을 없앴다. 머지 전에 위 명령 중 변경에 해당하는 것을 로컬에서 돌리고 결과를 PR 본문에 적는다. 공개 감사는 `.githooks`의 pre-commit·pre-push가 돌린다(`git config core.hooksPath`로 연결됐는지 확인).
-- **CI**: `mobile-briefing`(`.github/workflows/mobile-briefing.yml`, Linux)은 `check:architecture`와 사이트 빌드·built/card-draft/preview 검사를 PR에서만 돌린다. `call-shorts`는 그 파이프라인만 PR과 main push에서 검사한다.
+- **앱 검증은 로컬 Mac에서 한다**(2026-12-26 사용자 지시). macOS 러너를 배정받지 못해 릴리스 PR이 반복해서 막혀 클라우드 `verify` 잡을 없앴다. 머지 전에 위 명령 중 변경에 해당하는 것을 로컬에서 돌리고 결과를 PR 본문에 적는다. 공개 감사는 `.githooks`의 pre-commit·pre-push가 돌리고, pre-push는 이어서 유닛 스위트(`npm test`)를 돌려 실패하면 push를 막는다(`git config core.hooksPath`로 연결됐는지 확인. worktree에 `node_modules`가 없으면 `npm ci`부터).
+- **CI**: `mobile-briefing`(`.github/workflows/mobile-briefing.yml`, Linux)은 `check:architecture`와 사이트 빌드·built/card-draft/preview 검사를 PR에서만 돌린다. `call-shorts`는 그 파이프라인만 PR과 main push에서 검사한다. `unit`(`.github/workflows/unit.yml`, Linux)은 모든 PR에서 `typecheck`와 `npm test`를 `package.json`이 약속한 최저 Node 22.12.0으로 돌린다(2027-01-02 사용자 지시. 12월에 깨진 유닛 테스트가 머지 뒤에야 두 번 몰아서 발견됐다).
+- **유닛 테스트는 빌드·Mac·설치된 도구 없이 돈다.** 빌드한 편집 런타임을 띄우는 테스트는 `tests/runtime`에 두고 `npm run test:runtime`으로 돌린다(런타임이 없으면 한 줄로 멈춘다). `tests/unit`에 그런 테스트를 넣으면 `unit` 잡이 실패한다. 이 Mac의 PATH·홈 폴더·고정 지연(`setTimeout` 뒤 단정)에 기대지 말고 위치와 시점을 주입한다. 로컬 Node는 `.nvmrc`(22)를 쓴다.
 - **Mac 전용 검증**(Photos·Keychain·LaunchAgent·서명·실제 앱·브리지)은 리모트/Linux에서 하지 않고 PR 본문에 "Mac 검증 필요"로 남긴다. 합성 데이터와 fixture 성공을 실제 Photos 접근의 증거로 쓰지 않는다.
 - **버그 수정은 재현부터.** 고치기 전 코드에서 실패하는 회귀 테스트(또는 재현 명령)를 먼저 세운다. 재현이 이미 통과하면 코드를 바꾸지 않고 "이미 해결됨"으로 보고한다. 테스트와 코드를 같은 에이전트가 함께 쓰면 초록불은 둘이 서로 맞다는 말일 뿐이므로, 새 테스트가 고치기 전 커밋에서 실제로 실패하는지 확인한다.
 - **고친 버그는 검사로 되돌려 놓는다.** 같은 부류가 다시 들어오지 않도록 회귀 테스트나 결정적 검사(`scripts/check-architecture.mjs`, `scripts/check-env.mjs`, `scripts/audit-public.mjs`, `.githooks`)의 규칙 한 줄로 박아 둔다. 이 문서의 주의 문장은 매번 읽히지 않지만 검사는 매번 돈다.

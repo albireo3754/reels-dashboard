@@ -152,10 +152,11 @@ For a focused change, pass the affected unit test files directly, e.g. `npm test
 ```sh
 npm run check:architecture   # layers, domains and package boundaries
 npm run typecheck            # tsc --noEmit + the Bun outreach pipeline
-npm test                     # unit suite
+npm test                     # unit suite (tests/unit): no build needed, also runs in CI
+npm run test:runtime         # tests that start the built editor runtime (needs npm run build:editor)
 npm run verify:spec          # migrated PhotosIndex tests are byte-identical
 npm run test:native          # Swift helper tests
-npm run test:editor-engine   # editor-engine tests (needs npm run build:editor)
+npm run test:editor-engine   # the editor-engine file of test:runtime
 npm run test:call-shorts     # call-shorts pipeline (+ real FFmpeg render when available)
 npm run test:blog-outreach   # Bun outreach pipeline
 npm run build
@@ -167,7 +168,7 @@ REELS_NATIVE_QA=1 npm run test:electron -- tests/electron/native.spec.ts
 npm run audit:public         # worktree files (tracked and untracked) for private data
 ```
 
-App checks run locally on a Mac before merging; there is no cloud macOS job. The `.githooks` pre-commit and pre-push hooks run the public-source audit. In CI, `mobile-briefing` (`.github/workflows/mobile-briefing.yml`, Linux, pull requests only) checks architecture, builds the site and runs its built, card-draft and preview checks. The call-shorts workflow tests only that pipeline, on pull requests and on pushes to `main`.
+App checks run locally on a Mac before merging; there is no cloud macOS job. The `.githooks` pre-commit hook runs the public-source audit; pre-push runs it over the pushed history and then the unit suite. In CI, `unit` (`.github/workflows/unit.yml`, Linux, pull requests) runs `typecheck` and `npm test` on Node 22.12.0, the floor `package.json` promises (`.nvmrc` selects Node 22 locally, and the test script refuses an older Node). A test that needs a built runtime, a Mac or an installed tool belongs in `tests/runtime`, where a missing runtime stops the run with one line; in `tests/unit` it fails that CI job. In CI, `mobile-briefing` (`.github/workflows/mobile-briefing.yml`, Linux, pull requests only) checks architecture, builds the site and runs its built, card-draft and preview checks. The call-shorts workflow tests only that pipeline, on pull requests and on pushes to `main`.
 
 `npm run verify:spec` asserts the migrated PhotosIndex baseline is unchanged: **26 original test files and 75 test methods byte-identical**. The editor-phase record from 2026-10-27 (95 Swift tests, 13 TypeScript tests, 58 Chromium UI tests, 11 standalone editor-engine tests, 8 packaged desktop/editor checks and one live Photos-to-editor check) is kept in [the editor workflow](docs/editor-workflow.md), [editor web QA](docs/editor-web-qa.md) and [editor Electron QA](docs/editor-electron-qa.md). Live Photos work is only done with explicit user consent; no personal photo was moved or deleted by automated QA. See [verification](docs/verification.md), [web QA](docs/web-qa.md) and [Electron QA](docs/electron-qa.md) for coverage and limits.
 

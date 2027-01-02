@@ -1,7 +1,23 @@
 #!/bin/sh
 set -eu
 cd "$(git rev-parse --show-toplevel)"
+pushed=false
 while read -r local_ref local_oid remote_ref remote_oid; do
   case "$local_oid" in ''|0000000000000000000000000000000000000000) continue ;; esac
   node scripts/audit-public.mjs --history "$local_oid"
+  pushed=true
 done
+[ "$pushed" = true ] || exit 0
+# CI runs the unit suite on Linux only; this is the run on the Mac that the code ships from.
+if [ ! -d node_modules ]; then
+  echo "pre-push: node_modules is missing; run npm ci so the unit suite can run." >&2
+  exit 1
+fi
+log=$(mktemp -t reels-pre-push)
+if REELS_TEST_WORKERS="${REELS_TEST_WORKERS:-4}" sh scripts/test-unit.sh >"$log" 2>&1 </dev/null; then
+  rm -f "$log"
+else
+  grep -E '^not ok|^# (pass|fail) ' "$log" >&2 || tail -n 5 "$log" >&2
+  echo "pre-push: the unit suite failed; full output in $log" >&2
+  exit 1
+fi

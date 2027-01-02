@@ -155,7 +155,7 @@ The original Japanese pin style requires the matching Apple Toppan Bunkyu Midash
 
 ```sh
 npm run build:editor          # the CLI tests run the built runtime
-npm run test:editor-engine     # tests/unit/editor-engine*.test.ts
+npm run test:editor-engine     # tests/runtime/editor-engine.test.ts
 ```
 
 Layer boundaries are checked by `npm run check:architecture` like the rest of `src`. The synthetic HDR proxy/export check of the Python suite (`EDITOR_TEST_HDR=1`) has not been ported. The focused suite covers cue boundaries, persistent pins, timed descriptions, selected-frame previews, default versus manual positions, actual video/cover output, audio retention, progress events, invalid input, source-overwrite refusal, proxy generation, and synthetic HDR proxy/export separation. Frozen CLI test subprocesses receive only a minimal system PATH.
